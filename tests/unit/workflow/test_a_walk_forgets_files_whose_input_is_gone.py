@@ -831,6 +831,19 @@ class TestAStorageWalk:
         assert walked == [("a.json", [{"source_guid": "merged"}]), ("empty.json", [])]
         assert _held(backend) == ["a.json"]
 
+    def test_a_version_merge_keeps_its_rowless_dispositions(self, backend, tmp_path):
+        """Its first directory is its own target: its rows are its answers, not its input."""
+        _store(backend, "a.json", "gone.json")
+        for record, disposition in [("f1", "filtered"), ("x1", "failed")]:
+            backend.set_disposition(ACTION, record, disposition)
+        params = _params([tmp_path / "target" / ACTION])
+        params.correlated_input = {"a.json": [{"source_guid": "f1"}, {"source_guid": "x1"}]}
+
+        process_files(_runner(backend), params)
+
+        assert _held(backend) == ["a.json"]
+        assert sorted(r["record_id"] for r in backend.get_disposition(ACTION)) == ["f1", "x1"]
+
     def test_an_upstream_it_could_not_list_keeps_everything(self, backend, tmp_path, monkeypatch):
         other = "lister"
         _store(backend, "pages.json", action=UPSTREAM)
