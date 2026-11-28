@@ -455,6 +455,22 @@ class TestTheDispositionsOfAFileWhoseInputIsGone:
 
         assert _disposed(backend) == ["__node__", "p1"]
 
+    def test_a_walk_that_lost_a_file_keeps_the_rowless_dispositions(self, backend, tmp_path):
+        """The lost file's records were never found staged, but they may still be there."""
+        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+        backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
+        backend._write_target_raw(ACTION, "broken.json", [_row("b1")])
+        for record, disposition in [("g1", "success"), ("f1", "filtered"), ("p1", "success")]:
+            backend.set_disposition(ACTION, record, disposition)
+        backend.note_staged_records(ACTION, ["p1"])
+
+        process_files(
+            _runner(backend, fail=("broken.json",)),
+            _params([_staged(tmp_path, "pages.json", "broken.json")]),
+        )
+
+        assert _disposed(backend) == ["f1", "p1"]
+
     def test_without_the_input_a_rowless_record_keeps_its_disposition(self, backend, tmp_path):
         """Nothing then tells a record that left the input from one a kept file filtered."""
         backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
