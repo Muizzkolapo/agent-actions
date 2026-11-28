@@ -95,3 +95,60 @@ def test_a_delete_that_fails_only_warns(agent_folder, backend, monkeypatch, capl
 
     assert backend.list_target_files(MERGE) == ["gone.json", "pages.json"]
     assert "database is locked" in caplog.text
+
+
+def _disposed(backend):
+    return sorted(row["record_id"] for row in backend.get_disposition(MERGE, snapshots=False))
+
+
+def _merge_disposed(backend):
+    for record, disposition in [
+        ("sg-001", "success"),
+        ("gone.json", "success"),
+        ("gamma", "filtered"),
+        ("__node__", "skipped"),
+    ]:
+        backend.set_disposition(MERGE, record, disposition)
+
+
+class TestTheDispositionsOfAFileNoVersionHolds:
+    """The merge's input is its versions: a record none of them holds any more is gone (1944)."""
+
+    def test_a_record_no_version_holds_loses_its_disposition(self, agent_folder, backend):
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "sg-001"]
+
+    def test_a_repair_forgets_no_disposition(self, agent_folder, backend):
+        """A repair touches only the records it named."""
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        VersionOutputCorrelator(agent_folder, storage_backend=backend).prepare_correlated_input(
+            MERGE, SOURCES, 2, repairing=True
+        )
+
+        assert backend.list_target_files(MERGE) == ["pages.json"]
+        assert _disposed(backend) == ["__node__", "gamma", "gone.json", "sg-001"]
+
+    def test_a_version_read_lost_forgets_no_disposition(self, agent_folder, backend, monkeypatch):
+        """A version file lost between listing and reading may hold a record not seen."""
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+        read = VersionOutputCorrelator._versions_of_file
+
+        def losing(self, relative_path, version_agents, lost):
+            lost.append("scorer_2")
+            return read(self, relative_path, version_agents, lost)
+
+        monkeypatch.setattr(VersionOutputCorrelator, "_versions_of_file", losing)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "gamma", "gone.json", "sg-001"]
