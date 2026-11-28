@@ -309,6 +309,8 @@ class VersionOutputCorrelator:
     def _identities_of(self, sources: list[str]) -> set[str] | None:
         """Every record the stored rows of *sources* hold; None when one cannot be read."""
         backend = self.storage_backend
+        if backend is None:
+            return None
         try:
             return {
                 guid
