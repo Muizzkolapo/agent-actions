@@ -145,3 +145,42 @@ class TestParallelCorrelationIsolation:
         # One call got the merged input, the other got None — regardless of order
         assert _MERGED in overrides
         assert None in overrides
+
+
+def _merge_params():
+    return ActionRunParams(
+        action_name="merge_code_alternatives",
+        action_idx=4,
+        action_config={},
+        is_last_action=False,
+        start_time=datetime.now(),
+    )
+
+
+class TestTheMergeIsToldWhetherARepairRuns:
+    """A repair keeps the merge's records it did not name (1944)."""
+
+    @pytest.mark.parametrize(
+        ("retried", "repairing"), [(frozenset(), False), (frozenset({"sg-001"}), True)]
+    )
+    def test_the_run(self, executor, mock_deps, retried, repairing):
+        mock_deps.action_runner.retried_records = retried
+        mock_deps.output_manager.resolve_correlated_input.return_value = None
+
+        executor._execute_action_run(_merge_params())
+
+        resolve = mock_deps.output_manager.resolve_correlated_input
+        assert resolve.call_args.kwargs == {"repairing": repairing}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("retried", "repairing"), [(frozenset(), False), (frozenset({"sg-001"}), True)]
+    )
+    async def test_the_async_run(self, executor, mock_deps, retried, repairing):
+        mock_deps.action_runner.retried_records = retried
+        mock_deps.output_manager.resolve_correlated_input.return_value = None
+
+        await executor._execute_action_run_async(_merge_params())
+
+        resolve = mock_deps.output_manager.resolve_correlated_input
+        assert resolve.call_args.kwargs == {"repairing": repairing}

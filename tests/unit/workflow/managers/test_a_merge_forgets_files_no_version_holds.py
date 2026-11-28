@@ -167,3 +167,27 @@ class TestTheDispositionsOfAFileNoVersionHolds:
         )
 
         assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
+
+    def test_a_record_one_version_alone_holds_stays(self, agent_folder, backend):
+        """The other version filtered it: every version's rows are input."""
+        backend._write_target_raw(SOURCES[0], "pages.json", [])
+        backend._write_target_raw(SOURCES[1], "pages.json", [_version(SOURCES[1])])
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "sg-001"]
+
+    def test_the_input_a_version_expanded_is_held(self, agent_folder, backend):
+        """An expanded row carries its input's identity as its parent."""
+        for source in SOURCES:
+            backend._write_target_raw(
+                source, "pages.json", [{**_version(source), "parent_source_guid": "gamma"}]
+            )
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
