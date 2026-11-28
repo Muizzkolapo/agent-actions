@@ -79,7 +79,7 @@ class TestParallelCorrelationIsolation:
     def test_each_action_gets_its_own_override(self, executor, mock_deps):
         """Consumer and non-consumer executed sequentially get independent overrides."""
 
-        def resolve_side_effect(idx):
+        def resolve_side_effect(idx, **_kwargs):
             if idx == 4:  # merge_code_alternatives
                 return _MERGED
             return None  # pick_code_pattern
@@ -112,7 +112,7 @@ class TestParallelCorrelationIsolation:
     async def test_async_parallel_no_bleed(self, executor, mock_deps):
         """Async parallel execution: each task gets its own correlated input."""
 
-        def resolve_side_effect(idx):
+        def resolve_side_effect(idx, **_kwargs):
             if idx == 4:
                 return _MERGED
             return None

@@ -234,7 +234,7 @@ def test_a_file_is_let_go_before_the_next_is_read(tmp_path):
         }
     )
     correlator = VersionOutputCorrelator(tmp_path, storage_backend=backend)
-    correlator._forget_files_no_version_holds = lambda *args: None  # type: ignore[method-assign]
+    correlator._forget_files_no_version_holds = lambda *args, **kwargs: None  # type: ignore[method-assign]
 
     correlated = correlator.prepare_correlated_input(MERGE, SOURCES, 2)
     checked = backend.alive_at_read
