@@ -404,6 +404,57 @@ class TestTheDispositionsOfAFileWhoseInputIsGone:
         assert _held(backend) == ["pages.json"]
         assert _disposed(backend) == ["moved"]
 
+    def test_a_filtered_record_its_context_map_names_is_forgotten(self, backend, tmp_path):
+        """A record the guard filtered holds no row; its batch's context map names it."""
+        from agent_actions.llm.batch.infrastructure.context import BatchContextManager
+
+        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+        backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
+        BatchContextManager.save_batch_context_map(
+            backend,
+            ACTION,
+            {"c1": {"source_guid": "g1"}, "c2": {"source_guid": "f1"}},
+            "gone.json",
+        )
+        for record, disposition in [("g1", "success"), ("f1", "filtered"), ("p1", "success")]:
+            backend.set_disposition(ACTION, record, disposition)
+
+        process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
+
+        assert _disposed(backend) == ["p1"]
+
+    def test_a_filtered_record_a_kept_context_map_names_stays(self, backend, tmp_path):
+        """It moved to a kept file, whose batch filtered it too: still no row holds it."""
+        from agent_actions.llm.batch.infrastructure.context import BatchContextManager
+
+        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+        backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
+        BatchContextManager.save_batch_context_map(
+            backend, ACTION, {"c1": {"source_guid": "f1"}}, "gone.json"
+        )
+        BatchContextManager.save_batch_context_map(
+            backend,
+            ACTION,
+            {"c1": {"source_guid": "p1"}, "c2": {"source_guid": "f1"}},
+            "pages.json",
+        )
+        backend.set_disposition(ACTION, "f1", "filtered")
+
+        process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
+
+        assert _disposed(backend) == ["f1"]
+
+    def test_a_kept_context_map_that_cannot_be_read_clears_nothing(self, backend, tmp_path):
+        """It might name a record of the gone file that moved there."""
+        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+        backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
+        backend.save_metadata(f"batch_context:{ACTION}:pages.json#parts", "not json")
+        backend.set_disposition(ACTION, "g1", "success")
+
+        process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
+
+        assert _disposed(backend) == ["g1"]
+
     def test_a_record_still_deferred_keeps_its_disposition(self, backend, tmp_path):
         """It moved to a file whose batch is out, so no kept row holds it yet."""
         backend._write_target_raw(ACTION, "gone.json", [_row("moved")])
