@@ -82,6 +82,7 @@ or a CI job can read the code. It does not have to read the text that the comman
 | `3` | Finished with failures | The workflow finished, but an action holds a record with the disposition `failed` or `exhausted`. The command names these actions. [`agac dispositions --quarantined`](./dispositions) lists the records, and [`agac retry`](./retry) repairs them |
 | `4` | Paused | A batch is open, or the run stopped before every action ended. Run the workflow again to continue. For a batch, you can also use `--wait` |
 | `5` | Quota or billing stop | A provider answered that the quota or the credit of the account is at its limit. The run stopped and failed nothing. Add credits. Then run the workflow again. See [When the quota of a provider is at its limit](#quota-stop) |
+| `75` | Run in progress | Another command of the workflow holds its [run lock](#concurrent-runs). Nothing ran, and the output says `Another run of workflow '<workflow>' is in progress`. Run the command again after that command ends |
 | `130` | Interrupted | The user stopped the command (Ctrl+C). The batch jobs stay open |
 
 The code comes from the statuses of the actions in `agent_io/.agent_status.json`, which
@@ -546,7 +547,10 @@ If your workflow has many parallel actions and you get rate limit errors, consid
 ## Concurrent Runs {/* #concurrent-runs */}
 
 A run holds a lock on `agent_io/store/<workflow>.db.lock` until the run exits. A second
-`agac run` or `agac retry` of the same workflow exits 1 before it loads anything:
+`agac run` or `agac retry` of the same workflow exits 75 before it loads anything. So do
+`agac retry --filter`, `agac export`, `agac clean` and `agac knowledge build`, which take the same lock. A script
+can match the exit code 75, or the line `Another run of workflow '<workflow>' is in progress`, and run
+the command again later:
 
 ```
 Problem: RunInProgressError: Another run of workflow 'ql_trace_probe' is in progress (pid 48211). Wait for it to finish or stop it, then run again.

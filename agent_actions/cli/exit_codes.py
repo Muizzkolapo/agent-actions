@@ -14,6 +14,8 @@ EXIT_FAILED = 1
 EXIT_RECORD_FAILURES = 3
 EXIT_PAUSED = 4
 EXIT_QUOTA_STOP = 5
+# EX_TEMPFAIL: another command of the workflow holds its run lock, so nothing ran.
+EXIT_RUN_IN_PROGRESS = 75
 
 
 class RunOutcome(str, Enum):

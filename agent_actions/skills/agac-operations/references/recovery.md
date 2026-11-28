@@ -73,6 +73,7 @@ Do not run the expensive action again. Add a tool action that rebuilds the field
 | Crash, reboot, kill of the process | Every finished action. A submitted batch stays open at the provider | Run the same command again. agent-actions finds the open batch by its stored id and collects it |
 | Out of memory or out of disk | The same, if the store write finished | Free memory or disk, then run again. Check the store with `sqlite3 <store> "pragma quick_check;"` if the disk was full during a write |
 | Quota or credit used up (exit code 5) | Every finished record | Add credit, then run again |
+| Another command of the workflow holds its run lock (exit code 75) | Everything: nothing ran | Wait for that command to end, then run again |
 
 Do not submit a provider batch by hand for a paused run. agent-actions does not know its id, so it never collects the results, and you pay twice.
 
