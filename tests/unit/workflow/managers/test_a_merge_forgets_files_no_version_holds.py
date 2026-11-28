@@ -95,3 +95,99 @@ def test_a_delete_that_fails_only_warns(agent_folder, backend, monkeypatch, capl
 
     assert backend.list_target_files(MERGE) == ["gone.json", "pages.json"]
     assert "database is locked" in caplog.text
+
+
+def _disposed(backend):
+    return sorted(row["record_id"] for row in backend.get_disposition(MERGE, snapshots=False))
+
+
+def _merge_disposed(backend):
+    for record, disposition in [
+        ("sg-001", "success"),
+        ("gone.json", "success"),
+        ("gamma", "filtered"),
+        ("__node__", "skipped"),
+    ]:
+        backend.set_disposition(MERGE, record, disposition)
+
+
+class TestTheDispositionsOfAFileNoVersionHolds:
+    """The merge's input is its versions: a record none of them holds any more is gone (1944)."""
+
+    def test_a_record_no_version_holds_loses_its_disposition(self, agent_folder, backend):
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "sg-001"]
+
+    def test_a_repair_forgets_only_the_records_of_the_gone_file(self, agent_folder, backend):
+        """Its rows go anyway; a record with no row may be one the repair did not reach."""
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        VersionOutputCorrelator(agent_folder, storage_backend=backend).prepare_correlated_input(
+            MERGE, SOURCES, 2, repairing=True
+        )
+
+        assert backend.list_target_files(MERGE) == ["pages.json"]
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
+
+    def test_a_version_read_lost_forgets_only_the_records_of_the_gone_file(
+        self, agent_folder, backend, monkeypatch
+    ):
+        """A version file lost between listing and reading may hold a record not seen."""
+        _versions_hold(backend, "pages.json")
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+        read = VersionOutputCorrelator._versions_of_file
+
+        def losing(self, relative_path, version_agents, lost):
+            lost.append("scorer_2")
+            return read(self, relative_path, version_agents, lost)
+
+        monkeypatch.setattr(VersionOutputCorrelator, "_versions_of_file", losing)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
+
+    def test_a_record_a_dependency_beside_the_versions_holds_stays(self, agent_folder, backend):
+        """The merge pairs that dependency's records with the versions: they are input too."""
+        _versions_hold(backend, "pages.json")
+        backend._write_target_raw("dup", "pages.json", [{"source_guid": "gamma", **LIFECYCLE}])
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        VersionOutputCorrelator(agent_folder, storage_backend=backend).prepare_correlated_input(
+            MERGE, SOURCES, 2, besides_versions=["dup"]
+        )
+
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
+
+    def test_a_record_one_version_alone_holds_stays(self, agent_folder, backend):
+        """The other version filtered it: every version's rows are input."""
+        backend._write_target_raw(SOURCES[0], "pages.json", [])
+        backend._write_target_raw(SOURCES[1], "pages.json", [_version(SOURCES[1])])
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "sg-001"]
+
+    def test_the_input_a_version_expanded_is_held(self, agent_folder, backend):
+        """An expanded row carries its input's identity as its parent."""
+        for source in SOURCES:
+            backend._write_target_raw(
+                source, "pages.json", [{**_version(source), "parent_source_guid": "gamma"}]
+            )
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        _correlate(agent_folder, backend)
+
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]

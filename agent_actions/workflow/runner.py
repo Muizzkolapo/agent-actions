@@ -21,7 +21,7 @@ from agent_actions.input.loaders.data_source import (
     is_api_data_source,
     resolve_start_node_data_source,
 )
-from agent_actions.prompt.context.scope_inference import expand_version_base_names
+from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
 from agent_actions.utils.file_handler import FileHandler
 from agent_actions.workflow.runner_file_processing import (
     process_files as _process_files,
@@ -232,22 +232,9 @@ class ActionRunner:
         The merge pairs their records with the merged versions as a fan-in pairs its
         branches, so a namespace it observes from one of them reaches it.
         """
-        consumption = action_config.get("version_consumption_config") or {}
-        source = consumption.get("source")
-        workflow_actions = list(self.execution_order or self.action_configs or [])
-        versions = (
-            {source, *expand_version_base_names([source], workflow_actions)} if source else set()
+        others = dependencies_besides_versions(
+            action_config, agent_name, list(self.execution_order or self.action_configs or [])
         )
-        declared = action_config.get("dependencies") or []
-        if isinstance(declared, str):
-            declared = [declared]
-        others = [
-            dep
-            for dep in expand_version_base_names(
-                [dep for dep in declared if dep not in versions], workflow_actions
-            )
-            if dep not in versions and dep != agent_name
-        ]
         if not others:
             return []
         return self._resolve_dependency_directories(agent_folder, others, agent_name)

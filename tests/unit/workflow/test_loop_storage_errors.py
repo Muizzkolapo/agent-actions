@@ -29,7 +29,7 @@ def _row(guid: str) -> dict:
 @pytest.fixture
 def loop_manager():
     mgr = VersionOutputCorrelator(Path("/tmp/agent_io"), storage_backend=MagicMock())
-    mgr._forget_files_no_version_holds = lambda *args: None  # type: ignore[method-assign]
+    mgr._forget_files_no_version_holds = lambda *args, **kwargs: None  # type: ignore[method-assign]
     return mgr
 
 

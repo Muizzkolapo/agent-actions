@@ -2822,7 +2822,10 @@ class ActionExecutor:
 
         try:
             corpus = self._index_action_corpus(params)
-            correlated_input = self.deps.output_manager.resolve_correlated_input(params.action_idx)
+            correlated_input = self.deps.output_manager.resolve_correlated_input(
+                params.action_idx,
+                repairing=bool(getattr(self.deps.action_runner, "retried_records", ())),
+            )
             with self._counted(params.action_name) as counts:
                 output_folder = self.deps.action_runner.run_action(
                     params.action_config,
@@ -2857,7 +2860,10 @@ class ActionExecutor:
 
         try:
             corpus = await asyncio.to_thread(self._index_action_corpus, params)
-            correlated_input = self.deps.output_manager.resolve_correlated_input(params.action_idx)
+            correlated_input = self.deps.output_manager.resolve_correlated_input(
+                params.action_idx,
+                repairing=bool(getattr(self.deps.action_runner, "retried_records", ())),
+            )
             with self._counted(params.action_name) as counts:
                 output_folder = await asyncio.to_thread(
                     self.deps.action_runner.run_action,

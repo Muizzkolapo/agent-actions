@@ -79,7 +79,7 @@ class TestParallelCorrelationIsolation:
     def test_each_action_gets_its_own_override(self, executor, mock_deps):
         """Consumer and non-consumer executed sequentially get independent overrides."""
 
-        def resolve_side_effect(idx):
+        def resolve_side_effect(idx, **_kwargs):
             if idx == 4:  # merge_code_alternatives
                 return _MERGED
             return None  # pick_code_pattern
@@ -112,7 +112,7 @@ class TestParallelCorrelationIsolation:
     async def test_async_parallel_no_bleed(self, executor, mock_deps):
         """Async parallel execution: each task gets its own correlated input."""
 
-        def resolve_side_effect(idx):
+        def resolve_side_effect(idx, **_kwargs):
             if idx == 4:
                 return _MERGED
             return None
@@ -145,3 +145,42 @@ class TestParallelCorrelationIsolation:
         # One call got the merged input, the other got None — regardless of order
         assert _MERGED in overrides
         assert None in overrides
+
+
+def _merge_params():
+    return ActionRunParams(
+        action_name="merge_code_alternatives",
+        action_idx=4,
+        action_config={},
+        is_last_action=False,
+        start_time=datetime.now(),
+    )
+
+
+class TestTheMergeIsToldWhetherARepairRuns:
+    """A repair keeps the merge's records it did not name (1944)."""
+
+    @pytest.mark.parametrize(
+        ("retried", "repairing"), [(frozenset(), False), (frozenset({"sg-001"}), True)]
+    )
+    def test_the_run(self, executor, mock_deps, retried, repairing):
+        mock_deps.action_runner.retried_records = retried
+        mock_deps.output_manager.resolve_correlated_input.return_value = None
+
+        executor._execute_action_run(_merge_params())
+
+        resolve = mock_deps.output_manager.resolve_correlated_input
+        assert resolve.call_args.kwargs == {"repairing": repairing}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("retried", "repairing"), [(frozenset(), False), (frozenset({"sg-001"}), True)]
+    )
+    async def test_the_async_run(self, executor, mock_deps, retried, repairing):
+        mock_deps.action_runner.retried_records = retried
+        mock_deps.output_manager.resolve_correlated_input.return_value = None
+
+        await executor._execute_action_run_async(_merge_params())
+
+        resolve = mock_deps.output_manager.resolve_correlated_input
+        assert resolve.call_args.kwargs == {"repairing": repairing}

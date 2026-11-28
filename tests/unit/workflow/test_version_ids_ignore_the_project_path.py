@@ -53,7 +53,7 @@ class _Backend:
 
 def _correlate(caplog, outputs: dict[str, list[dict]]) -> list[dict]:
     correlator = VersionOutputCorrelator(agent_folder=None, storage_backend=_Backend(outputs))
-    correlator._forget_files_no_version_holds = lambda *args: None
+    correlator._forget_files_no_version_holds = lambda *args, **kwargs: None
     with caplog.at_level(logging.WARNING):
         return correlator.prepare_correlated_input("merge", ["vote_1", "vote_2"], 0)["items.json"]
 

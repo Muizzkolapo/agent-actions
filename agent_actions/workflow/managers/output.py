@@ -178,7 +178,9 @@ class ActionOutputManager:
                 )
         return outputs, list(target_files)
 
-    def resolve_correlated_input(self, idx: int) -> Optional["CorrelatedInput"]:
+    def resolve_correlated_input(
+        self, idx: int, *, repairing: bool = False
+    ) -> Optional["CorrelatedInput"]:
         """Return a version consumer's merged input by file path, or None for any other action.
 
         Safe for parallel execution — the caller passes the returned input to
@@ -205,8 +207,15 @@ class ActionOutputManager:
         # prepare_correlated_input returns the merged input, or raises
         # AllVersionsFilteredError (every source empty → executor cascade-skips)
         # or ConfigurationError (correlation/storage fault).
+        from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
+
+        besides = dependencies_besides_versions(
+            self.action_configs.get(current_agent) or {},
+            current_agent,
+            list(self.execution_order or self.action_configs or []),
+        )
         correlated: CorrelatedInput = self.version_correlator.prepare_correlated_input(
-            current_agent, version_sources, idx
+            current_agent, version_sources, idx, repairing=repairing, besides_versions=besides
         )
         logger.debug(
             "Correlated input for %s from %d version sources (pattern: %s)",

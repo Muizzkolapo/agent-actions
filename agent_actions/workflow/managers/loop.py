@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -170,7 +170,13 @@ class VersionOutputCorrelator:
         return merged, split
 
     def prepare_correlated_input(
-        self, agent_name: str, version_sources: list[str], _current_idx: int
+        self,
+        agent_name: str,
+        version_sources: list[str],
+        _current_idx: int,
+        *,
+        repairing: bool = False,
+        besides_versions: Sequence[str] = (),
     ) -> CorrelatedInput:
         """Return the merged input of each file a version source lists, by its path.
 
@@ -218,7 +224,15 @@ class VersionOutputCorrelator:
             self.split_records = split_records
             if self.split_records:
                 _warn_of_versions_merged_apart(agent_name, version_sources, self.split_records)
-            self._forget_files_no_version_holds(agent_name, version_sources)
+            # A repair touches only the records it named, and a version file lost on
+            # the way may hold a record this pass did not see: then only the records the
+            # gone files held go, as after a walk that lost a file.
+            self._forget_files_no_version_holds(
+                agent_name,
+                version_sources,
+                besides_versions,
+                judge_by_the_input=not (repairing or lost),
+            )
             # A version that holds no row in any file names no file of the input.
             versions_of = {
                 path: kept
@@ -251,12 +265,22 @@ class VersionOutputCorrelator:
         except Exception as e:
             raise _correlation_failed(agent_name, version_agents, e) from e
 
-    def _forget_files_no_version_holds(self, agent_name: str, version_sources: list[str]) -> None:
+    def _forget_files_no_version_holds(
+        self,
+        agent_name: str,
+        version_sources: list[str],
+        besides_versions: Sequence[str] = (),
+        *,
+        judge_by_the_input: bool = False,
+    ) -> None:
         """Delete the merge's stored files that no version source lists: their input is gone.
 
         Under a file limit and a repair too, where the walk does not delete what its
         input no longer holds: every version file is listed, so a file none lists is
-        gone, not unopened. A failure only warns.
+        gone, not unopened. The records those files held lose their dispositions and
+        checkpoints too, and with *judge_by_the_input* every record of the merge no longer
+        in its versions or in the dependencies read beside them (*besides_versions*), whose
+        rows a merged record takes its identity from. A failure only warns.
         """
         from agent_actions.workflow.runner_file_processing import forget_files_of_inputs_gone
 
@@ -269,11 +293,39 @@ class VersionOutputCorrelator:
             }
             gone = [name for name in backend.list_target_files(agent_name) if name not in listed]
             if gone:
-                forget_files_of_inputs_gone(backend, agent_name, gone)
+                inputs = (
+                    self._identities_of([*version_sources, *besides_versions])
+                    if judge_by_the_input
+                    else None
+                )
+                forget_files_of_inputs_gone(
+                    backend, agent_name, gone, forget_their_records=True, inputs=inputs
+                )
         except Exception as e:
             logger.warning(
                 "Could not delete what '%s' stores for input that is gone: %s", agent_name, e
             )
+
+    def _identities_of(self, sources: list[str]) -> set[str] | None:
+        """Every record the stored rows of *sources* hold; None when one cannot be read."""
+        backend = self.storage_backend
+        if backend is None:
+            return None
+        try:
+            return {
+                guid
+                for source in sources
+                for identity in backend.target_row_identities(source)
+                for guid in identity
+                if guid
+            }
+        except Exception as e:
+            logger.warning(
+                "Could not read the input of the merge, so only the records of the files "
+                "that are gone lose their dispositions: %s",
+                e,
+            )
+            return None
 
     def _build_correlation_groups(
         self, version_outputs: dict[str, list[dict[str, Any]]]
