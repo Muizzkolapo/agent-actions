@@ -123,8 +123,8 @@ class TestTheDispositionsOfAFileNoVersionHolds:
 
         assert _disposed(backend) == ["__node__", "sg-001"]
 
-    def test_a_repair_forgets_no_disposition(self, agent_folder, backend):
-        """A repair touches only the records it named."""
+    def test_a_repair_forgets_only_the_records_of_the_gone_file(self, agent_folder, backend):
+        """Its rows go anyway; a record with no row may be one the repair did not reach."""
         _versions_hold(backend, "pages.json")
         _merge_holds(backend, "gone.json", "pages.json")
         _merge_disposed(backend)
@@ -134,9 +134,11 @@ class TestTheDispositionsOfAFileNoVersionHolds:
         )
 
         assert backend.list_target_files(MERGE) == ["pages.json"]
-        assert _disposed(backend) == ["__node__", "gamma", "gone.json", "sg-001"]
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
 
-    def test_a_version_read_lost_forgets_no_disposition(self, agent_folder, backend, monkeypatch):
+    def test_a_version_read_lost_forgets_only_the_records_of_the_gone_file(
+        self, agent_folder, backend, monkeypatch
+    ):
         """A version file lost between listing and reading may hold a record not seen."""
         _versions_hold(backend, "pages.json")
         _merge_holds(backend, "gone.json", "pages.json")
@@ -151,4 +153,17 @@ class TestTheDispositionsOfAFileNoVersionHolds:
 
         _correlate(agent_folder, backend)
 
-        assert _disposed(backend) == ["__node__", "gamma", "gone.json", "sg-001"]
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
+
+    def test_a_record_a_dependency_beside_the_versions_holds_stays(self, agent_folder, backend):
+        """The merge pairs that dependency's records with the versions: they are input too."""
+        _versions_hold(backend, "pages.json")
+        backend._write_target_raw("dup", "pages.json", [{"source_guid": "gamma", **LIFECYCLE}])
+        _merge_holds(backend, "gone.json", "pages.json")
+        _merge_disposed(backend)
+
+        VersionOutputCorrelator(agent_folder, storage_backend=backend).prepare_correlated_input(
+            MERGE, SOURCES, 2, besides_versions=["dup"]
+        )
+
+        assert _disposed(backend) == ["__node__", "gamma", "sg-001"]
