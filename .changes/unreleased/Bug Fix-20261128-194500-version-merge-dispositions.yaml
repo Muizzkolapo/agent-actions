@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'A version merge no longer keeps the dispositions of records that no version holds any more after their staged file is gone. It deleted the gone file''s rows but kept its records'' dispositions, so it counted them and `agac retry` could name them. A repair, or a run that lost a version read, still forgets no disposition (#1944).'
+time: 2026-11-28T19:45:00Z

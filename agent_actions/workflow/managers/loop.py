@@ -170,7 +170,12 @@ class VersionOutputCorrelator:
         return merged, split
 
     def prepare_correlated_input(
-        self, agent_name: str, version_sources: list[str], _current_idx: int
+        self,
+        agent_name: str,
+        version_sources: list[str],
+        _current_idx: int,
+        *,
+        repairing: bool = False,
     ) -> CorrelatedInput:
         """Return the merged input of each file a version source lists, by its path.
 
@@ -218,7 +223,11 @@ class VersionOutputCorrelator:
             self.split_records = split_records
             if self.split_records:
                 _warn_of_versions_merged_apart(agent_name, version_sources, self.split_records)
-            self._forget_files_no_version_holds(agent_name, version_sources)
+            # A repair touches only the records it named, and a version file lost on
+            # the way may hold a record this pass did not see.
+            self._forget_files_no_version_holds(
+                agent_name, version_sources, forget_their_records=not (repairing or lost)
+            )
             # A version that holds no row in any file names no file of the input.
             versions_of = {
                 path: kept
@@ -251,12 +260,16 @@ class VersionOutputCorrelator:
         except Exception as e:
             raise _correlation_failed(agent_name, version_agents, e) from e
 
-    def _forget_files_no_version_holds(self, agent_name: str, version_sources: list[str]) -> None:
+    def _forget_files_no_version_holds(
+        self, agent_name: str, version_sources: list[str], *, forget_their_records: bool
+    ) -> None:
         """Delete the merge's stored files that no version source lists: their input is gone.
 
         Under a file limit and a repair too, where the walk does not delete what its
         input no longer holds: every version file is listed, so a file none lists is
-        gone, not unopened. A failure only warns.
+        gone, not unopened. With *forget_their_records*, the merge's records no version
+        holds any more lose their dispositions and checkpoints too: a merged record
+        takes its version rows' identity. A failure only warns.
         """
         from agent_actions.workflow.runner_file_processing import forget_files_of_inputs_gone
 
@@ -269,7 +282,24 @@ class VersionOutputCorrelator:
             }
             gone = [name for name in backend.list_target_files(agent_name) if name not in listed]
             if gone:
-                forget_files_of_inputs_gone(backend, agent_name, gone)
+                inputs = (
+                    {
+                        guid
+                        for source in version_sources
+                        for identity in backend.target_row_identities(source)
+                        for guid in identity
+                        if guid
+                    }
+                    if forget_their_records
+                    else None
+                )
+                forget_files_of_inputs_gone(
+                    backend,
+                    agent_name,
+                    gone,
+                    forget_their_records=forget_their_records,
+                    inputs=inputs,
+                )
         except Exception as e:
             logger.warning(
                 "Could not delete what '%s' stores for input that is gone: %s", agent_name, e
