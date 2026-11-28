@@ -27,8 +27,10 @@ from agent_actions.cli.cli_decorators import (
     workflow_option,
 )
 from agent_actions.cli.dispositions import COUNT_KEYS as DISPOSITION_COUNTS
-from agent_actions.cli.exit_codes import EXIT_CODES
+from agent_actions.cli.exit_codes import EXIT_CODES, EXIT_RUN_IN_PROGRESS
 from agent_actions.config import sandbox as sandbox_state
+from agent_actions.errors import RunInProgressError
+from agent_actions.logging.errors import format_user_error
 from agent_actions.workflow.managers.state import ActionStatus
 
 logger = logging.getLogger(__name__)
@@ -243,7 +245,6 @@ def run_in_sandbox(
     from agent_actions.cli.exit_codes import EXIT_FAILED, EXIT_SUCCESS
     from agent_actions.cli.run import RunCommand
     from agent_actions.errors import AgentActionsError
-    from agent_actions.logging.errors import format_user_error
 
     args = RunCommandArgs(
         agent=workflow,
@@ -274,6 +275,9 @@ def run_in_sandbox(
         if stop.code is None:
             return EXIT_SUCCESS
         return stop.code if isinstance(stop.code, int) else EXIT_FAILED
+    except RunInProgressError:
+        # The check checked nothing: the caller tells this apart by its exit code.
+        raise
     except AgentActionsError as error:
         if not getattr(error, "_already_displayed", False):
             message = format_user_error(error, {"command": "sandbox check"})
@@ -461,7 +465,8 @@ def check(
     \b
     Exit codes: 0 every expectation holds, 1 one or more do not hold or the
     run wrote no result, 2 the expectations file is missing or not valid or
-    the check could not run, 130 interrupted.
+    the check could not run, 75 another command of the workflow holds its run
+    lock, 130 interrupted.
 
     \b
     Examples:
@@ -478,6 +483,9 @@ def check(
         raise SystemExit(EXIT_NOT_CHECKED) from None
     try:
         actual, actions = run_and_read(workflow, project_root, user_code, execution_mode)
+    except RunInProgressError as error:
+        click.echo(f"Error: {format_user_error(error, {'command': 'sandbox check'})}", err=True)
+        raise SystemExit(EXIT_RUN_IN_PROGRESS) from None
     except Exception as error:
         logger.debug("sandbox check could not run", exc_info=True)
         click.echo(

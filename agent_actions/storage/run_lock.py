@@ -41,8 +41,8 @@ def hold_run_lock(io_dir: Path, workflow_name: str) -> Iterator[None]:
                     "workflow": workflow_name,
                     "lock_file": str(path),
                     "pid": pid,
-                    "hint": "Nothing ran (exit code 75). Run the command again once the other "
-                    "command of this workflow has ended.",
+                    "hint": "Run the command again once the other command of this workflow "
+                    "has ended.",
                 },
             ) from None
         try:
