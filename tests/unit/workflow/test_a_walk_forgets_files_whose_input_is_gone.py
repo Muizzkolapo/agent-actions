@@ -423,8 +423,8 @@ class TestTheDispositionsOfAFileWhoseInputIsGone:
 
         assert _disposed(backend) == ["p1"]
 
-    def test_a_filtered_record_a_kept_context_map_names_stays(self, backend, tmp_path):
-        """It moved to a kept file, whose batch filtered it too: still no row holds it."""
+    def test_a_filtered_record_still_in_the_input_keeps_its_disposition(self, backend, tmp_path):
+        """It moved to a kept file whose guard filtered it too: no row, no new map."""
         from agent_actions.llm.batch.infrastructure.context import BatchContextManager
 
         backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
@@ -432,28 +432,39 @@ class TestTheDispositionsOfAFileWhoseInputIsGone:
         BatchContextManager.save_batch_context_map(
             backend, ACTION, {"c1": {"source_guid": "f1"}}, "gone.json"
         )
-        BatchContextManager.save_batch_context_map(
-            backend,
-            ACTION,
-            {"c1": {"source_guid": "p1"}, "c2": {"source_guid": "f1"}},
-            "pages.json",
-        )
         backend.set_disposition(ACTION, "f1", "filtered")
+        backend.note_staged_records(ACTION, ["p1", "f1"])
 
         process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
 
         assert _disposed(backend) == ["f1"]
 
-    def test_a_kept_context_map_that_cannot_be_read_clears_nothing(self, backend, tmp_path):
-        """It might name a record of the gone file that moved there."""
-        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+    def test_a_rowless_record_no_longer_in_the_input_is_forgotten(self, backend, tmp_path):
+        """Every record of its file was filtered: no batch went, so no context map names it."""
+        backend._write_target_raw(ACTION, "gone.json", [])
         backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
-        backend.save_metadata(f"batch_context:{ACTION}:pages.json#parts", "not json")
-        backend.set_disposition(ACTION, "g1", "success")
+        for record, disposition in [
+            ("f1", "filtered"),
+            ("p1", "success"),
+            ("__node__", "skipped"),
+        ]:
+            backend.set_disposition(ACTION, record, disposition)
+        backend.note_staged_records(ACTION, ["p1"])
 
         process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
 
-        assert _disposed(backend) == ["g1"]
+        assert _disposed(backend) == ["__node__", "p1"]
+
+    def test_without_the_input_a_rowless_record_keeps_its_disposition(self, backend, tmp_path):
+        """Nothing then tells a record that left the input from one a kept file filtered."""
+        backend._write_target_raw(ACTION, "gone.json", [_row("g1")])
+        backend._write_target_raw(ACTION, "pages.json", [_row("p1")])
+        for record, disposition in [("g1", "success"), ("f1", "filtered"), ("p1", "success")]:
+            backend.set_disposition(ACTION, record, disposition)
+
+        process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
+
+        assert _disposed(backend) == ["f1", "p1"]
 
     def test_a_record_still_deferred_keeps_its_disposition(self, backend, tmp_path):
         """It moved to a file whose batch is out, so no kept row holds it yet."""

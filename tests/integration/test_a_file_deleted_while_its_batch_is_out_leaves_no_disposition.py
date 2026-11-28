@@ -56,9 +56,8 @@ def test_no_action_keeps_a_disposition_for_a_record_of_the_deleted_file(tmp_path
         assert _disposed(root, action) == _records(root, action), action
 
 
-def test_a_record_the_guard_filtered_in_the_deleted_file_keeps_no_disposition(tmp_path):
-    """A filtered record holds no row; its batch's context map is what names it (#1941)."""
-    root = _project(tmp_path, "tag_after_a_tool")
+def _with_a_guard(root):
+    """tag filters a record whose n is 5."""
     config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(
         config.read_text().replace(
@@ -66,13 +65,46 @@ def test_a_record_the_guard_filtered_in_the_deleted_file_keeps_no_disposition(tm
             "    prompt: $bat.Tag\n    guard: { condition: 'step1.n != 5', on_false: filter }\n",
         )
     )
-    _stage(root, "b.json", [{"id": "b1", "n": 3}, {"id": "b2", "n": 5}])
+
+
+def _staging(root):
+    return root / "agent_workflow" / WORKFLOW / "agent_io" / "staging"
+
+
+@pytest.mark.parametrize(
+    "b_records",
+    [[{"id": "b1", "n": 3}, {"id": "b2", "n": 5}], [{"id": "b2", "n": 5}]],
+    ids=["one-filtered", "all-filtered"],
+)
+def test_a_record_the_guard_filtered_in_the_deleted_file_keeps_no_disposition(tmp_path, b_records):
+    """A filtered record holds no row: its file's context map names it, or nothing does
+    when every record of the file was filtered and no batch went (#1941)."""
+    root = _project(tmp_path, "tag_after_a_tool")
+    _with_a_guard(root)
+    _stage(root, "b.json", b_records)
     code, output = _run(root)
     assert code == 4, output
     assert len(_disposed(root, "tag", "filtered")) == 1, "the premise: tag filtered b2"
-    (root / "agent_workflow" / WORKFLOW / "agent_io" / "staging" / "b.json").unlink()
+    (_staging(root) / "b.json").unlink()
 
     assert _collect(root)[-1] == 0
 
     for action in _actions(root):
         assert _disposed(root, action) == _records(root, action), action
+
+
+def test_a_filtered_record_that_moved_to_a_kept_file_keeps_its_disposition(tmp_path):
+    """The kept file's guard filters it again, and no batch goes for it."""
+    root = _project(tmp_path, "tag_after_a_tool")
+    _with_a_guard(root)
+    _stage(root, "b.json", [{"id": "b1", "n": 3}, {"id": "b2", "n": 5}])
+    code, output = _run(root)
+    assert code == 4, output
+    filtered = _disposed(root, "tag", "filtered")
+    assert len(filtered) == 1, "the premise: tag filtered b2"
+    (_staging(root) / "b.json").unlink()
+    _stage(root, "a.json", [{"id": "a1", "n": 1}, {"id": "a2", "n": 2}, {"id": "b2", "n": 5}])
+
+    assert _collect(root)[-1] == 0
+
+    assert _disposed(root, "tag", "filtered") == filtered
