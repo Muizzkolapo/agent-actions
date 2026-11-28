@@ -37,7 +37,13 @@ def hold_run_lock(io_dir: Path, workflow_name: str) -> Iterator[None]:
             raise RunInProgressError(
                 f"Another run of workflow '{workflow_name}' is in progress{held_by}. "
                 "Wait for it to finish or stop it, then run again.",
-                context={"workflow": workflow_name, "lock_file": str(path), "pid": pid},
+                context={
+                    "workflow": workflow_name,
+                    "lock_file": str(path),
+                    "pid": pid,
+                    "hint": "Run the command again once the other command of this workflow "
+                    "has ended.",
+                },
             ) from None
         try:
             handle.seek(0)

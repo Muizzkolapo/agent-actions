@@ -121,6 +121,29 @@ class TestHandlesUserErrorsExceptionRouting:
         # ClickException formats as "Error: <message>" in output
         assert "config is invalid" in result.output
 
+    @pytest.mark.parametrize(
+        ("error", "code"),
+        [
+            ("RunInProgressError", 75),
+            ("ResourceError", 1),
+            ("DependencyError", 1),
+        ],
+    )
+    def test_only_a_run_lock_refusal_exits_75(self, error, code):
+        """75 tells a caller to try again later; a missing dependency never goes away."""
+        import click
+
+        from agent_actions.errors import resources
+
+        @click.command()
+        @handles_user_errors("test")
+        def failing():
+            raise getattr(resources, error)("Another run of workflow 'w' is in progress")
+
+        result = CliRunner().invoke(failing)
+
+        assert result.exit_code == code
+
     def test_click_exception_passes_through(self):
         """A ClickException raised inside the wrapped function passes through unmodified."""
         import click

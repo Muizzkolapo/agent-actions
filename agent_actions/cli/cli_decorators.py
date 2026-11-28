@@ -7,7 +7,9 @@ from typing import Any
 
 import click
 
+from agent_actions.cli.exit_codes import EXIT_RUN_IN_PROGRESS
 from agent_actions.errors.base import AgentActionsError
+from agent_actions.errors.resources import RunInProgressError
 from agent_actions.utils.project_root import ensure_in_project
 
 # An action the user typed is not the action an error is about.
@@ -26,8 +28,9 @@ def handles_user_errors(command_name: str, **extra_context: Any) -> Callable:
                 raise
             except AgentActionsError as e:
                 # Expected application errors — prettify for CLI
+                code = EXIT_RUN_IN_PROGRESS if isinstance(e, RunInProgressError) else 1
                 if getattr(e, "_already_displayed", False):
-                    raise click.exceptions.Exit(1) from None
+                    raise click.exceptions.Exit(code) from None
                 from agent_actions.logging.errors import format_user_error
 
                 context = {
@@ -36,7 +39,9 @@ def handles_user_errors(command_name: str, **extra_context: Any) -> Callable:
                     **{k: v for k, v in kwargs.items() if k not in _NOT_ERROR_CONTEXT},
                 }
                 error_message = format_user_error(e, context)
-                raise click.ClickException(error_message) from None
+                refusal = click.ClickException(error_message)
+                refusal.exit_code = code
+                raise refusal from None
             except Exception as e:
                 # Unexpected errors (bugs) — preserve traceback for debugging
                 if getattr(e, "_already_displayed", False):

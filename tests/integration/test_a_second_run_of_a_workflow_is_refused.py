@@ -108,7 +108,7 @@ def test_a_run_is_refused_while_another_holds_the_workflow(tmp_path):
         result = _agac(root, "run", "-a", "one_run", "--fresh")
 
     output = _output(result)
-    assert result.returncode == 1, output
+    assert result.returncode == 75, output
     assert (
         "RunInProgressError: Another run of workflow 'one_run' is in progress (pid 48211). "
         "Wait for it to finish or stop it, then run again." in output
@@ -126,7 +126,7 @@ def test_a_retry_is_refused_while_another_holds_the_workflow(tmp_path):
         result = _agac(root, "retry", "-a", "one_run")
 
     output = _output(result)
-    assert result.returncode == 1, output
+    assert result.returncode == 75, output
     assert "Another run of workflow 'one_run' is in progress (pid 48211)" in output, output
 
 
@@ -137,7 +137,7 @@ def test_a_pid_the_lock_file_does_not_hold_is_left_out_of_the_refusal(tmp_path):
         result = _agac(root, "run", "-a", "one_run")
 
     output = _output(result)
-    assert result.returncode == 1, output
+    assert result.returncode == 75, output
     assert "Another run of workflow 'one_run' is in progress. Wait for it" in output, output
 
 
@@ -192,7 +192,7 @@ def test_a_filter_is_refused_while_another_holds_the_workflow(tmp_path):
         )
 
     output = _output(result)
-    assert result.returncode == 1, output
+    assert result.returncode == 75, output
     assert "Another run of workflow 'one_run' is in progress (pid 48211)" in output, output
     assert "Nothing was filtered" not in output, output
 
@@ -236,7 +236,7 @@ def test_a_clean_is_refused_while_another_holds_the_workflow(tmp_path, flags):
         result = _agac(root, "clean", "-a", "one_run", "--force", *flags)
 
     output = _output(result)
-    assert result.returncode == 1, output
+    assert result.returncode == 75, output
     assert "Another run of workflow 'one_run' is in progress (pid 48211)" in output, output
     assert (io_dir / "store" / "one_run.db.lock").exists(), output
     assert (io_dir / "staging" / "rows.json").exists(), output

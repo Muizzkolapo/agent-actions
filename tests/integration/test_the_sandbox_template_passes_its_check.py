@@ -131,7 +131,7 @@ def test_a_workflow_that_does_not_load_fails_the_check(project):
     _assert_no_result_fails(_check(project, "--expected", "f.yml"))
 
 
-def test_a_run_lock_held_by_another_command_fails_the_check(project):
+def test_a_run_lock_held_by_another_command_stops_the_check_with_75(project):
     from agent_actions.storage.run_lock import hold_run_lock
 
     _expect_only_action_values(project)
@@ -141,7 +141,7 @@ def test_a_run_lock_held_by_another_command_fails_the_check(project):
         result = _check(project, "--expected", "f.yml")
 
     assert "is in progress" in result.stderr
-    _assert_no_result_fails(result)
+    assert result.returncode == 75, result.stdout + result.stderr
 
 
 def test_the_exit_code_of_a_run_that_wrote_no_result_is_compared_and_the_check_fails(project):

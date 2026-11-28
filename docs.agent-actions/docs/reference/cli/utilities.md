@@ -165,7 +165,7 @@ agac example install contract_reviewer my_project
 
 The `clean` command removes the working directories of a workflow under `agent_io/`. You must select what to remove with `--target` or `--all`.
 
-If `clean` finds something to remove during a run or a retry of the workflow, it removes nothing. It exits 1 with `Another run of workflow '<workflow>' is in progress` (see [Concurrent runs](./run.md#concurrent-runs)). `clean` holds the same lock from before it asks for confirmation until it finishes. It keeps the lock file. After `--all`, `agent_io/store/` holds only the empty `<workflow>.db.lock`.
+If `clean` finds something to remove during a run or a retry of the workflow, it removes nothing. It exits 75 with `Another run of workflow '<workflow>' is in progress` (see [Concurrent runs](./run.md#concurrent-runs)). `clean` holds the same lock from before it asks for confirmation until it finishes. It keeps the lock file. After `--all`, `agent_io/store/` holds only the empty `<workflow>.db.lock`.
 
 ```bash
 agac clean -w <workflow-name> --target|--all [-f]

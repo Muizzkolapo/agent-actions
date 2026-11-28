@@ -132,7 +132,7 @@ Call-time execution order (top-down):
 
 ### `@handles_user_errors(command_name)`
 
-- Catches `AgentActionsError` → formats via `format_user_error()` → raises `click.ClickException`
+- Catches `AgentActionsError` → formats via `format_user_error()` → raises `click.ClickException` with exit code 1, or 75 (`EXIT_RUN_IN_PROGRESS`) for a `RunInProgressError`
 - Passes through `click.ClickException` unchanged (already formatted)
 - Passes through unexpected `Exception` for the top-level catch in `CLI.execute()`
 - Checks `_already_displayed` flag to avoid double-printing errors
@@ -390,7 +390,7 @@ Layer 2: CLI.execute() (application-level)
   │  Catches:
   │    click.Abort → exit 130
   │    click.UsageError → "Error: ..." to stderr, exit 2
-  │    click.ClickException → formatted message, exit 1
+  │    click.ClickException → formatted message, its exit_code (1, or 75 for a run-lock refusal)
   │    ProjectNotFoundError → special multi-line message with solutions
   │    Exception (catch-all) → format_user_error() + optional --debug traceback
   │

@@ -209,7 +209,7 @@ class TestARunInProgress:
 
     @pytest.mark.parametrize("framework", [True, False], ids=["framework", "plain-python"])
     def test_a_full_reset_is_refused_while_a_run_holds_the_workflow(
-        self, script, project, monkeypatch, framework
+        self, script, project, monkeypatch, framework, capsys
     ):
         root, base = project
         if not framework:
@@ -218,7 +218,8 @@ class TestARunInProgress:
         with self._hold(base), pytest.raises(SystemExit) as refused:
             _run_full(script, monkeypatch, root)
 
-        assert "Another run of workflow 'wf' is in progress" in str(refused.value)
+        assert refused.value.code == 75
+        assert "Another run of workflow 'wf' is in progress" in capsys.readouterr().err
         assert (base / "store").exists()
         assert (base / "target").exists()
 

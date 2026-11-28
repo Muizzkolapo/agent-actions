@@ -65,6 +65,6 @@ The command checks each output before it writes a table. These conditions stop t
 | A `table`, `key` or `carry` name is not a plain name | Use letters, digits and underscores, with a dot between a schema and a table |
 | Two outputs write the same table on the same connection | Give each output its own table |
 | Two different records share the key of a `merge` or `append` output | Set `key` to columns that tell the records apart, or use `mode: replace`. See [Modes](../data-io/databases.md#modes) |
-| `agac run` or `agac retry` of the same workflow is in progress | Wait for the run to finish. A table written during a run would hold only a part of the records |
+| `agac run` or `agac retry` of the same workflow is in progress (exit code 75) | Wait for the run to finish. A table written during a run would hold only a part of the records |
 
 If one table fails, the tables that the command wrote before it stay written. Correct the cause and run the command again. A `merge` or a `replace` that you write two times gives the same table as one write.

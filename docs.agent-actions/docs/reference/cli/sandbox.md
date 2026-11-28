@@ -37,7 +37,7 @@ The output of the run comes before the table.
 
 ### A Run That Wrote No Result {/* #no-result */}
 
-The check reads only a result that its own run wrote. The run writes the status file of the sandbox output when it loads the workflow. A run can stop before that, for example when the scenario or the workflow configuration does not load, or when another command holds the run lock. The sandbox output then holds the result of an earlier run, and the check does not read it. It compares only `exit_code`, prints a row that does not hold, and fails with exit code 1, whatever the file states:
+The check reads only a result that its own run wrote. The run writes the status file of the sandbox output when it loads the workflow. A run can stop before that, for example when the scenario or the workflow configuration does not load. The sandbox output then holds the result of an earlier run, and the check does not read it. It compares only `exit_code`, prints a row that does not hold, and fails with exit code 1, whatever the file states:
 
 ```
 Sandbox check of support_desk against sandbox_expected.yml:
@@ -66,6 +66,7 @@ The error of the run comes before the table.
 | 0 | Each value that the file states holds |
 | 1 | One or more values do not hold, or the run wrote no result. The `FAIL` line and the rows after it name each value |
 | 2 | The expectations file is missing or not valid (see the list of refusals below), or the check could not run: the command ran outside a project, or an unexpected error stopped it. The error is one `Error:` line (`Error: sandbox check could not run: ...` for an unexpected error), and the check prints no table |
+| 75 | Another command of the workflow holds its [run lock](./run.md#concurrent-runs), so the run did not start and the check checked nothing. Run the check again later |
 | 130 | The check was interrupted (Ctrl-C) |
 
 The exit code of the run is a value of the file (`exit_code`), not the exit code of the command. Thus a file can expect a run that fails: `exit_code: 3` holds when some records fail.

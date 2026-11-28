@@ -10,7 +10,7 @@ true from-scratch rebuild.
 .agent_status.json and sandbox/ (the output of `agac run --sandbox`), then
 recreates target/, and reclaims what a provider recorded locally under .agac/ about this
 workflow's batches, since the store being removed is what names them. It holds the
-run lock `agac run` takes, so it exits while a run is in progress (without
+run lock `agac run` takes, so it exits 75 while a run is in progress (without
 the framework and without fcntl, as on Windows, it can only warn).
 
 Usage:
@@ -60,6 +60,15 @@ def clear_store(store: Path, keep: Path) -> None:
             remove(child)
 
 
+# EX_TEMPFAIL, as `agac` exits when the run lock refuses a command.
+EXIT_RUN_IN_PROGRESS = 75
+
+
+def _refused(message: str) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(EXIT_RUN_IN_PROGRESS)
+
+
 @contextmanager
 def held_run_lock(base: Path, workflow: str) -> Iterator[None]:
     """Hold the lock `agac run` takes for the reset, or exit while a run holds it.
@@ -79,7 +88,7 @@ def held_run_lock(base: Path, workflow: str) -> Iterator[None]:
             with hold_run_lock(base, workflow):
                 yield
         except RunInProgressError as exc:
-            sys.exit(f"error: {exc}")
+            _refused(str(exc))
         return
     try:
         import fcntl
@@ -95,8 +104,8 @@ def held_run_lock(base: Path, workflow: str) -> Iterator[None]:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            sys.exit(
-                f"error: Another run of workflow '{workflow}' is in progress. "
+            _refused(
+                f"Another run of workflow '{workflow}' is in progress. "
                 "Wait for it to finish or stop it, then reset again."
             )
         try:

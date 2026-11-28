@@ -157,7 +157,7 @@ def test_prune_removes_old_digests_but_not_during_a_run(project):
     io_dir = project / "agent_workflow" / "wf" / "agent_io"
     with hold_run_lock(io_dir, "wf"):
         refused = run_agac(project, "knowledge", "build", "--prune")
-    assert refused.returncode != 0
+    assert refused.returncode == 75, refused.stdout + refused.stderr
     assert "Another run of workflow 'wf' is in progress" in refused.stdout + refused.stderr
 
     out = _ok(run_agac(project, "knowledge", "build", "--prune"))

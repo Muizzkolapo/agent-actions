@@ -60,6 +60,7 @@ Exit codes of `agac run` and `agac retry`:
 | 3 | The run finished, but some records failed |
 | 4 | The run paused for a batch (or `--wait-timeout` passed). Run again later |
 | 5 | A provider quota or credit stopped the run |
+| 75 | Another command of the workflow holds its run lock, so nothing ran. Run again later |
 
 See run (docs: `reference/cli/run`), retry (docs: `reference/cli/retry`), dispositions (docs: `reference/cli/dispositions`) and usage (docs: `reference/cli/usage`).
 

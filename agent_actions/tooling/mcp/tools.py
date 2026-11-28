@@ -34,6 +34,7 @@ EXIT_MEANINGS = {
     1: "failed",
     2: "usage error: nothing ran",
     5: "stopped by a provider's quota or billing",
+    75: "refused: another command of this workflow holds its run lock; nothing ran",
 }
 
 STRING = {"type": "string"}
