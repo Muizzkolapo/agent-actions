@@ -348,7 +348,10 @@ a `CorrelatedInput` that correlates a file again when the walk looks it up; each
 file is dropped from the store's cache after each read. The correlator
 also deletes, before the walk, each stored file of the merge that no version source
 lists, under a file limit and a repair too: it lists every file its version sources hold,
-so it can tell an input that is gone from one it never opened. Correlation runs inside
+so it can tell an input that is gone from one it never opened. The records those files
+held lose their dispositions and checkpoints with them, and, unless a repair runs or a
+version read was lost, so does every record of the merge that its versions and the
+dependencies it reads beside them no longer hold. Correlation runs inside
 the executor's handler for the action's run, so a store fault while it reads the versions,
 or a version record it cannot align, fails the merge as any failure of its run does: its
 readers are skipped and the other branches run on. Only `AllVersionsFilteredError` is

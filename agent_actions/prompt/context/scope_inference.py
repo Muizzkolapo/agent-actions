@@ -220,3 +220,27 @@ def infer_dependencies(
     )
 
     return input_sources_expanded, context_sources_expanded
+
+
+def dependencies_besides_versions(
+    action_config: dict, agent_name: str, workflow_actions: list[str]
+) -> list[str]:
+    """A version merge's dependencies that are not the versions it merges.
+
+    The merge pairs their records with the merged versions, as a fan-in pairs its branches.
+    """
+    consumption = action_config.get("version_consumption_config") or {}
+    source = consumption.get("source")
+    versions = (
+        {source, *expand_version_base_names([source], workflow_actions)} if source else set()
+    )
+    declared = action_config.get("dependencies") or []
+    if isinstance(declared, str):
+        declared = [declared]
+    return [
+        dep
+        for dep in expand_version_base_names(
+            [dep for dep in declared if dep not in versions], workflow_actions
+        )
+        if dep not in versions and dep != agent_name
+    ]

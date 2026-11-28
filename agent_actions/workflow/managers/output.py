@@ -207,8 +207,15 @@ class ActionOutputManager:
         # prepare_correlated_input returns the merged input, or raises
         # AllVersionsFilteredError (every source empty → executor cascade-skips)
         # or ConfigurationError (correlation/storage fault).
+        from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
+
+        besides = dependencies_besides_versions(
+            self.action_configs.get(current_agent) or {},
+            current_agent,
+            list(self.execution_order or self.action_configs or []),
+        )
         correlated: CorrelatedInput = self.version_correlator.prepare_correlated_input(
-            current_agent, version_sources, idx, repairing=repairing
+            current_agent, version_sources, idx, repairing=repairing, besides_versions=besides
         )
         logger.debug(
             "Correlated input for %s from %d version sources (pattern: %s)",
