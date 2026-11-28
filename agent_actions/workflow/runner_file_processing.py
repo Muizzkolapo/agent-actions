@@ -1472,6 +1472,9 @@ def _forget_records_only_they_held(
 def _current_inputs(storage_backend: Any, params: FileProcessParams) -> set[str] | None:
     """The records the action's input holds now: its upstream actions' rows, or what a
     first stage's walk found staged; None when that cannot be told."""
+    if params.correlated_input is not None:
+        # A version merge's first directory is its own target, not its input.
+        return None
     dirs = params.upstream_data_dirs
     try:
         if dirs and all(is_target_directory(d) for d in dirs):
