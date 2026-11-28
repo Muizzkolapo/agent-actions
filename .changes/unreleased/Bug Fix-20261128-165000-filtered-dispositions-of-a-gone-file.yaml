@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'A record that the guard filtered in a staged file deleted while its batch was out no longer keeps its `filtered` disposition. It holds no row, so the walk that deleted the file did not find it; the walk now also reads the records the file''s batch context map names (#1941).'
+time: 2026-11-28T16:50:00Z

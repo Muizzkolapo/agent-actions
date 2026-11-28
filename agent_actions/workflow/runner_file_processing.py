@@ -1341,10 +1341,15 @@ def forget_files_of_inputs_gone(
     checkpoints too. Raises what the store raises when it deletes the rows.
     """
     gone_set = set(gone)
+    held_there: set[str] = set()
+    if forget_their_records:
+        # Read before the batch state goes: a record the guard filtered holds no row, and
+        # only its batch's context map names it.
+        held_there = _identities_held(storage_backend, action_name, gone)
+        held_there |= (
+            _records_batched(storage_backend, action_name, gone_set.__contains__) or set()
+        )
     _forget_batch_state_of_files_gone(storage_backend, action_name, gone_set.__contains__)
-    held_there = (
-        _identities_held(storage_backend, action_name, gone) if forget_their_records else set()
-    )
     storage_backend.delete_target_files(action_name, gone)
     _forget_records_only_they_held(storage_backend, action_name, held_there)
     more = len(gone) - _ERROR_SAMPLE_SIZE
@@ -1385,16 +1390,54 @@ def _identities_held(
         return set()
 
 
+def _records_batched(
+    storage_backend: Any, action_name: str, is_wanted: Callable[[str], bool]
+) -> set[str] | None:
+    """The records the context maps of the action's batch input files name, for each file
+    whose stored path *is_wanted*; None when one of them cannot be read."""
+    from agent_actions.llm.batch.infrastructure.context import (
+        BatchContextManager,
+        batch_output_name,
+    )
+
+    start = f"batch_context:{action_name}:"
+    records: set[str] = set()
+    try:
+        names = {
+            key.removeprefix(start).split("#", 1)[0]
+            for key in storage_backend.list_metadata_prefix(start)
+        }
+        for name in sorted(name for name in names if name):
+            if not is_wanted(storage_backend.stored_path(batch_output_name(name))):
+                continue
+            context_map = BatchContextManager.load_batch_context_map(
+                storage_backend, action_name, name
+            )
+            records |= {
+                guid
+                for entry in context_map.values()
+                if isinstance(entry, dict) and (guid := entry.get("source_guid"))
+            }
+    except Exception as e:
+        logger.debug("Could not read the batch context maps of %s: %s", action_name, e)
+        return None
+    return records
+
+
 def _forget_records_only_they_held(
     storage_backend: Any, action_name: str, held_there: set[str]
 ) -> None:
     """Forget the dispositions and checkpoints of records no file the action keeps holds.
 
-    A batch collected after its file's input left wrote them; the action's rows are the
-    only record of which these are. A record that moved to a kept file keeps its own, and
-    so does one still ``deferred``: a batch out answers it, so it is not stored yet.
+    A batch collected after its file's input left wrote them. A record a kept file holds
+    keeps its own: in a row, or in the context map of a batch it was sent or filtered in
+    (one out, not stored yet, or one whose guard filtered it, holding no row). So does
+    one still ``deferred``. A context map that cannot be read leaves every disposition.
     """
     if not held_there:
+        return
+    kept_in_batches = _records_batched(storage_backend, action_name, lambda _path: True)
+    if kept_in_batches is None:
         return
     try:
         deferred = {
@@ -1403,7 +1446,12 @@ def _forget_records_only_they_held(
                 action_name, disposition=DISPOSITION_DEFERRED, snapshots=False
             )
         }
-        forgotten = held_there - _identities_held(storage_backend, action_name) - deferred
+        forgotten = (
+            held_there
+            - _identities_held(storage_backend, action_name)
+            - kept_in_batches
+            - deferred
+        )
         if forgotten:
             storage_backend.clear_dispositions_batch(action_name, forgotten)
             storage_backend.clear_checkpoint_records(action_name, source_guids=forgotten)
