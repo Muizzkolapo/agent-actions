@@ -1615,7 +1615,7 @@ def _forget_batch_state(
 
 
 def _forget_files_no_input_maps_to(
-    runner: ActionRunner, params: FileProcessParams, reached: Reached
+    runner: ActionRunner, params: FileProcessParams, reached: Reached, *, input_lost: bool = False
 ) -> None:
     """Delete what the action stores for an input no file of a complete walk maps to.
 
@@ -1641,7 +1641,8 @@ def _forget_files_no_input_maps_to(
                 action_name,
                 gone,
                 forget_their_records=True,
-                inputs=_current_inputs(backend, params),
+                # A file lost partway may hold records the walk did not see.
+                inputs=None if input_lost else _current_inputs(backend, params),
             )
         # A file sent in a batch is stored only once the batch is collected.
         unstored = set(stored) | kept
@@ -1683,7 +1684,9 @@ def _walk_and_process(runner: ActionRunner, params: FileProcessParams) -> Collec
                         params.upstream_data_dirs,
                         errors,
                     )
-                _forget_files_no_input_maps_to(runner, params, reached)
+                _forget_files_no_input_maps_to(
+                    runner, params, reached, input_lost=errors.left_input_unreached
+                )
                 return errors
             if files_found > 0:
                 # Data was found in DB but processing failed
@@ -1718,7 +1721,9 @@ def _walk_and_process(runner: ActionRunner, params: FileProcessParams) -> Collec
             _raise_action_fatal(
                 params.action_name, files_found, files_processed, params.upstream_data_dirs, errors
             )
-        _forget_files_no_input_maps_to(runner, params, reached)
+        _forget_files_no_input_maps_to(
+            runner, params, reached, input_lost=errors.left_input_unreached
+        )
         return errors
 
     total_found = 0
@@ -1756,5 +1761,7 @@ def _walk_and_process(runner: ActionRunner, params: FileProcessParams) -> Collec
         _raise_action_fatal(
             params.action_name, total_found, total_processed, params.upstream_data_dirs, all_errors
         )
-    _forget_files_no_input_maps_to(runner, params, reached)
+    _forget_files_no_input_maps_to(
+        runner, params, reached, input_lost=all_errors.left_input_unreached
+    )
     return all_errors
