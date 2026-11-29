@@ -56,7 +56,7 @@ const config: Config = {
       '@easyops-cn/docusaurus-search-local',
       {
         hashed: true,
-        indexBlog: false,
+        indexBlog: true,
         docsRouteBasePath: '/docs',
         highlightSearchTermsOnTargetPage: true,
         searchResultLimits: 8,
@@ -68,6 +68,11 @@ const config: Config = {
     {
       // agac reskin fonts: Space Grotesk (display) + Hanken Grotesk (body) + JetBrains Mono (data)
       href: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap',
+      type: 'text/css',
+    },
+    {
+      // blog essay fonts: Inter Tight (titles) + Source Serif 4 (body); JetBrains Mono is loaded above
+      href: 'https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap',
       type: 'text/css',
     },
   ],
@@ -105,6 +110,11 @@ const config: Config = {
             'https://github.com/Muizzkolapo/agent-actions/tree/main/docs.agent-actions/',
         },
         blog: {
+          blogTitle: 'agac blog',
+          blogDescription:
+            'Essays on designing LLM workflows with agac: task decomposition, step boundaries and running work on lower-cost and local models.',
+          blogSidebarCount: 0,
+          postsPerPage: 'ALL',
           showReadingTime: true,
           feedOptions: {
             type: ['rss', 'atom'],
@@ -120,7 +130,7 @@ const config: Config = {
           onUntruncatedBlogPosts: 'warn',
         },
         theme: {
-          customCss: './src/css/custom.css',
+          customCss: ['./src/css/custom.css', './src/css/blog.css'],
         },
       } satisfies Preset.Options,
     ],
@@ -158,6 +168,7 @@ const config: Config = {
           position: 'left',
           label: 'Documentation',
         },
+        {to: '/blog', label: 'Blog', position: 'left'},
         {
           href: 'https://github.com/Muizzkolapo/agent-actions',
           label: 'GitHub',
@@ -195,6 +206,10 @@ const config: Config = {
         {
           title: 'Project',
           items: [
+            {
+              label: 'Blog',
+              to: '/blog',
+            },
             {
               label: 'GitHub',
               href: 'https://github.com/Muizzkolapo/agent-actions',
