@@ -87,7 +87,7 @@ npm run compile
 npx @vscode/vsce package
 
 # Install to VS Code
-code --install-extension agent-actions-0.2.0.vsix
+code --install-extension agent-actions-0.3.0.vsix
 ```
 
 The extension is also on the VS Code Marketplace as `runagac.agent-actions`.
@@ -370,7 +370,7 @@ Cursor uses VS Code extensions. Do the VS Code VSIX installation first. Then do 
 
 1. Open Cursor.
 2. Go to Extensions → Install from VSIX.
-3. Select the `agent-actions-0.2.0.vsix` file that you built.
+3. Select the `agent-actions-0.3.0.vsix` file that you built.
 4. Reload the window.
 
 ## Syntax Highlighting
@@ -556,7 +556,7 @@ npm run compile
 npx @vscode/vsce package
 
 # Install fresh
-code --install-extension agent-actions-0.2.0.vsix --force
+code --install-extension agent-actions-0.3.0.vsix --force
 ```
 
 Then reload VS Code: `Cmd+Shift+P` → "Developer: Reload Window".
