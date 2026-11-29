@@ -229,7 +229,7 @@ Preflight also rejects a constant condition that refers to no record fields, bec
       The answer is fully supported by the grounding context and does not
       state anything the context contradicts or omits.
     votes: 3
-    model: gpt-4o-mini
+    model: gpt-6-luna
     context:
       - retrieve_passage.passage_text
 ```

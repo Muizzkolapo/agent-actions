@@ -42,7 +42,7 @@ agac traces -w my_workflow -A classify_issue --json
 The command prints each trace in this format:
 
 ```text
-=== classify_issue record <target_id> attempt 0 (openai gpt-4o-mini) ===
+=== classify_issue record <target_id> attempt 0 (openai gpt-6-luna) ===
 --- PROMPT ---
 <the prompt the record was sent>
 --- CONTEXT ---

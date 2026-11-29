@@ -72,7 +72,7 @@ name: fact_extraction
 description: "Extract facts from documents and validate them"
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   json_mode: true
 
 actions:

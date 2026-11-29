@@ -348,17 +348,17 @@ To show a change, give the old configuration, then the new configuration:
 ```yaml
 - name: action_1
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 - name: action_2
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 ```
 
 **After (the keys in `defaults`):**
 ```yaml
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: action_1

@@ -29,7 +29,7 @@ The `agent_actions.yml` file in the root of your project defines the global sett
 # agent_actions.yml
 default_agent_config:
   api_key: OPENAI_API_KEY
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   model_vendor: openai
   chunk_config:
     chunk_size: 4000
@@ -47,10 +47,10 @@ endpoints:                  # OpenAI-compatible servers an action selects with m
     auth: none
 
 prices:                     # per million tokens; `agac usage` estimates the cost from them
-  gpt-4o-mini:
-    input: 0.15
-    output: 0.60
-    cache_read: 0.075
+  claude-haiku-5-5:
+    input: 0.10
+    output: 0.50
+    cache_read: 0.01
     batch_discount: 0.5
 
 knowledge:                  # reference text that context_scope.retrieve searches
@@ -93,7 +93,7 @@ description: "Extract and validate facts"
 
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   json_mode: true
   granularity: record
   run_mode: batch
@@ -156,7 +156,7 @@ actions:
 
     # Model
     model_vendor: openai
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
 
     # Prompt & Schema
     prompt: $prompts.extract_facts
@@ -193,7 +193,7 @@ actions:
 | Field | Type | Description |
 |-------|------|-------------|
 | `model_vendor` | string | Provider: openai, anthropic, gemini, groq, cohere, ollama_local, ollama_cloud, llamafile, agac-provider |
-| `model_name` | string | The model identifier (for example, gpt-4o-mini) |
+| `model_name` | string | The model identifier (for example, gpt-6-luna) |
 | `api_key` | string | The name of the environment variable for the API key. Not necessary for `agac-provider`, `ollama_local`, `llamafile` or a declared endpoint. An action on one of them expands and inspects with no `api_key` at any level |
 | `base_url` | string | The server URL for `openai`, `llamafile`, `ollama_local` and `ollama_cloud`. For `openai`, it can be any server that speaks the OpenAI chat API, for example `http://localhost:8080/v1`. Preflight refuses it on `anthropic`, `gemini`, `groq` and `cohere` actions |
 | `temperature` | float | The LLM temperature (0.0-2.0) |
@@ -392,12 +392,12 @@ The vendor name for Gemini is `gemini`. The name `google` is an alias for it.
 
 | Vendor | `model_vendor` | Batch API | Example Models |
 |--------|----------------|-----------|----------------|
-| OpenAI | `openai` | ✅ | gpt-4o, gpt-4o-mini |
-| Anthropic | `anthropic` | ✅ | claude-sonnet-4-20250514 |
-| Gemini | `gemini` | ✅ | gemini-2.0-flash |
-| Groq | `groq` | ✅ | llama-3.3-70b-versatile |
-| Cohere | `cohere` | ❌ | command-r-plus |
-| Ollama (local) | `ollama_local` | ✅ | llama3, mistral |
+| OpenAI | `openai` | ✅ | gpt-6.2-sol, gpt-6-luna |
+| Anthropic | `anthropic` | ✅ | claude-sonnet-5-5, claude-haiku-5-5 |
+| Gemini | `gemini` | ✅ | gemini-3.8-flash, gemini-3.5-flash-lite |
+| Groq | `groq` | ✅ | openai/gpt-oss-120b |
+| Cohere | `cohere` | ❌ | command-a-plus-05-2026 |
+| Ollama (local) | `ollama_local` | ✅ | qwen3:8b |
 | Ollama (cloud) | `ollama_cloud` | ✅ | gpt-oss:120b-cloud |
 | llamafile | `llamafile` | ❌ | any GGUF model that the server loads |
 | Mock (no network, no key) | `agac-provider` | ✅ | any name. The answers come from the schema and the expectation rules of the action. See [Testing rules with the mock provider](../validation/expectations.md#testing-rules-with-the-mock-provider) |
@@ -413,7 +413,7 @@ actions:
     model_name: local
   - name: summarize_cloud
     model_vendor: openai
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
 ```
 
 A `llamafile` action sends no key, even when the project defaults set `api_key`. To reach a server started with `--api-key`, use `model_vendor: openai` with `base_url` (see below).
@@ -447,7 +447,7 @@ actions:
     api_key: LOCAL_KEY        # the server may ignore it, but the env var must be set
   - name: summarize_cloud
     model_vendor: openai
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
 ```
 
 :::warning[CAUTION]

@@ -49,7 +49,7 @@ const YAML_LINES: {h?: boolean; html: string}[] = [
   {html: '<span style="color:#5ccfe6">description</span><span style="color:#7c878e">:</span> <span style="color:#5ef0a6">"Extract facts and summarize them"</span>'},
   {html: '<span style="color:#5ccfe6">defaults</span><span style="color:#7c878e">:</span>'},
   {html: '  <span style="color:#5ccfe6">model_vendor</span><span style="color:#7c878e">:</span> <span style="color:#e2e8ec">openai</span>'},
-  {html: '  <span style="color:#5ccfe6">model_name</span><span style="color:#7c878e">:</span> <span style="color:#e2e8ec">gpt-4o-mini</span>'},
+  {html: '  <span style="color:#5ccfe6">model_name</span><span style="color:#7c878e">:</span> <span style="color:#e2e8ec">gpt-6-luna</span>'},
   {html: ''},
   {html: '<span style="color:#5ccfe6">actions</span><span style="color:#7c878e">:</span>'},
   {html: '  <span style="color:#7c878e">-</span> <span style="color:#5ccfe6">name</span><span style="color:#7c878e">:</span> <span style="color:#e2e8ec">extract</span>'},

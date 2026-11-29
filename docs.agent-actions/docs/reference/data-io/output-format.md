@@ -76,7 +76,7 @@ Each element of the JSON array in `data` is a record. This example record comes 
     "extract_facts_354c6e1e-4925-403b-9748-52f9386bc154"
   ],
   "metadata": {
-    "model": "gpt-4o-mini",
+    "model": "gpt-6-luna",
     "provider": "openai"
   }
 }

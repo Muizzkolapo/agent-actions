@@ -18,7 +18,7 @@ Every time an action processes a record, Agent Actions captures a **prompt trace
 | `compiled_prompt` | The fully rendered Jinja template sent to the LLM |
 | `llm_context` | The context block sent to the model, serialized to JSON. Under `context_block: auto` it leaves out a field that the prompt prints. See [The context block](../context/context-scope.md#the-context-block) |
 | `response_text` | The raw response text of the LLM |
-| `model_name` | The model identifier (for example, `llama3.2:latest`, `gpt-4o-mini`) |
+| `model_name` | The model identifier (for example, `qwen3:8b`, `gpt-6-luna`) |
 | `model_vendor` | The provider name (for example, `ollama_local`, `openai`) |
 | `run_mode` | `online` (real-time) or `batch` |
 | `prompt_length` | The character count of the compiled prompt |
@@ -117,7 +117,7 @@ In JSON view, the trace is a nested `_trace` field on each record:
   "_trace": {
     "compiled_prompt": "You are a support ticket classifier...",
     "response_text": "[{\"issue_type\": \"bug\"}]",
-    "model_name": "llama3.2:latest",
+    "model_name": "qwen3:8b",
     "run_mode": "batch",
     "attempt": 0
   }

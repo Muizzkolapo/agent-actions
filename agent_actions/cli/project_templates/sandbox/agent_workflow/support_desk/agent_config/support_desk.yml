@@ -26,7 +26,7 @@ defaults:
   granularity: Record
   run_mode: online
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: OPENAI_API_KEY
   data_source:
     type: local

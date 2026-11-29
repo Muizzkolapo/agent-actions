@@ -119,7 +119,7 @@ class ProjectInitializer:
             PROJECT_NAME_KEY: self.project_name,
             "default_agent_config": {
                 API_KEY_KEY: "OPENAI_API_KEY",
-                MODEL_NAME_KEY: "gpt-4o-mini",
+                MODEL_NAME_KEY: "gpt-6-luna",
                 CHUNK_CONFIG_KEY: {"chunk_size": 300, "chunk_overlap": 10},
             },
             "schema_path": "schema",
