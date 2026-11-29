@@ -35,6 +35,8 @@ function BlogListPageMetadata({metadata}: Props): ReactNode {
 function BlogListPageContent({metadata, items}: Props): ReactNode {
   const dateFormat = useDateTimeFormat({day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
   const posts = items.map(({content}) => content.metadata);
+  const topics = [...new Map(posts.flatMap((p) => p.tags).map((t) => [t.permalink, t])).values()];
+  // Feature only the series of the newest post that is in one; the rest are in the list.
   const seriesIds = [
     ...new Set(
       posts
@@ -42,22 +44,34 @@ function BlogListPageContent({metadata, items}: Props): ReactNode {
         .filter((fm) => seriesOf(fm))
         .map((fm) => fm.series as string),
     ),
-  ];
+  ].slice(0, 1);
 
   return (
     <Layout>
       <header className="agac-band agac-blog-hero">
         <div className="agac-blog-hero__in">
           <div>
-            <p className="agac-kicker">The agac blog</p>
-            <h1>Designing LLM workflows</h1>
+            <p className="agac-kicker">agent-actions</p>
+            <h1>The agac blog</h1>
             <p className="agac-lede">{metadata.blogDescription}</p>
+            {topics.length > 0 && (
+              <nav className="agac-topics" aria-label="Topics">
+                <span>Topics</span>
+                <ul>
+                  {topics.map((t) => (
+                    <li key={t.permalink}>
+                      <Link to={t.permalink}>{t.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
           </div>
           {seriesIds.map((id) => {
             const series = blogSeries[id];
             return (
               <section key={id} className="agac-featured" aria-labelledby={`series-${id}`}>
-                <p className="agac-kicker">{series.kicker}</p>
+                <p className="agac-kicker">Featured · {series.kicker}</p>
                 <h2 id={`series-${id}`}>{series.title}</h2>
                 <p>{series.lede}</p>
                 <BlogSeriesList series={series} />

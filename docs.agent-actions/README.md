@@ -58,7 +58,7 @@ A series is a group of posts that the blog shows as parts.
 1. Add the series to `src/data/blogSeries.ts`: its title, kicker, lede and parts. Give each published part its permalink. A part with no permalink shows as not yet published, with its `status` text.
 2. In the front matter of each post in the series, add `series: <series id>` and `series_part: <number>`.
 
-A post in a series gets the essay header: the series and the part number, the title, the byline, the description and the list of parts. The blog index shows each series in its hero band.
+A post in a series gets the essay header: the series and the part number, the title, the byline, the description and the list of parts. The blog index features the series of the newest post in its hero band, and links to each topic (tag) of the posts.
 
 ## Deployment
 

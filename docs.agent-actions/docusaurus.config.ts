@@ -112,7 +112,7 @@ const config: Config = {
         blog: {
           blogTitle: 'agac blog',
           blogDescription:
-            'Essays on designing LLM workflows with agac: task decomposition, step boundaries and running work on lower-cost and local models.',
+            'Essays, guides and news from the agac project: how to design LLM workflows, run them reliably and keep them cheap.',
           blogSidebarCount: 0,
           postsPerPage: 'ALL',
           showReadingTime: true,
