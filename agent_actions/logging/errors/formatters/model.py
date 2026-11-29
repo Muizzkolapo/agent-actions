@@ -70,12 +70,8 @@ class ModelErrorFormatter(ErrorFormatter):
     def _get_model_suggestions(self, provider: str) -> list:
         """Get model suggestions for a provider."""
         suggestions = {
-            "anthropic": [
-                "claude-3-5-sonnet-20241022",
-                "claude-3-5-haiku-20241022",
-                "claude-3-opus-20240229",
-            ],
-            "openai": ["gpt-4-turbo-preview", "gpt-4", "gpt-3.5-turbo"],
-            "gemini": ["gemini-pro", "gemini-pro-vision"],
+            "anthropic": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+            "openai": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna"],
+            "gemini": ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
         }
         return suggestions.get(provider, [])

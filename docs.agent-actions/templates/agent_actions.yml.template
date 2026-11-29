@@ -14,7 +14,7 @@ model_vendor: openai
 
 # Model name to use (vendor-specific)
 # The vendor will validate the model name, so any valid model is accepted
-model_name: gpt-4o-mini
+model_name: gpt-6-luna
 
 # API key for authentication
 # RECOMMENDED: Use environment variables instead of hardcoding
@@ -52,22 +52,22 @@ api_key: ${OPENAI_API_KEY}
 
 # Example: Using Anthropic Claude
 # model_vendor: anthropic
-# model_name: claude-sonnet-4-20250514
+# model_name: claude-sonnet-5-5
 # api_key: ${ANTHROPIC_API_KEY}
 
 # Example: Using Google Gemini
 # model_vendor: gemini
-# model_name: gemini-2.0-flash
+# model_name: gemini-3.8-flash
 # api_key: ${GEMINI_API_KEY}
 
 # Example: Using Groq
 # model_vendor: groq
-# model_name: llama-3.1-70b-versatile
+# model_name: openai/gpt-oss-120b
 # api_key: ${GROQ_API_KEY}
 
 # Example: Using Cohere
 # model_vendor: cohere
-# model_name: command-r-plus
+# model_name: command-a-plus-05-2026
 # api_key: ${COHERE_API_KEY}
 
 # Example: Using Ollama Cloud
@@ -90,7 +90,7 @@ api_key: ${OPENAI_API_KEY}
 # To use a different vendor for a specific workflow, override in the workflow file:
 # workflows/summarize.yml:
 #   model_vendor: anthropic
-#   model_name: claude-sonnet-4-20250514
+#   model_name: claude-sonnet-5-5
 #   api_key: ${ANTHROPIC_API_KEY}
 #   actions:
 #     - name: summarize_text
@@ -133,7 +133,7 @@ api_key: ${OPENAI_API_KEY}
 # actions:
 #   - name: process_batch
 #     model_vendor: openai
-#     model_name: gpt-4o-mini
+#     model_name: gpt-6-luna
 #     api_key: ${OPENAI_API_KEY}
 #     batch_mode: true           # Enable batch processing
 #     batch_size: 100            # Items per batch

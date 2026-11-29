@@ -168,7 +168,7 @@ actions:
     schema: generate_response
     prompt: $review_analyzer.Generate_Response
     # model_vendor: anthropic                   # ← Uncomment for better reasoning
-    # model_name: claude-sonnet-4-20250514
+    # model_name: claude-sonnet-5-5
     # api_key: ANTHROPIC_API_KEY
     guard:
       condition: 'aggregate_scores.consensus_score >= 6'         # ← Pre-check gate: skip low quality

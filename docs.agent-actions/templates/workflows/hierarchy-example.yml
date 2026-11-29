@@ -11,7 +11,7 @@
 # Override project's model vendor for this workflow
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: ${OPENAI_API_KEY}
   # Applied to every action unless the action overrides it
   temperature: 0.8
@@ -38,7 +38,7 @@ actions:
 
     # This action inherits:
     # - model_vendor: openai (from workflow)
-    # - model_name: gpt-4o-mini (from workflow)
+    # - model_name: gpt-6-luna (from workflow)
     # - api_key: ${OPENAI_API_KEY} (from workflow)
     # - temperature: 0.8 (from workflow)
     # - max_tokens: 2000 (from workflow)
@@ -63,7 +63,7 @@ actions:
 
     # This action uses:
     # - model_vendor: openai (from workflow)
-    # - model_name: gpt-4o-mini (from workflow)
+    # - model_name: gpt-6-luna (from workflow)
     # - api_key: ${OPENAI_API_KEY} (from workflow)
     # - temperature: 0.2 (OVERRIDDEN)
     # - max_tokens: 2000 (from workflow)
@@ -85,12 +85,12 @@ actions:
 
     # Override vendor, model, and API key
     model_vendor: anthropic
-    model_name: claude-sonnet-4-20250514
+    model_name: claude-sonnet-5-5
     api_key: ${ANTHROPIC_API_KEY}
 
     # This action uses:
     # - model_vendor: anthropic (OVERRIDDEN)
-    # - model_name: claude-sonnet-4-20250514 (OVERRIDDEN)
+    # - model_name: claude-sonnet-5-5 (OVERRIDDEN)
     # - api_key: ${ANTHROPIC_API_KEY} (OVERRIDDEN)
     # - temperature: 0.8 (from workflow)
     # - max_tokens: 2000 (from workflow)
@@ -112,7 +112,7 @@ actions:
 
     # Override everything
     model_vendor: gemini
-    model_name: gemini-2.0-flash
+    model_name: gemini-3.8-flash
     api_key: ${GEMINI_API_KEY}
     temperature: 0.5
     max_tokens: 4000
@@ -120,7 +120,7 @@ actions:
 
     # This action uses:
     # - model_vendor: gemini (OVERRIDDEN)
-    # - model_name: gemini-2.0-flash (OVERRIDDEN)
+    # - model_name: gemini-3.8-flash (OVERRIDDEN)
     # - api_key: ${GEMINI_API_KEY} (OVERRIDDEN)
     # - temperature: 0.5 (OVERRIDDEN)
     # - max_tokens: 4000 (OVERRIDDEN)
@@ -142,12 +142,12 @@ actions:
       premium_output: string
 
     # Keep same vendor but use better model
-    model_name: gpt-4o
+    model_name: gpt-6.2-sol
     temperature: 0.6
 
     # This action uses:
     # - model_vendor: openai (from workflow)
-    # - model_name: gpt-4o (OVERRIDDEN - upgraded model)
+    # - model_name: gpt-6.2-sol (OVERRIDDEN - upgraded model)
     # - api_key: ${OPENAI_API_KEY} (from workflow)
     # - temperature: 0.6 (OVERRIDDEN)
     # - max_tokens: 2000 (from workflow)
@@ -157,13 +157,13 @@ actions:
 # ============================================================================
 # Assume agent_actions.yml contains:
 #   model_vendor: anthropic
-#   model_name: claude-sonnet-4-20250514
+#   model_name: claude-sonnet-5-5
 #   api_key: ${ANTHROPIC_API_KEY}
 #   temperature: 0.7
 #
 # And this workflow file has:
 #   model_vendor: openai
-#   model_name: gpt-4o-mini
+#   model_name: gpt-6-luna
 #   api_key: ${OPENAI_API_KEY}
 #   temperature: 0.8
 #   max_tokens: 2000
@@ -172,21 +172,21 @@ actions:
 #
 # action_with_workflow_defaults:
 #   ✓ model_vendor: openai (workflow overrides project)
-#   ✓ model_name: gpt-4o-mini (workflow overrides project)
+#   ✓ model_name: gpt-6-luna (workflow overrides project)
 #   ✓ api_key: ${OPENAI_API_KEY} (workflow overrides project)
 #   ✓ temperature: 0.8 (workflow overrides project's 0.7)
 #   ✓ max_tokens: 2000 (workflow adds new field)
 #
 # action_with_low_temperature:
 #   ✓ model_vendor: openai (from workflow)
-#   ✓ model_name: gpt-4o-mini (from workflow)
+#   ✓ model_name: gpt-6-luna (from workflow)
 #   ✓ api_key: ${OPENAI_API_KEY} (from workflow)
 #   ✓ temperature: 0.2 (action overrides workflow's 0.8)
 #   ✓ max_tokens: 2000 (from workflow)
 #
 # action_with_different_vendor:
 #   ✓ model_vendor: anthropic (action overrides workflow)
-#   ✓ model_name: claude-sonnet-4-20250514 (action overrides workflow)
+#   ✓ model_name: claude-sonnet-5-5 (action overrides workflow)
 #   ✓ api_key: ${ANTHROPIC_API_KEY} (action overrides workflow)
 #   ✓ temperature: 0.8 (from workflow)
 #   ✓ max_tokens: 2000 (from workflow)
@@ -214,8 +214,8 @@ actions:
 # USE CASES FOR HIERARCHY
 # ============================================================================
 # 1. COST OPTIMIZATION:
-#    - Project default: Cheap model (gpt-4o-mini)
-#    - Override for complex actions: Expensive model (gpt-4o)
+#    - Project default: Cheap model (gpt-6-luna)
+#    - Override for complex actions: Expensive model (gpt-6.2-sol)
 #
 # 2. VENDOR COMPARISON:
 #    - Project default: OpenAI
@@ -240,7 +240,7 @@ actions:
 #
 # Create agent_actions.yml with:
 #   model_vendor: anthropic
-#   model_name: claude-sonnet-4-20250514
+#   model_name: claude-sonnet-5-5
 #   api_key: ${ANTHROPIC_API_KEY}
 #   temperature: 0.7
 #

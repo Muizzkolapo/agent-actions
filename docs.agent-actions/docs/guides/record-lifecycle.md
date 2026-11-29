@@ -283,7 +283,7 @@ This is a record at the end of a workflow with 7 actions:
     { "timestamp": "2024-01-18T09:18:15Z", "action": "route_decision", "from": "processed", "to": "active", "reason": "downstream_reset", "detail": null },
     { "timestamp": "2024-01-18T09:18:16Z", "action": "send_response", "from": null, "to": "processed", "reason": "success", "detail": null }
   ],
-  "metadata": { "model": "gpt-4o-mini", "provider": "openai" },
+  "metadata": { "model": "gpt-6-luna", "provider": "openai" },
   "node_id": "send_response_d38daf8b-...",
   "lineage": ["send_response_d38daf8b-..."]
 }

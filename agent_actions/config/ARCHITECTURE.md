@@ -156,13 +156,13 @@ Layer 1: Pydantic field defaults
 Layer 2: Project defaults (agent_actions.yml → default_agent_config)
   default_agent_config:
     api_key: OPENAI_API_KEY
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     chunk_config: {chunk_size: 300, chunk_overlap: 10}
 
 Layer 3: Workflow defaults (agent_config/{name}.yml → defaults section)
   defaults:
     model_vendor: openai
-    model_name: gpt-4o
+    model_name: gpt-6.2-sol
     temperature: 0.3
 
 Layer 4: Per-action overrides (each action in the actions list)

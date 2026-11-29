@@ -33,12 +33,12 @@ actions:
   - name: extract_features
     intent: "Extract key product features from listing"
     model_vendor: anthropic              # Each action picks its own model
-    model_name: claude-sonnet-4-20250514
+    model_name: claude-sonnet-5-5
 
   - name: generate_description
     dependencies: [extract_features]
     model_vendor: openai                 # Mix vendors in one pipeline
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     context_scope:
       observe:
         - extract_features.features      # See only what it needs

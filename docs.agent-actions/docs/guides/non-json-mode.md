@@ -31,7 +31,7 @@ The key pattern is to chain several actions, each of which produces **one field*
 defaults:
   json_mode: false
   model_vendor: ollama_local
-  model_name: llama3
+  model_name: qwen3:8b
 
 actions:
   - name: classify_topic
@@ -85,7 +85,7 @@ Non-JSON mode works with per-action model overrides. Use a cheap local model for
 defaults:
   json_mode: false
   model_vendor: ollama_local
-  model_name: llama3                 # Cheap: local, no API cost
+  model_name: qwen3:8b                 # Cheap: local, no API cost
 
 actions:
   - name: classify_issue
@@ -103,7 +103,7 @@ actions:
     context_scope:
       observe: [classify_issue.issue_type]
     model_vendor: openai              # Override: customer-facing text needs quality
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     api_key: OPENAI_API_KEY
 ```
 

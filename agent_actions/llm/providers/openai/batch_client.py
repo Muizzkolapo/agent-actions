@@ -62,7 +62,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             "method": "POST",
             "url": "/v1/chat/completions",
             "body": {
-                "model": "gpt-4o-mini",
+                "model": "gpt-6-luna",
                 "messages": [...],
                 "response_format": {...}  # if schema provided
             }
@@ -121,7 +121,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
 
     def _get_default_model(self) -> str:
         """Return OpenAI's default model."""
-        return "gpt-4o-mini"
+        return "gpt-6-luna"
 
     def _prepare_batch_input_file(
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str

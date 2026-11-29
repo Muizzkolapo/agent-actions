@@ -72,7 +72,7 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
 
     def _get_default_model(self) -> str:
         """Return Groq's default model."""
-        return "llama-3.3-70b-versatile"
+        return "openai/gpt-oss-120b"
 
     def format_task_for_provider(
         self, batch_task: BatchTask, schema: dict[str, Any] | None = None
@@ -86,7 +86,7 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             "method": "POST",
             "url": "/v1/chat/completions",
             "body": {
-                "model": "llama-3.3-70b-versatile",
+                "model": "openai/gpt-oss-120b",
                 "messages": [...],
                 "response_format": {...}  # if schema provided
             }

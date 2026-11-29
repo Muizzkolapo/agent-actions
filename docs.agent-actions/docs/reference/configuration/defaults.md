@@ -23,7 +23,7 @@ The defaults give these benefits:
 ```yaml
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   json_mode: true
   granularity: record
   run_mode: batch
@@ -33,7 +33,7 @@ actions:
     prompt: "..."  # Inherits all defaults
 
   - name: action_with_override
-    model_name: gpt-4  # Override just this value
+    model_name: gpt-6.2-sol  # Override just this value
     prompt: "..."
 ```
 
@@ -84,7 +84,7 @@ defaults:
   granularity: record
   run_mode: batch
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: extract_facts
@@ -94,7 +94,7 @@ actions:
 
   - name: score_question_quality
     model_vendor: anthropic
-    model_name: claude-sonnet-4-20250514
+    model_name: claude-sonnet-5-5
     # Overrides model settings, inherits everything else
 ```
 
@@ -132,14 +132,14 @@ Agent Actions resolves a value in this order:
 
 ```yaml
 defaults:
-  model_name: gpt-4o-mini  # Workflow default
+  model_name: gpt-6-luna  # Workflow default
 
 actions:
   - name: standard_action
-    # Uses: gpt-4o-mini (from defaults)
+    # Uses: gpt-6-luna (from defaults)
 
   - name: premium_action
-    model_name: gpt-4  # Override: uses gpt-4
+    model_name: gpt-6.2-sol  # Override: uses gpt-6.2-sol
 ```
 
 ## Context Scope Defaults
@@ -197,11 +197,11 @@ actions:
 ```yaml
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: complex_task
-    model_name: gpt-4  # Only override model_name
+    model_name: gpt-6.2-sol  # Only override model_name
     # Still uses openai vendor from defaults
 ```
 
@@ -210,13 +210,13 @@ actions:
 ```yaml
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   run_mode: batch
 
 actions:
   - name: interactive_task
     model_vendor: anthropic
-    model_name: claude-sonnet-4-20250514
+    model_name: claude-sonnet-5-5
     run_mode: online
     # Overrides all three
 ```
@@ -271,14 +271,14 @@ This section gives patterns to configure the defaults.
 # Good: Centralize model settings
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: OPENAI_API_KEY
 
 # Avoid: Repeating in every action
 actions:
   - name: action1
     model_vendor: openai  # Repetitive
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
 ```
 
 ### 2. Use Defaults for Consistency
@@ -298,7 +298,7 @@ defaults:
 ```yaml
 actions:
   - name: premium_analysis
-    model_name: gpt-4  # Override: complex task needs better model
+    model_name: gpt-6.2-sol  # Override: complex task needs better model
     intent: "Deep analysis requiring GPT-4 capabilities"
 ```
 
@@ -308,7 +308,7 @@ actions:
 defaults:
   # Model configuration
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
   # Generation parameters
   temperature: 0.7
@@ -376,12 +376,12 @@ Create separate config files for different environments:
 # development.yml
 defaults:
   run_mode: online
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 # production.yml
 defaults:
   run_mode: batch
-  model_name: gpt-4
+  model_name: gpt-6.2-sol
 ```
 
 ## Validation

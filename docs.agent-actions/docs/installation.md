@@ -107,11 +107,11 @@ Local models may have different capabilities from the models of cloud providers.
 curl -fsSL https://ollama.ai/install.sh | sh
 
 # Pull a model
-ollama pull llama3.1
+ollama pull qwen3:8b
 
 # Use in your agentic workflow
 # model_vendor: ollama_local
-# model_name: llama3.1
+# model_name: qwen3:8b
 ```
 
 ## Local Models with an OpenAI-compatible Server
@@ -143,7 +143,7 @@ actions:
     api_key: LOCAL_KEY
   - name: summarize_cloud
     model_vendor: openai
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
 ```
 
 Two limits apply:

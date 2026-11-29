@@ -82,7 +82,7 @@ The key of each entry is the `model_name` that the action uses. The `Model` colu
 
 The cost is an estimate. It is not the bill of the provider. The command never shows 0 for a cost that it cannot calculate:
 
-- If a model has no entry, its rows show `-` and the command names the model, for example `prices.gpt-4o-mini`.
+- If a model has no entry, its rows show `-` and the command names the model, for example `prices.gpt-6-luna`.
 - If an entry has no price that a row needs, the row shows `-` and the command names the key, for example `prices.claude-haiku-5-5.batch_discount`.
 - A sum that does not include such a row has a `+` after the cost.
 

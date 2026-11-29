@@ -36,7 +36,7 @@ description: "Optimize job postings for clarity, inclusivity, and hiring effecti
 
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   json_mode: true
 
 actions:
@@ -157,7 +157,7 @@ description: "Screen candidates with parallel independent assessment"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   context_scope:
     seed:
       role_requirements: $file:role_requirements.json
@@ -295,7 +295,7 @@ description: "Analyze contract clauses for risk and obligations"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: split_into_clauses
@@ -384,7 +384,7 @@ description: "Route orders to appropriate handlers based on status"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: classify_order
@@ -512,7 +512,7 @@ description: "Generate and review marketing copy against brand guidelines"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   context_scope:
     seed:
       brand_guidelines: $file:brand_guidelines.json
@@ -661,7 +661,7 @@ description: "Multi-strategy translation with quality validation"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   context_scope:
     seed:
       glossary: $file:domain_glossary.json
@@ -780,7 +780,7 @@ description: "Route documents to specialized handlers by type"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   context_scope:
     seed:
       vendor_catalog: $file:vendor_catalog.json
@@ -896,7 +896,7 @@ description: "Enrich product listings with AI descriptions and real market data"
 defaults:
   json_mode: true
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   context_scope:
     seed:
       brand_voice: $file:brand_voice.json

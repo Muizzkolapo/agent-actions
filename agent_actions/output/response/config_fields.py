@@ -103,7 +103,7 @@ def inherit_simple_fields(
 
     Example:
         action = {'model_vendor': 'anthropic', 'json_mode': True}
-        defaults = {'model_vendor': 'openai', 'model_name': 'gpt-4'}
+        defaults = {'model_vendor': 'openai', 'model_name': 'gpt-6-luna'}
         agent = {}
 
         inherit_simple_fields(agent, action, defaults)
@@ -111,7 +111,7 @@ def inherit_simple_fields(
         Result:
             agent = {
                 'model_vendor': 'anthropic',  # From action (overrides defaults)
-                'model_name': 'gpt-4',        # From defaults (not in action)
+                'model_name': 'gpt-6-luna',   # From defaults (not in action)
                 'api_key': None,              # From hardcoded default
                 'run_mode': 'online',         # From hardcoded default
                 'is_operational': True,       # From hardcoded default

@@ -42,7 +42,7 @@ Observes `generate_description.search_keywords`, `source.product_category`, `sou
 
 ### Action 3: `write_marketing_copy` (LLM)
 
-**Model**: OpenAI (`gpt-4o-mini`) -- creative writing needs stronger reasoning.
+**Model**: OpenAI (`gpt-6-luna`) -- creative writing needs stronger reasoning.
 
 Now the LLM has both the product description (from step 1) and competitor pricing (from step 2). It writes marketplace listing copy that positions the product against the competition. This is where `source.raw_specs` gets dropped -- the LLM already distilled it into readable language in step 1, so there's no reason to pass the raw data forward.
 
@@ -56,7 +56,7 @@ Observes `write_marketing_copy.*` and `seed.marketplace_rules`.
 
 ### Action 5: `optimize_seo` (LLM, guarded)
 
-**Model**: OpenAI (`gpt-4o-mini`) -- SEO reasoning benefits from the stronger default model.
+**Model**: OpenAI (`gpt-6-luna`) -- SEO reasoning benefits from the stronger default model.
 
 Optimizes keywords and titles for search ranking. This action is **guarded**: it only runs if `compliance_passed == true` from the previous step. No point optimizing copy that'll be rejected.
 

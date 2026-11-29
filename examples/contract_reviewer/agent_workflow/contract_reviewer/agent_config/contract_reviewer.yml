@@ -82,7 +82,7 @@ actions:
       expectations:
         - { type: no_null_fields }
     # model_vendor: anthropic                   # Uncomment for stronger legal analysis
-    # model_name: claude-sonnet-4-20250514
+    # model_name: claude-sonnet-5-5
     # api_key: ANTHROPIC_API_KEY
     context_scope:
       observe:

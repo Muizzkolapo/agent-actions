@@ -42,7 +42,7 @@ Parses the contract's `full_text` field and emits **one record per clause**. One
 
 Analyzes **each** clause against the risk criteria from seed data. The default granularity is `Record`, so the framework invokes this action once per clause.
 
-- **Model**: `gemini-flash-lite-latest` via Gemini (the workflow default); the config has a commented-out option to switch to `claude-sonnet-4-20250514` via Anthropic for stronger legal reasoning.
+- **Model**: `gemini-flash-lite-latest` via Gemini (the workflow default); the config has a commented-out option to switch to `claude-sonnet-5-5` via Anthropic for stronger legal reasoning.
 - **Prompt**: classify risk as high/medium/low, extract obligations and deadlines, recommend an action (accept, negotiate, reject, or flag_for_legal).
 - **Seed data**: `risk_criteria.json` is injected through `context_scope.observe`, giving the model a rubric with concrete indicators for each risk level.
 - **Output fields**: `risk_level`, `risk_score`, `risk_indicators`, `obligations`, `deadlines`, `reasoning`, `recommended_action`

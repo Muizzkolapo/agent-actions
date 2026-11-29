@@ -132,7 +132,7 @@ class AnthropicBatchClient(BaseBatchClient):
         {
             "custom_id": "my-first-request",
             "params": {
-                "model": "claude-sonnet-4-6",
+                "model": "claude-sonnet-5-5",
                 "max_tokens": 1024,
                 "messages": [
                     {"role": "user", "content": "Hello, world"}
@@ -412,7 +412,7 @@ class AnthropicBatchClient(BaseBatchClient):
 
     def _get_default_model(self) -> str:
         """Return Anthropic's default model."""
-        return "claude-sonnet-4-6"
+        return "claude-sonnet-5-5"
 
     def _prepare_batch_input_file(
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str

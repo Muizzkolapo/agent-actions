@@ -64,11 +64,11 @@ actions:
     schema: classify
   - name: review
     model_vendor: azure-gpt
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     schema: review
   - name: final_check
     model_vendor: openai            # a built-in vendor in the same workflow
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     schema: final_check
 ```
 

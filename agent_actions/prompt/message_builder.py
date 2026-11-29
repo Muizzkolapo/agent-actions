@@ -48,6 +48,8 @@ _MODEL_CONTEXT_LIMITS: dict[str, int] = {
     "gpt-4.1-mini": 1_047_576,
     "gpt-4.1-nano": 1_047_576,
     "gpt-3.5-turbo": 16_385,
+    "gpt-6-luna": 1_050_000,
+    "gpt-6.2-sol": 1_050_000,
     "o1": 200_000,
     "o1-mini": 128_000,
     "o1-pro": 200_000,
@@ -78,11 +80,19 @@ _MODEL_CONTEXT_LIMITS: dict[str, int] = {
     "claude-mythos-5": 1_000_000,
     "claude-mythos-5-1": 1_000_000,
     "claude-mythos-5-2": 1_000_000,
+    # Gemini
+    "gemini-3.8-flash": 1_048_576,
+    "gemini-3.5-flash-lite": 1_048_576,
     # Groq
+    "openai/gpt-oss-120b": 131_072,
     "llama-3.3-70b-versatile": 128_000,
     "llama-3.1-8b-instant": 128_000,
     "mixtral-8x7b-32768": 32_768,
     "gemma2-9b-it": 8_192,
+    # Cohere
+    "command-a-plus-05-2026": 128_000,
+    # Ollama: the context the library's default tag runs with
+    "qwen3:8b": 40_960,
 }
 
 

@@ -125,7 +125,7 @@ class ConfigurationErrorFormatter(ErrorFormatter):
             if field == "model_vendor":
                 fix_parts.append("     model_vendor: anthropic  # or openai, gemini, groq")
             elif field == "model_name":
-                fix_parts.append("     model_name: claude-3-5-sonnet-20241022")
+                fix_parts.append("     model_name: claude-sonnet-5-5")
             elif field == "api_key":
                 fix_parts.append("     " + api_key_line)
 
@@ -141,7 +141,7 @@ class ConfigurationErrorFormatter(ErrorFormatter):
             if field == "model_vendor":
                 fix_parts.append("     model_vendor: anthropic")
             elif field == "model_name":
-                fix_parts.append("     model_name: claude-3-5-sonnet-20241022")
+                fix_parts.append("     model_name: claude-sonnet-5-5")
             elif field == "api_key":
                 fix_parts.append("     " + api_key_line)
 
@@ -158,7 +158,7 @@ class ConfigurationErrorFormatter(ErrorFormatter):
             if field == "model_vendor":
                 fix_parts.append("       model_vendor: anthropic")
             elif field == "model_name":
-                fix_parts.append("       model_name: claude-3-5-sonnet-20241022")
+                fix_parts.append("       model_name: claude-sonnet-5-5")
             elif field == "api_key":
                 fix_parts.append("       " + api_key_line)
 

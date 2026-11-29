@@ -238,7 +238,7 @@ class GeminiBatchClient(BaseBatchClient):
 
     def _get_default_model(self) -> str:
         """Return Gemini's default model."""
-        return "gemini-2.5-flash"
+        return "gemini-3.8-flash"
 
     def _prepare_batch_input_file(
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str

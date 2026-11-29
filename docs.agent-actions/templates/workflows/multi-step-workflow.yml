@@ -6,7 +6,7 @@
 # the schema refuses model settings written at the top level.
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: ${OPENAI_API_KEY}
   # Applied to every action unless the action overrides it
   temperature: 0.7

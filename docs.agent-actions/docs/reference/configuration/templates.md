@@ -213,7 +213,7 @@ The load supplies no variables of its own. It supplies only `load_prompt`, `env`
 Define variables in the workflow:
 
 ```yaml
-{% set model = "gpt-4o-mini" %}
+{% set model = "gpt-6-luna" %}
 {% set api_key = "OPENAI_API_KEY" %}
 
 defaults:
@@ -376,7 +376,7 @@ defaults:
   granularity: record
   run_mode: online
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: OPENAI_API_KEY
 {% endmacro %}
 ```

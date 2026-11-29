@@ -149,7 +149,7 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         }
 
     def _get_default_model(self) -> str:
-        return "llama2"
+        return "qwen3:8b"
 
     def _prepare_batch_input_file(
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str

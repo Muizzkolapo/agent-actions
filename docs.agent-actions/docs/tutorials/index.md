@@ -120,7 +120,7 @@ description: "Extract product data and generate marketing content"
 
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   json_mode: true
 
 actions:
@@ -176,7 +176,7 @@ actions:
 default_agent_config:
   api_key: OPENAI_API_KEY        # Environment variable name for your API key
   model_vendor: openai           # openai, anthropic, google, groq, cohere, ollama_local, ollama_cloud, llamafile
-  model_name: gpt-4o-mini        # Any model supported by your provider
+  model_name: gpt-6-luna        # Any model supported by your provider
 
 schema_path: schema
 tool_path: ["tools"]
@@ -191,7 +191,7 @@ Use a provider for which you have an API key. This example uses Anthropic:
 default_agent_config:
   api_key: ANTHROPIC_API_KEY
   model_vendor: anthropic
-  model_name: claude-sonnet-4-20250514
+  model_name: claude-sonnet-5-5
 ```
 
 ## 6. Run Your Workflow {/* #6-run-your-agentic-workflow */}
@@ -207,9 +207,9 @@ Starting agent run for: product_pipeline
 ...
 product_pipeline — 2 actions
 Step 1/2 extract_data
-  ✓ extract_data  1 record in 2.1s (openai/gpt-4o-mini)
+  ✓ extract_data  1 record in 2.1s (openai/gpt-6-luna)
 Step 2/2 generate_content
-  ✓ generate_content  1 record in 1.8s (openai/gpt-4o-mini)
+  ✓ generate_content  1 record in 1.8s (openai/gpt-6-luna)
 
 ✓ 3.9s — 2 completed
 ```

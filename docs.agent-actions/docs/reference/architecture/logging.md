@@ -148,11 +148,11 @@ modules do not change.
 ```
 species_id_cards — 18 actions
 Step 1/12 summarize_entry
-  ✓ summarize_entry  2 records in 0.4s (agac-provider/gpt-4o-mini)
+  ✓ summarize_entry  2 records in 0.4s (agac-provider/gpt-6-luna)
 Step 2/12 3 actions: extract_field_marks_1, extract_field_marks_2, extract_field_marks_3
-  ✓ extract_field_marks_1  2 records in 0.1s (agac-provider/gpt-4o-mini)
-  ✓ extract_field_marks_2  2 records in 0.1s (agac-provider/gpt-4o-mini)
-  ✓ extract_field_marks_3  2 records in 0.1s (agac-provider/gpt-4o-mini)
+  ✓ extract_field_marks_1  2 records in 0.1s (agac-provider/gpt-6-luna)
+  ✓ extract_field_marks_2  2 records in 0.1s (agac-provider/gpt-6-luna)
+  ✓ extract_field_marks_3  2 records in 0.1s (agac-provider/gpt-6-luna)
 Step 4/12 flatten_marks
   ✓ flatten_marks  3 records in 0.0s
 Step 12/12 2 actions: auto_review_note, describe_confusion_risk

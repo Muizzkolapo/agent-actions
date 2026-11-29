@@ -156,7 +156,7 @@ def test_the_run_is_rendered_as_one_line_per_action_under_its_step(run):
 
 def test_each_completed_action_reports_records_time_and_model(run):
     assert re.search(
-        r"✓ summarize_entry\s+3 records in \d+\.\d+s \(agac-provider/gpt-4o-mini\)", run
+        r"✓ summarize_entry\s+3 records in \d+\.\d+s \(agac-provider/gpt-6-luna\)", run
     ), "an llm action lost its record count, duration or model"
     assert re.search(r"✓ flatten_marks\s+10 records in \d+\.\d+s\s*$", run, re.M), (
         "a tool action reports records and time, and names no model"

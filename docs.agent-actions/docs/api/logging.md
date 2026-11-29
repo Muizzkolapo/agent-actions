@@ -540,7 +540,7 @@ fire_event(ActionCompleteEvent(
     record_count=100,
     tokens={"prompt_tokens": 800, "completion_tokens": 400, "total_tokens": 1200},
     model_vendor="openai",
-    model_name="gpt-4o",
+    model_name="gpt-6.2-sol",
     kind="llm",
 ))
 ```

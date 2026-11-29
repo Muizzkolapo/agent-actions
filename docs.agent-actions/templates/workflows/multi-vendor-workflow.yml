@@ -6,7 +6,7 @@
 # Set a baseline for actions that don't specify a vendor
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: ${OPENAI_API_KEY}
   temperature: 0.7
 
@@ -54,7 +54,7 @@ actions:
 
     # Uses workflow defaults (OpenAI)
     model_vendor: openai
-    model_name: gpt-4o-mini
+    model_name: gpt-6-luna
     api_key: ${OPENAI_API_KEY}
     temperature: 0.5
 
@@ -105,7 +105,7 @@ actions:
 
     # Override to use Anthropic
     model_vendor: anthropic
-    model_name: claude-sonnet-4-20250514
+    model_name: claude-sonnet-5-5
     api_key: ${ANTHROPIC_API_KEY}
     temperature: 0.7
     max_tokens: 4000
@@ -150,7 +150,7 @@ actions:
 
     # Override to use Gemini
     model_vendor: gemini
-    model_name: gemini-2.0-flash
+    model_name: gemini-3.8-flash
     api_key: ${GEMINI_API_KEY}
     temperature: 0.6
     max_tokens: 3000
@@ -194,7 +194,7 @@ actions:
 
     # Override to use Groq for speed
     model_vendor: groq
-    model_name: llama-3.1-70b-versatile
+    model_name: openai/gpt-oss-120b
     api_key: ${GROQ_API_KEY}
     temperature: 0.3
     stop: ["\n\n"]  # Stop at double newline for concise output
@@ -242,7 +242,7 @@ actions:
 
     # Override to use Cohere
     model_vendor: cohere
-    model_name: command-r-plus
+    model_name: command-a-plus-05-2026
     api_key: ${COHERE_API_KEY}
     temperature: 0.4
 
