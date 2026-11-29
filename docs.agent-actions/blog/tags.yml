@@ -1,0 +1,20 @@
+task-decomposition:
+  label: Task decomposition
+  permalink: /task-decomposition
+  description: Decomposing LLM work into narrow steps.
+local-models:
+  label: Local models
+  permalink: /local-models
+  description: Running workflow steps on models on your own machine.
+design:
+  label: Design
+  permalink: /design
+  description: How to design an LLM workflow.
+internals:
+  label: Internals
+  permalink: /internals
+  description: How agac works inside.
+patterns:
+  label: Patterns
+  permalink: /patterns
+  description: Reusable workflow patterns with their config.
