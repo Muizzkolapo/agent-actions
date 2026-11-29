@@ -18,26 +18,19 @@ export type BlogSeries = {
 export const blogSeries: Record<string, BlogSeries> = {
   'task-decomposition': {
     title: 'Task Decomposition',
-    kicker: 'A series in four parts',
+    kicker: 'A series in three parts',
     lede:
       'Why and how to decompose LLM work into narrow steps, so that each step runs on the lowest-cost model that does it well, and how agac runs those steps like a data pipeline.',
     parts: [
       {
         part: 1,
-        title: 'Why and how to decompose a job, so that lower-cost and local models can do it',
+        title: 'Splitting LLM workflows into single-purpose steps',
         permalink: '/blog/task-decomposition/why-decompose',
       },
-      {
-        part: 2,
-        title: 'Inside agac, from one record to the model and back',
-        permalink: '/blog/task-decomposition/inside-agac',
-      },
-      {
-        part: 3,
-        title: 'Six patterns for setting step boundaries',
-        permalink: '/blog/task-decomposition/six-patterns',
-      },
-      {part: 4, title: 'How we measured it', status: 'being written'},
+      // Parts 2 and 3 get their permalinks back (/blog/task-decomposition/inside-agac and
+      // /six-patterns) when their posts are published; a link to a draft breaks the build.
+      {part: 2, title: 'How one record moves through a step', status: 'coming soon'},
+      {part: 3, title: 'Six patterns for setting step boundaries', status: 'coming soon'},
     ],
   },
 };
