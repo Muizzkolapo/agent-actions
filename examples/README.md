@@ -31,7 +31,7 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 
 - Python 3.10+
 - API keys for the vendors each example uses (see the example's README)
-- For Ollama examples: `ollama pull llama3.2:latest`
+- For Ollama examples: `ollama pull qwen3:8b`
 
 ## Pattern Index
 

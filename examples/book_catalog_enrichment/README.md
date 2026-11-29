@@ -35,7 +35,7 @@ Manual enrichment at scale is slow and inconsistent. This workflow automates the
 
 | Step | Action | Type | What It Does |
 |------|--------|------|--------------|
-| 1 | `classify_genre` | LLM (Ollama `llama3.2:latest`) | Assigns primary and secondary BISAC codes. BISAC is a fixed taxonomy so a local model suffices. Uses an **expectation** to regenerate if codes are malformed. |
+| 1 | `classify_genre` | LLM (Ollama `qwen3:8b`) | Assigns primary and secondary BISAC codes. BISAC is a fixed taxonomy so a local model suffices. Uses an **expectation** to regenerate if codes are malformed. |
 | 2 | `ai_review_classification` | LLM (Groq `llama-3.1-8b-instant`) | Simple QA check -- fast and cheap. Flags issues and provides a confidence score for the human reviewer. |
 | 3 | `review_classification` | **HITL** | A human reviews the classification alongside the AI assessment. Approves, corrects, or overrides. |
 | 4 | `validate_bisac` | Tool | Deterministically validates and normalizes BISAC codes (format, prefix, length). |
@@ -122,7 +122,7 @@ When an LLM produces output that fails a declared rule, the framework automatica
 
 Two actions declare rules in this workflow:
 
-**`classify_genre`** (Ollama Local `llama3.2:latest`) -- validates BISAC code format:
+**`classify_genre`** (Ollama Local `qwen3:8b`) -- validates BISAC code format:
 
 ```yaml
 - name: classify_genre
@@ -130,7 +130,7 @@ Two actions declare rules in this workflow:
   schema: classify_genre
   prompt: $book_catalog_enrichment.Classify_Book_Genre
   model_vendor: ollama_local           # Fixed BISAC taxonomy -- local model suffices
-  model_name: llama3.2:latest
+  model_name: qwen3:8b
   prompt_debug: true
   expect:
     max_iterations: 3                  # Regenerate up to 3 times
@@ -294,7 +294,7 @@ Only records that pass quality thresholds (score >= 3.0, >= 3 enriched fields, m
 ### Prerequisites
 
 - Python 3.10+
-- An OpenAI API key (the workflow defaults to `gpt-4o-mini`)
+- An OpenAI API key (the workflow defaults to `gpt-6-luna`)
 - A Groq API key (for `ai_review_classification`)
 - Ollama running locally (for `classify_genre`)
 

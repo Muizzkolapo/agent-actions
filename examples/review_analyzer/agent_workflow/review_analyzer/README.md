@@ -47,7 +47,7 @@ If the LLM sees a 5-star rating, it unconsciously biases extraction toward posit
 
 ### 2. score_quality (x3 parallel)
 
-**Model**: Ollama (`llama3.2:latest`) -- parallel voting compensates for the weaker model, keeping cost near zero.
+**Model**: Ollama (`qwen3:8b`) -- parallel voting compensates for the weaker model, keeping cost near zero.
 
 Three independent scorers evaluate each review against the same rubric. The entire fan-out is two lines of YAML:
 
@@ -110,7 +110,7 @@ Weighted averaging is deterministic -- an LLM would add latency, cost, and the p
 
 ### 4. generate_response
 
-**Model**: OpenAI (`gpt-4o-mini`) -- needs reasoning for nuanced, empathetic merchant replies.
+**Model**: OpenAI (`gpt-6-luna`) -- needs reasoning for nuanced, empathetic merchant replies.
 
 Drafts a professional merchant response, but only for reviews that scored high enough. The guard prevents wasting tokens on junk reviews:
 
@@ -139,7 +139,7 @@ context_scope:
 
 ### 5. extract_product_insights
 
-**Model**: OpenAI (`gpt-4o-mini`) -- needs reasoning for structured extraction against known categories.
+**Model**: OpenAI (`gpt-6-luna`) -- needs reasoning for structured extraction against known categories.
 
 Classifies actionable feedback into product improvement categories defined in the seed data. Runs in **parallel** with `generate_response` -- both depend only on `aggregate_scores`:
 
@@ -186,7 +186,7 @@ Each action uses the model best suited to its task. The workflow sets a default 
 ```yaml
 defaults:
   model_vendor: openai
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
 
 actions:
   - name: extract_claims
@@ -196,7 +196,7 @@ actions:
 
   - name: score_quality
     model_vendor: ollama_local        # Parallel voting compensates for weaker model
-    model_name: llama3.2:latest
+    model_name: qwen3:8b
 
   - name: generate_response           # Uses default (OpenAI) -- needs reasoning
   - name: extract_product_insights    # Uses default (OpenAI) -- needs reasoning

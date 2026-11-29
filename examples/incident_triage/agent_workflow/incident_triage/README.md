@@ -49,7 +49,7 @@ The input record may contain fields irrelevant to extraction. Listing only `sour
 
 ### Stage 2: classify_severity (LLM, x3 parallel)
 
-**Model**: Ollama (`llama3.2:latest`) -- classification task; parallel voting compensates for the weaker model.
+**Model**: Ollama (`qwen3:8b`) -- classification task; parallel voting compensates for the weaker model.
 
 ```yaml
 - name: classify_severity

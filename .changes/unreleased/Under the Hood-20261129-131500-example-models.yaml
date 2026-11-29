@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: The examples name current models. gpt-4o-mini is now gpt-6-luna, claude-sonnet-4-20250514 is now claude-sonnet-5-5, and the Ollama instructions pull qwen3:8b instead of llama3.2:latest, in the workflow files, agent_actions.yml, .env.example files and READMEs. gemini-flash-lite-latest and gpt-oss:120b-cloud stay, because they already name a current model.
+time: 2026-11-29T13:15:00Z

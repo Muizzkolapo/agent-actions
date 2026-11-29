@@ -22,7 +22,7 @@ A support team receives tickets with a title, body, labels, and reporter metadat
 
 A single monolithic prompt that returns a JSON object works fine with GPT-4o or Claude. Smaller models choke on it. The ticket body can be long, the output schema has many fields, and a 3B-parameter model will regularly produce malformed JSON, missing keys, or hallucinated field names.
 
-The fix: break the task into seven narrow steps. Each step receives only the context it needs and produces a single value. The model never juggles multiple fields at once. Even `llama3.2:latest` running locally can answer "classify this ticket into one of five categories" reliably.
+The fix: break the task into seven narrow steps. Each step receives only the context it needs and produces a single value. The model never juggles multiple fields at once. Even `qwen3:8b` running locally can answer "classify this ticket into one of five categories" reliably.
 
 ---
 
@@ -99,7 +99,7 @@ The defaults configure Ollama as the model vendor:
 ```yaml
 defaults:
   model_vendor: ollama_local
-  model_name: llama3.2:latest
+  model_name: qwen3:8b
   api_key: OLLAMA_API_KEY
   run_mode: online                    # Ollama Local doesn't support batch mode
 ```
@@ -136,7 +136,7 @@ The workflow config includes a commented-out override on `draft_response`:
 ```yaml
 - name: draft_response
   # model_vendor: openai              # Override: use a stronger model here
-  # model_name: gpt-4o-mini
+  # model_name: gpt-6-luna
   # api_key: OPENAI_API_KEY
 ```
 
@@ -197,7 +197,7 @@ The model sees the routing rules as part of its prompt context and follows them 
 
 ## Quick Start
 
-**Prerequisites**: Python 3.10+, the `agent-actions-cli` package, and (for the default config) [Ollama](https://ollama.ai) running locally with the `llama3.2:latest` model pulled.
+**Prerequisites**: Python 3.10+, the `agent-actions-cli` package, and (for the default config) [Ollama](https://ollama.ai) running locally with the `qwen3:8b` model pulled.
 
 1. Install the CLI:
 
@@ -208,7 +208,7 @@ pip install agent-actions-cli
 2. Pull the local model (if you haven't already):
 
 ```bash
-ollama pull llama3.2:latest
+ollama pull qwen3:8b
 ```
 
 3. Set environment variables:
