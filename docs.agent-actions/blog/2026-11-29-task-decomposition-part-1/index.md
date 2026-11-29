@@ -10,7 +10,7 @@ tags:
 description: "Splitting LLM workflows into single-purpose steps: why task decomposition lets lower-cost and local models do the work, how to decompose a job, where to set step boundaries, and how to try it."
 series: task-decomposition
 series_part: 1
-draft: true
+draft: false
 ---
 
 <figure className="dia">
