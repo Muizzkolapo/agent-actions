@@ -10,6 +10,7 @@ tags:
 description: "Why and how to decompose LLM work into narrow steps, so that each step runs on the lowest-cost model that does it well, and where to set step boundaries."
 series: task-decomposition
 series_part: 1
+draft: true
 ---
 
 **agac** (Agent Actions) is an open-source framework that runs LLM work the way a data pipeline runs transformations: the same steps, over many records, with every result checked and stored. A record is one item of input, such as one support ticket, one contract or one documentation page.

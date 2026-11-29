@@ -33,12 +33,16 @@ const agacPrismTheme: PrismTheme = {
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
+const BLOG_DESCRIPTION =
+  'Essays, guides and news from the agac project: how to design LLM workflows, run them reliably and keep them cheap.';
+
 const config: Config = {
   title: 'Agent Actions',
   tagline: 'YAML-native multi-agent DAG workflows with schema-first validation',
   favicon: 'img/favicon.svg',
   customFields: {
     agentActionsVersion: AGENT_ACTIONS_VERSION,
+    blogDescription: BLOG_DESCRIPTION,
   },
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -98,6 +102,28 @@ const config: Config = {
     locales: ['en'],
   },
 
+  plugins: [
+    // When every post is a draft, the blog plugin makes no /blog page and the
+    // Blog links break the build. Serve a "no posts yet" page in its place.
+    function blogPlaceholder() {
+      return {
+        name: 'blog-placeholder',
+        async allContentLoaded({allContent, actions}) {
+          const blog = allContent['docusaurus-plugin-content-blog']?.default as
+            | {blogPosts: unknown[]}
+            | undefined;
+          if (blog && blog.blogPosts.length === 0) {
+            actions.addRoute({
+              path: '/blog',
+              component: '@site/src/components/BlogPlaceholderPage',
+              exact: true,
+            });
+          }
+        },
+      };
+    },
+  ],
+
   presets: [
     [
       'classic',
@@ -111,8 +137,7 @@ const config: Config = {
         },
         blog: {
           blogTitle: 'agac blog',
-          blogDescription:
-            'Essays on designing LLM workflows with agac: task decomposition, step boundaries and running work on lower-cost and local models.',
+          blogDescription: BLOG_DESCRIPTION,
           blogSidebarCount: 0,
           postsPerPage: 'ALL',
           showReadingTime: true,
