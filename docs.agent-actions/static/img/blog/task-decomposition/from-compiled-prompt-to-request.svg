@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 900 470">
   <style>
+    text { white-space: pre; }
     text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #222; }
     .box { fill: #fff; stroke: #222; stroke-width: 1.5; }
     .label { font-size: 14px; font-weight: 600; }
@@ -21,22 +22,22 @@
   <rect x="30" y="60" width="250" height="118" rx="6" class="box" />
   <text x="44" y="82" class="label">Compiled prompt</text>
   <text x="44" y="98" class="sub">the template, filled in</text>
-  <text x="44" y="118" class="code">You are routing a support…</text>
-  <text x="44" y="134" class="code">**Severity**: high</text>
-  <text x="44" y="150" class="code">**Product Area**: api</text>
-  <text x="44" y="164" class="code">**Routing Rules**: {"teams": …</text>
+  <text x="44" y="118" class="code">You are assessing the severity…</text>
+  <text x="44" y="134" class="code">**Title**: CSV export fails</text>
+  <text x="44" y="150" class="code">**Description**: Export returns…</text>
+  <text x="44" y="164" class="code">**Issue Type**: bug</text>
 
   <rect x="30" y="190" width="250" height="90" rx="6" class="box" />
   <text x="44" y="212" class="label">Observed fields</text>
-  <text x="160" y="212" class="sub">values this step may see</text>
-  <text x="44" y="232" class="code">classify_issue.issue_type</text>
-  <text x="44" y="248" class="code">assess_severity.severity</text>
-  <text x="44" y="264" class="code">identify_area.product_area</text>
+  <text x="172" y="212" class="sub">what it may see</text>
+  <text x="44" y="232" class="code">source.title</text>
+  <text x="44" y="248" class="code">source.body</text>
+  <text x="44" y="264" class="code">classify_issue.issue_type</text>
 
   <rect x="30" y="300" width="250" height="90" rx="6" class="box" />
   <text x="44" y="322" class="label">Compiled schema</text>
-  <text x="166" y="322" class="sub">the answer's shape</text>
-  <text x="44" y="342" class="code">{"name": "assign_team",</text>
+  <text x="178" y="322" class="sub">the answer's shape</text>
+  <text x="44" y="342" class="code">{"name": "assess_severity",</text>
   <text x="44" y="358" class="code"> "schema": {"type": "object",</text>
   <text x="44" y="374" class="code">  "properties": {…}}}</text>
 
@@ -48,7 +49,7 @@
   <rect x="340" y="110" width="320" height="250" rx="6" class="box" style="stroke:#d6336c; stroke-width:2" />
   <text x="356" y="134" class="label acc">The request</text>
   <text x="452" y="134" class="sub">what agac sends to the provider's API</text>
-  <text x="356" y="160" class="code">model: gpt-4o-mini</text>
+  <text x="356" y="160" class="code">model: gpt-6-luna</text>
   <text x="520" y="160" class="sub">which model</text>
   <text x="356" y="184" class="code">messages:</text>
   <text x="356" y="202" class="code">  - role: system</text>
@@ -56,9 +57,10 @@
   <text x="356" y="218" class="code">    content: &lt;the compiled prompt&gt;</text>
   <text x="356" y="238" class="code">  - role: user</text>
   <text x="520" y="238" class="sub">= the input data</text>
-  <text x="356" y="254" class="code">    content: &lt;the observed fields&gt;</text>
+  <text x="356" y="254" class="code">    content: {}</text>
+  <text x="520" y="254" class="sub">already in the prompt</text>
   <text x="356" y="278" class="code">response_format:</text>
-  <text x="520" y="278" class="sub">forces a JSON reply</text>
+  <text x="520" y="278" class="sub">asks for a JSON reply</text>
   <text x="356" y="294" class="code">  type: json_schema</text>
   <text x="356" y="310" class="code">  json_schema: &lt;the compiled schema&gt;</text>
   <text x="356" y="338" class="note">agac builds one request for each record</text>
@@ -72,9 +74,9 @@
   <text x="718" y="292" class="sub">next: checked against the schema</text>
   <text x="718" y="307" class="sub">and the rules, then written to</text>
   <text x="718" y="322" class="sub">the record</text>
-  <text x="732" y="244" class="code">{"assigned_team":</text>
-  <text x="732" y="260" class="code">  "backend"}</text>
+  <text x="732" y="244" class="code">{"severity":</text>
+  <text x="732" y="260" class="code">  "high"}</text>
 
   <text x="30" y="428" class="note">agac keeps every compiled prompt, its input data and the raw reply in a table called prompt_trace, so you can see exactly what the model saw.</text>
-  <text x="30" y="448" class="note">Read them with: agac traces -w support_resolution -a assign_team</text>
+  <text x="30" y="448" class="note">Read them with: agac traces -w support_resolution -A assess_severity</text>
 </svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 900 400">
+<style>
+text { white-space: pre; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #222; }
+.model { fill: #fff; stroke: #d6336c; stroke-width: 2; }
+.tool { fill: #f4f4f2; stroke: #222; stroke-width: 1.5; stroke-dasharray: 6,3; }
+.data { fill: #fafafa; stroke: #e0e0e0; stroke-width: 1; }
+.box { fill: #fff; stroke: #222; stroke-width: 1.5; }
+.label { font-size: 14px; font-weight: 600; }
+.mlabel { font-size: 14px; font-weight: 600; fill: #d6336c; }
+.kind { font-size: 10.5px; fill: #888; letter-spacing: 1px; }
+.note { font-size: 12px; fill: #888; }
+.sub { font-size: 11px; fill: #888; }
+.head { font-size: 12px; fill: #888; letter-spacing: 1.5px; }
+.code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11.5px; fill: #444; }
+.acc { fill: #d6336c; }
+.flow { stroke: #222; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+.gflow { stroke: #888; stroke-width: 1.3; fill: none; stroke-dasharray: 5,4; marker-end: url(#g); }
+.rflow { stroke: #d6336c; stroke-width: 1.5; fill: none; stroke-dasharray: 5,4; marker-end: url(#r); }
+</style>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#222"/></marker>
+<marker id="g" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#888"/></marker>
+<marker id="r" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#d6336c"/></marker>
+</defs>
+<rect width="900" height="400" fill="#fff"/>
+<text x="30" y="34" class="head">PATTERN 4: A SECOND RATER THAT CANNOT SEE THE FIRST</text>
+<rect x="590" y="22" width="26" height="14" rx="3" class="model"/><text x="624" y="33" class="sub">model step</text><rect x="700" y="22" width="26" height="14" rx="3" class="tool"/><text x="734" y="33" class="sub">tool step (Python)</text>
+
+<rect x="30" y="150" width="170" height="74" rx="6" class="model"/>
+<text x="46" y="172" class="kind">MODEL STEP</text>
+<text x="46" y="192" class="mlabel">classify_issue</text>
+<text x="46" y="212" class="code">"bug"</text>
+
+<rect x="300" y="70" width="250" height="96" rx="6" class="model"/>
+<text x="316" y="92" class="kind">MODEL STEP · gemini</text>
+<text x="316" y="112" class="mlabel">assess_severity</text>
+<text x="316" y="132" class="sub">sees: title, body, category</text>
+<text x="316" y="154" class="code">{"severity": "high"}</text>
+
+<rect x="300" y="214" width="250" height="96" rx="6" class="model"/>
+<text x="316" y="236" class="kind">MODEL STEP · openai, a second family</text>
+<text x="316" y="256" class="mlabel">recheck_severity</text>
+<text x="316" y="276" class="sub">sees: title, body, category</text>
+<text x="316" y="298" class="code">{"severity": "high"}</text>
+
+<path d="M202,175 Q250,175 250,140 Q250,118 296,118" class="flow"/>
+<path d="M202,200 Q250,200 250,235 Q250,262 296,262" class="flow"/>
+
+<!-- no edge -->
+<path d="M425,168 L425,212" stroke="#bbb" stroke-width="1.5" stroke-dasharray="3,4"/>
+<path d="M415,184 L435,198 M435,184 L415,198" stroke="#d6336c" stroke-width="2"/>
+<text x="444" y="188" class="sub acc">no dependency:</text><text x="444" y="203" class="sub acc">never sees rating 1</text>
+
+<rect x="650" y="150" width="220" height="74" rx="6" class="tool"/>
+<text x="666" y="172" class="kind">TOOL STEP</text>
+<text x="666" y="192" class="label">compare_severity</text>
+<text x="666" y="212" class="sub">observes both ratings</text>
+<path d="M552,118 Q600,118 600,160 Q600,180 646,180" class="flow"/>
+<path d="M552,262 Q600,262 600,214 Q600,196 646,196" class="flow"/>
+
+<text x="666" y="252" class="sub">agree → the record goes on</text>
+<text x="666" y="270" class="sub acc">disagree → marked for human review</text>
+
+<text x="30" y="356" class="note">A model asked to confirm a rating usually agrees with it. A model that rates the ticket without seeing the first rating is a real check,</text>
+<text x="30" y="374" class="note">and the check that stops a wrong answer from spreading to the steps that read it.</text>
+</svg>
