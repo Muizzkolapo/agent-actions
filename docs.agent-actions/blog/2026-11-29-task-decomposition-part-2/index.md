@@ -47,8 +47,7 @@ A workflow is a graph of actions. Each action names the actions it depends on, a
 The diagram follows one record through one action: `assess_severity` from the support workflow, which reads the ticket and rates how severe it is. This is a judgement that no rule table can make, so it is the kind of step that belongs with a model. The full workflow file is in Part 3. The diagram shows every file that takes part and the point where each one joins.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/one-record-through-one-action-in-agac.svg" alt="One record through one action in agac: assess_severity reads the record, context_scope drops the labels, render, model, check, write, store" />
-  <figcaption>One record through one action in agac</figcaption>
+  <img src="/img/blog/task-decomposition/one-record-through-one-step.png" alt="Fig. 1, one record through one step, assess_severity: read the record, context_scope drops the labels, render, model, check against the schema file and the action's rule, write, store" />
 </figure>
 
 Read the diagram from top to bottom. The line at the top lists three checks that run before anything else: the guard, "was this record already answered in an earlier run?" and "did an earlier step fail this record?". Each one can end the record's trip with no model call, which is why a narrow step that does not apply to a record costs nothing. Then each box is one stage, and the text on its right shows the files and values for this record:
@@ -57,13 +56,13 @@ Read the diagram from top to bottom. The line at the top lists three checks that
 2. **context\_scope.** The workflow file lists the three values this step may see: the ticket title, the body and the category. It also lists the reporter's labels under `drop`, so they never reach the model; a model that sees "urgent" tends to agree with it, and the rating should come from the ticket itself. A step can also read seed data, fixed reference data that every record can use, kept as files in `seed_data/`; the next step, `assign_team`, reads the routing rules in `routing_rules.json` that way, loaded once at the start of the run, as `seed.routing_rules`.
 3. **Render.** The prompt templates are in `prompt_store/`. agac fills each `{{ }}` placeholder in this step's template with its value. The result, shown under the template, is the only prompt the model sees.
 4. **Model.** One call to the model, which returns `{"severity": "high"}`. In a tool step, a Python function takes the place of this call, and everything else in the diagram stays the same.
-5. **Check.** The answer must match the schema file, including its `accepted_values` rule. If it fails, agac asks the model again and includes the reason (the dashed loop). If it is still failing when the tries run out, you choose in advance what happens: keep the last answer, marked as failed, or set the record aside so that later steps skip it.
+5. **Check.** The answer must match the schema file and pass the action's `accepted_values` rule. If it fails, agac asks the model again and includes the reason (the dashed loop). If it is still failing when the tries run out, you choose in advance what happens: keep the last answer, marked as failed, or set the record aside so that later steps skip it.
 6. **Write.** agac adds the answer to the record as `assess_severity.severity`. Nothing that an earlier step wrote is changed.
 7. **Store.** agac saves the record to a SQLite database in `agent_io/store/`, with its disposition: a short status that says what happened to the record at this step, such as success, skipped or failed. A copy of this step's output also goes to `agent_io/target/assess_severity/`.
 
 The dashed line at the bottom shows where the answer goes next: the next steps, `assign_team` and `summarize_issue`, read `assess_severity.severity` from the same record, and the guard on `draft_response` checks it.
 
-The schema file, `assess_severity.yml`, fixes the shape of the answer and carries its rule.
+The schema file, `assess_severity.yml`, fixes the shape of the answer, and the action's expect: block carries its rule.
 
 ## The compiled prompt, and what reaches the model
 
@@ -92,8 +91,7 @@ This is everything the model knows about the ticket. The reporter's labels are n
 agac then turns the compiled prompt into a request for the provider, the company whose API runs the model, such as OpenAI, Anthropic or Google. Three inputs go into it: the compiled prompt, the observed fields, and the schema compiled into the provider's own format.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/from-compiled-prompt-to-request.svg" alt="From compiled prompt to request for assess_severity: the compiled prompt, the observed fields and the compiled schema become one request to the provider" />
-  <figcaption>From compiled prompt to request</figcaption>
+  <img src="/img/blog/task-decomposition/from-compiled-prompt-to-request.png" alt="Fig. 2, how the prompt is sent to the model: the compiled prompt, the observed fields and the compiled schema become one request to the provider" />
 </figure>
 
 The three boxes on the left are the inputs, and the box in the middle is the request that agac builds from them, one request for each record. The request has three parts:
@@ -152,7 +150,7 @@ agac traces -w support_resolution -A assess_severity
 
 Most LLM tools treat a model call as a conversation: text goes in, text comes out, and your code deals with whatever comes back. agac treats it as a step in a data pipeline. Each action takes records in, transforms them, and writes records out, and the model is one way to do the transformation; a Python function is another. Because of that, the techniques that data engineers use to keep pipelines correct apply to model output too.
 
-The most important of these techniques is the boundary between the model and the rest of the pipeline. A data engineer does not trust a file from an outside system: it is checked against a schema and tested before anything downstream reads it, and invalid rows are set aside instead of being passed on. agac applies the same rule to every model answer. The answer must match the action's schema and pass its `expect:` rules before agac writes it to the record. An answer that never passes is, by default, kept with its failed checks attached, so that a later guard can filter it; with `on_exhausted: fail`, it is stored with a failed status, and the actions after it do not process that record.
+The most important of these techniques is the boundary between the model and the rest of the pipeline. A data engineer does not trust a file from an outside system: it is checked against a schema and tested before anything downstream reads it, and invalid rows are set aside instead of being passed on. agac applies the same rule to every model answer. The answer must match the action's schema and pass its `expect:` rules before agac writes it to the record. An answer that never passes is, by default, kept with its failed checks attached, so that a later guard can filter it; with `on_exhausted: fail`, it is stored with an exhausted status, and the actions after it do not process that record.
 
 Here is how each data-engineering technique appears in agac. You do not need to know these terms already; the second column says what each one means.
 
@@ -169,8 +167,8 @@ Here is how each data-engineering technique appears in agac. You do not need to 
 | Quarantine | Invalid rows are set aside with the reason, not deleted and not passed on | A failed or exhausted status, listed by `agac dispositions --quarantined` |
 | Lineage | You can trace every output back to the input that produced it | Each record carries `source_guid`, `target_id` and `parent_target_id` |
 | Incremental runs | A rerun processes only what is new or changed, and keeps what is done | Records already answered keep their answers; a crashed run resumes where it stopped |
-| Targeted rebuild | Rebuild one step and everything after it, and nothing else | `agac run --rerun assign_team` |
-| Full refresh | Throw away all results and start again | `agac run --fresh` |
+| Targeted rebuild | Rebuild one step and everything after it, and nothing else | `agac run -a support_resolution --rerun assign_team` |
+| Full refresh | Throw away all results and start again | `agac run -a support_resolution --fresh` |
 | Batch processing | Send many rows at once at a lower price, when you can wait | `run_mode: batch` uses the provider's batch API |
 | Audit log | Every change to a row is recorded | The record's state history, and the `prompt_trace` table |
 

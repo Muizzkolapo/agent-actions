@@ -24,7 +24,7 @@ Every example comes from the support workflow. It takes one support ticket and d
 
 The support workflow does not ask the reply step to decide what the ticket is. `classify_issue` names the type of issue, `assess_severity` rates how severe it is, and `draft_response` writes the reply from those answers. A reply step that must also classify and rate the ticket does all three less reliably, and when the reply is wrong you cannot see which part failed.
 
-Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, changed from the plain-text version that ships with agac to JSON mode, with a schema file and a gate on each step. To run it, add a one-field schema file for each action under schema/support\_resolution/, such as the draft\_response.yml shown under Pattern 3:
+Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, changed from the plain-text version that ships with agac to JSON mode, with a schema file and a gate on each step. To run it, add a one-field schema file for each action under schema/support\_resolution/ that does not have one yet:
 
 ```yaml
 name: support_resolution
@@ -200,8 +200,7 @@ Models are good at reading, but they are much less reliable when asked to apply 
 So the model step reports what it found, and the next step is a tool that applies the rule. The support workflow's `assign_team` step is one example, because the routing rules are rules: the issue type and the product area map to a team, and a critical ticket goes to backend. In production, `identify_area` reports the product area, `assign_team` becomes a Python tool (`kind: tool`) that applies the seed routing rules, and only a ticket that no rule matches goes to a model step.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/pattern-2-the-model-reports-code-decides.svg" alt="Pattern 2: identify_area, a model step, reports the product area; assign_team, a tool step, applies the seed routing rules; only a ticket that no rule matches goes to a model step" />
-  <figcaption>Pattern 2: the model reports, code decides</figcaption>
+  <img src="/img/blog/task-decomposition/pattern-2-the-model-reports-code-decides.png" alt="Fig. 1, the model reports, code decides: identify_area, a model step, reports the product area; assign_team, a tool step, applies the seed routing rules; only a ticket that no rule matches goes to a model step" />
 </figure>
 
 A rule in a tool can be unit-tested, diffed and read by an auditor. When it fails, it can return a sentence that says exactly what is wrong, and that sentence is what the next model step gets as its instruction.
@@ -251,7 +250,7 @@ These are the mistakes caught by `expect:`. An `expect:` block sits on an action
 
 Every rule in this block is deterministic, so the same answer always gets the same result, which makes a gate something you can reason about and test rather than another model's opinion.
 
-It is worth being exact about what a gate promises, because a gate catches an answer with the wrong form, not an answer with the wrong judgement. An `accepted_values` rule guarantees that the team is one of your six teams. It does not guarantee that it is the right team. To check a judgement you need a step built for that: a second call that cannot see the first answer (Pattern 4), a judged rule with votes, or a person. The built-in rules cover most of what a lower-cost model gets wrong:
+It is worth being exact about what a gate promises, because a gate catches an answer with the wrong form, not an answer with the wrong judgement. An `accepted_values` rule checks that the team is one of your six teams. It does not guarantee that it is the right team. To check a judgement you need a step built for that: a second call that cannot see the first answer (Pattern 4), a judged rule with votes, or a person. The built-in rules cover most of what a lower-cost model gets wrong:
 
 | Rule | Catches |
 | --- | --- |
@@ -269,7 +268,7 @@ This is where a lower-cost model and decomposition work together. Each step asks
 
 Three more features make the gates practical:
 
-1. **Rules can live in the schema file**, next to the field they test. In the support workflow, the reply's schema carries its own length rule, so every action that uses that schema gets it:
+1. **Rules can live in the schema file**. In the support workflow, the reply's schema carries its own length rule, so an action that uses that schema gets it when its expect: block lists no rules or suite of its own:
 
 ```yaml
 # schema/support_resolution/draft_response.yml
@@ -287,7 +286,7 @@ expectations:
 Some rules cannot be written as code, such as "the reply makes no promise that the ticket does not support". For those, `llm_judge` asks a model to check a rule written in plain language, and `votes` runs several judges and takes the majority, with a tie counted as a fail. The support workflow keeps one such rule, with three votes, in its own file, a named suite, so that any step that writes to the customer can share it:
 
 ```yaml
-# the expect: block of draft_response
+# an alternative expect: block for draft_response
 - name: draft_response
   expect:
     suite: reply_promises    # schema/support_resolution/reply_promises.yml
@@ -304,6 +303,7 @@ expectations:
   field: suggested_response
   params:
     votes: 3
+    context: [summarize_issue.summary]   # the judge sees only what is listed here
     rule: >
       A reply makes an unsupported promise when it commits to a refund, a date or a fix
       that the summary does not support. PASS when it makes none. FAIL when it makes one,
@@ -311,13 +311,12 @@ expectations:
   hint: Remove the promise. Say what happens next instead.
 ```
 
-A judged rule makes its own model calls, so the `judge_budget` setting caps how many one action may make in a run, and identical values are judged once and cached. Use the deterministic rules first, and keep `llm_judge` for the rules that only a reader can check.
+A judged rule makes its own model calls, so the `judge_budget` setting caps how many values one action may send to the judge in a run, and identical values are judged once and cached. Use the deterministic rules first, and keep `llm_judge` for the rules that only a reader can check.
 
 Put together, each model step passes through layers that get more expensive as they go: the schema, then the deterministic rules, then a judged rule where one is needed, then a tool step for any rule that needs data outside the answer, such as "the assigned team is on call today", which needs the on-call roster. Most invalid answers stop at the first two layers, which cost nothing.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/pattern-3-the-gate-cheapest-layer-first.svg" alt="Pattern 3: the answer of draft_response passes the schema, the rules in code and the judged rule before it is written; a failed layer sends it back with the reason, and on_exhausted decides when the tries run out" />
-  <figcaption>Pattern 3: the gate, cheapest layer first</figcaption>
+  <img src="/img/blog/task-decomposition/pattern-3-a-gate-on-every-step.png" alt="Fig. 2, the gate on draft_response: the schema, the rules in code and the judged rule run before the answer is written; a failed layer sends it back with the reason, and on_exhausted decides when the tries run out" />
 </figure>
 
 ## Pattern 4: a step that must not see
@@ -356,8 +355,7 @@ agac builds this from three steps: the first rating, a second rating that cannot
 `recheck_severity` uses the same prompt and schema as `assess_severity`, but it does not depend on it, so the first rating is not on its record and cannot reach its prompt. It also runs on a second model family, so agreement means that two different models agree. `compare_severity` is a Python tool that observes both ratings: when they agree, the record goes on; when they disagree, it marks the ticket for human review.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/pattern-4-a-second-rater.svg" alt="Pattern 4: assess_severity and recheck_severity both read classify_issue, recheck_severity cannot see the first rating, and compare_severity, a tool step, sends a disagreement to human review" />
-  <figcaption>Pattern 4: a second rater that cannot see the first</figcaption>
+  <img src="/img/blog/task-decomposition/pattern-4-a-second-rater.png" alt="Fig. 3, a second rater that cannot see the first: assess_severity and recheck_severity both read classify_issue, and compare_severity, a tool step, sends a disagreement to human review" />
 </figure>
 
 ## Pattern 5: design around the model's limits
@@ -402,13 +400,12 @@ Everything else is the same as round 1: the same schema, and the same rule suite
 A tool step, `pick_reply`, then takes the reply from the first round that passed. A ticket whose reply passes in round one skips rounds two and three, so it costs one round only.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/pattern-6-retry-a-whole-round.svg" alt="Pattern 6: up to three rounds of draft, checks and review, each later round guarded by review_reply.retry, and pick_reply takes the reply from the first round that passed" />
-  <figcaption>Pattern 6: retry a whole round</figcaption>
+  <img src="/img/blog/task-decomposition/pattern-6-retry-a-whole-round.png" alt="Fig. 4, retry a whole round: up to three rounds of draft, checks and review, each later round guarded by review_reply.retry, and pick_reply takes the reply from the first round that passed" />
 </figure>
 
 ## Coming next: measurements
 
-This series has made claims that need numbers behind them: that a narrow step lets a lower-cost or local model do the work, and that the cost of the job moves from the API bill to engineering. The next post measures them. I run the single large prompt and the seven-step workflow over the same set of real tickets and compare their accuracy, their cost per thousand tickets and their latency, including the extra calls and repeated input that decomposition adds, so that you can see where the method pays off and where one prompt is still the better choice.
+This series has made claims that need numbers behind them: that a narrow step lets a lower-cost or local model do the work, and that the cost of the job moves from the API bill to engineering. A follow-up post measures them. I run the single large prompt and the seven-step workflow over the same set of real tickets and compare their accuracy, their cost per thousand tickets and their latency, including the extra calls and repeated input that decomposition adds, so that you can see where the method pays off and where one prompt is still the better choice.
 
 ---
 
@@ -419,6 +416,6 @@ agac is open source and runs against OpenAI, Anthropic, Gemini, Groq, Cohere, an
 
 ```bash
 pip install agent-actions
-agac init my_project && cd my_project
-agac run -a my_workflow
+agac init example support_resolution my_project && cd my_project
+agac run -a support_resolution
 ```
