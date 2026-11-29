@@ -181,8 +181,8 @@ html.blog-wrapper .agac-lede {
   font-size: 16px;
 }
 .agac-blog-posts {
-  box-sizing: content-box;
-  max-width: 1180px;
+  width: 100%;
+  max-width: calc(1180px + 2 * max(5vw, 16px));
   margin: 0 auto;
 }
 .agac-section-label {
@@ -195,6 +195,12 @@ html.blog-wrapper .agac-lede {
   margin: 0 0 32px;
   padding: 0;
   border-top: 1px solid var(--blog-line);
+}
+.agac-empty {
+  margin: 0 0 32px;
+  padding: 24px 0;
+  border-top: 1px solid var(--blog-line);
+  color: var(--blog-mute);
 }
 .agac-post-row {
   display: grid;

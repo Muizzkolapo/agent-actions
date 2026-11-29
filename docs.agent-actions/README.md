@@ -47,7 +47,8 @@ The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own 
 3. Put `{/* truncate */}` after the first paragraph. Posts are MDX, so `<!-- truncate -->` does not work.
 4. To give a heading a fixed anchor, write `## Heading {/* #my-anchor */}`. The site runs with the Docusaurus v4 flags, so the `{#my-anchor}` syntax fails the build.
 5. Run `npm run build`. The build fails on a broken link.
-6. Merge the post to `main`. The `docs-deploy.yml` workflow publishes it.
+6. To keep a post unpublished, add `draft: true` to its front matter. `npm start` shows drafts, but `npm run build` and the live site do not. When every post is a draft, `/blog` shows a "No posts yet" page (the `blog-placeholder` plugin in `docusaurus.config.ts`), so the Blog links still work. To publish the post, remove `draft: true`.
+7. Merge the post to `main`. The `docs-deploy.yml` workflow publishes it.
 
 To add an author, add an entry to `blog/authors.yml`. To add a tag, add an entry to `blog/tags.yml`. The build warns about an author or a tag that is not in these files.
 

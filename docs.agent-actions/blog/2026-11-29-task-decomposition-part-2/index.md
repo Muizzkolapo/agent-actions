@@ -9,6 +9,7 @@ tags:
 description: "How one record reaches the model in agac, what the model receives, and the data-engineering techniques agac applies to every answer."
 series: task-decomposition
 series_part: 2
+draft: true
 ---
 
 agac (Agent Actions) is an open-source framework for running LLM work over many records. A record is one item of input, such as one support ticket, one contract or one documentation page, and agac runs the same steps for each one. You declare the work as a workflow in YAML. Each step is an action: a model call with its own prompt, schema and model, or a Python function that makes no model call at all. The order of the actions is fixed before the run, and agac checks the whole workflow before it makes a single paid call. Its design comes from data engineering: agac treats each model call as one transformation in a data pipeline, with a schema, tests, lineage and reruns that never bill the same work twice.
