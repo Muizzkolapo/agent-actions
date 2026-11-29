@@ -1,5 +1,5 @@
 ---
-title: "Task Decomposition in agac: Splitting LLM Workflows into Single-Purpose Steps"
+title: "Task Decomposition: Splitting LLM Workflows into Single-Purpose Steps Using agent-actions"
 slug: task-decomposition/why-decompose
 date: 2026-11-29T09:00:00Z
 authors: [muizz]
