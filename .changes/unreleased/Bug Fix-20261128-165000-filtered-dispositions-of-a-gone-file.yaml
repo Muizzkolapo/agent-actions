@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: 'A record that the guard filtered in a staged file deleted while its batch was out no longer keeps its `filtered` disposition, also when the guard filtered every record of the file. It holds no row, so the walk that deleted the file did not find it. The walk now forgets each record with a disposition that is no longer in the action''s input, and keeps a filtered record that moved to a kept file (#1941).'
-time: 2026-11-28T16:50:00Z
