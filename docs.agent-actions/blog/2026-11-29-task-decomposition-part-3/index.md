@@ -1,30 +1,30 @@
 ---
-title: "Six patterns for setting step boundaries"
+title: "Task Decomposition: Six Patterns for Setting Step Boundaries Using agent-actions (Part 3)"
 slug: task-decomposition/six-patterns
 date: 2026-11-29T09:02:00Z
 authors: [muizz]
 tags:
   - task-decomposition
   - patterns
-description: "Six patterns for setting step boundaries in an LLM workflow, each with its full agac config."
+description: "Six patterns for setting step boundaries in an LLM workflow, each with its agac config from the support workflow."
 series: task-decomposition
 series_part: 3
 draft: true
 ---
 
-agac (Agent Actions) is an open-source framework for running LLM work over many records. A record is one item of input, such as one support ticket, one contract or one documentation page, and agac runs the same steps for each one. You declare the work as a workflow in YAML. Each step is an action: a model call with its own prompt, schema and model, or a Python function that makes no model call at all. The order of the actions is fixed before the run, and agac checks the whole workflow before it makes a single paid call. Its design comes from data engineering: agac treats each model call as one transformation in a data pipeline, with a schema, tests, lineage and reruns that never bill the same work twice.
+[agac (Agent-Actions)](https://github.com/Muizzkolapo/agent-actions) is an open-source framework for running LLM work over many records. A record is one item of input, such as one support ticket, one contract or one documentation page, and agac runs the same steps for each one. You declare the work as a workflow in YAML. Each step is an action: a model call with its own prompt, schema and model, or a Python function that makes no model call at all. The order of the actions is fixed before the run, and agac checks the whole workflow before it makes a single paid call. Its design comes from data engineering: agac treats each model call as one transformation in a data pipeline, with a schema, tests, lineage and reruns that never bill the same work twice.
 
 {/* truncate */}
 
-Part 1 explained why to decompose a job into narrow steps, and Part 2 showed how agac takes one record through one step. This post is the practical part: six patterns we use to set step boundaries, each with its config.
+Part 1 explained why to decompose a job into narrow steps, and Part 2 showed how agac takes one record through one step. This post is the practical part: six patterns I use to set step boundaries, each with its config.
 
 Every example comes from the support workflow. It takes one support ticket and decides its category, severity, product area and team, then writes a summary and a reply, one narrow step at a time.
 
-## Pattern 1: one job per step {/* #pattern-1-one-job-per-step */}
+## Pattern 1: one job per step
 
 The support workflow does not ask the reply step to decide what the ticket is. `classify_issue` names the type of issue, `assess_severity` rates how severe it is, and `draft_response` writes the reply from those answers. A reply step that must also classify and rate the ticket does all three less reliably, and when the reply is wrong you cannot see which part failed.
 
-Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, in JSON mode, with a schema file and a gate on each step:
+Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, changed from the plain-text version that ships with agac to JSON mode, with a schema file and a gate on each step. To run it, add a one-field schema file for each action under schema/support\_resolution/ that does not have one yet:
 
 ```yaml
 name: support_resolution
@@ -36,7 +36,7 @@ defaults:
   granularity: Record
   run_mode: online
   model_vendor: gemini
-  model_name: gemini-flash-lite-latest
+  model_name: gemini-3.5-flash-lite
   api_key: GEMINI_API_KEY
   retry:
     enabled: true
@@ -125,7 +125,7 @@ actions:
           params: { min: 5, max: 25 }
     context_scope:
       observe: [source.title, source.body, classify_issue.issue_type,
-                assess_severity.severity]
+                assess_severity.severity, identify_area.product_area]
 
   # 6. A reply, only when the severity calls for one
   - name: draft_response
@@ -143,8 +143,9 @@ actions:
           field: suggested_response
           params: { min: 30, max: 180 }
     context_scope:
-      observe: [assess_severity.severity, summarize_issue.summary,
-                assign_team.assigned_team]
+      observe: [source.title, classify_issue.issue_type, assess_severity.severity,
+                summarize_issue.summary, assign_team.assigned_team]
+      drop: [source.body]            # the reply works from the summary
 
   # 7. Assemble the result in code, no model call
   - name: format_output
@@ -169,7 +170,7 @@ The `defaults:` block applies to every action. `json_mode: true` sends each step
 
 Each `prompt:` names a section of `prompt_store/support_resolution.md`. The first one asks for one field:
 
-```json
+```
 {prompt Classify_Issue}
 You are a support ticket classifier.
 
@@ -190,21 +191,25 @@ Return the category in issue_type, for example {"issue_type": "bug"}.
 {end_prompt}
 ```
 
-Every model step returns one JSON field, so the example runs on `gemini-flash-lite-latest`, a lower-cost model. Because each schema is that small, it also runs on a local model through Ollama, which receives the schema as its `format`; only the two `model_` lines in `defaults` change. `assess_severity` and `identify_area` both depend only on `classify_issue`, so agac runs them at the same time. `draft_response` is skipped for low-severity tickets, so no call is spent on a reply that is not required, and `format_output` is a Python tool that assembles the final record with no model call.
+Every model step returns one JSON field, so the example runs on `gemini-3.5-flash-lite`, a lower-cost model. Because each schema is that small, it also runs on a local model through Ollama, which receives the schema as its `format`; only the two `model_` lines in `defaults` change. `assess_severity` and `identify_area` both depend only on `classify_issue`, so agac runs them at the same time. `draft_response` is skipped for low-severity tickets, so no call is spent on a reply that is not required, and `format_output` is a Python tool that assembles the final record with no model call.
 
-## Pattern 2: the model reports, code decides {/* #pattern-2-the-model-reports-code-decides */}
+## Pattern 2: the model reports, code decides
 
-Models read well. They are much less reliable when asked to apply a rule table the same way every time, because they predict what a correct answer usually looks like instead of doing the lookup.
+Models are good at reading, but they are much less reliable when asked to apply a rule table the same way every time, because they predict what a correct answer usually looks like instead of doing the lookup.
 
-So the model step reports what it found, and the next step is a tool that applies the rule. Part 2 followed `assign_team` as a model step, to show one model call from end to end. But the routing rules are rules: the issue type and the product area map to a team, and a critical ticket goes to backend. In production, `identify_area` reports the product area, `assign_team` becomes a Python tool (`kind: tool`) that applies the seed routing rules, and only a ticket that no rule matches goes to a model step.
+So the model step reports what it found, and the next step is a tool that applies the rule. The support workflow's `assign_team` step is one example, because the routing rules are rules: the issue type and the product area map to a team, and a critical ticket goes to backend. In production, `identify_area` reports the product area, `assign_team` becomes a Python tool (`kind: tool`) that applies the seed routing rules, and only a ticket that no rule matches goes to a model step.
+
+<figure className="dia">
+  <img src="/img/blog/task-decomposition/pattern-2-the-model-reports-code-decides.png" alt="Fig. 1, the model reports, code decides: identify_area, a model step, reports the product area; assign_team, a tool step, applies the seed routing rules; only a ticket that no rule matches goes to a model step" />
+</figure>
 
 A rule in a tool can be unit-tested, diffed and read by an auditor. When it fails, it can return a sentence that says exactly what is wrong, and that sentence is what the next model step gets as its instruction.
 
-## Pattern 3: a gate on every step {/* #pattern-3-a-gate-on-every-step */}
+## Pattern 3: a gate on every step
 
 A lower-cost model makes more small mistakes, and a local model makes more still. It answers with a category that is not on your list, leaves the summary empty, writes four hundred words for a one-line fix, or leaves a placeholder such as "\[Customer name\]" in the reply. None of these needs a frontier model to fix. Each one can be caught by a rule that costs nothing to run, and the model can be told exactly what it got wrong.
 
-That is the job of `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer. It does not change what is sent to the model. It judges what comes back. Here is a full block on the reply step:
+These are the mistakes caught by `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer, and it judges what comes back without changing what is sent to the model. Here is a full block on the reply step:
 
 ```yaml
 - name: draft_response
@@ -214,6 +219,8 @@ That is the job of `expect:`. An `expect:` block sits on an action and runs afte
   prompt: $support_resolution.Draft_Response
   context_scope:
     observe:
+      - source.title
+      - classify_issue.issue_type
       - assess_severity.severity
       - summarize_issue.summary
       - assign_team.assigned_team
@@ -241,19 +248,19 @@ That is the job of `expect:`. An `expect:` block sits on an action and runs afte
         severity: warn      # recorded, never blocks
 ```
 
-Every rule in this block is deterministic. The same answer always gets the same result, so a gate is something you can reason about and test, and not another model's opinion.
+Every rule in this block is deterministic, so the same answer always gets the same result, which makes a gate something you can reason about and test rather than another model's opinion.
 
-Be exact about what a gate promises. A gate catches an answer with the wrong form, not an answer with the wrong judgement. An `accepted_values` rule guarantees that the team is one of your six teams. It does not guarantee that it is the right team. To check a judgement you need a step built for that: a second call that cannot see the first answer (Pattern 4), a judged rule with votes, or a person. The built-in rules cover most of what a lower-cost model gets wrong:
+It is worth being exact about what a gate promises, because a gate catches an answer with the wrong form, not an answer with the wrong judgement. An `accepted_values` rule checks that the team is one of your six teams. It does not guarantee that it is the right team. To check a judgement you need a step built for that: a second call that cannot see the first answer (Pattern 4), a judged rule with votes, or a person. The built-in rules cover most of what a lower-cost model gets wrong:
 
-| Rule                                          | Catches                                                                                      |
-|-----------------------------------------------|----------------------------------------------------------------------------------------------|
-| `not_null`, `no_null_fields`                  | An empty or missing field                                                                    |
-| `item_count`                                  | The wrong number of items in a list                                                          |
-| `word_count_between`, `word_count_ratio`      | A truncated answer, or one item much longer than the rest                                    |
-| `accepted_values`                             | A category or label that is not on your list                                                 |
-| `matches_regex`, `match_like_pattern`         | A format that is wrong, or text that must not appear                                         |
-| `no_forbidden_phrases`, `contains_terms_from` | Hedging words, banned claims, a required term that is missing                                |
-| `expression`                                  | A rule across fields, written like a guard condition: `score >= 80 or verdict != "approved"` |
+| Rule | Catches |
+| --- | --- |
+| `not_null`, `no_null_fields` | An empty or missing field |
+| `item_count` | The wrong number of items in a list |
+| `word_count_between`, `word_count_ratio` | A truncated answer, or one item much longer than the rest |
+| `accepted_values` | A category or label that is not on your list |
+| `matches_regex`, `match_like_pattern` | A format that is wrong, or text that must not appear |
+| `no_forbidden_phrases`, `contains_terms_from` | Hedging words, banned claims, a required term that is missing |
+| `expression` | A rule across fields, written like a guard condition: `score >= 80 or verdict != "approved"` |
 
 When a rule fails under `repair: auto`, agac sends the model its previous answer, each failed rule with its detail and `hint`, and the rules that already pass and must keep passing. Each repair runs the whole set of rules again, so a fix that breaks another rule does not pass. When no tries remain, `on_exhausted` decides what happens: `return_last` keeps the last answer with its failed result attached so that a later guard can filter it, `fail` stores the record as failed so that it never reaches the output, and `raise` stops the run.
 
@@ -261,7 +268,7 @@ This is where a lower-cost model and decomposition work together. Each step asks
 
 Three more features make the gates practical:
 
-1.  **Rules can live in the schema file**, next to the field they test. In the support workflow, the reply's schema carries its own length rule, so every action that uses that schema gets it:
+1. **Rules can live in the schema file**. In the support workflow, the reply's schema carries its own length rule, so an action that uses that schema gets it when its expect: block lists no rules or suite of its own:
 
 ```yaml
 # schema/support_resolution/draft_response.yml
@@ -273,14 +280,13 @@ expectations:
   hint: Write the whole reply, 30 to 180 words.
 ```
 
-2.  **A rule specific to your project is a Python function.** Register it with `@expectation_check`, return `(passed, detail)`, and use it like a built-in rule. `agac inspect`, the command that checks a workflow before it runs, checks its parameters as it does for the built-in rules.
+2. **A rule specific to your project is a Python function.** Register it with `@expectation_check`, return `(passed, detail)`, and use it like a built-in rule. `agac inspect`, the command that checks a workflow before it runs, checks its parameters as it does for the built-in rules.
+3. **Start by only recording.** With `repair: none`, the rules run and attach their result to the record, and nothing is sent back to the model. You see what your rules would catch before you let them change any output.
 
-3.  **Start by only recording.** With `repair: none`, the rules run and attach their result to the record, and nothing is sent back to the model. You see what your rules would catch before you let them change any output.
-
-Some rules cannot be written as code, such as "the reply makes no promise that the ticket does not support". For those, `llm_judge` asks a model to check a rule written in plain language, and `votes` runs several judges and takes the majority. A tie fails. The support workflow keeps one such rule, with three votes, in its own file, a named suite, so that any step that writes to the customer can share it:
+Some rules cannot be written as code, such as "the reply makes no promise that the ticket does not support". For those, `llm_judge` asks a model to check a rule written in plain language, and `votes` runs several judges and takes the majority, with a tie counted as a fail. The support workflow keeps one such rule, with three votes, in its own file, a named suite, so that any step that writes to the customer can share it:
 
 ```yaml
-# the expect: block of draft_response
+# an alternative expect: block for draft_response
 - name: draft_response
   expect:
     suite: reply_promises    # schema/support_resolution/reply_promises.yml
@@ -297,6 +303,7 @@ expectations:
   field: suggested_response
   params:
     votes: 3
+    context: [summarize_issue.summary]   # the judge sees only what is listed here
     rule: >
       A reply makes an unsupported promise when it commits to a refund, a date or a fix
       that the summary does not support. PASS when it makes none. FAIL when it makes one,
@@ -304,11 +311,15 @@ expectations:
   hint: Remove the promise. Say what happens next instead.
 ```
 
-A judged rule makes its own model calls, so the `judge_budget` setting caps how many one action may make in a run, and identical values are judged once and cached. Use the deterministic rules first, and keep `llm_judge` for the rules that only a reader can check.
+A judged rule makes its own model calls, so the `judge_budget` setting caps how many values one action may send to the judge in a run, and identical values are judged once and cached. Use the deterministic rules first, and keep `llm_judge` for the rules that only a reader can check.
 
 Put together, each model step passes through layers that get more expensive as they go: the schema, then the deterministic rules, then a judged rule where one is needed, then a tool step for any rule that needs data outside the answer, such as "the assigned team is on call today", which needs the on-call roster. Most invalid answers stop at the first two layers, which cost nothing.
 
-## Pattern 4: a step that must not see {/* #pattern-4-a-step-that-must-not-see */}
+<figure className="dia">
+  <img src="/img/blog/task-decomposition/pattern-3-a-gate-on-every-step.png" alt="Fig. 2, the gate on draft_response: the schema, the rules in code and the judged rule run before the answer is written; a failed layer sends it back with the reason, and on_exhausted decides when the tries run out" />
+</figure>
+
+## Pattern 4: a step that must not see
 
 Some steps are only useful if they know less than their neighbours. A model asked to confirm a severity rating will usually agree with it. A model that rates the ticket without seeing the first rating is a real check.
 
@@ -321,7 +332,7 @@ agac builds this from three steps: the first rating, a second rating that cannot
   schema: assess_severity
   prompt: $support_resolution.Assess_Severity
   model_vendor: openai                  # a second model family
-  model_name: gpt-4o-mini
+  model_name: gpt-6-luna
   api_key: OPENAI_API_KEY
   context_scope:
     observe:
@@ -343,15 +354,19 @@ agac builds this from three steps: the first rating, a second rating that cannot
 
 `recheck_severity` uses the same prompt and schema as `assess_severity`, but it does not depend on it, so the first rating is not on its record and cannot reach its prompt. It also runs on a second model family, so agreement means that two different models agree. `compare_severity` is a Python tool that observes both ratings: when they agree, the record goes on; when they disagree, it marks the ticket for human review.
 
-## Pattern 5: design around the model's limits {/* #pattern-5-design-around-the-model-s-limits */}
+<figure className="dia">
+  <img src="/img/blog/task-decomposition/pattern-4-a-second-rater.png" alt="Fig. 3, a second rater that cannot see the first: assess_severity and recheck_severity both read classify_issue, and compare_severity, a tool step, sends a disagreement to human review" />
+</figure>
 
-Every model has limits, and decomposition is how you design around them instead of paying to escape them.
+## Pattern 5: design around the model's limits
+
+Every model has limits, and decomposition lets you design around them instead of paying for a larger model to avoid them.
 
 Take a support ticket with a long thread, on a local model with a short context window. One call that reads the whole thread loses its start, and the start is where the customer described the problem. So a tool step builds a shorter view, the first message and the last five; `summarize_issue` reads that view, and every later step reads the one-line summary instead of the thread.
 
 That split exists because of the model, not because of the task. Write it down as a property of the model, so that the split can go if the model changes.
 
-## Pattern 6: retry a whole round {/* #pattern-6-retry-a-whole-round */}
+## Pattern 6: retry a whole round
 
 A fix step that rewrites a rejected reply once, with nothing checking the rewrite, lets new defects through. So repeat the whole round instead, up to three times. A round is: draft the reply, check it with the deterministic rules, check it with the judged rule, and review the results. The reply step of the next round gets the reasons for the last rejection.
 
@@ -372,6 +387,8 @@ Each round after the first is its own action with a guard: it runs only when the
     on_false: skip
   context_scope:
     observe:
+      - source.title
+      - classify_issue.issue_type
       - assess_severity.severity
       - summarize_issue.summary
       - assign_team.assigned_team
@@ -382,4 +399,23 @@ Everything else is the same as round 1: the same schema, and the same rule suite
 
 A tool step, `pick_reply`, then takes the reply from the first round that passed. A ticket whose reply passes in round one skips rounds two and three, so it costs one round only.
 
-Part 4 shows how we measured decomposed workflows: the test method we fixed before the first result, the other designs and frameworks we compared them with, the judges that scored the outputs without knowing which design produced them, and the checks a change had to pass before we kept it.
+<figure className="dia">
+  <img src="/img/blog/task-decomposition/pattern-6-retry-a-whole-round.png" alt="Fig. 4, retry a whole round: up to three rounds of draft, checks and review, each later round guarded by review_reply.retry, and pick_reply takes the reply from the first round that passed" />
+</figure>
+
+## Coming next: measurements
+
+This series has made claims that need numbers behind them: that a narrow step lets a lower-cost or local model do the work, and that the cost of the job moves from the API bill to engineering. A follow-up post measures them. I run the single large prompt and the seven-step workflow over the same set of real tickets and compare their accuracy, their cost per thousand tickets and their latency, including the extra calls and repeated input that decomposition adds, so that you can see where the method pays off and where one prompt is still the better choice.
+
+---
+
+agac is open source and runs against OpenAI, Anthropic, Gemini, Groq, Cohere, and local models through Ollama.
+
+- Repo: [github.com/Muizzkolapo/agent-actions](https://github.com/Muizzkolapo/agent-actions)
+- Docs: [docs.runagac.com](https://docs.runagac.com)
+
+```bash
+pip install agent-actions
+agac init example support_resolution my_project && cd my_project
+agac run -a support_resolution
+```
