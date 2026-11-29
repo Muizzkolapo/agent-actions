@@ -1,5 +1,5 @@
 ---
-title: "Task Decomposition in agac: Six Patterns for Setting Step Boundaries"
+title: "Task Decomposition: Six Patterns for Setting Step Boundaries Using agent-actions (Part 3)"
 slug: task-decomposition/six-patterns
 date: 2026-11-29T09:02:00Z
 authors: [muizz]

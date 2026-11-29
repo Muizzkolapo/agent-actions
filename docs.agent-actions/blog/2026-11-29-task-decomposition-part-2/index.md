@@ -1,5 +1,5 @@
 ---
-title: "Task Decomposition in agac: How One Record Moves Through a Step"
+title: "Task Decomposition: How One Record Moves Through a Step in agent-actions (Part 2)"
 slug: task-decomposition/inside-agac
 date: 2026-11-29T09:01:00Z
 authors: [muizz]

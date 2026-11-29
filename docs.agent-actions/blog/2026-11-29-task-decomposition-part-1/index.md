@@ -1,5 +1,5 @@
 ---
-title: "Task Decomposition: Splitting LLM Workflows into Single-Purpose Steps Using agent-actions"
+title: "Task Decomposition: Splitting LLM Workflows into Single-Purpose Steps Using agent-actions (Part 1)"
 slug: task-decomposition/why-decompose
 date: 2026-11-29T09:00:00Z
 authors: [muizz]
