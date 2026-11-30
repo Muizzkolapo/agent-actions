@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "A tool action takes `args:`, a mapping of keyword arguments passed to its function as written, at Record and File granularity. One tool can now serve several workflows with different settings, with no path in the code, no environment variable read in the tool and no extra action that injects the setting as record data. Preflight refuses an `args` name the function does not take, and a parameter without a default that `args` does not give, before the run starts. Agac refuses `args` on an action that is not a tool when the workflow loads."
+time: 2026-11-30T12:00:00Z

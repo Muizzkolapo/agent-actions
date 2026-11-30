@@ -171,7 +171,7 @@ class ToolClient:
             ToolClient._strip_internal_fields(context_data), agent_config
         )
 
-        udf_kwargs = tool_args if tool_args is not None else {}
+        udf_kwargs = {**(agent_config.get("args") or {}), **(tool_args or {})}
         response = execute_user_defined_function(
             model_name,
             clean_context,  # type: ignore[arg-type]

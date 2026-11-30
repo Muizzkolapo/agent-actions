@@ -1,5 +1,6 @@
 """Action-type processing functions extracted from ActionExpander."""
 
+import copy
 import logging
 from typing import Any
 
@@ -75,6 +76,8 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
         )
     agent["model_vendor"] = "tool"
     agent["model_name"] = action.get("impl", action.get("name"))
+    if action.get("args") is not None:
+        agent["args"] = copy.deepcopy(action["args"])
 
     # Tool actions MUST declare an output schema.
     # Ordering: runs BEFORE compile_output_schema (which populates

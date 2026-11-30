@@ -515,6 +515,10 @@ class ActionConfig(_RetryValidators):
     intent: str = Field(..., description="Clear description of action purpose")
     kind: ActionKind = Field(default=ActionKind.LLM, description="Type of action")
     impl: str | None = Field(default=None, description="Implementation path for tool actions")
+    args: dict[str, Any] | None = Field(
+        default=None,
+        description="Keyword arguments passed to the tool function as written (tool actions)",
+    )
     model_vendor: str | None = Field(
         default=None, description="Model vendor (openai, anthropic, etc.)"
     )
@@ -675,6 +679,11 @@ class ActionConfig(_RetryValidators):
             raise ValueError(f"HITL action '{self.name}' requires 'hitl' configuration block")
         if self.kind == ActionKind.TOOL and not self.impl:
             raise ValueError(f"Tool action '{self.name}' requires 'impl' (implementation path)")
+        if self.args is not None and (self.kind != ActionKind.TOOL or self.builtin is not None):
+            raise ValueError(
+                f"Action '{self.name}' sets 'args', which only a tool action with a function "
+                "of its own takes (kind: tool, impl: <function>). Remove 'args'."
+            )
         if self.builtin is not None:
             self._check_builtin()
         return self
