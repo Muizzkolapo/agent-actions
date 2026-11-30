@@ -262,7 +262,7 @@ Both delegate to `PromptUtils.process_dispatch_in_text()` with `preserve_type_on
 │                                                              │
 │   9.  process_tool_action()                                  │
 │       → validates impl field, rejects batch mode             │
-│       → requires output schema                               │
+│       → requires output schema, unless terminal              │
 │                                                              │
 │  10.  process_hitl_action()                                  │
 │       → validates hitl config block + instructions           │

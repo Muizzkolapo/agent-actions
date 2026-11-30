@@ -339,7 +339,7 @@ actions:
     stub: true
 ```
 
-Agent Actions still imports the module of a stubbed tool, so do not call the service at the top level of the module. You cannot stub a tool with `granularity: File`. A real run does not read the scenario file. See [Stub a tool action](../../guides/sandbox.md#stub-a-tool-action).
+Agent Actions still imports the module of a stubbed tool, so do not call the service at the top level of the module. You cannot stub a tool with `granularity: File`, unless it is terminal (`terminal: true`): then the stub runs nothing. A real run does not read the scenario file. See [Stub a tool action](../../guides/sandbox.md#stub-a-tool-action).
 
 ### Unique Function Names
 

@@ -433,7 +433,7 @@ The `reset_workflow.py --full` script of the skills removes the sandbox output t
 ## Limits
 
 - The records are generated. They test the connections of the workflow, not the prompts or the quality of the answers.
-- A stubbed tool gives one generated record for each input record. You cannot stub a FILE tool. A RECORD tool that returns a list of records gives one record when you stub it.
+- A stubbed tool gives one generated record for each input record. You cannot stub a FILE tool, unless it is terminal: a stubbed terminal tool runs nothing and passes its records on. A RECORD tool that returns a list of records gives one record when you stub it.
 - A stubbed tool gives the same output to two records whose observed input is the same. The mock makes the output from the action name and the observed input of the record.
 - A tool action that you do not stub runs its own code. If that code calls a service, the sandbox run calls it too.
 - A rule that the mock cannot meet still fails, for example an `expression` rule or a custom check that the generated values do not pass. The mock logs a warning for each such field.

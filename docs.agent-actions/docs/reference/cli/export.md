@@ -60,6 +60,7 @@ The command checks each output before it writes a table. These conditions stop t
 |-------|------------|
 | The workflow declares no `outputs:` | Add an `outputs:` block to the workflow, or do not use `export` |
 | An output names an action that the workflow does not run | Correct the action name |
+| An output names a terminal action (`terminal: true`), which stores no output of its own | Export the records of the action that it reads |
 | An output names a connection that `agent_actions.yml` does not declare | Add the connection to `connections:`, or correct the name |
 | The driver of a connection is not installed | Install the extra that the error names, for example `pip install 'agent-actions[postgres]'` |
 | A `table`, `key` or `carry` name is not a plain name | Use letters, digits and underscores, with a dot between a schema and a table |

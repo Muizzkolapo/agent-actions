@@ -38,7 +38,7 @@ Through the MCP server (`agac mcp`), `run_workflow`, `retry_workflow`, `inspect_
 |------|------------------|
 | LLM action | The mock answers. The answer meets the schema and the deterministic `expect:` rules. An output field copies the upstream field of the same name when observe names that field exactly (not with a wildcard; under `context_block: auto`, not a field the prompt prints). The same input gets the same answer in each run |
 | `llm_judge` rule | The judge passes, unless the scenario sets `judge.pass_rate` |
-| Tool action | Runs its own code. A tool that the scenario stubs does not run: the mock builds its output from its schema |
+| Tool action | Runs its own code. A tool that the scenario stubs does not run: the mock builds its output from its schema. A stubbed terminal tool runs nothing and passes its records on |
 | HITL action | Approves each record. No review UI opens |
 | Guards, context scope, dispositions, store | Real |
 | Output | `agent_io/sandbox/` and `agent_io/store/{workflow}.sandbox.db` |
@@ -223,7 +223,7 @@ gets them). Copy its patterns into a new workflow, or change it and run the chec
 - The data is fake. A sandbox run checks wiring, not prompt quality or real model behaviour.
 - An `empty` fault on a text-mode action (no JSON output schema) does not recover. The retry
   policy does not retry it, and text has no repair.
-- A FILE tool cannot be stubbed. A RECORD tool that returns a list gives one record when stubbed.
+- A FILE tool cannot be stubbed, unless it is terminal (`terminal: true`). A RECORD tool that returns a list gives one record when stubbed.
 - A stubbed tool gives the same output to two records whose observed input is the same. The
   mock seeds the output with the action name and the observed input of the record.
 - A tool that is not stubbed runs its code. If the code calls a service, the sandbox run calls it.

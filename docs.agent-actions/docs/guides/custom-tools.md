@@ -41,7 +41,7 @@ actions:
         - source.*
 ```
 
-Agent Actions discovers tools automatically. You do not need module paths. A tool action must declare an `intent` and a `schema` for the fields that it returns. A sink tool that returns nothing is the exception (see [Sink Actions](#terminal)). This tool returns `data` unchanged. Thus its schema is `{ source: object }`.
+Agent Actions discovers tools automatically. You do not need module paths. A tool action must declare an `intent` and a `schema` for the fields that it returns. A sink tool is the exception (see [Sink Actions](#terminal)). This tool returns `data` unchanged. Thus its schema is `{ source: object }`.
 
 ## Tool Signature
 
@@ -127,9 +127,10 @@ def export_items(data: list[dict[str, Any]], output_dir: str) -> None:
 
 A terminal action:
 
-- Declares no `schema` and no `expect:` block. Agac refuses either one on it, and a workflow-wide `expect:` block in `defaults:` does not apply to it.
+- Declares no `schema`, no `expect:` block and no `context_scope.passthrough`. Agac refuses each one on it, and a workflow-wide `expect:` block in `defaults:` does not apply to it.
 - Passes each input record on unchanged, whatever the tool returns. The run reports no empty answer and no records that the tool did not return.
-- Has no readers. Preflight refuses an action that depends on a terminal action, because a terminal action passes on no output of its own.
+- Has no readers. Preflight refuses an action that depends on a terminal action, because a terminal action passes on no output of its own. For the same reason, an `outputs:` entry cannot name it.
+- Can be stubbed in a sandbox run, at either granularity. The stub runs nothing.
 - Can run at `Record` granularity (one call per record, for example one message each) or at `File` granularity (one call for all the records, for example one export file).
 
 Only a tool action takes `terminal`. Turning it on or off is an edit of the action.
