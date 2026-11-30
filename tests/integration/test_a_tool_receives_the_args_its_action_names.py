@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from agent_actions.config.schema import ActionConfig
 from tests._support.agac_cli import run_agac
 
 SOURCE = Path(__file__).parent / "fixtures" / "expectation_authors"
@@ -28,9 +27,7 @@ defaults:
   data_source: {{ type: local, folder: ./staging, file_type: [json] }}
 actions:
   - name: stamp
-    kind: tool
-    impl: args_stamp
-    intent: "Stamp each page"
+{stamp_head}    intent: "Stamp each page"
 {stamp_args}    schema: {{ o: string }}
     context_scope: {{ observe: [source.page_id] }}
   - name: collect
@@ -71,17 +68,33 @@ def args_collect(data: list[dict[str, Any]], label: str) -> list[dict[str, Any]]
     for row in data:
         row["label"] = label
     return data
+
+
+@udf_tool()
+def args_stamp_any(data: dict[str, Any], prefix: str, **extra: Any) -> dict[str, Any]:
+    _saw("args_stamp_any", prefix=prefix, **extra)
+    return {"o": prefix + data["source"]["page_id"]}
+
+
+@udf_tool()
+def args_stamp_named(
+    data: dict[str, Any], prefix: str, validate_output: str = "unset", input_data: str = "unset"
+) -> dict[str, Any]:
+    _saw("args_stamp_named", validate_output=validate_output, input_data=input_data)
+    return {"o": prefix + data["source"]["page_id"]}
 """
 
+TOOL_HEAD = "    kind: tool\n    impl: args_stamp\n"
 
-def _project(tmp_path, stamp_args):
+
+def _project(tmp_path, stamp_args, stamp_head=TOOL_HEAD):
     root = tmp_path / "project"
     shutil.copytree(SOURCE, root, ignore=shutil.ignore_patterns("logs"))
     directory = root / "agent_workflow" / WORKFLOW
     (directory / "agent_config").mkdir(parents=True)
     (directory / "agent_io" / "staging").mkdir(parents=True)
     (directory / "agent_config" / f"{WORKFLOW}.yml").write_text(
-        CONFIG.format(stamp_args=stamp_args)
+        CONFIG.format(stamp_args=stamp_args, stamp_head=stamp_head)
     )
     (directory / "agent_io" / "staging" / "pages.json").write_text(
         json.dumps(
@@ -93,8 +106,8 @@ def _project(tmp_path, stamp_args):
     return root
 
 
-def _run(root):
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+def _run(root, fresh=True):
+    result = run_agac(root, "run", "-a", WORKFLOW, *(["--fresh"] if fresh else []))
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 
@@ -144,8 +157,90 @@ def test_a_required_parameter_the_args_leave_out_is_refused_before_the_run(tmp_p
     assert _seen(root) == []
 
 
-def test_args_on_an_action_that_is_not_a_tool_is_refused_at_load():
-    with pytest.raises(ValueError, match="Action 'write' sets 'args', which only a tool action"):
-        ActionConfig.model_validate(
-            {"name": "write", "intent": "Write", "prompt": "Say hi", "args": {"x": 1}}
-        )
+def test_a_tool_with_kwargs_takes_any_name(tmp_path):
+    root = _project(
+        tmp_path,
+        "    args: { prefix: 'P-', colour: red }\n",
+        "    kind: tool\n    impl: args_stamp_any\n",
+    )
+
+    code, output = _run(root)
+
+    assert code == 0, output
+    assert [s for s in _seen(root) if s["tool"] == "args_stamp_any"] == [
+        {"tool": "args_stamp_any", "prefix": "P-", "colour": "red"}
+    ] * 2
+
+
+def test_an_arg_named_like_a_parameter_of_the_runner_reaches_the_tool(tmp_path):
+    root = _project(
+        tmp_path,
+        "    args: { prefix: 'P-', validate_output: kept, input_data: kept }\n",
+        "    kind: tool\n    impl: args_stamp_named\n",
+    )
+
+    code, output = _run(root)
+
+    assert code == 0, output
+    assert [s for s in _seen(root) if s["tool"] == "args_stamp_named"] == [
+        {"tool": "args_stamp_named", "validate_output": "kept", "input_data": "kept"}
+    ] * 2
+
+
+def test_an_arg_named_like_the_record_parameter_is_refused_before_the_run(tmp_path):
+    root = _project(tmp_path, "    args: { prefix: 'P-', data: x }\n")
+
+    code, output = _run(root)
+
+    assert code != 0
+    assert "Action 'stamp': args names 'data', which tool 'args_stamp' does not take" in output
+    assert _seen(root) == []
+
+
+def test_a_tool_named_by_model_vendor_takes_args(tmp_path):
+    root = _project(
+        tmp_path,
+        "    args: { prefix: 'P-' }\n",
+        "    model_vendor: tool\n    impl: args_stamp\n",
+    )
+
+    code, output = _run(root)
+
+    assert code == 0, output
+    assert [s for s in _seen(root) if s["tool"] == "args_stamp"] == [
+        {"tool": "args_stamp", "prefix": "P-", "times": 1}
+    ] * 2
+
+
+def test_args_on_an_action_that_is_not_a_tool_is_refused_at_load(tmp_path):
+    root = _project(
+        tmp_path,
+        "    args: { prefix: 'P-' }\n",
+        "    model_vendor: agac-provider\n    model_name: mock\n    prompt: Say hi\n",
+    )
+
+    code, output = _run(root)
+
+    assert code != 0
+    assert "Action 'stamp' sets 'args', which only a tool action takes" in output
+    assert _seen(root) == []
+
+
+def test_a_change_to_args_is_an_edit_that_rerun_answers(tmp_path):
+    root = _project(tmp_path, "    args: { prefix: 'P-' }\n")
+    code, output = _run(root)
+    assert code == 0, output
+    config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(config.read_text().replace("prefix: 'P-'", "prefix: 'Q-'"))
+
+    code, output = _run(root, fresh=False)
+
+    assert code == 0, output
+    assert "stamp was edited since it completed (tool arguments)" in output
+
+    result = run_agac(root, "run", "-a", WORKFLOW, "--rerun", "stamp")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [s["prefix"] for s in _seen(root) if s["tool"] == "args_stamp"] == ["P-"] * 2 + [
+        "Q-"
+    ] * 2
