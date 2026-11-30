@@ -58,3 +58,21 @@ def test_turning_terminal_on_or_off_is_an_edit():
     assert _compute_output_settings_hash(
         {**tool, "terminal": False}
     ) == _compute_output_settings_hash(tool)
+
+
+def test_terminal_false_on_an_action_that_is_not_a_tool_is_allowed(tmp_path):
+    llm = """  - name: write
+    model_vendor: agac-provider
+    model_name: mock
+    prompt: Say hi
+    terminal: false
+    intent: "Write"
+    schema: { o: string }
+    context_scope: { observe: [source.page_id] }
+"""
+    root = _project(tmp_path, llm)
+
+    code, output = _run(root)
+
+    assert "sets 'terminal'" not in output
+    assert code == 0, output
