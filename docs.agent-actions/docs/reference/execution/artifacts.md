@@ -123,7 +123,8 @@ is asked also has a digest: `generation_hash` over the generation settings that 
 they were when the run loaded them. `output_settings_hash` covers the settings that decide what an answer is and how
 it is stored: `granularity`, `on_empty` and the `expect:` block, and for an LLM action `json_mode`, `output_field` and
 the run mode that the action runs in. `endpoint_hash` covers where an LLM action sends its requests: its `base_url`, or the
-`url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. The model and these
+`url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. `args_hash` covers the
+`args` that a tool action passes its function. It is empty when the action sets no `args`. The model and these
 digests are outside `config_hash`.
 
 A change to one of these items counts as an edit to a completed action:
@@ -136,6 +137,7 @@ A change to one of these items counts as an edit to a completed action:
 - The code of its tool or of its UDF guard
 - Its output settings
 - Its provider endpoint
+- Its tool arguments (`args`)
 
 A change to `request_timeout`, `retry`, `api_key` or `enable_prompt_caching` is not an edit, because it does not
 change what a request asks.

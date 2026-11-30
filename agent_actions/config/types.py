@@ -129,6 +129,7 @@ class ActionConfigDict(TypedDict, total=False):
     record_concurrency: int  # online LLM records in flight at once; unset is 1
     context_window: int  # tokens the prompt-size guard allows; unset reads the model table
     vendor_params: dict[str, Any]  # passed to the vendor SDK request as written
+    args: dict[str, Any]  # keyword arguments of a tool action's function
 
     # Dependencies & flow
     dependencies: list[str]

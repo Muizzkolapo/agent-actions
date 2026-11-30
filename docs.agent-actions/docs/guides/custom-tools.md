@@ -99,7 +99,8 @@ Thus one tool can serve several workflows, each with its own settings. You do no
 - `args` values are written as is. They render with the workflow file, so `{{ env(...) }}` works (see [Templates](../reference/configuration/templates.md)).
 - Record data does not go in `args`. The tool reads record data from `data`, as `context_scope` gives it.
 - Before the run, preflight compares `args` with the function's parameters. It refuses a name that the function does not take, and a parameter without a default that `args` does not give. A function with `**kwargs` takes any name.
-- Only a `kind: tool` action takes `args`. Agac refuses `args` on any other action when the workflow loads.
+- Only a tool action takes `args`. Agac refuses `args` on any other action, and on a built-in tool, when the workflow loads.
+- A change to `args` is an edit of the action, as a prompt change is. The next run names it, and `agac run --rerun <action>` answers the records again with the new `args`.
 
 ## Examples
 

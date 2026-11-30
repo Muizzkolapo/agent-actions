@@ -679,10 +679,10 @@ class ActionConfig(_RetryValidators):
             raise ValueError(f"HITL action '{self.name}' requires 'hitl' configuration block")
         if self.kind == ActionKind.TOOL and not self.impl:
             raise ValueError(f"Tool action '{self.name}' requires 'impl' (implementation path)")
-        if self.args is not None and (self.kind != ActionKind.TOOL or self.builtin is not None):
+        if self.args is not None and self.builtin is not None:
             raise ValueError(
-                f"Action '{self.name}' sets 'args', which only a tool action with a function "
-                "of its own takes (kind: tool, impl: <function>). Remove 'args'."
+                f"Action '{self.name}' sets 'args', which a built-in tool does not take. "
+                "Remove 'args'."
             )
         if self.builtin is not None:
             self._check_builtin()

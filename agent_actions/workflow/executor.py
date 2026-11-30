@@ -252,6 +252,12 @@ def _compute_endpoint_hash(action_config: ActionConfigDict) -> str:
     )
 
 
+def _compute_args_hash(action_config: ActionConfigDict) -> str:
+    """A digest of the keyword arguments a tool action passes its function; empty for none."""
+    args = action_config.get("args")
+    return _digest(args) if args else ""
+
+
 def _compute_knowledge_hash(action_config: ActionConfigDict) -> str | None:
     """The digest of the knowledge base a retrieve step searches; empty for any other action.
 
@@ -266,6 +272,10 @@ def _compute_knowledge_hash(action_config: ActionConfigDict) -> str | None:
 
 
 KNOWLEDGE_EDIT = "knowledge base"
+ARGS_EDIT = "tool arguments"
+# Stamps added after stamps were first written: an older stamp lacks them, and an action
+# that sets none of what they cover is not edited by that.
+_LATER_STAMPS = frozenset({KNOWLEDGE_EDIT, ARGS_EDIT})
 
 # What an action reads and how it is asked, each stamped under its own key and named
 # by its label when an edit is logged.
@@ -278,6 +288,7 @@ _READS_STAMPS: tuple[tuple[str, str, Callable[[ActionConfigDict], str | None]], 
     ("output_settings_hash", "output settings", _compute_output_settings_hash),
     ("endpoint_hash", "provider endpoint", _compute_endpoint_hash),
     ("knowledge_hash", KNOWLEDGE_EDIT, _compute_knowledge_hash),
+    ("args_hash", ARGS_EDIT, _compute_args_hash),
 )
 
 
@@ -346,8 +357,7 @@ def _edits_since(stamp: dict[str, Any], action_config: ActionConfigDict) -> list
         edits.append(CONFIG_EDIT)
     for key, label, compute in _READS_STAMPS:
         if key not in stamp:
-            # A stamp written before knowledge bases read none.
-            if label != KNOWLEDGE_EDIT or compute(action_config) != "":
+            if label not in _LATER_STAMPS or compute(action_config) != "":
                 edits.append(label)
             continue
         stored, current = stamp[key], compute(action_config)

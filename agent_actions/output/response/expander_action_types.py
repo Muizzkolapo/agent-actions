@@ -62,6 +62,14 @@ def process_guard_config(
 def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
     """Process tool-specific action configuration; ``kind`` is already set from either spelling."""
     if agent.get("kind") != "tool":
+        if action.get("args") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "args",
+                f"Action '{name}' sets 'args', which only a tool action takes "
+                "(kind: tool, impl: <function>). Remove 'args'.",
+                context={"action": name, "kind": agent.get("kind")},
+            )
         return
 
     if not action.get("impl"):

@@ -171,12 +171,11 @@ class ToolClient:
             ToolClient._strip_internal_fields(context_data), agent_config
         )
 
-        udf_kwargs = {**(agent_config.get("args") or {}), **(tool_args or {})}
         response = execute_user_defined_function(
             model_name,
             clean_context,  # type: ignore[arg-type]
             json_output_schema=agent_config.get("json_output_schema"),
-            **udf_kwargs,
+            udf_kwargs={**(agent_config.get("args") or {}), **(tool_args or {})},
         )
         if isinstance(response, str):
             return json.loads(response)
