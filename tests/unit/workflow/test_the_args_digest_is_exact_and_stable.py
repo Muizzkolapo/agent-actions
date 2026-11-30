@@ -45,3 +45,11 @@ def test_a_set_digests_alike_in_every_process():
     }
 
     assert len(digests) == 1
+
+
+def test_a_date_in_a_list_does_not_digest_like_its_text():
+    assert _digest({"d": [datetime.date(2024, 1, 2)]}) != _digest({"d": ["2024-01-02"]})
+
+
+def test_empty_args_digest_as_no_args():
+    assert _digest({}) == _digest(None) == ""
