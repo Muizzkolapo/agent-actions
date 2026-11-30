@@ -259,6 +259,7 @@ class PreflightService:
         # its action runs, after every action before it has run.
         self._check_udfs_are_loaded()
         self._check_tool_args()
+        self._check_terminal_readers()
         self._check_builtin_tools()
         self._check_schema_dispatches()
 
@@ -564,6 +565,36 @@ class PreflightService:
                 "\n".join(problems),
                 hint="Make each action's args match the parameters of its tool function.",
                 actions=actions,
+            )
+
+    def _check_terminal_readers(self) -> None:
+        """Refuse an action that depends on a terminal action: a sink passes on no output of
+        its own, so a reader would find nothing it could observe."""
+        terminal: dict[str, str] = {}
+        for name, config in self.action_configs.items():
+            if config.get("terminal"):
+                terminal[name] = name
+                base = config.get("version_base_name")
+                if base:
+                    terminal[str(base)] = str(base)
+        problems: list[str] = []
+        readers: list[str] = []
+        for name, config in self.action_configs.items():
+            consumed = config.get("version_consumption_config") or {}
+            sources = [*(config.get("dependencies") or []), consumed.get("source")]
+            for dependency in dict.fromkeys(str(d) for d in sources if d):
+                if dependency in terminal and dependency != name:
+                    problems.append(
+                        f"Action '{name}' depends on '{dependency}', which is terminal "
+                        "(terminal: true): a terminal action passes on no output of its own. "
+                        f"Depend on what '{dependency}' reads instead, or remove 'terminal'."
+                    )
+                    readers.append(name)
+        if problems:
+            raise self._refusal(
+                "\n".join(problems),
+                hint="Nothing may run after a terminal action.",
+                actions=readers,
             )
 
     def _check_builtin_tools(self) -> None:

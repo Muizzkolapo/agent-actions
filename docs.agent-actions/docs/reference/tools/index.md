@@ -92,6 +92,10 @@ def simple_transform(data: dict, **kwargs) -> dict:
 
 The first parameter takes the record (at `File` granularity, the records of the file). The `args:` mapping of the tool action gives the other parameters, by name, on each call. Preflight refuses a name that the function does not take and a parameter without a default that `args` leaves out. See [Settings from the Workflow](../../guides/custom-tools.md#args).
 
+### Sink Actions
+
+A tool that exists for its side effect (a file, a call to another system) is marked `terminal: true`. It declares no schema, passes its records on unchanged whatever it returns, and no action may depend on it. See [Sink Actions](../../guides/custom-tools.md#terminal).
+
 ## Granularity
 
 | Granularity | Processing | Use Case |

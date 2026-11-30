@@ -381,6 +381,7 @@ defaults:
 | Field | Type | Description |
 |-------|------|-------------|
 | `impl` | string | The Python function name (required for `kind: tool`) |
+| `terminal` | boolean | The action is a sink: it declares no `schema`, passes its records on unchanged and has no readers (see [Sink Actions](../../guides/custom-tools.md#terminal)) |
 | `args` | object | Keyword arguments passed to the tool function as written. Preflight checks each name against the function's parameters (see [Settings from the Workflow](../../guides/custom-tools.md#args)) |
 
 Tool actions support `Record` and `File` granularity. With File granularity, the tool can process all records at the same time. This permits operations such as deduplication, aggregation and batch exports.

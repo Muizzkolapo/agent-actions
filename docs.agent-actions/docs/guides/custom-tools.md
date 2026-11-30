@@ -102,6 +102,38 @@ Thus one tool can serve several workflows, each with its own settings. You do no
 - Only a tool action takes `args`. Agac refuses `args` on any other action, and on a built-in tool, when the workflow loads.
 - A change to `args` is an edit of the action, as a prompt change is. The next run names it, and `agac run --rerun <action>` answers the records again with the new `args`.
 
+## Sink Actions (`terminal`) {/* #terminal */}
+
+Some tools exist for their side effect: they write a file, call another system or send a message. Mark such a tool action `terminal: true`:
+
+```yaml
+- name: export_items
+  kind: tool
+  impl: export_items
+  granularity: File
+  terminal: true
+  dependencies: [approve_items]
+  intent: "Write the approved items to the import file"
+  args: { output_dir: agent_io/exports }
+  context_scope:
+    observe: [approve_items.item_id, approve_items.title]
+```
+
+```python
+@udf_tool(granularity=Granularity.FILE)
+def export_items(data: list[dict[str, Any]], output_dir: str) -> None:
+    ...  # write the file; there is nothing to return
+```
+
+A terminal action:
+
+- Declares no `schema` and no `expect:` block. Agac refuses either one on it, and a workflow-wide `expect:` block in `defaults:` does not apply to it.
+- Passes each input record on unchanged, whatever the tool returns. The run reports no empty answer and no records that the tool did not return.
+- Has no readers. Preflight refuses an action that depends on a terminal action, because a terminal action passes on no output of its own.
+- Can run at `Record` granularity (one call per record, for example one message each) or at `File` granularity (one call for all the records, for example one export file).
+
+Only a tool action takes `terminal`. Turning it on or off is an edit of the action.
+
 ## Examples
 
 ### Validation

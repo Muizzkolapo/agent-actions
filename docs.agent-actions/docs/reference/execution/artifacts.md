@@ -121,7 +121,7 @@ is asked also has a digest: `generation_hash` over the generation settings that 
 `generation_hash` is empty for a tool or hitl action, because such an action sends no generation settings. The code that the action runs also has a digest:
 `udf_source_hash`. It covers the files that its tool (`impl`) and its UDF guard were loaded from, as
 they were when the run loaded them. `output_settings_hash` covers the settings that decide what an answer is and how
-it is stored: `granularity`, `on_empty` and the `expect:` block, and for an LLM action `json_mode`, `output_field` and
+it is stored: `granularity`, `on_empty`, the `expect:` block and `terminal`, and for an LLM action `json_mode`, `output_field` and
 the run mode that the action runs in. `endpoint_hash` covers where an LLM action sends its requests: its `base_url`, or the
 `url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. `args_hash` covers the
 `args` that a tool action passes its function. It is empty when the action sets no `args`. The model and these

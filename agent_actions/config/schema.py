@@ -519,6 +519,11 @@ class ActionConfig(_RetryValidators):
         default=None,
         description="Keyword arguments passed to the tool function as written (tool actions)",
     )
+    terminal: bool = Field(
+        default=False,
+        description="A tool action whose side effect is its output: it needs no schema, its "
+        "records pass through unchanged and no action may depend on it",
+    )
     model_vendor: str | None = Field(
         default=None, description="Model vendor (openai, anthropic, etc.)"
     )
@@ -679,6 +684,11 @@ class ActionConfig(_RetryValidators):
             raise ValueError(f"HITL action '{self.name}' requires 'hitl' configuration block")
         if self.kind == ActionKind.TOOL and not self.impl:
             raise ValueError(f"Tool action '{self.name}' requires 'impl' (implementation path)")
+        if self.terminal and self.builtin is not None:
+            raise ValueError(
+                f"Action '{self.name}' sets 'terminal', which a built-in tool does not take. "
+                "Remove 'terminal'."
+            )
         if self.args is not None and self.builtin is not None:
             raise ValueError(
                 f"Action '{self.name}' sets 'args', which a built-in tool does not take. "

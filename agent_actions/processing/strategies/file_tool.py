@@ -210,6 +210,12 @@ class FileToolStrategy:
                 tools_path=resolve_tools_path(agent_config),
             )
 
+            if context.agent_config.get("terminal"):
+                # A sink's side effect is its output: each input passes on as it came,
+                # whatever the tool returned.
+                raw_response = FileUDFResult(
+                    outputs=[{"source_index": at, "data": {}} for at in range(len(records))]
+                )
             if is_empty_response(raw_response) and records:
                 on_empty = context.agent_config.get("on_empty", "warn")
 
