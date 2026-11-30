@@ -68,7 +68,9 @@ def args_stamp(data: dict[str, Any], prefix: str, times: int = 1) -> dict[str, A
 @udf_tool(granularity=Granularity.FILE)
 def args_collect(data: list[dict[str, Any]], label: str) -> list[dict[str, Any]]:
     _saw("args_collect", label=label)
-    return [{"o": row["o"], "label": label} for row in data]
+    for row in data:
+        row["label"] = label
+    return data
 """
 
 
