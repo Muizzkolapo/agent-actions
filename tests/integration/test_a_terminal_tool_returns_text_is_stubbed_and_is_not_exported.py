@@ -102,3 +102,21 @@ def test_an_outputs_entry_for_a_terminal_action_is_refused_at_load(tmp_path):
 
     assert code != 0
     assert "outputs: action 'export' is terminal, so it stores no output to write" in output
+
+
+def test_a_passthrough_on_a_terminal_action_is_refused_at_load(tmp_path):
+    root = _project(
+        tmp_path,
+        TAG
+        + FILE_EXPORT.replace(
+            "    context_scope: { observe: [tag.t] }\n",
+            "    context_scope: { observe: [tag.t], passthrough: [tag.t] }\n",
+        ),
+    )
+
+    code, output = _run(root)
+
+    assert code != 0
+    assert (
+        "Action 'export' is terminal, so it passes on no output: remove its passthrough" in output
+    )
