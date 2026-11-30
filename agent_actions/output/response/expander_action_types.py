@@ -96,6 +96,13 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
                     f"Action '{name}' is terminal, so it stores no output: remove its '{key}'.",
                     context={"action": name, "kind": "tool"},
                 )
+        scope = action.get("context_scope")
+        if isinstance(scope, dict) and scope.get("passthrough"):
+            raise ConfigValidationError(
+                "context_scope",
+                f"Action '{name}' is terminal, so it passes on no output: remove its passthrough.",
+                context={"action": name, "kind": "tool"},
+            )
         agent["terminal"] = True
         return
 

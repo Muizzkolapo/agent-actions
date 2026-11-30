@@ -1076,6 +1076,19 @@ class WorkflowConfig(BaseModel):
                 f"{sorted(dangling)}{hint}"
             )
 
+        terminal = {action.name for action in self.actions if action.terminal}
+        terminal |= {
+            action.version_context["base_name"]
+            for action in self.actions
+            if action.terminal and action.version_context and "base_name" in action.version_context
+        }
+        for output in self.outputs or []:
+            if output.action in terminal:
+                raise ValueError(
+                    f"outputs: action '{output.action}' is terminal, so it stores no output to "
+                    "write. Export the records of the action it reads instead."
+                )
+
         # Iterative DFS cycle detection (avoids RecursionError on deep chains)
         dep_graph = self.get_dependency_graph()
         white, gray, black = 0, 1, 2

@@ -158,6 +158,9 @@ class SchemaExtractor:
     ) -> OutputSchema:
         """Extract output schema from action config."""
         output = OutputSchema()
+        if agent_config.get("terminal"):
+            # A sink stores no output of its own: there is no field for a reader or the catalog.
+            return output
 
         kind = routing_kind(agent_config)
 

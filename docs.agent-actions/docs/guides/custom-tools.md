@@ -41,7 +41,7 @@ actions:
         - source.*
 ```
 
-Agent Actions discovers tools automatically. You do not need module paths. A tool action must declare an `intent` and a `schema` for the fields that it returns. This tool returns `data` unchanged. Thus its schema is `{ source: object }`.
+Agent Actions discovers tools automatically. You do not need module paths. A tool action must declare an `intent` and a `schema` for the fields that it returns. A sink tool that returns nothing is the exception (see [Sink Actions](#terminal)). This tool returns `data` unchanged. Thus its schema is `{ source: object }`.
 
 ## Tool Signature
 
