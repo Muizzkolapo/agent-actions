@@ -11,7 +11,7 @@
 | `get_udf_metadata` | Function | Returns stored metadata (schema, granularity, module info) for a UDF. | `errors` |
 | `list_udfs` | Function | Enumerates registered UDFs with schema summaries for CLI exposure. | `logging` |
 | `clear_registry` | Function | Clears the registry (test cleanup) in a thread-safe manner. | `logging` |
-| `tooling.py` | Module | Utilities for executing registered user-defined functions with schema validation support. | `errors`, `logging` |
+| `tooling.py` | Module | Utilities for executing registered user-defined functions with schema validation support. `execute_user_defined_function` passes `udf_kwargs` (a tool action's `args`) to the UDF as keyword arguments whatever their names, so a parameter named like one of its own (`validate_output`, `input_data`) still gets its value. | `errors`, `logging` |
 | `execute_user_defined_function` | Function | Runs a UDF (RECORD-mode dict input wrapped in a `Bus`; optionally validates output against compiled schemas) and surfaces validation errors. | `errors` |
 | `output_schema_errors` | Function | Each item of a UDF's output (a list, a `FileUDFResult`'s `data`, or one non-list result at position `None`) its per-item schema refuses, as `(position, SchemaValidationError)`. `execute_user_defined_function` raises the first; `FileToolStrategy` uses all of them to fail only the records the refused rows name. | `errors` |
 | `bus.py` | Module | The action-name-keyed namespace dict handed to RECORD-mode UDFs, with a strict accessor. `ReadOnlyBus` is that Bus as a read-only view, a `ReadOnlyDict` by inheritance, for the guard path; a write to it raises `ReadOnlyError`. | `utils` |

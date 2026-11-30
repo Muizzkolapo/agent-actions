@@ -1,5 +1,6 @@
 """Action-type processing functions extracted from ActionExpander."""
 
+import copy
 import logging
 from typing import Any
 
@@ -61,6 +62,14 @@ def process_guard_config(
 def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
     """Process tool-specific action configuration; ``kind`` is already set from either spelling."""
     if agent.get("kind") != "tool":
+        if action.get("args") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "args",
+                f"Action '{name}' sets 'args', which only a tool action takes "
+                "(kind: tool, impl: <function>). Remove 'args'.",
+                context={"action": name, "kind": agent.get("kind")},
+            )
         return
 
     if not action.get("impl"):
@@ -75,6 +84,8 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
         )
     agent["model_vendor"] = "tool"
     agent["model_name"] = action.get("impl", action.get("name"))
+    if action.get("args") is not None:
+        agent["args"] = copy.deepcopy(action["args"])
 
     # Tool actions MUST declare an output schema.
     # Ordering: runs BEFORE compile_output_schema (which populates

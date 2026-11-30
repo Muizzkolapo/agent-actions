@@ -11,9 +11,13 @@ def execute_user_defined_function(
     input_data: dict[str, Any] | list[Any],
     validate_output: bool = True,
     json_output_schema: dict[str, Any] | None = None,
+    udf_kwargs: dict[str, Any] | None = None,
     **kwargs: Any,
 ) -> Any:
     """Execute a registered UDF with optional output schema validation.
+
+    *udf_kwargs* reach the UDF as keyword arguments whatever their names, so a tool
+    parameter named like one of this function's own parameters still gets its value.
 
     Raises:
         SchemaValidationError: If output validation fails.
@@ -39,7 +43,7 @@ def execute_user_defined_function(
         input_data = Bus(input_data)
 
     try:
-        result = udf(input_data, **kwargs)
+        result = udf(input_data, **{**kwargs, **(udf_kwargs or {})})
     except Exception as e:
         raise AgentActionsError(
             # The type too: a KeyError's message is only the key it missed.

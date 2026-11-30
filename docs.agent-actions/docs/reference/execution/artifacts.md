@@ -123,7 +123,8 @@ is asked also has a digest: `generation_hash` over the generation settings that 
 they were when the run loaded them. `output_settings_hash` covers the settings that decide what an answer is and how
 it is stored: `granularity`, `on_empty` and the `expect:` block, and for an LLM action `json_mode`, `output_field` and
 the run mode that the action runs in. `endpoint_hash` covers where an LLM action sends its requests: its `base_url`, or the
-`url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. The model and these
+`url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. `args_hash` covers the
+`args` that a tool action passes its function. It is empty when the action sets no `args`. The model and these
 digests are outside `config_hash`.
 
 A change to one of these items counts as an edit to a completed action:
@@ -136,6 +137,9 @@ A change to one of these items counts as an edit to a completed action:
 - The code of its tool or of its UDF guard
 - Its output settings
 - Its provider endpoint
+- Its schema options
+- The knowledge base that its retrieve step searches
+- Its tool arguments (`args`)
 
 A change to `request_timeout`, `retry`, `api_key` or `enable_prompt_caching` is not an edit, because it does not
 change what a request asks.
@@ -183,11 +187,11 @@ forgets nothing under a file limit, after a file failed to read, or during `agac
 
 When an action starts work, it also records the config that the work is answered under.
 This is `answered_under`, which holds the same `config_hash`, `model_name`, `model_vendor`,
-`context_scope_hash`, `dependencies_hash`, `generation_hash`, `udf_source_hash`, `output_settings_hash` and
-`endpoint_hash`. A run can stop partway
+`context_scope_hash`, `dependencies_hash`, `generation_hash`, `udf_source_hash`, `schema_options_hash`,
+`output_settings_hash`, `endpoint_hash`, `knowledge_hash` and `args_hash`. A run can stop partway
 through an action because it is killed, interrupted or stopped by an error. That run leaves the records that it
 finished, and the next run keeps them. Between the two runs, the prompt, schema, guard, model, context scope,
-dependencies, generation settings, tool or guard code, output settings or provider endpoint can be edited. These are the same edits as for a completed action, above.
+dependencies, generation settings, tool or guard code, output settings, provider endpoint or tool arguments can be edited. These are the same edits as for a completed action, above.
 After such an edit, the next run names the edit and answers only the remaining records under it.
 
 If the action kept any

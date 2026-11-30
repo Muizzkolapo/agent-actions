@@ -67,6 +67,41 @@ def my_tool(data: dict[str, Any]) -> dict[str, Any]:
     return data
 ```
 
+## Settings from the Workflow (`args`) {/* #args */}
+
+A tool can take settings from the workflow file. Write them under `args:` in the tool action. Each entry reaches the tool function as a keyword argument:
+
+```yaml
+- name: export_items
+  kind: tool
+  impl: export_items
+  granularity: File
+  dependencies: [approve_items]
+  intent: "Write the items to an export file"
+  args:
+    output_dir: agent_io/exports/{{ env('EXPORT_SET', 'default') }}
+    batch_size: 50
+  schema: { item_id: string }
+  context_scope:
+    observe: [approve_items.item_id]
+```
+
+```python
+@udf_tool(granularity=Granularity.FILE)
+def export_items(data: list[dict[str, Any]], output_dir: str, batch_size: int = 100) -> list[dict[str, Any]]:
+    ...
+    return data
+```
+
+Thus one tool can serve several workflows, each with its own settings. You do not need a path in the code, an environment variable read in the tool or an extra action that puts the setting on the records.
+
+- The first parameter of the function takes the record (or, at `File` granularity, the records of the file). Each other parameter can take an `args` entry.
+- `args` values are written as is. They render with the workflow file, so `{{ env(...) }}` works (see [Templates](../reference/configuration/templates.md)).
+- Record data does not go in `args`. The tool reads record data from `data`, as `context_scope` gives it.
+- Before the run, preflight compares `args` with the function's parameters. It refuses a name that the function does not take, and a parameter without a default that `args` does not give. A function with `**kwargs` takes any name.
+- Only a tool action takes `args`. Agac refuses `args` on any other action, and on a built-in tool, when the workflow loads.
+- A change to `args` is an edit of the action, as a prompt change is. The next run names it, and `agac run --rerun <action>` answers the records again with the new `args`.
+
 ## Examples
 
 ### Validation

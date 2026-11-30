@@ -5,6 +5,7 @@ This module provides the ToolClient for invoking custom user-defined
 functions (UDFs) as part of the agent-actions LLM invocation pipeline.
 """
 
+import copy
 import json
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -171,12 +172,13 @@ class ToolClient:
             ToolClient._strip_internal_fields(context_data), agent_config
         )
 
-        udf_kwargs = tool_args if tool_args is not None else {}
         response = execute_user_defined_function(
             model_name,
             clean_context,  # type: ignore[arg-type]
             json_output_schema=agent_config.get("json_output_schema"),
-            **udf_kwargs,
+            # A copy per call: a tool that changes a list or dict it was given must not
+            # change what the next record's call receives.
+            udf_kwargs=copy.deepcopy({**(agent_config.get("args") or {}), **(tool_args or {})}),
         )
         if isinstance(response, str):
             return json.loads(response)

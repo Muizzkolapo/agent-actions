@@ -142,6 +142,55 @@ def _observes(config: dict[str, Any], path: str) -> bool:
     return any(ref in (f"{root}.{top}", f"{root}.*") for ref in references)
 
 
+def _tool_args_problem(action: str, impl: str, args: dict[str, Any]) -> str | None:
+    """What is wrong between *args* and the signature of tool *impl*, or ``None``.
+
+    The tool's first parameter takes the record (or the file's records); every other
+    parameter is a keyword argument that ``args`` can give.
+    """
+    try:
+        parameters = list(
+            inspect.signature(get_udf_metadata(impl)["function"]).parameters.values()
+        )
+    except (FunctionNotFoundError, TypeError, ValueError):
+        return None
+    if not parameters or parameters[0].kind is inspect.Parameter.VAR_POSITIONAL:
+        return None
+    named = [
+        p
+        for p in parameters[1:]
+        if p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+    ]
+    required = [p for p in named if p.default is inspect.Parameter.empty]
+    positional = [p.name for p in required if p.kind is inspect.Parameter.POSITIONAL_ONLY]
+    if positional:
+        return (
+            f"Action '{action}': tool '{impl}' has the positional-only parameter"
+            f"{'s' if len(positional) > 1 else ''} {', '.join(repr(n) for n in positional)}, "
+            "which args cannot give: agac passes args by name. Make it a keyword parameter, "
+            "or give it a default."
+        )
+    takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters)
+    takes = [p.name for p in named if p.kind is not inspect.Parameter.POSITIONAL_ONLY]
+    unknown = sorted(name for name in args if name not in takes and not takes_any)
+    if parameters[0].name in args and parameters[0].kind is not inspect.Parameter.POSITIONAL_ONLY:
+        unknown = sorted({*unknown, parameters[0].name})
+    if unknown:
+        listed = ", ".join(takes) if takes else "no keyword arguments"
+        return (
+            f"Action '{action}': args names {', '.join(repr(n) for n in unknown)}, which tool "
+            f"'{impl}' does not take. It takes: {listed}."
+        )
+    missing = [p.name for p in required if p.name not in args]
+    if missing:
+        return (
+            f"Action '{action}': tool '{impl}' needs {', '.join(repr(n) for n in missing)}, "
+            "which its args do not give. Add them under 'args:', or give the parameters a "
+            "default."
+        )
+    return None
+
+
 class PreflightService:
     """Validate a workflow config without executing it.
 
@@ -209,6 +258,7 @@ class PreflightService:
         # 0. Every tool and UDF guard named was loaded. A missing one would fail only when
         # its action runs, after every action before it has run.
         self._check_udfs_are_loaded()
+        self._check_tool_args()
         self._check_builtin_tools()
         self._check_schema_dispatches()
 
@@ -493,6 +543,28 @@ class PreflightService:
                 except FunctionNotFoundError as exc:
                     exc.context["action_name"] = action
                     raise
+
+    def _check_tool_args(self) -> None:
+        """Refuse an ``args`` name a tool function does not take, or a parameter it needs
+        that its ``args`` leave out: the call would raise only when the action runs."""
+        problems: list[str] = []
+        actions: list[str] = []
+        for action, config in self.action_configs.items():
+            if not runs_udf(config):
+                continue
+            impl = config.get("model_name") or config.get("impl")
+            if not impl:
+                continue
+            problem = _tool_args_problem(action, str(impl), config.get("args") or {})
+            if problem:
+                problems.append(problem)
+                actions.append(action)
+        if problems:
+            raise self._refusal(
+                "\n".join(problems),
+                hint="Make each action's args match the parameters of its tool function.",
+                actions=actions,
+            )
 
     def _check_builtin_tools(self) -> None:
         """Refuse a built-in tool the run cannot run: one per file, or a router that does not

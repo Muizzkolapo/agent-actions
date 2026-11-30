@@ -252,6 +252,32 @@ def _compute_endpoint_hash(action_config: ActionConfigDict) -> str:
     )
 
 
+def _typed(value: Any) -> Any:
+    """*value* in a form that JSON encodes the same for equal values and differently for any
+    two a tool would tell apart: dict keys keep their type, a set is sorted, and a value JSON
+    cannot hold is tagged with its type."""
+    if isinstance(value, dict):
+        pairs = [(_canonical(key), _typed(item)) for key, item in value.items()]
+        return {"dict": sorted(pairs, key=lambda pair: pair[0])}
+    if isinstance(value, (list, tuple)):
+        return {type(value).__name__: [_typed(item) for item in value]}
+    if isinstance(value, (set, frozenset)):
+        return {type(value).__name__: sorted(_canonical(item) for item in value)}
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return {type(value).__name__: str(value)}
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(_typed(value), sort_keys=True)
+
+
+def _compute_args_hash(action_config: ActionConfigDict) -> str:
+    """A digest of the keyword arguments a tool action passes its function; empty for none."""
+    args = action_config.get("args")
+    return _digest(_typed(args)) if args else ""
+
+
 def _compute_knowledge_hash(action_config: ActionConfigDict) -> str | None:
     """The digest of the knowledge base a retrieve step searches; empty for any other action.
 
@@ -266,6 +292,10 @@ def _compute_knowledge_hash(action_config: ActionConfigDict) -> str | None:
 
 
 KNOWLEDGE_EDIT = "knowledge base"
+ARGS_EDIT = "tool arguments"
+# Stamps added after stamps were first written: an older stamp lacks them, and an action
+# that sets none of what they cover is not edited by that.
+_LATER_STAMPS = frozenset({KNOWLEDGE_EDIT, ARGS_EDIT})
 
 # What an action reads and how it is asked, each stamped under its own key and named
 # by its label when an edit is logged.
@@ -278,7 +308,18 @@ _READS_STAMPS: tuple[tuple[str, str, Callable[[ActionConfigDict], str | None]], 
     ("output_settings_hash", "output settings", _compute_output_settings_hash),
     ("endpoint_hash", "provider endpoint", _compute_endpoint_hash),
     ("knowledge_hash", KNOWLEDGE_EDIT, _compute_knowledge_hash),
+    ("args_hash", ARGS_EDIT, _compute_args_hash),
 )
+_LATER_STAMP_KEYS = frozenset(key for key, label, _ in _READS_STAMPS if label in _LATER_STAMPS)
+
+
+def _stored(stamp: dict[str, Any], key: str) -> Any:
+    """*stamp*'s value under *key*. A stamp written before a later stamp existed holds the
+    empty digest under it, the digest of an action that set none of what it covers; any
+    other missing key reads as not computed (None)."""
+    if key in stamp:
+        return stamp[key]
+    return "" if key in _LATER_STAMP_KEYS else None
 
 
 def _as_record_count(value: Any) -> int | None:
@@ -346,8 +387,7 @@ def _edits_since(stamp: dict[str, Any], action_config: ActionConfigDict) -> list
         edits.append(CONFIG_EDIT)
     for key, label, compute in _READS_STAMPS:
         if key not in stamp:
-            # A stamp written before knowledge bases read none.
-            if label != KNOWLEDGE_EDIT or compute(action_config) != "":
+            if label not in _LATER_STAMPS or compute(action_config) != "":
                 edits.append(label)
             continue
         stored, current = stamp[key], compute(action_config)
@@ -700,14 +740,14 @@ class ActionExecutor:
         """
         details = self.deps.state_manager.get_status_details(action_name)
         if self._repair_is_keeping_an_earlier_stamp(action_name):
-            return details.get(key)
+            return _stored(details, key)
         if getattr(self.deps.action_runner, "retried_records", ()):
             earlier = details.get(ANSWERED_UNDER)
             if isinstance(earlier, dict) and earlier.get("config_hash") is not None:
-                return earlier.get(key)
+                return _stored(earlier, key)
         kept = details.get(KEPT_ANSWERS_UNDER)
         if isinstance(kept, dict):
-            return kept.get(key)
+            return _stored(kept, key)
         return in_force
 
     def _answered_under(self, action_name: str, action_config: ActionConfigDict) -> dict[str, Any]:
@@ -1087,7 +1127,7 @@ class ActionExecutor:
             edits = _edits_since(details, configs[name]) if name in configs else []
             if edits:
                 self._warn_of_an_edit(name, edits)
-                held[name] = {key: details.get(key) for key in config_in_force(configs[name])}
+                held[name] = {key: _stored(details, key) for key in config_in_force(configs[name])}
         self.deps.state_manager.reopen(names)
         for name, stamp in held.items():
             self.deps.state_manager.update_status(
