@@ -881,6 +881,9 @@ Stamped beside it, each compared on its own (_edits_since):
                           tool and UDF guard registered with; "" with
                           neither, None, never compared, if not loaded)
     schema_options_hash  (_compute_schema_options_hash: "" with no options)
+    output_settings_hash, endpoint_hash, knowledge_hash
+    args_hash            (_compute_args_hash: a tool action's args, each
+                          non-JSON leaf typed; "" with no args)
 
 Add a new part to _READS_STAMPS, not to _compute_action_config_hash, so that
 an edit names the part. Every stamp writer records each part, so a stamp
@@ -889,6 +892,13 @@ bump of StorageBackend._STORAGE_FORMAT_VERSION: no stamp written before
 holds the new part, so without the bump every completed action of every
 existing store reads as edited. The bump makes such a store refused until
 `agac clean --all` removes it.
+
+The exception is a part whose digest is "" for every action that could exist
+before it (knowledge_hash: no knowledge bases; args_hash: no args). Its label
+goes in _LATER_STAMPS instead of a bump: a stamp without it is no edit of an
+action whose digest is "", and a stamp held to an earlier one (a retry, a
+resume, --rerun) reads the missing part as "" through _stored, not as None,
+which would stop the part from being compared at all.
 
 The model is not in the hash: _edits_since compares model_name and
 model_vendor on their own, so a model change is named as a model edit.

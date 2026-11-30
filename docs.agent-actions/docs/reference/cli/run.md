@@ -357,6 +357,7 @@ If you edit an action in the configuration, the edit does not run anything again
 - The output settings: `granularity`, `on_empty`, the `expect:` block, and for an LLM action `json_mode`,
   `output_field` and `run_mode` (online or batch)
 - The provider endpoint of an LLM action: `base_url`, or the `url` of the declared endpoint that its `model_vendor` names
+- The `args` of a tool action (see [Settings from the Workflow](../../guides/custom-tools.md#args))
 
 A change to `request_timeout`, `retry`, `api_key` or `enable_prompt_caching` is not an edit. These settings
 change how a request gets to the provider, not what the request asks. A `{% cache_point %}` tag in a prompt is
