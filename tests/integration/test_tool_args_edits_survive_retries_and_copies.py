@@ -1,13 +1,8 @@
 """Edits to a tool's `args` stay visible, and each call gets its own copy of them.
 
-- Each record's call gets a fresh copy of a list in `args`, so what one call adds does not
-  reach the next, and the stored stamp keeps the digest of the args as written.
-- A YAML date and the same text quoted are different args, so a change between them is an edit.
-- A retry that keeps a stamp written before `args_hash` existed stores the empty digest, not
-  "not computed", so a later edit to `args` is still named.
-
-The project is the one of ``test_a_tool_receives_the_args_its_action_names``; the tools here
-are added beside its tools.
+A list in `args` is copied per call; a YAML date and the same text quoted are different args;
+a retry over a stamp from before `args_hash` stores the empty digest, so a later edit is named.
+The project is that of ``test_a_tool_receives_the_args_its_action_names``.
 """
 
 import json
