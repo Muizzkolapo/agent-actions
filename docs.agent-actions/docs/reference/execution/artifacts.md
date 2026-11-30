@@ -137,6 +137,8 @@ A change to one of these items counts as an edit to a completed action:
 - The code of its tool or of its UDF guard
 - Its output settings
 - Its provider endpoint
+- Its schema options
+- The knowledge base that its retrieve step searches
 - Its tool arguments (`args`)
 
 A change to `request_timeout`, `retry`, `api_key` or `enable_prompt_caching` is not an edit, because it does not
@@ -185,8 +187,8 @@ forgets nothing under a file limit, after a file failed to read, or during `agac
 
 When an action starts work, it also records the config that the work is answered under.
 This is `answered_under`, which holds the same `config_hash`, `model_name`, `model_vendor`,
-`context_scope_hash`, `dependencies_hash`, `generation_hash`, `udf_source_hash`, `output_settings_hash`,
-`endpoint_hash` and `args_hash`. A run can stop partway
+`context_scope_hash`, `dependencies_hash`, `generation_hash`, `udf_source_hash`, `schema_options_hash`,
+`output_settings_hash`, `endpoint_hash`, `knowledge_hash` and `args_hash`. A run can stop partway
 through an action because it is killed, interrupted or stopped by an error. That run leaves the records that it
 finished, and the next run keeps them. Between the two runs, the prompt, schema, guard, model, context scope,
 dependencies, generation settings, tool or guard code, output settings, provider endpoint or tool arguments can be edited. These are the same edits as for a completed action, above.

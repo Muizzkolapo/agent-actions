@@ -161,10 +161,19 @@ def _tool_args_problem(action: str, impl: str, args: dict[str, Any]) -> str | No
         for p in parameters[1:]
         if p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
     ]
+    required = [p for p in named if p.default is inspect.Parameter.empty]
+    positional = [p.name for p in required if p.kind is inspect.Parameter.POSITIONAL_ONLY]
+    if positional:
+        return (
+            f"Action '{action}': tool '{impl}' has the positional-only parameter"
+            f"{'s' if len(positional) > 1 else ''} {', '.join(repr(n) for n in positional)}, "
+            "which args cannot give: agac passes args by name. Make it a keyword parameter, "
+            "or give it a default."
+        )
     takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters)
     takes = [p.name for p in named if p.kind is not inspect.Parameter.POSITIONAL_ONLY]
     unknown = sorted(name for name in args if name not in takes and not takes_any)
-    if parameters[0].name in args:
+    if parameters[0].name in args and parameters[0].kind is not inspect.Parameter.POSITIONAL_ONLY:
         unknown = sorted({*unknown, parameters[0].name})
     if unknown:
         listed = ", ".join(takes) if takes else "no keyword arguments"
@@ -172,9 +181,7 @@ def _tool_args_problem(action: str, impl: str, args: dict[str, Any]) -> str | No
             f"Action '{action}': args names {', '.join(repr(n) for n in unknown)}, which tool "
             f"'{impl}' does not take. It takes: {listed}."
         )
-    missing = [
-        p.name for p in named if p.default is inspect.Parameter.empty and p.name not in args
-    ]
+    missing = [p.name for p in required if p.name not in args]
     if missing:
         return (
             f"Action '{action}': tool '{impl}' needs {', '.join(repr(n) for n in missing)}, "

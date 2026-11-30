@@ -88,6 +88,10 @@ def simple_transform(data: dict, **kwargs) -> dict:
     return data
 ```
 
+### Keyword Arguments from `args`
+
+The first parameter takes the record (at `File` granularity, the records of the file). The `args:` mapping of the tool action gives the other parameters, by name, on each call. Preflight refuses a name that the function does not take and a parameter without a default that `args` leaves out. See [Settings from the Workflow](../../guides/custom-tools.md#args).
+
 ## Granularity
 
 | Granularity | Processing | Use Case |

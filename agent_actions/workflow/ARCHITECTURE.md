@@ -897,7 +897,7 @@ The exception is a part whose digest is "" for every action that could exist
 before it (knowledge_hash: no knowledge bases; args_hash: no args). Its label
 goes in _LATER_STAMPS instead of a bump: a stamp without it is no edit of an
 action whose digest is "", and a stamp held to an earlier one (a retry, a
-resume, --rerun) reads the missing part as "" through _stored, not as None,
+resume, a reopen after a staged-input change) reads the missing part as "" through _stored, not as None,
 which would stop the part from being compared at all.
 
 The model is not in the hash: _edits_since compares model_name and

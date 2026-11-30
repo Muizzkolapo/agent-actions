@@ -253,15 +253,23 @@ def _compute_endpoint_hash(action_config: ActionConfigDict) -> str:
 
 
 def _typed(value: Any) -> Any:
-    """*value* with the type of each leaf the JSON encoder cannot hold, so a YAML date and
-    the same text quoted do not digest alike."""
+    """*value* in a form that JSON encodes the same for equal values and differently for any
+    two a tool would tell apart: dict keys keep their type, a set is sorted, and a value JSON
+    cannot hold is tagged with its type."""
     if isinstance(value, dict):
-        return {str(k): _typed(v) for k, v in value.items()}
+        pairs = [(_canonical(key), _typed(item)) for key, item in value.items()]
+        return {"dict": sorted(pairs, key=lambda pair: pair[0])}
     if isinstance(value, (list, tuple)):
-        return [_typed(v) for v in value]
+        return {type(value).__name__: [_typed(item) for item in value]}
+    if isinstance(value, (set, frozenset)):
+        return {type(value).__name__: sorted(_canonical(item) for item in value)}
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
-    return {"type": type(value).__name__, "value": str(value)}
+    return {type(value).__name__: str(value)}
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(_typed(value), sort_keys=True)
 
 
 def _compute_args_hash(action_config: ActionConfigDict) -> str:
