@@ -144,7 +144,7 @@ By default, the UI shows each field as markdown: it turns HTML into markdown and
 
 - Name a field by its observe reference (`write_question.question`) or by its field name (`question`). The load refuses a name that the action does not observe.
 - The **Show raw** button above the fields switches to the raw view, which shows each field as written. **Show rendered** switches back. `preview_mode: raw` opens the UI in the raw view.
-- An `html` field loads no image or style from another host: the page's content security policy blocks them.
+- An `html` field loads no image from another host, and no style from a host other than `fonts.googleapis.com`: the page's content security policy blocks them.
 
 ### Workflow-Level Default Timeout
 

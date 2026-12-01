@@ -2,16 +2,20 @@
 
 import copy
 import logging
+import re
 from typing import Any
 
 from agent_actions.errors import ConfigurationError, ConfigValidationError
 from agent_actions.guards import GuardBehavior, GuardParser, parse_guard_config
+from agent_actions.output.response.expander_merge import inherited_context_scope
 from agent_actions.utils.constants import (
     HITL_OUTPUT_JSON_SCHEMA,
     HITL_OUTPUT_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
+
+_VERSION_SUFFIX = re.compile(r"_\d+\Z")
 
 
 def process_guard_config(
@@ -103,22 +107,32 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
         )
 
 
-def _refuse_unobserved_render_fields(action: dict[str, Any], hitl_config: dict[str, Any]) -> None:
+def _refuse_unobserved_render_fields(
+    action: dict[str, Any], hitl_config: dict[str, Any], defaults: dict[str, Any]
+) -> None:
     """Refuse a ``render_fields`` name that matches no field the review shows.
 
     A name is an observe reference (``write.question``), its field name (``question``), or a
-    field of an action the review observes whole (``write.x`` under ``write.*``).
+    field of an action the review observes whole (``write.x`` under ``write.*``). The scope
+    is the one the action gets, ``defaults:`` included; with no ``observe`` the review shows
+    every field, so any name may match.
     """
     render_fields = hitl_config.get("render_fields")
     if not isinstance(render_fields, dict) or not render_fields:
         return
-    scope = action.get("context_scope")
+    scope = inherited_context_scope(action, defaults)
     observe = scope.get("observe") if isinstance(scope, dict) else None
     refs = [ref for ref in observe or [] if isinstance(ref, str)]
+    if not refs:
+        return
     whole = {ref[: -len(".*")] for ref in refs if ref.endswith(".*")}
     names = {ref.split(".", 1)[-1] for ref in refs if not ref.endswith(".*")}
     for name in render_fields:
-        if name in refs or name in names or name.split(".", 1)[0] in whole:
+        root, _, field = name.partition(".")
+        base = _VERSION_SUFFIX.sub("", root)  # write_1.summary is a field of write's version 1
+        if name in refs or name in names or root in whole or base in whole:
+            continue
+        if field and f"{base}.{field}" in refs:
             continue
         if "." not in name and whole:
             continue  # A field of an action observed whole; its names are known at run time.
@@ -148,7 +162,7 @@ def process_hitl_action(
             f"HITL action '{action.get('name', '?')}' requires 'instructions' in hitl config",
             context={"action": action.get("name")},
         )
-    _refuse_unobserved_render_fields(action, hitl_config)
+    _refuse_unobserved_render_fields(action, hitl_config, defaults)
     agent["hitl"] = dict(hitl_config)
     # Apply workflow-level default timeout if action doesn't specify one
     hitl_timeout_default = defaults.get("hitl_timeout")

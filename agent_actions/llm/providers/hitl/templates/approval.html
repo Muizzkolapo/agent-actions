@@ -1608,22 +1608,42 @@ h4.md-heading { font-size: 13.5px; }
 
         var MARKER_COLORS = ['var(--fg-1)', 'var(--accent)', 'var(--amber-500)', 'var(--info)', 'var(--success)', 'var(--danger)'];
 
-        /* The mode render_fields names for a field, by its reference, its name or its leaf. */
+        /* The mode render_fields names for the field shown under `key`. The page shows a field
+           by its name, or as `action.field` when two observed fields share a name or two actions
+           are observed whole (`action_1.field` for a version). A reference in render_fields
+           matches its own field, in any version of its action; a bare name matches every field
+           of that name. */
         function renderModeFor(key) {
             if (Object.prototype.hasOwnProperty.call(renderFields, key)) return renderFields[key];
+            var keyDot = key.indexOf('.');
+            var keyAction = keyDot >= 0 ? key.substring(0, keyDot) : null;
+            var keyField = keyDot >= 0 ? key.substring(keyDot + 1) : key;
             var refs = Object.keys(renderFields);
             for (var i = 0; i < refs.length; i++) {
                 var ref = refs[i];
                 var dot = ref.indexOf('.');
-                var bare = dot >= 0 ? ref.substring(dot + 1) : ref;
-                var leaf = ref.substring(ref.lastIndexOf('.') + 1);
-                if (bare === key || leaf === key) return renderFields[ref];
+                if (dot < 0) {
+                    if (ref === keyField) return renderFields[ref];
+                    continue;
+                }
+                var refAction = ref.substring(0, dot), refField = ref.substring(dot + 1);
+                if (refField !== keyField) continue;
+                if (keyAction === null || keyAction === refAction ||
+                    keyAction.replace(/_\d+$/, '') === refAction) return renderFields[ref];
             }
             return 'markdown';
         }
 
+        /* A value as text; a deep object is written compact and without recursion, as in the JSON tab. */
+        function fieldText(value) {
+            if (typeof value === 'string') return value;
+            var compact = jsonTextNestsDeeperThan(value, 50);
+            try { return compact ? JSON.stringify(value) : JSON.stringify(value, null, 2); }
+            catch(_) { return jsonTextWithoutRecursion(value); }
+        }
+
         function renderFieldBody(value, mode) {
-            var text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+            var text = fieldText(value);
             if (previewMode === 'raw') return '<pre class="fv-raw">' + esc(text) + '</pre>';
             /* sandbox="" with no allow- token: no script, no form, no navigation of this page. */
             if (mode === 'html') return '<iframe class="fv-html" sandbox="" srcdoc="' + esc(text) + '" title="The field rendered as HTML"></iframe>';
