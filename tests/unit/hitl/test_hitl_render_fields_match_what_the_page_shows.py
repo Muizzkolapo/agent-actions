@@ -3,9 +3,8 @@ comes from, and the page's own code applies it.
 
 The load checked names against the action's own `observe` list, so an observe from `defaults:`,
 a review with no `observe` (it shows every field) and an `as:` include (its references are
-renamed) were refused. The page matched only a bare field key, so a field shown as
-`action.field` (two observed fields share a name) kept the markdown view. The raw view wrote a
-value with `JSON.stringify`, which fails on a value nested deeper than it can recurse.
+renamed) were refused. The raw view wrote a value with `JSON.stringify`, which fails on a value
+nested deeper than it can recurse.
 """
 
 from __future__ import annotations
@@ -83,30 +82,26 @@ def _page(script: str) -> dict:
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the page's script")
-def test_the_page_finds_the_mode_of_a_field_by_its_reference_its_name_or_its_shown_key():
+def test_the_page_takes_the_mode_the_server_sent_for_the_record_and_its_shown_key():
     shown = _page(
         """
-var renderFields = {"write.question": "html", "note": "text", "check.score": "code"};
+var fieldModes = [{"write.question": "html", "note": "text"}, {}];
 process.stdout.write(JSON.stringify({
-    by_reference: renderModeFor("question"),
-    by_name: renderModeFor("note"),
-    by_name_shown_qualified: renderModeFor("write.note"),
-    by_reference_shown_qualified: renderModeFor("write.question"),
-    other_action_same_name: renderModeFor("grade.question"),
-    unnamed: renderModeFor("summary"),
-    other_action_reference: renderModeFor("grade.score"),
+    sent: renderModeFor(0, "write.question"),
+    sent_bare: renderModeFor(0, "note"),
+    same_name_other_key: renderModeFor(0, "question"),
+    other_record: renderModeFor(1, "note"),
+    no_record: renderModeFor(5, "note"),
 }));
 """
     )
 
     assert shown == {
-        "by_reference": "html",
-        "by_name": "text",
-        "by_name_shown_qualified": "text",
-        "by_reference_shown_qualified": "html",
-        "other_action_same_name": "markdown",
-        "unnamed": "markdown",
-        "other_action_reference": "markdown",
+        "sent": "html",
+        "sent_bare": "text",
+        "same_name_other_key": "markdown",
+        "other_record": "markdown",
+        "no_record": "markdown",
     }
 
 
@@ -140,32 +135,3 @@ process.stdout.write(JSON.stringify({{
     assert shown["rawHtml"] == '<pre class="fv-raw">&lt;p&gt;Hi&lt;/p&gt;</pre>'
     assert shown["rawDeepStart"] == '<pre class="fv-raw">[[[[['
     assert shown["rawDeepLength"] < 3 * DEPTH
-
-
-def test_a_field_of_a_version_is_accepted_by_its_version_name():
-    process_hitl_action({}, _review({"write_1.summary": "html"}, {"observe": ["write.*"]}), {})
-    process_hitl_action(
-        {}, _review({"write_2.summary": "html"}, {"observe": ["write.summary"]}), {}
-    )
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the page's script")
-def test_the_page_applies_a_reference_to_every_version_of_its_action():
-    shown = _page(
-        """
-var renderFields = {"write.summary": "html", "body": "code"};
-process.stdout.write(JSON.stringify({
-    version_one: renderModeFor("write_1.summary"),
-    version_two: renderModeFor("write_2.summary"),
-    other_action: renderModeFor("rewrite.summary"),
-    bare_in_a_whole_action: renderModeFor("write_1.body"),
-}));
-"""
-    )
-
-    assert shown == {
-        "version_one": "html",
-        "version_two": "html",
-        "other_action": "markdown",
-        "bare_in_a_whole_action": "code",
-    }

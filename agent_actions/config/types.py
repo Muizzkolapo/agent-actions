@@ -172,6 +172,7 @@ class ActionConfigDict(TypedDict, total=False):
     hitl: HitlConfigDict
     _hitl_state_dir: str
     _hitl_file_stem: str
+    _hitl_field_modes: list[dict[str, str]]
 
     # Batch
     batch_id: str

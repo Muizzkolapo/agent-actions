@@ -2,7 +2,6 @@
 
 import copy
 import logging
-import re
 from typing import Any
 
 from agent_actions.errors import ConfigurationError, ConfigValidationError
@@ -14,8 +13,6 @@ from agent_actions.utils.constants import (
 )
 
 logger = logging.getLogger(__name__)
-
-_VERSION_SUFFIX = re.compile(r"_\d+\Z")
 
 
 def process_guard_config(
@@ -113,7 +110,8 @@ def _refuse_unobserved_render_fields(
     """Refuse a ``render_fields`` name that matches no field the review shows.
 
     A name is an observe reference (``write.question``), its field name (``question``), or a
-    field of an action the review observes whole (``write.x`` under ``write.*``). The scope
+    field of an action the review observes whole (``write.x`` under ``write.*``). A versioned
+    action is named by its base name, as in ``observe``. The scope
     is the one the action gets, ``defaults:`` included; with no ``observe`` the review shows
     every field, so any name may match.
     """
@@ -128,13 +126,10 @@ def _refuse_unobserved_render_fields(
     whole = {ref[: -len(".*")] for ref in refs if ref.endswith(".*")}
     names = {ref.split(".", 1)[-1] for ref in refs if not ref.endswith(".*")}
     for name in render_fields:
-        root, _, field = name.partition(".")
-        base = _VERSION_SUFFIX.sub("", root)  # write_1.summary is a field of write's version 1
-        if name in refs or name in names or root in whole or base in whole:
+        root, dot, _ = name.partition(".")
+        if dot and (name in refs or root in whole):
             continue
-        if field and f"{base}.{field}" in refs:
-            continue
-        if "." not in name and whole:
+        if not dot and (name in names or whole):
             continue  # A field of an action observed whole; its names are known at run time.
         raise ConfigurationError(
             f"HITL action '{action.get('name', '?')}': render_fields names '{name}', which it "

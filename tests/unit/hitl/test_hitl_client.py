@@ -51,7 +51,7 @@ def test_hitl_client_invoke_with_config():
             field_order=[],
             state_file=None,
             rejection_reasons=[],
-            render_fields={},
+            field_modes=[],
             preview_mode="rendered",
         )
 
