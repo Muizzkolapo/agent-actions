@@ -142,7 +142,7 @@ By default, the UI shows each field as markdown: it turns HTML into markdown and
 | `code` | The field as written, in a monospace block. Markdown characters such as `*` stay as they are. |
 | `text` | The field as written, with its line breaks. Nothing is formatted. |
 
-- Name a field by its observe reference (`write_question.question`) or by its field name (`question`). The load refuses a name that the action does not observe.
+- Name a field by its observe reference (`write_question.question`) or by its field name (`question`). A field name applies to every observed field of that name. A reference applies to its own field, in each version of a versioned action (`write_question_1.question`). The load refuses a name that the action does not observe, in its own `observe` or in the one it gets from `defaults:`. An action with no `observe` shows every field, so any name can apply.
 - The **Show raw** button above the fields switches to the raw view, which shows each field as written. **Show rendered** switches back. `preview_mode: raw` opens the UI in the raw view.
 - An `html` field loads no image from another host, and no style from a host other than `fonts.googleapis.com`: the page's content security policy blocks them.
 
