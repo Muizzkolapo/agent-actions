@@ -340,6 +340,12 @@ h4.md-heading { font-size: 13.5px; }
 .fv-mono { font-family: var(--font-mono); font-size: 12px; color: var(--fg-2); background: var(--bg-sunken); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border); display: inline-block; }
 .fv-link { color: var(--accent); font-size: 13.5px; text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 3px; word-break: break-all; }
 .fv-empty { color: var(--fg-4); font-style: italic; font-size: 13px; }
+/* Fields that render_fields names. HTML runs in a sandboxed frame that runs no script. */
+.fv-html { display: block; width: 100%; height: 280px; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; background: #fff; resize: vertical; overflow: auto; }
+.fv-source, .fv-raw { font-family: var(--font-mono); font-size: 12px; background: var(--bg-sunken); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-top: 6px; line-height: 1.6; overflow: auto; max-height: 480px; white-space: pre; color: var(--fg-2); }
+.fv-plain { white-space: pre-wrap; font-size: 13px; line-height: 1.6; color: var(--fg-1); }
+.preview-toggle { font-family: var(--font-sans); font-size: 11px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); color: var(--fg-2); cursor: pointer; }
+.preview-toggle:hover { border-color: var(--accent); color: var(--fg-1); }
 .fv-code { font-family: var(--font-mono); font-size: 11px; background: var(--bg-sunken); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-top: 6px; line-height: 1.8; overflow-x: auto; max-height: 320px; overflow-y: auto; white-space: pre; color: var(--fg-2); }
 .fields-empty { color: var(--fg-4); font-size: 13px; text-align: center; padding: 48px 16px; }
 
@@ -835,6 +841,8 @@ h4.md-heading { font-size: 13.5px; }
         var records = [];
         var recordDecisions = [];
         var fieldOrder = [];
+        var renderFields = {};
+        var previewMode = 'rendered';
         var currentIndex = 0;
         var currentFilter = 'all';
         var searchQuery = '';
@@ -1471,16 +1479,20 @@ h4.md-heading { font-size: 13.5px; }
             html += '<span class="id-val">' + (currentIndex + 1) + ' / ' + records.length + '</span>';
             if (fieldCount > 0) html += '<span class="meta-sep"></span><span style="color:var(--fg-4)">' + fieldCount + ' fields</span>';
             html += '</div>';
-            if (fieldCount > 1) {
+            if (fieldCount > 0) {
                 html += '<div class="rec-header-right">';
+                html += '<button class="preview-toggle" id="btn-preview-mode" type="button" title="Switch between the rendered and the raw view">' +
+                    (previewMode === 'raw' ? 'Show rendered' : 'Show raw') + '</button>';
+            }
+            if (fieldCount > 1) {
                 html += '<button class="iconbtn' + (fieldSettingsOpen ? ' active' : '') + '" id="btn-field-settings" type="button" title="Field visibility">';
                 html += '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
                 html += '</button>';
                 if (fieldSettingsOpen) {
                     html += renderFieldSettingsPanel(entries);
                 }
-                html += '</div>';
             }
+            if (fieldCount > 0) html += '</div>';
             html += '</div>';
 
             /* Fields */
@@ -1490,7 +1502,7 @@ h4.md-heading { font-size: 13.5px; }
             } else {
                 entries.forEach(function(entry, idx) {
                     var value = display[entry.key];
-                    html += renderFieldSection(entry.label, value, !isFieldExpanded(entry.label, idx), idx);
+                    html += renderFieldSection(entry.label, value, !isFieldExpanded(entry.label, idx), idx, renderModeFor(entry.key));
                 });
             }
             html += '</div>';
@@ -1512,6 +1524,15 @@ h4.md-heading { font-size: 13.5px; }
                     if (toggle) toggle.checked = willExpand;
                 });
             });
+
+            var btnPreviewMode = document.getElementById('btn-preview-mode');
+            if (btnPreviewMode) {
+                btnPreviewMode.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    previewMode = previewMode === 'raw' ? 'rendered' : 'raw';
+                    renderRecordView();
+                });
+            }
 
             /* Wire field settings gear button */
             var btnFieldSettings = document.getElementById('btn-field-settings');
@@ -1587,7 +1608,31 @@ h4.md-heading { font-size: 13.5px; }
 
         var MARKER_COLORS = ['var(--fg-1)', 'var(--accent)', 'var(--amber-500)', 'var(--info)', 'var(--success)', 'var(--danger)'];
 
-        function renderFieldSection(label, value, collapsed, idx) {
+        /* The mode render_fields names for a field, by its reference, its name or its leaf. */
+        function renderModeFor(key) {
+            if (Object.prototype.hasOwnProperty.call(renderFields, key)) return renderFields[key];
+            var refs = Object.keys(renderFields);
+            for (var i = 0; i < refs.length; i++) {
+                var ref = refs[i];
+                var dot = ref.indexOf('.');
+                var bare = dot >= 0 ? ref.substring(dot + 1) : ref;
+                var leaf = ref.substring(ref.lastIndexOf('.') + 1);
+                if (bare === key || leaf === key) return renderFields[ref];
+            }
+            return 'markdown';
+        }
+
+        function renderFieldBody(value, mode) {
+            var text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+            if (previewMode === 'raw') return '<pre class="fv-raw">' + esc(text) + '</pre>';
+            /* sandbox="" with no allow- token: no script, no form, no navigation of this page. */
+            if (mode === 'html') return '<iframe class="fv-html" sandbox="" srcdoc="' + esc(text) + '" title="The field rendered as HTML"></iframe>';
+            if (mode === 'code') return '<pre class="fv-source"><code>' + esc(text) + '</code></pre>';
+            if (mode === 'text') return '<div class="fv-plain">' + esc(text) + '</div>';
+            return renderValue(value, 0);
+        }
+
+        function renderFieldSection(label, value, collapsed, idx, mode) {
             var isEmpty = value === undefined || value === null;
             var markerColor = MARKER_COLORS[idx % MARKER_COLORS.length];
 
@@ -1596,7 +1641,7 @@ h4.md-heading { font-size: 13.5px; }
             if (isEmpty) {
                 bodyHtml = '<span class="fv-empty">Empty</span>';
             } else {
-                bodyHtml = renderValue(value, 0);
+                bodyHtml = renderFieldBody(value, mode);
             }
 
             return '<div class="' + cls + '" data-field-label="' + esc(label) + '" style="animation-delay:' + (idx * 30) + 'ms">' +
@@ -1829,6 +1874,8 @@ h4.md-heading { font-size: 13.5px; }
                 if (payload && typeof payload === 'object' && !Array.isArray(payload) && payload._envelope === true) {
                     data = payload.data;
                     fieldOrder = Array.isArray(payload.field_order) ? payload.field_order : [];
+                    renderFields = (payload.render_fields && typeof payload.render_fields === 'object') ? payload.render_fields : {};
+                    previewMode = payload.preview_mode === 'raw' ? 'raw' : 'rendered';
                 } else {
                     data = payload;
                     fieldOrder = [];

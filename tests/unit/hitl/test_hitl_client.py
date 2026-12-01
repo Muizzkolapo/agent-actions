@@ -51,6 +51,8 @@ def test_hitl_client_invoke_with_config():
             field_order=[],
             state_file=None,
             rejection_reasons=[],
+            render_fields={},
+            preview_mode="rendered",
         )
 
         # Verify start_and_wait was called

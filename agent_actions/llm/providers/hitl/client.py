@@ -66,6 +66,8 @@ class HitlClient:
             "require_comment_on_reject", _hitl_defaults["require_comment_on_reject"].default
         )
         rejection_reasons = hitl_config.get("rejection_reasons", [])
+        render_fields = hitl_config.get("render_fields") or {}
+        preview_mode = hitl_config.get("preview_mode", _hitl_defaults["preview_mode"].default)
 
         # Preserve observe field order for UI rendering (full qualified refs)
         context_scope = agent_config.get("context_scope") or {}
@@ -99,6 +101,8 @@ class HitlClient:
             field_order=field_order,
             state_file=state_file,
             rejection_reasons=rejection_reasons,
+            render_fields=render_fields,
+            preview_mode=preview_mode,
         )
 
         response = server.start_and_wait()
