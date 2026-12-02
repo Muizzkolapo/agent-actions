@@ -147,4 +147,22 @@ An `llm_judge` expectation (see the `agac-expectations` skill) sees the field it
 2. **A verifier that observes `classify_document.*` sees the reference.** A wildcard on the action under test gives the verifier every field of it. Name the fields of the blind view, not a wildcard of that action.
 3. **Same model, same blind spot.** If all verifiers miss the same kind of error, a majority does not help. Add a verifier on a different model, or a refuter.
 
-See Context scope (docs: `reference/context/context-scope`), Guards (docs: `reference/execution/guards`) and Custom tools (docs: `guides/custom-tools`).
+## References
+
+| File | Read it when |
+|---|---|
+| `references/display-ids.md` | You write `build_blind_view`: why real ids leak, the fix, the verifier prompt, other leaks and how to check the view |
+| `references/consensus.md` | You choose how many verifiers to use, and how to break correlated failures |
+
+## Docs
+
+- Context scope (docs: `reference/context/context-scope`)
+- Guards (docs: `reference/execution/guards`)
+- Custom tools (docs: `guides/custom-tools`)
+- Expectations, for an `llm_judge` rule (docs: `reference/validation/expectations`)
+
+## Related skills
+
+- `agac-expectations`: an `llm_judge` rule, when the judge needs no hidden reference
+- `agac-agent-skills`: the workflow, the tool actions and the sandbox run that renders the verifier prompts
+- `agac-operations`: run the verification at scale, and check its output counts

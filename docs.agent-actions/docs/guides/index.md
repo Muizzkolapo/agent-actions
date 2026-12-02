@@ -18,4 +18,5 @@ These guides give practical help for common tasks and workflows.
 | [Sandbox Runs](./sandbox.md) | Run a workflow end to end offline, with the mock provider and separate output |
 | [Knowledge Bases and Retrieval](./knowledge.md) | Give each record the passages of a large reference that match it, with a local search and no model call |
 | [Editor Setup](./editor-setup.md) | LSP support for VS Code, Neovim and other editors |
+| [AI Assistant Skills](./skills/index.md) | The four skills that teach Claude Code or Codex to build, run and check workflows |
 | [Troubleshooting](./troubleshooting.md) | Common problems and their solutions |

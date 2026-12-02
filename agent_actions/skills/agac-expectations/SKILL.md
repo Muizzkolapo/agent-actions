@@ -179,4 +179,22 @@ The test: can a careful reader decide the rule from this one record and the rule
 4. **`repair` cannot run at `granularity: file`.** Use `repair: none`, or put the rule on the record action before it.
 5. **`structural:` handles schema failures, `repair:` handles rule failures.** `structural: retry` (the default) sends the same prompt again. `structural: auto` sends the schema feedback.
 
-See Expectations (docs: `reference/validation/expectations`), Output validation (docs: `reference/validation/output-validation`) and agac expect (docs: `reference/cli/expect`).
+## References
+
+| File | Read it when |
+|---|---|
+| `references/calibration.md` | You calibrate a new rule: collect known-good outputs, run the rule in warn mode, read the votes, and let it block only then |
+
+## Docs
+
+- Expectations (docs: `reference/validation/expectations`)
+- Output validation (docs: `reference/validation/output-validation`)
+- agac expect (docs: `reference/cli/expect`)
+- Check tools, for a rule across records (docs: `reference/tools#check-tools`)
+- Sandbox runs, to test the repair loop offline (docs: `guides/sandbox`)
+
+## Related skills
+
+- `agac-agent-skills`: build the workflow that the rules check, and run it in the sandbox
+- `agac-blind-verification`: when the judge must not see a reference, or the view needs display ids
+- `agac-operations`: run the workflow at scale; its health check counts the records that failed their checks

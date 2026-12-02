@@ -71,10 +71,10 @@ agent-actions ships four skills. `install` copies all of them:
 
 | Skill | What it teaches |
 |-------|-----------------|
-| `agac-agent-skills` | Build, run, inspect and debug workflows: actions, context scope, guards, versions, schemas, prompts, HITL. Test a workflow offline with [`agac run --sandbox`](../../guides/sandbox.md) and a scenario file before a real run |
-| `agac-operations` | Run large workflows safely: batch or online, resume, `--rerun` (all records, or only the records that `--where` or `--records` selects), `retry --all`, exit codes, `agac usage`, scale limits, a sandbox rehearsal of retry and recovery, and a health check of the output counts (also of sandbox runs) |
-| `agac-expectations` | Declare output-quality rules with `expect:` blocks, test the rules and the repair loop in a sandbox run, and calibrate a rule on real outputs before it may block records |
-| `agac-blind-verification` | Check outputs with independent verifiers that never see the reference |
+| [`agac-agent-skills`](../../guides/skills/agac-agent-skills.md) | Build, run, inspect and debug workflows: actions, context scope, guards, versions, schemas, prompts, HITL. Test a workflow offline with [`agac run --sandbox`](../../guides/sandbox.md) and a scenario file before a real run |
+| [`agac-operations`](../../guides/skills/agac-operations.md) | Run large workflows safely: batch or online, resume, `--rerun` (all records, or only the records that `--where` or `--records` selects), `retry --all`, exit codes, `agac usage`, scale limits, a sandbox rehearsal of retry and recovery, and a health check of the output counts (also of sandbox runs) |
+| [`agac-expectations`](../../guides/skills/agac-expectations.md) | Declare output-quality rules with `expect:` blocks, test the rules and the repair loop in a sandbox run, and calibrate a rule on real outputs before it may block records |
+| [`agac-blind-verification`](../../guides/skills/agac-blind-verification.md) | Check outputs with independent verifiers that never see the reference |
 
 Each skill has this layout:
 
@@ -91,4 +91,5 @@ Skills have a project scope. You can install skills in each agent-actions projec
 
 ## See Also
 
+- [AI Assistant Skills](../../guides/skills/index.md): a page for each skill, with its files, its scripts and example requests
 - [Editor Setup](../../guides/editor-setup): LSP support for Go to Definition, Hover and Autocomplete

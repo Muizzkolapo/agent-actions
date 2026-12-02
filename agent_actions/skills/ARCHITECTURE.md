@@ -26,6 +26,30 @@ This is a **docs/scripts payload**, not a Python package. There is no `__init__.
 
 ---
 
+## Skill Structure
+
+Every `SKILL.md` follows one structure, which `tests/unit/skills/test_every_skill_follows_one_structure.py` checks:
+
+```
+---
+name: <the folder name>
+description: <what it does>. Triggers on <the words that make it relevant>.
+---
+# <Title>
+<the purpose: what the skill is for and when to use it>
+## Terms            (optional)
+## Rules            (a numbered list)
+## ...              (the skill's own sections)
+## Gotchas          (a numbered list)
+## References       (every file under references/ and scripts/, and when to read it)
+## Docs             (pointers written as docs: `<page>`, each to a page that exists)
+## Related skills   (every other bundled skill, and when to move to it)
+```
+
+The test also checks that each relative link in a skill file names a file that exists. A new skill follows the same structure, and its folder name is its `name`.
+
+---
+
 ## Skill Discovery
 
 Discovery is **filesystem-based**, not registry-based. There is no manifest file listing skills and no plugin system.
