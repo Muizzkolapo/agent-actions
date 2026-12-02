@@ -214,6 +214,8 @@ action in the same pass (for example under `on_exhausted: raise`), the action fa
 halt instead, and these files are named only in a warning in the log. In both cases the files
 stay in the batch registry, not collected, and the next run reads them again.
 
+If each run fails again with this error, the store does not hold what the run sent for that file. Then run the workflow with `--fresh --abandon-in-flight`. This command gives up the open batch and builds it again.
+
 ### When the provider omits a record {/* #when-the-provider-leaves-a-record-out */}
 
 A batch can come back finished, with a record missing from its results. If retry is enabled

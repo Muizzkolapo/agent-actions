@@ -232,8 +232,9 @@ An `expect:` rule checks one record. Some problems show only across records: eve
 - name: publish
   kind: tool
   dependencies: [openers_vary]
+  intent: "Publish the explanations"
   impl: publish
-  schema: published
+  schema: { explanation: string }
   context_scope:
     observe: [write_explanation.explanation, openers_vary.passed]
 ```
@@ -249,6 +250,7 @@ An `expect:` rule checks one record. Some problems show only across records: eve
 - `on_fail: fail` (the default): a value outside the limit fails every record of the file. The reason names the measured value, for example `agac.check_distinct on write_explanation.explanation over 3 record(s): 2 distinct value(s), ratio 0.67 (min_ratio 0.7); outside the limit`. The actions after the check do not run on those records.
 - `on_fail: warn`: agac logs a warning, writes `passed: false` and passes the records on. A guard such as `openers_vary.passed == true` can then filter them.
 - A check measures the records of one file that reach it, as every FILE tool does. A record that failed, or that a guard filtered, before the check is not measured. When `agac retry` later brings such a record back, the check measures the file again. If the check now fails, the actions after it do not run on the file again, so the outputs they wrote earlier stay. `agac run --fresh` runs the workflow again from the start and clears them.
+- When a check fails with `on_fail: fail`, the records of the file fail. If no record of the action passes, the run exits 1. Otherwise it exits 3. `agac retry` measures the same values again, so the check fails again. To fix the values, change the action that writes the field, for example its prompt. Then run `agac run -w <workflow> --rerun <that action>`. The rerun answers each record again, and the check measures the new values.
 - A check makes no LLM call. `agac list-udfs` and the tool discovery count show only the tools of your project, not the check tools.
 - Preflight refuses, before the run starts: an action without `granularity: file`, an `args` name that the check does not take, a value that it cannot use (for example `min_ratio: 7`) and a `field` that the action does not observe. The load refuses a `schema`, `expect` or `terminal` on a check action, because the check writes its own output, and a `version_consumption`, because a version merge writes its output without the action's name.
 

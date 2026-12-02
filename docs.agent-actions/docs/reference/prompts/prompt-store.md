@@ -187,7 +187,7 @@ You are evaluator {{ i }} of {{ version.length }}.
 {{ slots.fact }}
 ```
 
-An Anthropic action with `enable_prompt_caching: true` sends the text before the tag with a cache mark. The other actions send the prompt without the tag, and nothing else changes. A template may hold at most 3 tags, outside each loop and macro. See [Prompt Caching](./prompt-caching.md) for the rules and the limits of the provider.
+An Anthropic action with `enable_prompt_caching: true` sends the text before the tag with a cache mark. The other actions send the prompt without the tag, and nothing else changes. A template may hold at most 3 tags, outside each `for`, `macro`, `call`, `filter` and `set`...`endset` block. See [Prompt Caching](./prompt-caching.md) for the rules and the limits of the provider.
 
 ### Macros and Variables of templates/
 

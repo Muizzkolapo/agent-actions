@@ -1,6 +1,6 @@
 # Loop Patterns
 
-Loops in agent-actions are not literal loops — they are chains of actions where the output of one feeds the next, with guards controlling whether the chain continues or short-circuits. Three main shapes.
+To run a group of actions again for each record whose check failed, use a `- loop:` entry (docs: `reference/configuration/loops`). The patterns below are chains of actions with guards: the output of one feeds the next, and guards decide whether the chain continues. Use them when a record must run the group once only, or when the condition is not a check of the group. Three main shapes.
 
 ## Verify → Rewrite loop
 

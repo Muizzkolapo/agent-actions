@@ -125,6 +125,7 @@ By default, the UI shows each field as markdown: it turns HTML into markdown and
 - name: review_quiz
   kind: hitl
   dependencies: [write_question]
+  intent: "Review each question as the student sees it"
   hitl:
     instructions: "Check that each question reads well and renders correctly"
     render_fields:
@@ -144,7 +145,7 @@ By default, the UI shows each field as markdown: it turns HTML into markdown and
 
 - Name a field by its observe reference (`write_question.question`) or by its field name (`question`). A reference applies only to the field of that action, also when the UI shows the field by its name alone. A field name applies to every observed field of that name. When both apply to a field, the reference wins.
 - Name a versioned action by its base name, as in `observe`. The reference then applies to each version (`write_question_1.question`, `write_question_2.question`). To give one version a different mode, also name the version, for example `write_question_2.question: code`.
-- The load refuses a name that the action does not observe, in its own `observe` or in the one it gets from `defaults:`. A version name is accepted only if `observe` names that version. An action with no `observe` shows every field, so any name can apply.
+- The load refuses a name that the action does not observe, in its own `observe` or in the one it gets from `defaults:`. A version name is accepted only if `observe` names that version. An action with no `observe` shows every field, so any name can apply. When `observe` holds a wildcard such as `write_question.*`, the load cannot know the field names. It then accepts any name, and a misspelled name matches no field. That field shows as markdown.
 - The **Show raw** button above the fields switches to the raw view, which shows each field as written. **Show rendered** switches back. `preview_mode: raw` opens the UI in the raw view.
 - An `html` field loads no image from another host, and no style from a host other than `fonts.googleapis.com`: the page's content security policy blocks them.
 

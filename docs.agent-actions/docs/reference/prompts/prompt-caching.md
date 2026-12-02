@@ -56,7 +56,7 @@ The rules of the tag:
   - `{%- cache_point -%}` removes the whitespace on each side, as any block tag with `-` does.
 
   `prompt_debug` and the prompt trace show the text that the model reads.
-- **A template may hold at most 3 cache points.** Anthropic accepts 4 cache marks in a request. Agent Actions keeps one for the end of a prompt that every record shares. A fourth tag is a pre-flight error. A tag inside `{% for %}`, `{% macro %}`, `{% filter %}` or a `{% set %}...{% endset %}` block is also a pre-flight error, because it can render more than one time. Pre-flight accepts a tag inside `{% if %}`.
+- **A template may hold at most 3 cache points.** Anthropic accepts 4 cache marks in a request. Agent Actions keeps one for the end of a prompt that every record shares. A fourth tag is a pre-flight error. A tag inside `{% for %}`, `{% macro %}`, `{% call %}`, `{% filter %}` or a `{% set %}...{% endset %}` block is also a pre-flight error, because it can render more than one time. Pre-flight accepts a tag inside `{% if %}`.
 - **The tag works in an inline `prompt:` and in a prompt store file.** A tag inside markdown inline code (`` `{% cache_point %}` ``) or `{% raw %}` stays text. The word `cache_point` without `{% %}` is text.
 - **Order the prompt from the most shared text to the least shared text.** The provider reads a cache entry only for a request whose text before the cache mark is identical, byte for byte. Agent Actions sends the schema of the action as tools, before the prompt. The schema is part of that text.
 - **A tag with no text after the previous cache mark puts no cache mark.** The API refuses an empty text block.

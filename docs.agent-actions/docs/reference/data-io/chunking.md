@@ -26,7 +26,7 @@ default_agent_config:
 | `chunk_size` | 300 | The maximum size of each chunk (tokens or characters) |
 | `chunk_overlap` | 10 | The overlap between consecutive chunks |
 | `split_method` | `tiktoken` | The chunking strategy: `tiktoken`, `chars`, `spacy`, `markdown` or the name of a custom split function (see below) |
-| `tokenizer_model` | `cl100k_base` | The tokenizer that measures the chunk size |
+| `tokenizer_model` | `cl100k_base` | The name of the tiktoken encoding that measures the chunk size, for example `cl100k_base` or `o200k_base`. A model name, such as `gpt-4o`, is not an encoding name. An unknown name stops the split with `Invalid tiktoken encoding name` |
 | `field` | none | The field of each JSON, CSV, TSV or Excel record to split into parts, as `source.<name>`. See [Split one field of a record](#split-one-field-of-a-record) |
 
 `chunk_config` takes only these five keys. Any other key is refused at load, and the error names the field that it resembles. You can also write each of the first four keys as a separate key on an action, in `defaults:` or in `default_agent_config:`. `field` is read only in the `chunk_config` of an action or of `defaults:`.

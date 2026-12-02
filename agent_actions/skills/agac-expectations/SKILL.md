@@ -165,7 +165,7 @@ A sandbox verdict calibrates nothing. The data is fake, and the sandbox judge do
 An expectation judges one record's output against a stated rule. Keep a tool action or a group of actions for the cases below:
 
 1. **A comparison of two groups.** A rule cannot measure the difference between a control group and a test group. No single field holds that signal.
-2. **A rule across records.** Duplicates, uniqueness across a file and set coverage are concerns of a set. Use a tool at `granularity: file`.
+2. **A rule across records.** Duplicates, uniqueness across a file and set coverage are concerns of a set. Use a tool at `granularity: file`. To measure distinct values, the share of one value or the spread of lengths, use a shipped check tool (`impl: agac.check_distinct`, `agac.check_distribution` or `agac.check_length_spread`, docs: `reference/tools#check-tools`). You write no tool code.
 3. **A judge that must not see part of the record.** An expectation reads the record as it stands. If the judge must not see a reference value, or ids that reveal it, build the hidden view in a tool first (see the `agac-blind-verification` skill).
 4. **A check that a tool already does well.** Keep it.
 

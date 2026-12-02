@@ -76,10 +76,13 @@ logging:
 | `seed_data_paths` | Shared seed folders, relative to the project root. Agent Actions searches them after the folder of the workflow and the folder of the project. See [Seed Data](../context/seed-data#shared-folders) |
 | `connections` | Named databases that a workflow reads its input from or writes its results to. Each entry has a `type` (`sqlite`, `duckdb`, `postgres`, `mysql`, `redshift`, `snowflake`, `bigquery` or `databricks`) and the settings of that type. Write each credential as `${NAME}`: the load refuses a credential that is written in the file. See [Databases](../data-io/databases.md#connections) |
 | `endpoints` | OpenAI-compatible servers with structured output. Each server has a `url`, an `auth` source and optional `headers`. An action selects one with `model_vendor: <name>`. See [Endpoints](./endpoints) |
+| `mcp_servers` | Named MCP servers that a `kind: mcp` action calls. Each server has a `command` and optional `args`, `env` and `cwd`. Write each credential as `${NAME}`. See [MCP Servers](./mcp-servers.md) |
 | `knowledge` | Named knowledge bases that an action searches with [`context_scope.retrieve`](../context/context-scope.md#retrieve). Each base has `sources` (file globs, structured files with `path:`, or database queries with `connection:` and `sql:`), an optional `index` (`keyword`, `fuzzy` or both, default `[keyword]`) and an optional `chunk_config` (default `split_method: markdown`, `chunk_size: 200`, `chunk_overlap: 0`). A base does not inherit the `chunk_config` of `default_agent_config`. The indexes are built under `.agac/knowledge/`. See [Knowledge Bases and Retrieval](../../guides/knowledge.md) |
 | `prices` | The price of one million tokens for each model. `input` and `output` are required. `cache_read`, `cache_write` and `batch_discount` are optional. `batch_discount` is the part, from 0 to 1, that the provider removes from the price of a batch call. Agent Actions has no built-in prices. [`agac usage`](../cli/usage#estimated-cost) reads this block to estimate a cost. A run does not read it. |
 | `required_by_default` | When `true`, flat schema fields (`fields:` list) are required, unless they are marked `optional: true`. When `false` (default), they are optional, unless they are marked `required: true`. This applies to the full project. A schema that declares its own `required_by_default` overrides it. |
 | `logging` | Logging for each command that runs in the project. `level` is the console level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, default `INFO`). `module_levels` maps Python logger names to levels. It is the only way to re-open a logger that the framework clamps (`httpx`, `openai`, ...), or to make another logger quiet. `file.max_bytes` and `file.backup_count` set the size and the rotation of the run log. The CLI loads this block when it boots, before any command runs. If an `AGENT_ACTIONS_*` variable is set, it overrides the matching key. `--debug` / `--verbose` / `--quiet` override both. A key under `logging:` that nothing reads (`file.path`, `file.enabled`, `file.level`, `file.format` and any other) configures nothing. The CLI reports such a key on stderr at boot. The run log always writes to `agent_io/logs/events.json` of the workflow. See [Logging](../architecture/logging). |
+
+The load does not check the other top-level keys of `agent_actions.yml`. A key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `schema_pth`, has no effect. Compare each key with this table.
 
 ## Workflow Configuration {/* #agentic-workflow-configuration */}
 
@@ -122,6 +125,8 @@ The top level accepts only these keys, and refuses all other keys. Without this 
 | `storage` | Maintenance settings: `prompt_trace_retention_runs` and `source_data_ttl_days`. The unit of the first setting is **calendar days**, not runs, although its name says runs. `0` means never prune. If you omit a key, the framework default applies. For traces, the framework default is 10 days, and it does prune |
 
 Model settings, for example `model_vendor`, go under `defaults:`, not at the top level.
+
+Agent Actions reads only this format: a `name` and an `actions` list. A workflow file that has a top-level `agents:` key, or a key that holds an `agents:` list or a list of `agent_type` entries, is in an older format. Each command that loads the workflow refuses such a file with exit code 1. The error names the file and the key. Write the workflow again as a `name:` and an `actions:` list.
 
 ### Batch preparation concurrency
 
@@ -359,7 +364,7 @@ defaults:
 
 ### Input Source
 
-A workflow can replace the default `staging/` input with a local folder and an optional file-type filter. `data_source` goes under `defaults:`, where the first actions of the workflow read it. The loader refuses it on an action:
+A workflow can replace the default `staging/` input with a local folder and an optional file-type filter, with the answer of a web API, or with the rows of a database query. `data_source` goes under `defaults:`, where the first actions of the workflow read it. The loader refuses it on an action:
 
 ```yaml
 defaults:
@@ -368,6 +373,21 @@ defaults:
     folder: ./data
     file_type: [json]
 ```
+
+A workflow can also read its input from a web API with `type: api`. The run sends one GET request to `url`, with the `query` parameters and the `headers` that you give. The URL must start with `http://` or `https://`. The answer must be JSON, at most 10 MB, and must arrive in 30 seconds. A JSON list gives one record for each item. Any other JSON value gives one record. `file_type` takes only `json`.
+
+```yaml
+defaults:
+  data_source:
+    type: api
+    url: https://api.example.com/tickets
+    query: {status: open}
+    headers: {Accept: application/json}
+```
+
+The run keeps the answer in `agent_io/_remote_cache/api/`, one file for each action that reads it. Later runs read that file and do not call the API again. A change to `url`, `query` or `headers` calls the API again. To call the API again with the same settings, delete `agent_io/_remote_cache/api/`. If the file does not hold a JSON list, or the run cannot read it, the run calls the API again, writes the file again and logs a warning.
+
+To read the rows of a query, set `type: database`, a `connection` from `connections:` and a `sql` query. See [Databases](../data-io/databases.md#reading-input).
 
 ### Validation Fields
 

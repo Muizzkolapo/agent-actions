@@ -52,6 +52,8 @@ defaults:
     file_type: [json, csv]
 ```
 
+A workflow can also read its input from a web API (`type: api`). See [Input Source](../configuration/index.md#input-source).
+
 You can also make the workflow read its input rows from a database query, and write the results of an action to a database table. Each row of the query becomes one record. See [Databases](./databases.md).
 
 ```yaml

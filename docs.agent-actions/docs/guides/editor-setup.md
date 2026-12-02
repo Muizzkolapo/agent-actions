@@ -177,6 +177,8 @@ The Explorer sidebar shows all workflows and actions in the order of execution:
 - A status summary shows the count of completed actions and the total count.
 - A workflow that uses Jinja (for example `{% from 'x.jinja2' import branch %}`) shows the actions that it renders to. The language server renders the workflow with the same step as `agac`, so the LSP must run.
 - A workflow that does not load stays in the tree. An error row gives the reason.
+- A workflow that does not render shows the error `Workflow does not render: <reason>` at the line of the error. The language server indexes no action of that workflow. `agac inspect -w <workflow>` shows the same error.
+- The language server does not expand versions. The tree shows one entry for a versioned action, with its values as the file writes them. An action whose name holds a version variable (`name: "v_{{ i }}"`) has no source line.
 
 ### DAG Visualization
 

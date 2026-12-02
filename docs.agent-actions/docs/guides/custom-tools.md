@@ -97,6 +97,7 @@ Thus one tool can serve several workflows, each with its own settings. You do no
 
 - The first parameter of the function takes the record (or, at `File` granularity, the records of the file). Each other parameter can take an `args` entry.
 - `args` values are written as is. They render with the workflow file, so `{{ env(...) }}` works (see [Templates](../reference/configuration/templates.md)).
+- A path in `args` reaches the tool as written. A relative path is relative to the folder that you run `agac` in, not to the workflow folder. Thus `agent_io/exports` run from the project root writes to `<project>/agent_io/exports`. To write to the same place from any folder, give an absolute path, or build the path in the tool from `Path(__file__)`.
 - Record data does not go in `args`. The tool reads record data from `data`, as `context_scope` gives it.
 - Before the run, preflight compares `args` with the function's parameters. It refuses a name that the function does not take, and a parameter without a default that `args` does not give. A function with `**kwargs` takes any name.
 - Only a tool action takes `args`. Agac refuses `args` on any other action, and on a built-in tool, when the workflow loads.
