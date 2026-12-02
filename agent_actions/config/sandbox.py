@@ -267,7 +267,7 @@ def tool_actions(action_configs: Mapping[str, Mapping[str, Any]]) -> dict[str, T
 
     The mock builds a stubbed tool's output from its output schema, one record for one
     input record, so only a RECORD tool that declares a schema and runs a project UDF
-    can be stubbed.
+    can be stubbed, or a terminal tool, whose stub runs nothing.
     """
     from agent_actions.llm.providers.agac.scenario import Tool
     from agent_actions.llm.providers.tools.builtin import builtin_tool
@@ -289,6 +289,8 @@ def tool_actions(action_configs: Mapping[str, Mapping[str, Any]]) -> dict[str, T
                 cannot_stub = "has no output schema, so the mock has nothing to build from"
         elif spec is not None:
             cannot_stub = "is a built-in tool: it runs no code of the project"
+        elif config.get("terminal"):
+            pass  # A stubbed sink does nothing, so it needs neither a schema nor a count.
         elif str(config.get("granularity") or "").lower() == "file":
             cannot_stub = (
                 "has granularity File: a FILE tool decides how many records it returns, "

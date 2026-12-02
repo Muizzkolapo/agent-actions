@@ -215,8 +215,8 @@ the old one, or use `replace` to mirror the store.
 ### When tables are written
 
 The outputs are checked before any action runs, and `agac retry` checks them
-before it clears anything. An output naming an action the workflow does not run, a
-connection the project does not declare or whose driver is not installed, a table,
+before it clears anything. An output naming an action the workflow does not run or a terminal action (one
+that stores no output of its own), a connection the project does not declare or whose driver is not installed, a table,
 `key` or `carry` name that is not a plain name, or a table another output writes on
 the same connection stops the run at once. Tables are written when `agac run` or `agac retry` finishes with
 every action complete. A [filtered rerun](../cli/run.md#rerun-selected-records)

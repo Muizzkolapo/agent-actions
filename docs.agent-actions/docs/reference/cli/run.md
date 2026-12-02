@@ -354,7 +354,7 @@ If you edit an action in the configuration, the edit does not run anything again
   (`temperature`, `max_tokens`, `top_p`, `stop`, `frequency_penalty`, `presence_penalty`, `vendor_params`,
   in the action, in `defaults` or in `default_agent_config`)
 - The code of a tool or a UDF guard: the full file that defines it, but not the modules that the file imports
-- The output settings: `granularity`, `on_empty`, the `expect:` block, and for an LLM action `json_mode`,
+- The output settings: `granularity`, `on_empty`, the `expect:` block, `terminal`, and for an LLM action `json_mode`,
   `output_field` and `run_mode` (online or batch)
 - The provider endpoint of an LLM action: `base_url`, or the `url` of the declared endpoint that its `model_vendor` names
 - The `args` of a tool action (see [Settings from the Workflow](../../guides/custom-tools.md#args))

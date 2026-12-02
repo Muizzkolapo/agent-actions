@@ -127,7 +127,7 @@ A macro must write the full name of each action that it reads. To use one group 
 {%- endmacro %}
 ```
 
-Write the macro body from column 0. The `-%}` at the end of the first line removes the indentation that follows it. Thus, if the body is indented inside the macro, its first line starts at column 0 and the other lines stay indented. A tool action needs a `schema`. Each action needs a `context_scope`. An action at `File` granularity needs a `dependencies` entry, because a first action always reads one record at a time.
+Write the macro body from column 0. The `-%}` at the end of the first line removes the indentation that follows it. Thus, if the body is indented inside the macro, its first line starts at column 0 and the other lines stay indented. A tool action needs a `schema`, unless it is terminal (`terminal: true`). Each action needs a `context_scope`. An action at `File` granularity needs a `dependencies` entry, because a first action always reads one record at a time.
 
 ### Parameterized Macros
 

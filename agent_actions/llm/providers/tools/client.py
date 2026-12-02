@@ -165,6 +165,9 @@ class ToolClient:
 
         followed = sandbox.scenario()
         if followed is not None and followed.stubs(str(agent_config.get("name"))):
+            if agent_config.get("terminal"):
+                # A stubbed sink does nothing: a sandbox run makes no side effect.
+                return None
             return ToolClient._stub(followed, agent_config, context_data, model_name)
 
         # Strip internal metadata fields before passing to UDF
@@ -180,6 +183,9 @@ class ToolClient:
             # change what the next record's call receives.
             udf_kwargs=copy.deepcopy({**(agent_config.get("args") or {}), **(tool_args or {})}),
         )
+        if agent_config.get("terminal"):
+            # A sink's side effect is its output; what it returns (a path, a reply) is not.
+            return None
         if isinstance(response, str):
             return json.loads(response)
         return response

@@ -735,8 +735,11 @@ class OnlineLLMStrategy:
                 input_record=input_record,
             )
 
+        if context.agent_config.get("terminal"):
+            # A sink's side effect is its output: the record passes on whatever it returned.
+            response = {}
         # Empty output handling
-        if _is_empty_output(response):
+        elif _is_empty_output(response):
             on_empty = context.agent_config.get("on_empty", "warn")
             input_field_count = len(content) if isinstance(content, dict) else 0
 

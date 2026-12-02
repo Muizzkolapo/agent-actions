@@ -75,7 +75,7 @@ actions:
 | **name** | Unique identifier for this action |
 | **intent** | A description, for people, of what this action does (required) |
 | **dependencies** | Actions that must complete first |
-| **schema** | The name of the JSON Schema for output validation (a tool action must name one) |
+| **schema** | The name of the JSON Schema for output validation (a tool action must name one, unless it is terminal) |
 | **prompt** | The instructions for the LLM (inline or a `$workflow.PromptName` reference) |
 | **kind** | `llm` (default), `tool` for Python functions, or `hitl` for human review gates |
 | **impl** | For tool actions, the name of the function to call |
