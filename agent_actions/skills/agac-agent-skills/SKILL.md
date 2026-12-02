@@ -1,6 +1,6 @@
 ---
 name: agac-agent-skills
-description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, or agac knowledge.
+description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, branches, include, as:, route, join, loop, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, or agac knowledge.
 ---
 
 # Agent Actions Workflow Builder
@@ -32,6 +32,7 @@ agent_workflow/{name}/
 prompt_store/{name}.md       # all prompts for this workflow
 schema/{name}/               # output schemas (when complex)
 tools/{tool-group}/          # UDF implementations
+branches/{branch}.yml        # optional branch files that a workflow includes (- include:, - loop:)
 sandbox.yml                  # optional scenario of sandbox runs
 sandbox.{name}.yml           # optional scenario of this workflow only; read before sandbox.yml
 sandbox_expected.yml         # optional outcomes that agac sandbox check asserts
@@ -183,6 +184,12 @@ Return rules:
 - Constructing new dicts (merge/expand): `FileUDFResult(outputs=[{"source_index": i, "data": {...}}])`
   - `source_index` names which input produced the row: a position, a list of them for a many-to-one output, or `None` when no single input did. A position is a non-negative built-in `int` — cast a numpy/pandas index with `int()`. A negative one, a bool, or a `None` inside the list is refused.
 
+### Tool Settings, Sinks and Checks
+
+- `args: {output_dir: exports, batch_size: 50}` gives the tool function keyword arguments. Preflight refuses a name that the function does not take, and a required parameter that `args` leaves out. A change to `args` is an edit.
+- `terminal: true` marks a sink (an export, a message). It takes no `schema`, no `expect` and no `passthrough`. It passes its records on unchanged, and no action can depend on it.
+- `impl: agac.check_distinct`, `agac.check_distribution` or `agac.check_length_spread`, with `granularity: file` and its settings in `args`, measures one field across the records of a file. It needs no schema. Read `<check>.passed` downstream.
+
 ### Versioned Action + Merge
 
 3 independent evaluators, then a tool checks consensus:
@@ -244,6 +251,31 @@ Only rewrite if checks failed:
 ```
 
 `filter` removes the record entirely. `skip` sets `content["action_name"] = null` and the record continues — downstream must handle null with `{% if %}` in prompts.
+
+### Branches, Routes, Joins and Loops
+
+Write a group of actions once in `branches/<name>.yml` and include it with `- include: <name>`. To include one branch more than once, give each include a name with `as:`. The load names each action `<as>__<name>`. Inside the branch, prompts, tools and schema files use the short names. Outside it, use the final names.
+
+```yaml
+- include: question_round
+  as: c
+  inputs: {spec: draft_spec}
+- route: format_router          # each record enters one branch
+  on: classify.format           # a string field
+  cases: {multi_choice: [mc_write], matching: c}
+  default: filter               # required: a branch, or filter
+- join: bank                    # downstream reads bank.<field>
+  of: [mc_write, c]
+- loop: round                   # run a branch again for a record whose check failed
+  include: question_round
+  max_iterations: 3             # 1 to 10
+  inputs: {spec: draft_spec}
+  feedback: {prior: check}      # none in iteration 1: write {% if prior %}
+  until: check.passed == true
+  result: check                 # downstream reads round.<field>
+```
+
+The first action of a branch must have no guard of its own. Docs: `reference/configuration/branches`, `routes` and `loops`. The example `examples/question_rounds` runs offline.
 
 ### MCP Action (a tool of an MCP server)
 

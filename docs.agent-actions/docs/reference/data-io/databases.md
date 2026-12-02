@@ -100,7 +100,7 @@ Every column of a row is a field of `source`, so a prompt reads `{{ source.title
 
 ### The query
 
-The `sql` must read: it has to start with `SELECT`, `WITH` or `VALUES`, and
+The `sql` must read: it has to start with `SELECT`, `WITH`, `VALUES` or `TABLE`, and
 anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
 database. SQLite and DuckDB are opened read-only for it, and Postgres and MySQL
 get a read-only session, so a `WITH ... DELETE` cannot write either.

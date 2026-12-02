@@ -80,7 +80,7 @@ The example above uses observe mode. Observe mode runs the checks, attaches the 
 
 | Key | Type | Default | Purpose |
 |-----|------|---------|---------|
-| `expectations` | list | — | Inline list of expectation entries. You cannot use it with `suite`. If you omit both keys, Agent Actions reads the schema file of the action |
+| `expectations` | list | — | Inline list of expectation entries. You cannot write it beside `suite` in one block. If the merged block holds both keys, Agent Actions reads only the suite. See [Setting it once for a workflow](#setting-it-once-for-a-workflow). If you omit both keys, Agent Actions reads the schema file of the action |
 | `suite` | string | — | The name of a file in the schema path that holds rules. You use it in place of an inline list. The rules are on its fields, in its own `expectations:` block, or in the two places (see [Rules in the schema file](#rules-in-the-schema-file)) |
 | `repair` | string or mapping | `auto` | How the model generates the output again after a **rule** failure: `none` (observe), `retry` (send the original prompt again), `auto` (send it again with composed feedback), or `{prompt: $wf.X}` (an authored template that holds the same failure list) |
 | `structural` | string or mapping | `retry` | How the model generates the output again after a **schema** failure. The values are the same four values, but not `none`. See [Re-roll or steer](#re-roll-or-steer) |
@@ -380,6 +380,8 @@ actions:
 
 The two blocks merge **key by key**, and the block of the action wins. Thus you can set the policy where you decide it. The repair policy is usually a choice for the full workflow, but rules belong to one action. An action can add rules and not set `repair`. That action keeps the policy of the workflow. It does not use the default.
 
+The merged block can hold `suite:` from one level and `expectations:` from the other level. Then Agent Actions reads only the rules of the suite. It ignores the inline list, and no message tells you. This is true in the two directions. A `suite:` on the action hides an `expectations:` list in `defaults:`. A `suite:` in `defaults:` hides the `expectations:` list of an action. Preflight also checks only the suite. To use an inline list on an action, do not put `suite:` in `defaults:`.
+
 An inherited block adapts to the action that receives it. Tool actions and file-granularity actions cannot repair. A deterministic tool gives the same output when it runs again, and one file call produces each record. Thus Agent Actions does not apply an inherited repair policy to these actions:
 
 - If the block has rules, the action continues to validate but does not repair.
@@ -631,7 +633,7 @@ The regular expression support is a subset: literals and escaped characters, `.`
 An expectation judges the output of one record against a written rule. Use this test: can a careful reader decide the rule from this one record and the rule text? If yes, use an expectation. If no, use a tool or a chain of actions:
 
 - **A comparison of two groups.** No field of one record holds the difference between a control group and a test group. Use the actions that run each group and a tool that compares them.
-- **A rule across records.** Duplicates, uniqueness in a file and coverage of a set are properties of a set of records. A rule sees one record only. Use a tool at `granularity: file`. See [File-Level Tools](../../guides/custom-tools.md#file-level-tools).
+- **A rule across records.** Duplicates, uniqueness in a file and coverage of a set are properties of a set of records. A rule sees one record only. Use a tool at `granularity: file`. To measure distinct values, the share of one value or the spread of lengths, use a [check tool](../tools/index.md#check-tools) that agac ships. You write no tool code. See [File-Level Tools](../../guides/custom-tools.md#file-level-tools).
 - **A judge that must not see part of the record.** The judge sees each field that the selector and `context:` give it. If the judge must not see a reference value, or ids that show the reference value, build the hidden view in a tool. Then check it in an action after the tool. The bundled `agac-blind-verification` skill describes this pattern (see [`agac skills`](../cli/skills.md)).
 - **A check that a tool already does well.** Keep a deterministic tool that gives the correct verdict. To move its logic into a rule, write an [`@expectation_check`](#extending-with-your-own-checks).
 - **A payload that several actions compile.** A rule reads a field selector from the output of its own action. A `context:` reference reads one field of one upstream action. Neither of them builds a payload from several actions. Also, a repair generates only the action that holds the `expect:` block. It cannot correct a defect in the output of a different action. Use a tool that compiles the payload, and a check action after it.

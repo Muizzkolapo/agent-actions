@@ -652,6 +652,20 @@ actions:
       max_iterations: 3
 ```
 
+When the verdict comes from a later action (a tool, a validator LLM or an examiner), use a loop. A loop runs a [branch](../reference/configuration/branches.md) again for each record whose check failed. Each iteration reads the verdict of the iteration before it.
+
+```yaml
+  - loop: round
+    include: question_round      # branches/question_round.yml: write, then check
+    max_iterations: 3
+    inputs: { spec: spec }
+    feedback: { prior: check }
+    until: check.passed == true
+    result: check
+```
+
+An action after the loop reads `round`. For each record, it holds the `check` of the last iteration that ran. See [Loops](../reference/configuration/loops.md) and the example `examples/question_rounds`.
+
 For refinement in two or more stages, with strategies that run in parallel, use versioned actions:
 
 ```yaml

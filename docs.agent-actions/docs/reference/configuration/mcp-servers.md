@@ -32,7 +32,7 @@ mcp_servers:
 | `env` | no | Environment variables for the server. |
 | `cwd` | no | The folder to start the server in, relative to the project root. The default is the project root. |
 
-agac reads a `${NAME}` in `command`, `args` or `env` from the environment, or from `.env`. Thus a credential is never in a project file. If the variable is not set, the run stops before the server starts.
+agac reads a `${NAME}` in `command`, `args` or `env` from the environment, or from `.env`. Thus a credential is never in a project file. If the variable is not set, the action fails when it runs, and the server does not start. `agac inspect` does not find this problem.
 
 agac starts the server through standard input and output (stdio). It starts each server one time for a run, and all the records of the run use it. agac stops the server when the run ends. A server that is only available over HTTP is not supported.
 
@@ -87,6 +87,10 @@ The output schema checks the output as it checks the output of a tool action.
 | The server does not start, or does not answer | The record fails. |
 | The server has no tool with that name | The record fails. The message gives the tools of the server. |
 | The tool reports an error | The record fails with the message of the tool. `agac retry` can try the record again. |
+| A server entry has a key other than `command`, `args`, `env` and `cwd`, has no `command`, has an `args` that is not a list, or has an `env` that is not a mapping | The action fails when it runs. The run exits 1. `agac inspect` does not find this problem. |
+| A `${NAME}` of the server is not set | The action fails when it runs. The run exits 1. The message names the variable. |
+| The action has no `server:` or no `tool:`, or it has `arguments:` that is not a mapping, or a `{ value: ... }` with another key | The workflow does not load. |
+| `kind: mcp` is under `defaults:` | The workflow does not load. Set `kind: mcp` on each action. |
 
 If each record of the action fails, the action fails, as with a tool action.
 
