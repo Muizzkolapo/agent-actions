@@ -333,7 +333,9 @@ class StorageBackend(ABC):
                 result = self._reconstruct_from_deltas(action_name, relative_path, result)
                 validate_lifecycle_batch(result, action_name=action_name)
                 self._reconstruction_cache[cache_key] = result
-            return plain_copy(self._reconstruction_cache[cache_key])
+            # One copy per row: a single copy of the list keeps containers that rows rebuilt
+            # from one upstream share shared, so an edit to one row would reach another.
+            return [plain_copy(row) for row in self._reconstruction_cache[cache_key]]
 
     def forget_reconstructed(self, action_name: str, relative_path: str) -> None:
         """Drop one file's reconstructed rows from the cache; the next read rebuilds them."""

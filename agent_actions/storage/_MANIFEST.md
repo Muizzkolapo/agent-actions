@@ -76,7 +76,7 @@ backends (S3, DuckDB, etc.). One database per workflow stored at
 | `llm.batch` | outbound | `clear_batch_state()` names the registry key prefix it clears (`BatchRegistryManager.METADATA_KEY_PREFIX`) |
 | `logging` | outbound | Backends mark their bookkeeping notices as framework-internal |
 | `errors` | outbound | `StoreFormatError` for a store of another storage format; `SerializationError` for a payload that cannot be read |
-| `utils` | outbound | `plain_copy` of a cached file, `deep_json` for stored rows, and `gc_pause` around a reconstruction |
+| `utils` | outbound | `plain_copy` of each row of a cached file (one copy per row, so no two rows a read hands back share a nested value), `deep_json` for stored rows, and `gc_pause` around a reconstruction |
 | `record` | outbound | Lifecycle checks on stored rows, and `PARSE_ERROR` for the disposition of a schema-echo row |
 | `output` | inbound | FileWriter and UnifiedSourceDataSaver delegate writes to StorageBackend |
 | `input` | inbound | SourceDataLoader reads from StorageBackend |
