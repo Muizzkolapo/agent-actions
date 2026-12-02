@@ -289,6 +289,7 @@ def normalize_all_agent_configs(
         # normalize_context_scope guarantees a dict return.
         expanded = normalize_context_scope(raw, version_base_map)
         config["context_scope"] = expanded
+        _expand_render_fields(config, version_base_map)
 
         if expanded:
             logger.debug(
@@ -296,6 +297,30 @@ def normalize_all_agent_configs(
                 agent_name,
                 list(expanded.keys()),
             )
+
+
+def _expand_render_fields(config: dict[str, Any], version_base_map: dict[str, list[str]]) -> None:
+    """Give each version the mode a HITL ``render_fields`` reference names for its base name.
+
+    A reference that names one version itself wins over its base name's.
+    """
+    hitl = config.get("hitl")
+    if not isinstance(hitl, dict):
+        return
+    render_fields = hitl.get("render_fields")
+    if not isinstance(render_fields, dict) or not render_fields:
+        return
+    expanded: dict[str, Any] = {}
+    for ref, mode in render_fields.items():
+        for expanded_ref in _expand_list_directive([ref], version_base_map):
+            if expanded_ref != ref:
+                expanded.setdefault(expanded_ref, mode)
+    expanded.update(
+        (ref, mode)
+        for ref, mode in render_fields.items()
+        if _expand_list_directive([ref], version_base_map) == [ref]
+    )
+    config["hitl"] = {**hitl, "render_fields": expanded}
 
 
 def _build_version_base_name_map(

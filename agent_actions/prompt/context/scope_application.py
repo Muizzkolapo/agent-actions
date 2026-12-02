@@ -655,6 +655,7 @@ def plan_flat_observed_keys(
     reserved_names: frozenset[str] | set[str] = frozenset(),
     action_name: str = "unknown",
     optional: Mapping[str, Any] | None = None,
+    origins: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[dict[str, Any], set[str]]:
     """Map observed fields to the flat keys FILE mode delivers them under.
 
@@ -662,7 +663,7 @@ def plan_flat_observed_keys(
     every record, batch and run. A named ref owns its bare key; a key is qualified when
     it names an observed namespace or is a wildcard field another namespace's named ref
     claims. *reserved_names* is applied, never announced: the payload is a flat dict
-    where that name is free.
+    where that name is free. *origins*, when given, gets each key's (namespace, field).
     """
     declared_reserved = {ns for ns, _, _ in resolved_observe} | RUNTIME_BUS_NAMESPACES
     named_field_owners: dict[str, set[str]] = {}
@@ -700,6 +701,8 @@ def plan_flat_observed_keys(
             )
             continue
         flat[key] = value
+        if origins is not None:
+            origins[key] = (ns, field)
 
     return flat, announced
 

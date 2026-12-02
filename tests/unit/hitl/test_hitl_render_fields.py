@@ -102,7 +102,7 @@ def test_the_client_hands_the_modes_and_the_view_to_the_server():
 
         HitlClient.invoke(agent_config, {"question": "<p>Hi</p>"})
 
-    assert server_class.call_args[1]["render_fields"] == {"question": "html"}
+    assert server_class.call_args[1]["field_modes"] == [{"question": "html"}]
     assert server_class.call_args[1]["preview_mode"] == "raw"
 
 
@@ -111,13 +111,13 @@ def test_the_page_receives_the_modes_and_the_view():
         port=3001,
         instructions="Check it",
         context_data=[{"question": "<p>Hi</p>"}],
-        render_fields={"question": "html"},
+        field_modes=[{"question": "html"}],
         preview_mode="raw",
     )
 
     body = server.app.test_client().get("/api/context").get_json()
 
-    assert body["render_fields"] == {"question": "html"}
+    assert body["field_modes"] == [{"question": "html"}]
     assert body["preview_mode"] == "raw"
 
 
