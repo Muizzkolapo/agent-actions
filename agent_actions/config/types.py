@@ -71,6 +71,8 @@ class HitlConfigDict(TypedDict, total=False):
     timeout: int
     require_comment_on_reject: bool
     rejection_reasons: list[str]
+    render_fields: dict[str, str]  # field name to markdown, html, code or text
+    preview_mode: str  # rendered or raw
 
 
 class ActionConfigDict(TypedDict, total=False):
