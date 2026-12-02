@@ -30,6 +30,7 @@ from agent_actions.prompt.formatter import PromptFormatter
 from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS, args_problem, unobserved_field
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf_metadata
 from agent_actions.validation.bus_namespace_validator import (
     bus_namespace_warnings,
@@ -140,6 +141,32 @@ def _observes(config: dict[str, Any], path: str) -> bool:
     top = rest.split(".", 1)[0]
     references = (observe_entry_reference(entry) for entry in observed)
     return any(ref in (f"{root}.{top}", f"{root}.*") for ref in references)
+
+
+def _check_tool_problem(
+    action: str, impl: str, args: dict[str, Any], config: dict[str, Any]
+) -> str | None:
+    """What is wrong with an action running a check tool agac ships, or ``None``."""
+    if impl not in CHECK_TOOLS:
+        return None
+    if str(config.get("granularity") or "").lower() != "file":
+        return (
+            f"Action '{action}': tool '{impl}' measures all the records of a file, so the "
+            "action needs 'granularity: file'."
+        )
+    scope = config.get("context_scope")
+    problem = args_problem(impl, args)
+    if problem:
+        return f"Action '{action}': {problem} (tool '{impl}')."
+    observe = scope.get("observe") if isinstance(scope, dict) and "observe" in scope else None
+    field = args.get("field")
+    if isinstance(field, str) and unobserved_field(field, observe):
+        return (
+            f"Action '{action}': args names the field '{field}', which the action does not "
+            f"observe, so tool '{impl}' would not be handed it. Add '{field}' to its "
+            "context_scope.observe."
+        )
+    return None
 
 
 def _tool_args_problem(action: str, impl: str, args: dict[str, Any]) -> str | None:
@@ -546,8 +573,9 @@ class PreflightService:
                     raise
 
     def _check_tool_args(self) -> None:
-        """Refuse an ``args`` name a tool function does not take, or a parameter it needs
-        that its ``args`` leave out: the call would raise only when the action runs."""
+        """Refuse an ``args`` name a tool function does not take, a parameter it needs that
+        its ``args`` leave out, or a check tool's value it cannot use: the call would raise
+        only when the action runs."""
         problems: list[str] = []
         actions: list[str] = []
         for action, config in self.action_configs.items():
@@ -556,7 +584,10 @@ class PreflightService:
             impl = config.get("model_name") or config.get("impl")
             if not impl:
                 continue
-            problem = _tool_args_problem(action, str(impl), config.get("args") or {})
+            args = config.get("args") or {}
+            problem = _tool_args_problem(action, str(impl), args) or _check_tool_problem(
+                action, str(impl), args, config
+            )
             if problem:
                 problems.append(problem)
                 actions.append(action)

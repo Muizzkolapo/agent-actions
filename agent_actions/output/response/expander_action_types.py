@@ -11,6 +11,7 @@ from agent_actions.utils.constants import (
     HITL_OUTPUT_JSON_SCHEMA,
     HITL_OUTPUT_SCHEMA,
 )
+from agent_actions.utils.udf_management.checks import CHECK_OUTPUT_FIELDS, CHECK_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,20 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
                 context={"action": name, "kind": "tool"},
             )
         agent["terminal"] = True
+        return
+
+    if action.get("impl") in CHECK_TOOLS:
+        name = action.get("name", "unknown")
+        for key in ("schema", "expect", "terminal"):
+            if action.get(key) not in (None, False):
+                raise ConfigValidationError(
+                    key,
+                    f"Action '{name}' runs the check tool '{action['impl']}', which writes "
+                    f"its own output ({', '.join(f['id'] for f in CHECK_OUTPUT_FIELDS)}): "
+                    f"remove its '{key}'.",
+                    context={"action": name, "kind": "tool"},
+                )
+        agent["schema"] = {"name": f"{name}_check", "fields": copy.deepcopy(CHECK_OUTPUT_FIELDS)}
         return
 
     # Tool actions MUST declare an output schema.

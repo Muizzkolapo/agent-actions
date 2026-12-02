@@ -11,6 +11,7 @@ from rich.table import Table
 from agent_actions.cli.cli_decorators import handles_user_errors
 from agent_actions.errors import UDFLoadError, enrich_exception_context
 from agent_actions.input.loaders.udf import discover_udfs
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 from agent_actions.utils.udf_management.registry import clear_registry, list_udfs
 
 
@@ -37,7 +38,8 @@ class ListUDFsCommand:
             )
             raise
         if not self.json_output:
-            self.console.print(f"[green]✅ Discovered {len(registry)} Tools[/green]\n")
+            found = len(registry.keys() - CHECK_TOOLS.keys())
+            self.console.print(f"[green]✅ Discovered {found} Tools[/green]\n")
         udfs = list_udfs()
         if not udfs:
             if self.json_output:

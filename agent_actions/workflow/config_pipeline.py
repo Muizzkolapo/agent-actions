@@ -18,6 +18,7 @@ from agent_actions.logging.events import (
     WorkflowInitializationStartEvent,
 )
 from agent_actions.utils.limits import FILE_LIMIT_KEY, RECORD_LIMIT_KEY, check_environment
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 from agent_actions.utils.udf_management.registry import record_skipped_tool_files
 from agent_actions.workflow.models import WorkflowMetadata, WorkflowRuntimeConfig
 
@@ -210,4 +211,4 @@ def _discover_udfs_from_path(
     record_skipped_tool_files(
         {str(f.context.get("file")): str(f.context.get("error")) for f in skipped}
     )
-    return len(registry)
+    return len(registry.keys() - CHECK_TOOLS.keys())
