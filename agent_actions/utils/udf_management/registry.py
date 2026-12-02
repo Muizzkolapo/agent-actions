@@ -107,8 +107,13 @@ def record_skipped_tool_files(files: dict[str, str]) -> None:
         _skipped_tool_files.update(files)
 
 
+def user_udfs() -> dict[str, dict[str, Any]]:
+    """The registered tools of the project: the registry without the check tools agac ships."""
+    return {name: meta for name, meta in UDF_REGISTRY.items() if name not in _shipped_tools}
+
+
 def _not_found(func_name: str) -> FunctionNotFoundError:
-    available = sorted(meta["name"] for meta in UDF_REGISTRY.values())
+    available = sorted(meta["name"] for meta in user_udfs().values())
     context: dict[str, Any] = {"function_name": func_name, "available_functions": available}
     message = f"Function '{func_name}' not found"
     if _skipped_tool_files:
@@ -209,8 +214,7 @@ def list_udfs() -> list[dict[str, Any]]:
                 "docstring": meta["docstring"],
                 "signature": str(meta["signature"]),
             }
-            for key, meta in sorted(UDF_REGISTRY.items(), key=lambda x: x[1]["name"].lower())
-            if key not in _shipped_tools
+            for meta in sorted(user_udfs().values(), key=lambda x: x["name"].lower())
         ]
 
 

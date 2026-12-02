@@ -54,7 +54,7 @@ def args_problem(tool: str, args: Mapping[str, Any]) -> str | None:
     Names and missing args are the signature check's; this checks the values it cannot.
     """
     field = args.get("field")
-    if "field" in args and (not isinstance(field, str) or not field):
+    if "field" in args and (not isinstance(field, str) or "." not in field.strip(".")):
         return f"'field' must be a field reference such as 'write.summary', not {field!r}"
     for name, (low, high) in _BOUNDS[tool].items():
         value = args.get(name)
@@ -74,14 +74,12 @@ def args_problem(tool: str, args: Mapping[str, Any]) -> str | None:
 
 
 def unobserved_field(field: str, observe: list[str] | None) -> bool:
-    """Whether a check action with *observe* is not handed *field*."""
+    """Whether a check action with *observe* is not handed the field *field* refers to."""
     if observe is None:
         return False  # With no observe, a FILE tool is handed every field.
     refs = [ref for ref in observe if isinstance(ref, str)]
-    if "." not in field:
-        return not any(ref.endswith(f".{field}") or ref.endswith(".*") for ref in refs)
     namespace = field.split(".", 1)[0]
-    return field not in refs and f"{namespace}.*" not in refs
+    return field not in refs and f"{field}?" not in refs and f"{namespace}.*" not in refs
 
 
 def _require_valid(tool: str, args: Mapping[str, Any]) -> None:
@@ -91,13 +89,17 @@ def _require_valid(tool: str, args: Mapping[str, Any]) -> None:
 
 
 def _values(data: Any, field: str, tool: str) -> list[Any]:
-    """The value of *field* in each item: under its reference or the key the item shows."""
+    """The value of the field *field* refers to in each item, under the key the item shows.
+
+    The key is the reference itself when two observed fields share the field's name, else
+    the field's name.
+    """
     if not isinstance(data, list):
         raise ConfigurationError(
             f"The check tool '{tool}' reads the records of a file; set 'granularity: file'",
             context={"tool": tool},
         )
-    candidates = [field, field.split(".", 1)[1]] if "." in field else [field]
+    candidates = [field, field.split(".", 1)[1]]
     values = []
     for index, item in enumerate(data):
         key = next((k for k in candidates if isinstance(item, dict) and k in item), None)
@@ -113,6 +115,8 @@ def _values(data: Any, field: str, tool: str) -> list[Any]:
 
 
 def _text(value: Any) -> str:
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)  # 1 and 1.0 are one value.
     return value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
 
 
@@ -154,7 +158,10 @@ def check_distinct(
     Text is compared without case or extra whitespace; *first_words* compares only that
     many leading words, which finds records that all open the same way.
     """
-    _require_valid(DISTINCT, locals())
+    _require_valid(
+        DISTINCT,
+        {"field": field, "min_ratio": min_ratio, "first_words": first_words, "on_fail": on_fail},
+    )
     keys = []
     for value in _values(data, field, DISTINCT):
         words = _text(value).casefold().split()
@@ -181,7 +188,7 @@ def check_distribution(
     on_fail: OnFail = "fail",
 ) -> Any:
     """Fail when one value of *field* is held by more than *max_share* of the records."""
-    _require_valid(DISTRIBUTION, locals())
+    _require_valid(DISTRIBUTION, {"field": field, "max_share": max_share, "on_fail": on_fail})
     counts = Counter(_text(value) for value in _values(data, field, DISTRIBUTION))
     top, count = counts.most_common(1)[0] if counts else (None, 0)
     share = count / len(data) if data else 0.0
@@ -206,7 +213,10 @@ def check_length_spread(
     on_fail: OnFail = "fail",
 ) -> Any:
     """Fail when the longest value of *field* is more than *max_ratio* times the shortest."""
-    _require_valid(LENGTH_SPREAD, locals())
+    _require_valid(
+        LENGTH_SPREAD,
+        {"field": field, "max_ratio": max_ratio, "unit": unit, "on_fail": on_fail},
+    )
     texts = [_text(value) for value in _values(data, field, LENGTH_SPREAD)]
     lengths = [len(t.split()) if unit == "words" else len(t) for t in texts]
     shortest, longest = (min(lengths), max(lengths)) if lengths else (0, 0)

@@ -244,12 +244,13 @@ An `expect:` rule checks one record. Some problems show only across records: eve
 | `agac.check_distribution` | `field`, `max_share` (0 to 1), `on_fail` | One value is held by more than `max_share` of the records, for example the correct answer in position C. |
 | `agac.check_length_spread` | `field`, `max_ratio` (1 or more), `unit` (`words`, the default, or `chars`), `on_fail` | The longest value is more than `max_ratio` times the shortest. An empty value counts as length 1. |
 
-- `field` is the observe reference of the field (`write_explanation.explanation`) or the key that the tool receives (`explanation`). The check action must observe it.
+- `field` is the observe reference of the field, for example `write_explanation.explanation`. The check action must observe it. For a versioned action, name one version (`write_explanation_1.explanation`).
 - Each record keeps its identity and gets three fields: `passed`, the measured `value` and its `limit`. An action after the check reads them, for example `openers_vary.passed`, which also gives that action its dependency on the check.
 - `on_fail: fail` (the default): a value outside the limit fails every record of the file. The reason names the measured value, for example `agac.check_distinct on write_explanation.explanation over 3 record(s): 2 distinct value(s), ratio 0.67 (min_ratio 0.7); outside the limit`. The actions after the check do not run on those records.
 - `on_fail: warn`: agac logs a warning, writes `passed: false` and passes the records on. A guard such as `openers_vary.passed == true` can then filter them.
-- A check measures the records of one file, as every FILE tool does. A check makes no LLM call.
-- Preflight refuses, before the run starts: an action without `granularity: file`, an `args` name that the check does not take, a value that it cannot use (for example `min_ratio: 7`) and a `field` that the action does not observe. The load refuses a `schema`, `expect` or `terminal` on a check action, because the check writes its own output.
+- A check measures the records of one file that reach it, as every FILE tool does. A record that failed, or that a guard filtered, before the check is not measured. When `agac retry` later brings such a record back, the check measures the file again, but the outputs that the actions after the check wrote earlier stay. Rerun those actions (`agac run --rerun <action>`) if the check now fails.
+- A check makes no LLM call. `agac list-udfs` and the tool discovery count show only the tools of your project, not the check tools.
+- Preflight refuses, before the run starts: an action without `granularity: file`, an `args` name that the check does not take, a value that it cannot use (for example `min_ratio: 7`) and a `field` that the action does not observe. The load refuses a `schema`, `expect` or `terminal` on a check action, because the check writes its own output, and a `version_consumption`, because a version merge writes its output without the action's name.
 
 ## Tool Discovery
 

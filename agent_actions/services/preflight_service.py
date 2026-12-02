@@ -147,24 +147,25 @@ def _check_tool_problem(
     action: str, impl: str, args: dict[str, Any], config: dict[str, Any]
 ) -> str | None:
     """What is wrong with an action running a check tool agac ships, or ``None``."""
-    if impl not in CHECK_TOOLS:
+    tool = impl.lower()
+    if tool not in CHECK_TOOLS:
         return None
     if str(config.get("granularity") or "").lower() != "file":
         return (
             f"Action '{action}': tool '{impl}' measures all the records of a file, so the "
             "action needs 'granularity: file'."
         )
-    scope = config.get("context_scope")
-    problem = args_problem(impl, args)
+    problem = args_problem(tool, args)
     if problem:
         return f"Action '{action}': {problem} (tool '{impl}')."
+    scope = config.get("context_scope")
     observe = scope.get("observe") if isinstance(scope, dict) and "observe" in scope else None
     field = args.get("field")
     if isinstance(field, str) and unobserved_field(field, observe):
         return (
             f"Action '{action}': args names the field '{field}', which the action does not "
-            f"observe, so tool '{impl}' would not be handed it. Add '{field}' to its "
-            "context_scope.observe."
+            f"observe, so tool '{impl}' would not be handed it. It observes: "
+            f"{', '.join(map(str, observe or [])) or 'nothing'}."
         )
     return None
 

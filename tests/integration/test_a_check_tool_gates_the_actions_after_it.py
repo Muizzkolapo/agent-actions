@@ -210,6 +210,11 @@ def test_warn_passes_the_records_on_with_passed_false(tmp_path):
             "measures all the records of a file, so the action needs 'granularity: file'",
         ),
         (
+            "{ field: explanation, min_ratio: 0.5 }",
+            "    granularity: file\n",
+            "'field' must be a field reference such as 'write.summary', not 'explanation'",
+        ),
+        (
             "{ field: write.explanation, ratio: 0.5 }",
             "    granularity: file\n",
             "args names 'ratio', which tool 'agac.check_distinct' does not take",
@@ -241,3 +246,35 @@ def test_a_check_takes_no_schema_of_its_own(tmp_path):
     assert "writes its own output (passed, value, limit): remove its 'schema'" in " ".join(
         output.split()
     ), output
+
+
+def test_a_check_takes_no_version_consumption(tmp_path):
+    """A version merge writes its output flat, so `<check>.passed` would read nothing."""
+    project = _project(tmp_path, "{ field: write_1.explanation, min_ratio: 0.5 }")
+    config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(
+        config.read_text()
+        .replace(
+            "    impl: check_tool_write\n",
+            "    impl: check_tool_write\n    versions: { range: [1, 2] }\n",
+        )
+        .replace(
+            "    impl: agac.check_distinct\n",
+            "    impl: agac.check_distinct\n    version_consumption: { source: write }\n",
+        )
+    )
+
+    result, output = _run(project)
+
+    assert result.returncode != 0, output
+    assert "remove its 'version_consumption'" in " ".join(output.split()), output
+
+
+def test_validate_udfs_counts_only_the_projects_tools(tmp_path):
+    project = _project(tmp_path, "{ field: write.explanation, min_ratio: 0.5 }")
+
+    result = run_agac(project, "validate-udfs", "-a", WORKFLOW, "-u", "tools")
+    output = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert "2 Tools discovered and registered" in output, output

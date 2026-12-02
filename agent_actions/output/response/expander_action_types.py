@@ -108,9 +108,9 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
         agent["terminal"] = True
         return
 
-    if action.get("impl") in CHECK_TOOLS:
+    if str(action.get("impl")).lower() in CHECK_TOOLS:
         name = action.get("name", "unknown")
-        for key in ("schema", "expect", "terminal"):
+        for key in ("schema", "expect", "terminal", "version_consumption"):
             if action.get(key) not in (None, False):
                 raise ConfigValidationError(
                     key,

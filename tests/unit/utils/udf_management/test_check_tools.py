@@ -50,10 +50,10 @@ def test_each_record_keeps_its_position_and_gets_the_measured_value():
 
 def test_a_value_outside_the_limit_fails_the_file_and_names_what_it_measured():
     with pytest.raises(CheckFailedError) as caught:
-        check_distinct(OPENERS, field="explanation", first_words=1, min_ratio=0.9)
+        check_distinct(OPENERS, field="write.explanation", first_words=1, min_ratio=0.9)
 
     assert str(caught.value) == (
-        "agac.check_distinct on explanation over 3 record(s): 2 distinct value(s), "
+        "agac.check_distinct on write.explanation over 3 record(s): 2 distinct value(s), "
         "ratio 0.67 (min_ratio 0.9); outside the limit"
     )
 
@@ -61,7 +61,7 @@ def test_a_value_outside_the_limit_fails_the_file_and_names_what_it_measured():
 def test_warn_writes_passed_false_and_logs_a_warning(caplog):
     with caplog.at_level(logging.WARNING):
         result = check_distinct(
-            OPENERS, field="explanation", first_words=1, min_ratio=0.9, on_fail="warn"
+            OPENERS, field="write.explanation", first_words=1, min_ratio=0.9, on_fail="warn"
         )
 
     assert {o["data"]["passed"] for o in result.outputs} == {False}
@@ -71,9 +71,17 @@ def test_warn_writes_passed_false_and_logs_a_warning(caplog):
 def test_whole_values_compare_without_case_or_extra_spaces():
     data = [{"t": "Same  text"}, {"t": "same text"}, {"t": "Other"}, {"t": {"a": 1}}]
 
-    result = check_distinct(data, field="t", min_ratio=0)
+    result = check_distinct(data, field="a.t", min_ratio=0)
 
     assert result.outputs[0]["data"]["value"] == 0.75
+
+
+def test_a_whole_number_and_the_same_float_are_one_value():
+    data = [{"n": 1}, {"n": 1.0}, {"n": 2}]
+
+    result = check_distribution(data, field="a.n", max_share=1)
+
+    assert result.outputs[0]["data"]["value"] == 0.6667
 
 
 def test_the_most_common_value_is_measured_against_its_limit():
@@ -81,7 +89,7 @@ def test_the_most_common_value_is_measured_against_its_limit():
 
     passed = check_distribution(data, field="quiz.answer", max_share=0.5)
     with pytest.raises(CheckFailedError, match="the most common value 'C' is 0.50"):
-        check_distribution(data, field="answer", max_share=0.4)
+        check_distribution(data, field="quiz.answer", max_share=0.4)
 
     assert passed.outputs[0]["data"] == {"passed": True, "value": 0.5, "limit": 0.5}
 
@@ -89,21 +97,21 @@ def test_the_most_common_value_is_measured_against_its_limit():
 def test_the_longest_value_is_measured_against_the_shortest():
     data = [{"s": "one two"}, {"s": "one two three four five six"}, {"s": ""}]
 
-    by_words = check_length_spread(data, field="s", max_ratio=6)
+    by_words = check_length_spread(data, field="a.s", max_ratio=6)
     by_chars = check_length_spread(
-        [{"s": "ab"}, {"s": "abcd"}], field="s", max_ratio=2, unit="chars"
+        [{"s": "ab"}, {"s": "abcd"}], field="a.s", max_ratio=2, unit="chars"
     )
     with pytest.raises(CheckFailedError, match="lengths 0 to 6 words, ratio 6.00"):
-        check_length_spread(data, field="s", max_ratio=5)
+        check_length_spread(data, field="a.s", max_ratio=5)
 
     assert by_words.outputs[0]["data"]["value"] == 6.0
     assert by_chars.outputs[0]["data"]["value"] == 2.0
 
 
 def test_a_file_with_no_records_passes():
-    assert check_distinct([], field="x", min_ratio=1).outputs == []
-    assert check_distribution([], field="x", max_share=0).outputs == []
-    assert check_length_spread([], field="x", max_ratio=1).outputs == []
+    assert check_distinct([], field="a.x", min_ratio=1).outputs == []
+    assert check_distribution([], field="a.x", max_share=0).outputs == []
+    assert check_length_spread([], field="a.x", max_ratio=1).outputs == []
 
 
 def test_a_record_without_the_field_is_a_configuration_error_naming_what_it_holds():
@@ -135,6 +143,11 @@ def test_a_record_without_the_field_is_a_configuration_error_naming_what_it_hold
             "agac.check_distinct",
             {"field": "a.b", "min_ratio": 0.5, "on_fail": "stop"},
             "'on_fail' must be 'fail' or 'warn', not 'stop'",
+        ),
+        (
+            "agac.check_distinct",
+            {"field": "explanation", "min_ratio": 0.5},
+            "'field' must be a field reference such as 'write.summary', not 'explanation'",
         ),
         (
             "agac.check_distinct",
@@ -170,9 +183,8 @@ def test_a_value_a_check_cannot_use_is_named(tool, args, problem):
         ("write.summary", ["write.summary"], False),
         ("write.summary", ["write.*"], False),
         ("write.summary", ["write.title"], True),
-        ("summary", ["write.summary"], False),
-        ("summary", ["check.*"], False),
-        ("summary", ["write.title"], True),
+        ("write.summary", ["write.summary?"], False),
+        ("write.summary", ["write_1.summary", "write_2.summary"], True),
         ("write.summary", None, False),
     ],
 )
