@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "A tool action takes `terminal: true` for a sink: a tool that exists for its side effect, such as an export file or a call to another system. It declares no `schema` or `expect:` block, passes each input record on unchanged whatever the tool returns, and reports no empty answer and no records the tool did not return. What the tool returns, text included, is ignored. A sandbox scenario can stub a terminal tool at either granularity, and the stub does nothing. Agac refuses a `passthrough`, an `outputs:` entry or a reader of a terminal action. Turning `terminal` on or off is an edit of the action."
+time: 2026-11-30T21:00:00Z

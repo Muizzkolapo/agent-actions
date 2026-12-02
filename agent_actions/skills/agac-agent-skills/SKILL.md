@@ -262,7 +262,7 @@ mcp_servers:
   kind: mcp
   server: dbt
   tool: get_lineage
-  schema: lineage_output                 # required, as for a tool action
+  schema: lineage_output                 # required
   arguments:
     model: source.model_name             # field reference: added to observe
     depth: { value: 2 }                  # constant

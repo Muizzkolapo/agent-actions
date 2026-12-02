@@ -46,7 +46,7 @@ actions:
     server: dbt                        # an entry of mcp_servers:
     tool: get_lineage                  # the tool to call
     intent: "Get the lineage of each model"
-    schema: lineage_output             # required, as for a tool action
+    schema: lineage_output             # required
     arguments:
       model: source.model_name         # a field reference
       depth: { value: 2 }              # a constant

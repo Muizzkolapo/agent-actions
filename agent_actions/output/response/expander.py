@@ -293,6 +293,9 @@ class ActionExpander:
             action.get("expect"),
             agent,
         )
+        if agent.get("terminal"):
+            # A sink stores no output for a workflow-wide rule to judge.
+            agent["expect"] = None
 
         # Left out when unset, so a project's default_agent_config value still applies.
         vendor_params = merge_vendor_params(

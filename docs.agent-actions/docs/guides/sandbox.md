@@ -219,14 +219,14 @@ A preset keeps the `stub` entries of the project file. See [Presets](#presets). 
 |-------|-----|
 | `stub` on an LLM action | The mock answers an LLM action already |
 | `stub` under `defaults` or in a `records` entry | You stub one tool, by its name, under `actions` |
-| `stub: true` on a tool action with `granularity: File` | A FILE tool decides how many records it returns. The mock builds one record for one input record |
+| `stub: true` on a tool action with `granularity: File`, unless it is terminal | A FILE tool decides how many records it returns. The mock builds one record for one input record |
 | `stub: true` on a tool action whose output schema is not known before the run | The mock has no schema to build the output from |
 | `stub: true` on a built-in tool: a router, a join or the result of a loop | It runs no code of the project |
 | `errors`, `break_rules`, `judge`, `latency_ms` or `error` on a tool action | These keys describe a model call |
 | `pin` on a tool action without `stub: true` | The code of the tool writes the output |
 | A tool action in `batch.fail` | A tool action has no batch |
 
-The workflow itself refuses a tool action with no `schema:`, in a real run also. Thus a tool action that you stub has an output schema.
+The workflow itself refuses a tool action with no `schema:`, in a real run also, except a terminal tool (`terminal: true`). Thus a tool action that you stub has an output schema, or is terminal. A stubbed terminal tool, at either granularity, does nothing: the sandbox run passes its records on and makes no side effect.
 
 ### Each Decision Is Per Record
 
@@ -433,7 +433,7 @@ The `reset_workflow.py --full` script of the skills removes the sandbox output t
 ## Limits
 
 - The records are generated. They test the connections of the workflow, not the prompts or the quality of the answers.
-- A stubbed tool gives one generated record for each input record. You cannot stub a FILE tool. A RECORD tool that returns a list of records gives one record when you stub it.
+- A stubbed tool gives one generated record for each input record. You cannot stub a FILE tool, unless it is terminal: a stubbed terminal tool runs nothing and passes its records on. A RECORD tool that returns a list of records gives one record when you stub it.
 - A stubbed tool gives the same output to two records whose observed input is the same. The mock makes the output from the action name and the observed input of the record.
 - A tool action that you do not stub runs its own code. If that code calls a service, the sandbox run calls it too.
 - A rule that the mock cannot meet still fails, for example an `expression` rule or a custom check that the generated values do not pass. The mock logs a warning for each such field.

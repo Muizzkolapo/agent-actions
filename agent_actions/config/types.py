@@ -132,6 +132,7 @@ class ActionConfigDict(TypedDict, total=False):
     context_window: int  # tokens the prompt-size guard allows; unset reads the model table
     vendor_params: dict[str, Any]  # passed to the vendor SDK request as written
     args: dict[str, Any]  # keyword arguments of a tool action's function
+    terminal: bool  # a tool action whose side effect is its output
 
     # Dependencies & flow
     dependencies: list[str]

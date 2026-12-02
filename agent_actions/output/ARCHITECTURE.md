@@ -262,7 +262,7 @@ Both delegate to `PromptUtils.process_dispatch_in_text()` with `preserve_type_on
 │                                                              │
 │   9.  process_tool_action()                                  │
 │       → validates impl field, rejects batch mode             │
-│       → requires output schema                               │
+│       → requires output schema, unless terminal              │
 │                                                              │
 │  10.  process_hitl_action()                                  │
 │       → validates hitl config block + instructions           │
@@ -435,7 +435,7 @@ ResponseBuilder (static methods):
 
 8. **Inline schema takes precedence over schema_name.** When an action config has both `schema` (inline) and `schema_name`, the inline schema wins and `schema_name` is ignored. A warning is logged.
 
-9. **Tool actions must declare an output schema.** `process_tool_action()` raises `ConfigValidationError` if neither `json_output_schema` nor `schema` is present. This runs before `compile_output_schema`, which would otherwise silently skip schema-less actions.
+9. **Tool actions must declare an output schema, unless they are terminal.** `process_tool_action()` raises `ConfigValidationError` if neither `json_output_schema` nor `schema` is present. A terminal tool (`terminal: true`) is the exception: it stores no output, so it must not declare a `schema`, an `expect` or a `passthrough`. This runs before `compile_output_schema`, which would otherwise silently skip schema-less actions.
 
 10. **HITL granularity must be "file".** HITL actions default to file-level granularity. Explicitly setting `granularity: record` on a HITL action raises `ConfigurationError` with the `HITL_FILE_GRANULARITY_ERROR` constant.
 

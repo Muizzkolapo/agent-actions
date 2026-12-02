@@ -170,8 +170,13 @@ class ActionCommand(BaseInspectCommand):
             fields.append(("Reads", reads))
         if writes:
             fields.append(("Writes", writes))
-        # Explicit terminal marker is clearer than an absent row.
-        fields.append(("Used by", consumers if consumers else "— [dim](terminal action)[/dim]"))
+        # An explicit marker is clearer than an absent row.
+        if consumers:
+            fields.append(("Used by", consumers))
+        elif action_config.get("terminal"):
+            fields.append(("Used by", "— [dim](terminal action)[/dim]"))
+        else:
+            fields.append(("Used by", "— [dim](no reader)[/dim]"))
 
         label_width = max(len(label) for label, _ in fields)
         for i, (label, value) in enumerate(fields):

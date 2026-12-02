@@ -230,6 +230,9 @@ def _compute_output_settings_hash(action_config: ActionConfigDict) -> str:
         "on_empty": cfg.get("on_empty"),
         "expect": cfg.get("expect"),
     }
+    if cfg.get("terminal"):
+        # Only when set, so the digest of an action from before terminal actions is unchanged.
+        settings["terminal"] = True
     if (cfg.get("kind") or DEFAULT_ACTION_KIND) == DEFAULT_ACTION_KIND:
         settings.update(
             json_mode=cfg.get("json_mode"),

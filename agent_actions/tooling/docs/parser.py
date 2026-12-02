@@ -296,6 +296,8 @@ class WorkflowParser:
                 action["type"] = "tool"
                 action["provider"] = "tool"
                 action["implementation"] = action_data.get("impl", "unknown")
+                if action_data.get("terminal"):
+                    action["terminal"] = True
             else:
                 # Default to LLM action
                 action["type"] = DEFAULT_ACTION_KIND

@@ -528,6 +528,11 @@ class ActionConfig(_RetryValidators):
         default=None,
         description="Keyword arguments passed to the tool function as written (tool actions)",
     )
+    terminal: bool = Field(
+        default=False,
+        description="A tool action whose side effect is its output: it needs no schema, its "
+        "records pass through unchanged and no action may depend on it",
+    )
     model_vendor: str | None = Field(
         default=None, description="Model vendor (openai, anthropic, etc.)"
     )
@@ -688,6 +693,11 @@ class ActionConfig(_RetryValidators):
             raise ValueError(f"HITL action '{self.name}' requires 'hitl' configuration block")
         if self.kind == ActionKind.TOOL and not self.impl:
             raise ValueError(f"Tool action '{self.name}' requires 'impl' (implementation path)")
+        if self.terminal and self.builtin is not None:
+            raise ValueError(
+                f"Action '{self.name}' sets 'terminal', which a built-in tool does not take. "
+                "Remove 'terminal'."
+            )
         if self.args is not None and self.builtin is not None:
             raise ValueError(
                 f"Action '{self.name}' sets 'args', which a built-in tool does not take. "
@@ -1074,6 +1084,19 @@ class WorkflowConfig(BaseModel):
                 "Dangling dependency references (not defined as actions): "
                 f"{sorted(dangling)}{hint}"
             )
+
+        terminal = {action.name for action in self.actions if action.terminal}
+        terminal |= {
+            action.version_context["base_name"]
+            for action in self.actions
+            if action.terminal and action.version_context and "base_name" in action.version_context
+        }
+        for output in self.outputs or []:
+            if output.action in terminal:
+                raise ValueError(
+                    f"outputs: action '{output.action}' is terminal, so it stores no output to "
+                    "write. Export the records of the action it reads instead."
+                )
 
         # Iterative DFS cycle detection (avoids RecursionError on deep chains)
         dep_graph = self.get_dependency_graph()
