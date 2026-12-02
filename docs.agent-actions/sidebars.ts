@@ -35,6 +35,22 @@ const sidebars: SidebarsConfig = {
         'guides/sandbox',
         'guides/knowledge',
         'guides/editor-setup',
+        {
+          type: 'category',
+          label: 'AI Assistant Skills',
+          collapsed: true,
+          collapsible: true,
+          link: {
+            type: 'doc',
+            id: 'guides/skills/index',
+          },
+          items: [
+            'guides/skills/agac-agent-skills',
+            'guides/skills/agac-operations',
+            'guides/skills/agac-expectations',
+            'guides/skills/agac-blind-verification',
+          ],
+        },
         'guides/troubleshooting',
       ],
     },

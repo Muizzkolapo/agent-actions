@@ -77,25 +77,6 @@ After analyze:  content = { "source": {...}, "extract": {...}, "analyze": {...} 
 
 The record is a bus. `context_scope.observe` selects which fields from the bus this action sees.
 
-## References
-
-Detailed guidance — loaded on demand:
-
-- [references/workflow-patterns.md](references/workflow-patterns.md) — 8 harness patterns with YAML
-- [references/context-scoping.md](references/context-scoping.md) — observe / passthrough / drop, dependency anchor rule, wildcard vs explicit fields, common mistakes
-- [references/loop-patterns.md](references/loop-patterns.md) — verify→rewrite, aggregate threshold patterns, sequential enrichment, contract check loops
-- [references/pooling-approach.md](references/pooling-approach.md) — sequential vs parallel pooling, selection action design, pooling vs versioning
-- [references/prompt-engineering.md](references/prompt-engineering.md) — one unit of outcome, distil before generating, seed data, output contracts, version diversity
-- [references/database-io.md](references/database-io.md) — `connections:`, a `database` data source and its snapshot, `outputs:` tables and their modes, `--refresh-input`, `agac export`
-- [references/knowledge-retrieval.md](references/knowledge-retrieval.md) — seed or retrieve, `knowledge:` bases in `agent_actions.yml` (sources, `index`, `chunk_config`), `context_scope.retrieve` (methods, `where`, limits), the `<action>__<entry>` step, the prompt with citations, `agac knowledge`, the change warning and `--rerun`
-- [references/sandbox-testing.md](references/sandbox-testing.md) — `agac run --sandbox`, what the mock answers, the `sandbox.yml` scenario (faults, `pin`, tool `stub`), presets, the starter template, `agac sandbox check` and `sandbox_expected.yml`, testing recipes, limits
-
-Related skills:
-
-- `agac-operations` — run a large workflow, recover it without paying twice, and check its output counts
-- `agac-expectations` — `expect:` rules, judges and their calibration
-- `agac-blind-verification` — verifiers that never see the reference
-
 ## Action Types
 
 ### LLM Action
@@ -275,7 +256,7 @@ Write a group of actions once in `branches/<name>.yml` and include it with `- in
   result: check                 # downstream reads round.<field>
 ```
 
-The first action of a branch must have no guard of its own. Docs: `reference/configuration/branches`, `routes` and `loops`. The example `examples/question_rounds` runs offline.
+The first action of a branch must have no guard of its own. See Branches (docs: `reference/configuration/branches`), Routes (docs: `reference/configuration/routes`) and Loops (docs: `reference/configuration/loops`). The example `examples/question_rounds` runs offline.
 
 ### MCP Action (a tool of an MCP server)
 
@@ -386,12 +367,9 @@ schema: action_name
 
 ## Running Workflows
 
-All commands run from the **project root** (where `agent_actions.yml` lives). `-u tools` is required whenever the workflow has UDFs.
+All commands run from the **project root** (where `agent_actions.yml` lives). The run finds UDFs through `tool_path` in `agent_actions.yml` or in the workflow file. Without `tool_path`, add `-u tools`; the commands below show it.
 
 ```bash
-# Setup
-uv sync
-
 # Validate all impl: references resolve to real @udf_tool functions before running
 agac validate-udfs -w {workflow} -u tools
 
@@ -491,3 +469,43 @@ python3 scripts/reset_workflow.py {workflow}
 python3 scripts/reset_workflow.py {workflow} --full
 ```
 
+## Gotchas
+
+1. **In a tool, a namespace typo can give empty data, not an error.** `data.get("extrct", {})` returns nothing. Use `data.require("extract")`: it raises and names the keys that the tool received. (Preflight refuses a typo in a prompt, an `observe` entry or a guard.)
+2. **A field that the schema does not declare is dropped.** The model can return it, and the next action still does not see it.
+3. **A configuration edit alone runs nothing again.** The next run names the edit. Run `agac run -w {workflow} --rerun <action>` to answer the records again.
+4. **`--fresh` throws away all paid output.** Use `--rerun <action>` to change one action, and keep the rest.
+5. **The run finds tools through `tool_path`.** Set `tool_path` in `agent_actions.yml` (or in the workflow file), or give `-u tools`. Otherwise `impl:` names a function that the run cannot find.
+
+## References
+
+| File | Read it when |
+|---|---|
+| `references/workflow-patterns.md` | You design a workflow: 8 patterns with YAML (diversity extraction, 1→N expand, semantic dedup, quality voting, parallel generate and consolidate, distil before generating, verify and rewrite, HITL as a gate) |
+| `references/context-scoping.md` | You choose `observe`, `passthrough` and `drop`: the dependency anchor rule, wildcard and explicit fields, common mistakes |
+| `references/loop-patterns.md` | An output must be checked and rewritten: `- loop:` entries, and chains of actions with guards |
+| `references/pooling-approach.md` | You generate several candidates and select one: sequential and parallel pooling, the selection action, pooling compared with versions |
+| `references/prompt-engineering.md` | You write a prompt: one unit of outcome, distil before generating, seed data, output contracts, version diversity |
+| `references/database-io.md` | The input comes from a database, or the results go to a table: `connections:`, the snapshot, `outputs:`, `--refresh-input`, `agac export` |
+| `references/knowledge-retrieval.md` | A prompt needs passages of a large reference: `knowledge:` bases, `context_scope.retrieve`, citations, `agac knowledge`, the change warning and `--rerun` |
+| `references/sandbox-testing.md` | You test without a model call: `agac run --sandbox`, the scenario file, presets, the starter template, `agac sandbox check` |
+| `scripts/inspect_action.py` | You need one action's configuration, its dependencies, its observe fields, its schema and its resolved template variables |
+| `scripts/reset_workflow.py` | You reset a workflow: a soft reset keeps the store, `--full` removes it (exit 75 while a run is in progress) |
+
+## Docs
+
+- Configuration (docs: `reference/configuration/index`)
+- Branches (docs: `reference/configuration/branches`), Routes (docs: `reference/configuration/routes`) and Loops (docs: `reference/configuration/loops`)
+- Context scope (docs: `reference/context/context-scope`)
+- Guards (docs: `reference/execution/guards`)
+- Tool actions and check tools (docs: `reference/tools/index`)
+- Custom tools (docs: `guides/custom-tools`)
+- Sandbox runs (docs: `guides/sandbox`)
+- Knowledge bases (docs: `guides/knowledge`)
+- Human-in-the-loop (docs: `guides/human-in-the-loop`)
+
+## Related skills
+
+- `agac-operations`: run a large workflow, recover it without paying twice, and check its output counts
+- `agac-expectations`: `expect:` rules, judges and their calibration
+- `agac-blind-verification`: verifiers that never see the reference

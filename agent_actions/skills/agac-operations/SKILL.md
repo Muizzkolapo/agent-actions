@@ -31,7 +31,7 @@ Use this skill when a workflow runs over many records (hundreds to many thousand
 
 ## Commands
 
-All commands run from the project root. `-u tools` is needed when the workflow has tools. `-w` names the workflow and `-A` names an action in every command.
+All commands run from the project root. `-u tools` names the tools folder when neither `agent_actions.yml` nor the workflow file sets `tool_path`. `-w` names the workflow and `-A` names an action in every command.
 
 ```bash
 agac run -w <workflow> -u tools                    # run, or resume from the last finished action
@@ -57,10 +57,12 @@ Exit codes of `agac run` and `agac retry`:
 |---|---|
 | 0 | The run finished. Every action succeeded |
 | 1 | The run failed |
+| 2 | The command line is not valid. Nothing ran |
 | 3 | The run finished, but some records failed |
 | 4 | The run paused for a batch (or `--wait-timeout` passed). Run again later |
 | 5 | A provider quota or credit stopped the run |
 | 75 | Another command of the workflow holds its run lock, so nothing ran. Run again later |
+| 130 | You stopped the command (Ctrl+C). The batch jobs stay open |
 
 See run (docs: `reference/cli/run`), retry (docs: `reference/cli/retry`), dispositions (docs: `reference/cli/dispositions`) and usage (docs: `reference/cli/usage`).
 
@@ -191,3 +193,36 @@ Differences:
 - `scripts/*.py` need a shell. Do the health check with `dispositions` (counts per action) and `records` (the output of one action).
 - The server cannot write files. To change a workflow, tell the person what to change.
 
+## Gotchas
+
+1. **Exit code 0 does not mean the output is complete.** Run the health check after each pass (Rule 1).
+2. **The health check reads counts, not content.** For a content rate, add a small tool action that counts it.
+3. **An action that `--rerun` reset can show the counts of the old run** until it runs again. The health check skips it until then.
+4. **`--fresh` while a batch is open needs `--abandon-in-flight`,** and that throws away the paid batch. Collect the batch first with `--wait`.
+5. **A `database` source reads its query once.** New rows reach the run only with `--refresh-input`.
+6. **A sandbox run says nothing about cost, quota, real latency or the quality of the answers.** Test those on a small real sample.
+
+## References
+
+| File | Read it when |
+|---|---|
+| `references/recovery.md` | An action produced bad output and the actions before it were expensive: the decision, the recovery tool action with `--rerun`, the checks before you run again, a stop in the middle of a run, and an offline rehearsal of a recovery |
+| `scripts/run_health.py` | After each `agac run` and `agac retry`: it reports each finished action whose share of bad records is above a limit (exit 0, 1 or 2) |
+
+## Docs
+
+- agac run (docs: `reference/cli/run`)
+- agac retry (docs: `reference/cli/retry`)
+- agac dispositions (docs: `reference/cli/dispositions`)
+- agac usage (docs: `reference/cli/usage`)
+- Run modes (docs: `reference/execution/run-modes`)
+- Batch recovery (docs: `reference/execution/batch-recovery`)
+- Context handling (docs: `reference/execution/context-handling`)
+- Sandbox runs (docs: `guides/sandbox`)
+- The MCP server (docs: `reference/cli/mcp`)
+
+## Related skills
+
+- `agac-agent-skills`: build the workflow, the full sandbox scenario format, and `scripts/reset_workflow.py`
+- `agac-expectations`: the rules whose failed checks the health check counts
+- `agac-blind-verification`: verifiers whose vote counts a large run produces
