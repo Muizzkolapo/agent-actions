@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from enum import Enum
+from types import ModuleType
 from typing import Any
 
 import httpx
@@ -30,17 +31,34 @@ from agent_actions.logging.filters import _redact_sensitive_data
 
 logger = logging.getLogger(__name__)
 
+# google-genai 3 sends its requests through httpx2, a fork of httpx whose error classes
+# are its own; it is installed only beside an SDK that uses it.
+_HTTPX_MODULES: list[ModuleType] = [httpx]
+try:
+    import httpx2
+
+    _HTTPX_MODULES.append(httpx2)
+except ImportError:
+    pass
+
 # A request that never got an answer: the connection was refused, dropped, reset or
 # timed out. Every mapping wraps them as NetworkError. The clients whose SDKs let them
-# through (gemini, cohere: raw httpx) or re-raise them as builtins (ollama:
+# through (gemini, cohere: raw httpx or httpx2) or re-raise them as builtins (ollama:
 # ConnectionError for httpx.ConnectError) catch them; openai, anthropic and groq
 # already turn them into their own APIConnectionError.
 TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
     ConnectionError,
     TimeoutError,
-    httpx.NetworkError,
-    httpx.TimeoutException,
-    httpx.RemoteProtocolError,
+    *(
+        error
+        for module in _HTTPX_MODULES
+        for error in (module.NetworkError, module.TimeoutException, module.RemoteProtocolError)
+    ),
+)
+
+# Every error of httpx's (and httpx2's) transport, for a batch client's status poll.
+HTTPX_TRANSPORT_ERRORS: tuple[type[Exception], ...] = tuple(
+    module.TransportError for module in _HTTPX_MODULES
 )
 
 

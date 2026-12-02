@@ -62,8 +62,12 @@ _ERROR_MAPPING = VendorErrorMapping(
 
 
 def _build_client(api_key: str) -> genai.Client:
-    """Build a google-genai Client instance."""
-    return genai.Client(api_key=api_key)
+    """A google-genai client on the v1beta API.
+
+    google-genai 1.x and 2.x call v1beta by default and 3.x calls v1, so the version is
+    pinned: the API a request reaches does not change with the SDK.
+    """
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
 
 
 def _reason_name(reason: Any) -> str | None:

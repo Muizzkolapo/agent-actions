@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 _THIRD_PARTY_NOISY_LOGGERS: tuple[str, ...] = (
     "httpx",
     "httpcore",
+    "httpx2",
+    "httpcore2",
     "urllib3",
     "openai",
     "anthropic",

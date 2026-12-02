@@ -935,7 +935,7 @@ LoggerFactory.initialize(config=config)
 Thus the CLI shows mainly the output of the framework. The curated set is:
 
 ```
-httpx, httpcore, urllib3, openai, anthropic, ollama, groq,
+httpx, httpcore, httpx2, httpcore2, urllib3, openai, anthropic, ollama, groq,
 cohere, google_genai, googleapiclient, pypdf
 ```
 
