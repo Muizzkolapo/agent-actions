@@ -66,6 +66,7 @@ class HitlClient:
             "require_comment_on_reject", _hitl_defaults["require_comment_on_reject"].default
         )
         rejection_reasons = hitl_config.get("rejection_reasons", [])
+        preview_mode = hitl_config.get("preview_mode", _hitl_defaults["preview_mode"].default)
 
         # Preserve observe field order for UI rendering (full qualified refs)
         context_scope = agent_config.get("context_scope") or {}
@@ -81,6 +82,10 @@ class HitlClient:
                 context_dict = {"raw": context_data}
         else:
             context_dict = context_data
+
+        field_modes = agent_config.get("_hitl_field_modes")
+        if field_modes is None:
+            field_modes = _modes_by_shown_key(context_dict, hitl_config.get("render_fields"))
 
         # Compute state file path for review persistence
         state_file: Path | None = None
@@ -99,6 +104,8 @@ class HitlClient:
             field_order=field_order,
             state_file=state_file,
             rejection_reasons=rejection_reasons,
+            field_modes=field_modes,
+            preview_mode=preview_mode,
         )
 
         response = server.start_and_wait()
@@ -113,3 +120,18 @@ class HitlClient:
         )
 
         return response
+
+
+def _modes_by_shown_key(
+    context: Any, render_fields: dict[str, str] | None
+) -> list[dict[str, str]]:
+    """Each record's render modes by its shown keys, for a caller that planned no origins."""
+    if not render_fields:
+        return []
+    records = context if isinstance(context, list) else [context]
+    return [
+        {key: render_fields[key] for key in record if key in render_fields}
+        if isinstance(record, dict)
+        else {}
+        for record in records
+    ]

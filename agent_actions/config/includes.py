@@ -1340,7 +1340,8 @@ def _renamed_refs(config: dict[str, Any], names: Mapping[str, str]) -> dict[str,
     """*config*, an action or a defaults block, with each action it names renamed by *names*.
 
     Its dependencies, its ``context_scope`` lists, its guard clause, the source of its
-    ``version_consumption`` and the ``context`` of its inline ``llm_judge`` rules.
+    ``version_consumption``, the ``context`` of its inline ``llm_judge`` rules and the
+    references in its ``hitl.render_fields``.
     """
     renamed = copy.deepcopy(config)
     dependencies = renamed.get("dependencies")
@@ -1366,6 +1367,13 @@ def _renamed_refs(config: dict[str, Any], names: Mapping[str, str]) -> dict[str,
     expect = renamed.get("expect")
     if isinstance(expect, dict) and isinstance(expect.get("expectations"), list):
         rename_judge_contexts(expect["expectations"], names)
+    hitl = renamed.get("hitl")
+    if isinstance(hitl, dict) and isinstance(hitl.get("render_fields"), dict):
+        # Only a reference names an action; a bare field name stays as written.
+        hitl["render_fields"] = {
+            (_renamed_root(name, names) if "." in name else name): mode
+            for name, mode in hitl["render_fields"].items()
+        }
     return renamed
 
 

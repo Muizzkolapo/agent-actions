@@ -300,14 +300,22 @@ def extract_tool_input(record: dict, context_scope: Mapping[str, Any]) -> dict:
     namespaces only when no ``observe`` key is declared — an explicit
     ``observe: []`` gates every business field, matching the prompt path.
     """
+    return tool_input_with_origins(record, context_scope)[0]
+
+
+def tool_input_with_origins(
+    record: dict, context_scope: Mapping[str, Any]
+) -> tuple[dict, dict[str, tuple[str, str]]]:
+    """``extract_tool_input`` and the (namespace, field) each of its keys comes from."""
     from agent_actions.prompt.context.scope_application import (
         _resolve_observe_refs_for_flat_keys,
         plan_flat_observed_keys,
     )
 
+    origins: dict[str, tuple[str, str]] = {}
     content = record.get("content")
     if not isinstance(content, dict):
-        return {}
+        return {}, origins
     seed = record.get("_seed")
     if isinstance(seed, dict):
         # The declared seed rides beside the content and is observed as `seed.*`.
@@ -318,10 +326,11 @@ def extract_tool_input(record: dict, context_scope: Mapping[str, Any]) -> dict:
         # An explicit `observe: []` is a declared gate, not an absent key, and
         # falls through to the planning path below (which yields {}).
         business: dict = {}
-        for ns_data in content.values():
+        for ns, ns_data in content.items():
             if isinstance(ns_data, dict):
                 business.update(ns_data)
-        return business
+                origins.update((field, (ns, field)) for field in ns_data)
+        return business, origins
 
     # Drops and collision diagnostics were already handled by
     # apply_context_scope_for_records().
@@ -329,9 +338,13 @@ def extract_tool_input(record: dict, context_scope: Mapping[str, Any]) -> dict:
         context_scope["observe"], emit_diagnostics=False
     )
     flat, _ = plan_flat_observed_keys(
-        content, resolved, qualify_wildcards, optional=context_scope.get("optional")
+        content,
+        resolved,
+        qualify_wildcards,
+        optional=context_scope.get("optional"),
+        origins=origins,
     )
-    return flat
+    return flat, origins
 
 
 def seed_payload(record: dict, context_scope: Mapping[str, Any]) -> dict[str, Any]:

@@ -50,6 +50,8 @@ class HitlServer:
         field_order: list[str] | None = None,
         state_file: Path | None = None,
         rejection_reasons: list[str] | None = None,
+        field_modes: list[dict[str, str]] | None = None,
+        preview_mode: str = "rendered",
     ):
         self.port = port
         self.instructions = instructions
@@ -58,6 +60,8 @@ class HitlServer:
         self.require_comment_on_reject = require_comment_on_reject
         self.field_order = field_order or []
         self.rejection_reasons = rejection_reasons or []
+        self.field_modes = field_modes if any(field_modes or ()) else []
+        self.preview_mode = preview_mode
         self.record_count = self._determine_record_count(context_data)
         self.record_reviews: list[dict[str, Any] | None] = [None] * self.record_count
         self._data_fingerprint = self._compute_data_fingerprint(context_data)
@@ -246,6 +250,10 @@ class HitlServer:
         response = {"_envelope": True, "data": _sanitize_context(self.context_data)}
         if self.field_order:
             response["field_order"] = self.field_order
+        if self.field_modes:
+            response["field_modes"] = self.field_modes
+        if self.preview_mode != "rendered":
+            response["preview_mode"] = self.preview_mode
         # Not jsonify: Flask's encoder recurses once per level and fails on a deep record.
         return self.app.response_class(
             deep_json.dumps(response, sort_keys=True, default=str) + "\n",

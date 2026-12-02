@@ -391,6 +391,15 @@ class HitlConfig(BaseModel):
         max_length=20,
         description="Optional list of rejection reason labels shown in the review UI",
     )
+    render_fields: dict[str, Literal["markdown", "html", "code", "text"]] = Field(
+        default_factory=dict,
+        description="How the review UI shows each named field: markdown (the default), html "
+        "(in a sandboxed frame that runs no script), code or text",
+    )
+    preview_mode: Literal["rendered", "raw"] = Field(
+        default="rendered",
+        description="The view the review UI opens in; the reviewer can switch it",
+    )
 
     @field_validator("rejection_reasons")
     @classmethod

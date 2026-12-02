@@ -99,6 +99,10 @@ hitl:
   instructions: "Review carefully"  # Instructions shown in UI (required)
   timeout: 300                      # Seconds before auto-timeout (5-3600)
   require_comment_on_reject: true   # Require comment when rejecting
+  render_fields:                    # How the UI shows a field (optional)
+    question: html
+    snippet: code
+  preview_mode: rendered            # rendered (default) or raw
 ```
 
 **Configuration options:**
@@ -109,6 +113,40 @@ hitl:
 | `instructions` | str | *(required)* | The instructions that the review UI shows. Write clear and specific instructions. |
 | `timeout` | int | 300 | The number of seconds that each file waits for its review. On a timeout, the server stops and saves the partial reviews. The records of that file are marked failed, so that `agac retry` can continue the review. |
 | `require_comment_on_reject` | bool | true | If true, the reviewer must write a comment that explains why the record is rejected. |
+| `rejection_reasons` | list of str | `[]` | Reason labels that the reviewer can pick when they reject a record (20 at most). |
+| `render_fields` | map | `{}` | How the UI shows each named field: `markdown`, `html`, `code` or `text`. See [Show Fields as the End User Sees Them](#render-fields). |
+| `preview_mode` | str | `rendered` | The view that the UI opens in: `rendered` or `raw`. The reviewer can switch it at any time. |
+
+### Show Fields as the End User Sees Them {/* #render-fields */}
+
+By default, the UI shows each field as markdown: it turns HTML into markdown and formats code blocks. For formatted output (an HTML question, an email body, a code sample), name the fields in `render_fields` to show them as their end user will see them:
+
+```yaml
+- name: review_quiz
+  kind: hitl
+  dependencies: [write_question]
+  hitl:
+    instructions: "Check that each question reads well and renders correctly"
+    render_fields:
+      question: html                       # or write_question.question
+      sql_example: code
+      reviewer_hint: text
+  context_scope:
+    observe: [write_question.question, write_question.sql_example, write_question.reviewer_hint]
+```
+
+| Mode | What the UI shows |
+|------|-------------------|
+| `markdown` | The default: the field rendered as markdown. |
+| `html` | The field rendered as HTML, in a frame with the `sandbox` attribute and no permission. No script in the field runs, no form submits, and the field cannot change the review page. |
+| `code` | The field as written, in a monospace block. Markdown characters such as `*` stay as they are. |
+| `text` | The field as written, with its line breaks. Nothing is formatted. |
+
+- Name a field by its observe reference (`write_question.question`) or by its field name (`question`). A reference applies only to the field of that action, also when the UI shows the field by its name alone. A field name applies to every observed field of that name. When both apply to a field, the reference wins.
+- Name a versioned action by its base name, as in `observe`. The reference then applies to each version (`write_question_1.question`, `write_question_2.question`). To give one version a different mode, also name the version, for example `write_question_2.question: code`.
+- The load refuses a name that the action does not observe, in its own `observe` or in the one it gets from `defaults:`. A version name is accepted only if `observe` names that version. An action with no `observe` shows every field, so any name can apply.
+- The **Show raw** button above the fields switches to the raw view, which shows each field as written. **Show rendered** switches back. `preview_mode: raw` opens the UI in the raw view.
+- An `html` field loads no image from another host, and no style from a host other than `fonts.googleapis.com`: the page's content security policy blocks them.
 
 ### Workflow-Level Default Timeout
 
@@ -489,7 +527,7 @@ or stop the file under review.
 ### Security Notes
 
 - ✅ The server binds to `127.0.0.1` (localhost only, no network exposure).
-- ✅ HTML escaping prevents XSS.
+- ✅ HTML escaping prevents XSS. A field that `render_fields` shows as `html` renders in a sandboxed frame that runs no script.
 - ✅ CSP headers with a nonce for each request. `Cache-Control: no-store` on every response.
 - ⚠️ Not suitable for remote or multi-user reviews. Agent Actions has no remote review mechanism.
 

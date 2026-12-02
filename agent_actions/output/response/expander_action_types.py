@@ -6,6 +6,7 @@ from typing import Any
 
 from agent_actions.errors import ConfigurationError, ConfigValidationError
 from agent_actions.guards import GuardBehavior, GuardParser, parse_guard_config
+from agent_actions.output.response.expander_merge import inherited_context_scope
 from agent_actions.utils.constants import (
     HITL_OUTPUT_JSON_SCHEMA,
     HITL_OUTPUT_SCHEMA,
@@ -122,6 +123,40 @@ def process_tool_action(agent: dict[str, Any], action: dict[str, Any]) -> None:
         )
 
 
+def _refuse_unobserved_render_fields(
+    action: dict[str, Any], hitl_config: dict[str, Any], defaults: dict[str, Any]
+) -> None:
+    """Refuse a ``render_fields`` name that matches no field the review shows.
+
+    A name is an observe reference (``write.question``), its field name (``question``), or a
+    field of an action the review observes whole (``write.x`` under ``write.*``). A versioned
+    action is named by its base name, as in ``observe``. The scope
+    is the one the action gets, ``defaults:`` included; with no ``observe`` the review shows
+    every field, so any name may match.
+    """
+    render_fields = hitl_config.get("render_fields")
+    if not isinstance(render_fields, dict) or not render_fields:
+        return
+    scope = inherited_context_scope(action, defaults)
+    observe = scope.get("observe") if isinstance(scope, dict) else None
+    refs = [ref for ref in observe or [] if isinstance(ref, str)]
+    if not refs:
+        return
+    whole = {ref[: -len(".*")] for ref in refs if ref.endswith(".*")}
+    names = {ref.split(".", 1)[-1] for ref in refs if not ref.endswith(".*")}
+    for name in render_fields:
+        root, dot, _ = name.partition(".")
+        if dot and (name in refs or root in whole):
+            continue
+        if not dot and (name in names or whole):
+            continue  # A field of an action observed whole; its names are known at run time.
+        raise ConfigurationError(
+            f"HITL action '{action.get('name', '?')}': render_fields names '{name}', which it "
+            f"does not observe. It observes: {', '.join(refs) or 'nothing'}.",
+            context={"action": action.get("name"), "render_field": name},
+        )
+
+
 def process_hitl_action(
     agent: dict[str, Any], action: dict[str, Any], defaults: dict[str, Any]
 ) -> None:
@@ -141,6 +176,7 @@ def process_hitl_action(
             f"HITL action '{action.get('name', '?')}' requires 'instructions' in hitl config",
             context={"action": action.get("name")},
         )
+    _refuse_unobserved_render_fields(action, hitl_config, defaults)
     agent["hitl"] = dict(hitl_config)
     # Apply workflow-level default timeout if action doesn't specify one
     hitl_timeout_default = defaults.get("hitl_timeout")
