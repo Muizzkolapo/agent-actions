@@ -687,7 +687,8 @@ def _index_workflow_lines(  # noqa: C901
 
         # Tool reference
         impl_match = re.search(r"impl:\s*(\w+)", line)
-        if impl_match and re.match(r"agac\.(route|pick|check_\w+)\b", line[impl_match.start(1) :]):
+        shipped = r"agac\.(route|pick|check_\w+)\b"
+        if impl_match and re.match(shipped, line[impl_match.start(1) :], re.IGNORECASE):
             impl_match = None
         if impl_match and not holds_tag and under(i, "impl"):
             current_action.impl_ref = impl_match.group(1)

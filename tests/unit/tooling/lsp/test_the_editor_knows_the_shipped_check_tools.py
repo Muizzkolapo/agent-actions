@@ -23,7 +23,7 @@ actions:
 """
 
 
-@pytest.mark.parametrize("impl", sorted(CHECK_TOOLS))
+@pytest.mark.parametrize("impl", [*sorted(CHECK_TOOLS), "Agac.Check_Distinct"])
 def test_a_check_tool_is_not_an_unresolved_tool(tmp_path: Path, impl: str):
     root = tmp_path / "proj"
     workflow = root / "agent_workflow" / "wf"
