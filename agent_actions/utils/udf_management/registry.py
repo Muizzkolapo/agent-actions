@@ -95,6 +95,9 @@ UDF_REGISTRY: dict[str, dict[str, Any]] = {}
 # Track which module names contributed UDFs (for sys.modules cleanup on clear)
 _registered_modules: set[str] = set()
 
+# Names of the check tools agac ships, registered beside the project's tools.
+_shipped_tools: set[str] = set()
+
 # Tool files discovery skipped because they failed to import: file -> error.
 _skipped_tool_files: dict[str, str] = {}
 
@@ -104,8 +107,13 @@ def record_skipped_tool_files(files: dict[str, str]) -> None:
         _skipped_tool_files.update(files)
 
 
+def user_udfs() -> dict[str, dict[str, Any]]:
+    """The registered tools of the project: the registry without the check tools agac ships."""
+    return {name: meta for name, meta in UDF_REGISTRY.items() if name not in _shipped_tools}
+
+
 def _not_found(func_name: str) -> FunctionNotFoundError:
-    available = sorted(meta["name"] for meta in UDF_REGISTRY.values())
+    available = sorted(meta["name"] for meta in user_udfs().values())
     context: dict[str, Any] = {"function_name": func_name, "available_functions": available}
     message = f"Function '{func_name}' not found"
     if _skipped_tool_files:
@@ -196,7 +204,7 @@ def get_udf_metadata(func_name: str) -> dict[str, Any]:
 
 
 def list_udfs() -> list[dict[str, Any]]:
-    """List all registered UDFs with their metadata."""
+    """List the registered user-defined functions with their metadata; not the shipped checks."""
     with _registry_lock:
         return [
             {
@@ -206,17 +214,40 @@ def list_udfs() -> list[dict[str, Any]]:
                 "docstring": meta["docstring"],
                 "signature": str(meta["signature"]),
             }
-            for meta in sorted(UDF_REGISTRY.values(), key=lambda x: x["name"].lower())
+            for meta in sorted(user_udfs().values(), key=lambda x: x["name"].lower())
         ]
 
 
+def _register_check_tools() -> None:
+    """Register the check tools agac ships under their reserved ``agac.`` names."""
+    from agent_actions.utils.udf_management.checks import CHECK_TOOLS
+
+    for name, function in CHECK_TOOLS.items():
+        _shipped_tools.add(name)
+        source_file = inspect.getfile(function)
+        UDF_REGISTRY[name] = {
+            "function": function,
+            "module": function.__module__,
+            "name": name,
+            "file": source_file,
+            "source_digest": _source_digest(source_file),
+            "docstring": function.__doc__,
+            "signature": inspect.signature(function),
+            "granularity": Granularity.FILE,
+        }
+
+
 def clear_registry() -> None:
-    """Clear the UDF registry (testing only, thread-safe)."""
+    """Clear the UDF registry (testing only, thread-safe); the shipped check tools stay."""
     with _registry_lock:
         UDF_REGISTRY.clear()
         for module_name in _registered_modules:
             sys.modules.pop(module_name, None)
             # Discovery files a tool module under this prefixed name too.
             sys.modules.pop(f"agent_actions._udfs.{module_name}", None)
+        _register_check_tools()
         _registered_modules.clear()
         _skipped_tool_files.clear()
+
+
+_register_check_tools()

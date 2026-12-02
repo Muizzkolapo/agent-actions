@@ -11,7 +11,7 @@ from agent_actions.errors import DuplicateFunctionError, UDFLoadError, Validatio
 from agent_actions.guards.guard_parser import GuardParser, GuardType
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY
 from agent_actions.utils.file_utils import read_python_source
-from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf
+from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf, user_udfs
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +94,7 @@ def discover_tool_files(tool_dir: Path) -> list[Path]:
 def discover_udfs(
     user_code_path: Path, skipped: list[UDFLoadError] | None = None
 ) -> dict[str, dict[str, Any]]:
-    """Discover and register all UDFs in the user code directory.
+    """Discover and register all UDFs in the user code directory; returns the project's tools.
 
     Only files that declare a tool-registering decorator (``udf_tool``,
     or ``expectation_check``) are imported; other
@@ -175,7 +175,7 @@ def discover_udfs(
             _forget_a_broken_file(py_file, module_name)
             skipped.append(failure)
 
-    return UDF_REGISTRY
+    return user_udfs()
 
 
 def _forget_a_broken_file(py_file: Path, module_name: str) -> None:

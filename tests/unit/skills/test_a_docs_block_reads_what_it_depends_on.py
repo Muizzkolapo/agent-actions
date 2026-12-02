@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from agent_actions.config.schema import ActionConfig
 from agent_actions.errors import ConfigurationError, ConfigValidationError
 from agent_actions.services.workflow_inspector import WorkflowInspector
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 from agent_actions.validation.dep_observe_validator import find_reads_not_upstream
 from agent_actions.workflow.schema_service import WorkflowSchemaService
 from tests.unit.skills.test_a_skill_block_passes_preflight import _project, _upstream
@@ -112,7 +113,8 @@ def _authored(action: dict[str, Any]) -> dict[str, Any]:
     if kind in ("tool", "mcp"):
         if kind == "tool":
             action.setdefault("impl", action["name"])
-        if not isinstance(action.get("schema"), dict) and not action.get("terminal"):
+        writes_own = action.get("terminal") or str(action.get("impl")).lower() in CHECK_TOOLS
+        if not isinstance(action.get("schema"), dict) and not writes_own:
             action["schema"] = {"out": "string"}
     elif kind != "hitl":
         if not isinstance(action.get("prompt"), str) or action["prompt"].startswith("$"):

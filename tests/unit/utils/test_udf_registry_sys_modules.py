@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import types
 
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 from agent_actions.utils.udf_management.registry import (
     UDF_REGISTRY,
     _registered_modules,
@@ -47,7 +48,7 @@ class TestUDFRegistrySysModulesSync:
 
         assert module_name not in sys.modules
         assert module_name not in _registered_modules
-        assert len(UDF_REGISTRY) == 0
+        assert set(UDF_REGISTRY) == set(CHECK_TOOLS)  # Only the shipped check tools stay.
 
     def test_clear_registry_tolerates_missing_sys_module(self):
         """clear_registry() must not raise if a tracked module is not in sys.modules."""
@@ -65,7 +66,7 @@ class TestUDFRegistrySysModulesSync:
 
         # Should not raise
         clear_registry()
-        assert len(UDF_REGISTRY) == 0
+        assert set(UDF_REGISTRY) == set(CHECK_TOOLS)  # Only the shipped check tools stay.
 
     def test_reimport_after_clear_re_registers(self):
         """After clear_registry() evicts a module, a fresh import re-registers the UDF."""

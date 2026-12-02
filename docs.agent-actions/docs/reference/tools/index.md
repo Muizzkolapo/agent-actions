@@ -90,7 +90,7 @@ def simple_transform(data: dict, **kwargs) -> dict:
 
 ### Keyword Arguments from `args`
 
-The first parameter takes the record (at `File` granularity, the records of the file). The `args:` mapping of the tool action gives the other parameters, by name, on each call. Preflight refuses a name that the function does not take and a parameter without a default that `args` leaves out. See [Settings from the Workflow](../../guides/custom-tools.md#args).
+The first parameter takes the record (at `File` granularity, the records of the file). The `args:` mapping of the tool action gives the other parameters, by name, on each call. The [check tools](#check-tools) that agac ships take their settings this way. Preflight refuses a name that the function does not take and a parameter without a default that `args` leaves out. See [Settings from the Workflow](../../guides/custom-tools.md#args).
 
 ### Sink Actions
 
@@ -213,6 +213,44 @@ def aggregate_tool(data: list[dict], **kwargs) -> FileUDFResult:
 | A `FileUDFResult` output whose `source_index` list names several inputs, for example `[a, b]` (a fold) | The output keeps the identity of the first input. Thus `b` has no row of its own downstream of the tool. The disposition of `b` there is `success`, with the reason `consumed_into_output`. This does not apply when any output declares `source_index: None`. The row lists `b` under `folded_sources`. If no fan-in is downstream, the downstream actions run on the row alone. Beside another branch, a [fan-in](../context/context-scope.md) does not run `b` with the fields of this branch empty. The fan-in leaves `b` `unprocessed`, with the reason `consumed_into_another_record`. The tombstone of `b` names the row that received it as `consumed_into`. A version merge does the same when one version of a versioned tool folded `b` and another version kept it. |
 | A `FileUDFResult` output with `source_index: None` | The framework creates a new root, with fresh lineage and a fresh `source_guid`. `aggregated_by` names the action. This identity matches nothing upstream. Thus the framework stores the row whole, not as a delta against upstream data. From each upstream namespace, the row keeps the fields that are equal on every input of its file. A [fan-in](../context/context-scope.md) pairs the row only where every branch reads it. Beside a branch that does not read it, the fan-in fails. |
 | No output names an input | The tool dropped the input. The framework stores the input as a tombstone, `unprocessed` with the reason `tool_missing_record`. The downstream actions skip the input. A fan-in beside another branch also skips it. Exception: if any output declares `source_index: None`, that output may have consumed the input. Then the input gets no row. |
+
+## Check Tools {/* #check-tools */}
+
+An `expect:` rule checks one record. Some problems show only across records: every explanation opens with "However", one answer value is in most quiz items, or the lengths vary widely. Agac ships three FILE tools that measure one field across all the records of a file. You use them as the `impl` of a tool action and give their settings in `args:`. You write no tool code and no schema.
+
+```yaml
+- name: openers_vary
+  kind: tool
+  granularity: file
+  dependencies: [write_explanation]
+  intent: "The explanations open in different ways"
+  impl: agac.check_distinct
+  args: { field: write_explanation.explanation, first_words: 2, min_ratio: 0.7 }
+  context_scope:
+    observe: [write_explanation.explanation]
+
+- name: publish
+  kind: tool
+  dependencies: [openers_vary]
+  impl: publish
+  schema: published
+  context_scope:
+    observe: [write_explanation.explanation, openers_vary.passed]
+```
+
+| `impl` | `args` | Fails when |
+|--------|--------|------------|
+| `agac.check_distinct` | `field`, `min_ratio` (0 to 1), `first_words` (optional), `on_fail` | Fewer than `min_ratio` of the records hold a distinct value. Text is compared without case or extra spaces. With `first_words: N`, only the first N words are compared, which finds records that all open the same way. |
+| `agac.check_distribution` | `field`, `max_share` (0 to 1), `on_fail` | One value is held by more than `max_share` of the records, for example the correct answer in position C. |
+| `agac.check_length_spread` | `field`, `max_ratio` (1 or more), `unit` (`words`, the default, or `chars`), `on_fail` | The longest value is more than `max_ratio` times the shortest. An empty value counts as length 1. |
+
+- `field` is the observe reference of the field, for example `write_explanation.explanation`. The check action must observe it. For a versioned action, name one version (`write_explanation_1.explanation`).
+- Each record keeps its identity and gets three fields: `passed`, the measured `value` and its `limit`. An action after the check reads them, for example `openers_vary.passed`, which also gives that action its dependency on the check.
+- `on_fail: fail` (the default): a value outside the limit fails every record of the file. The reason names the measured value, for example `agac.check_distinct on write_explanation.explanation over 3 record(s): 2 distinct value(s), ratio 0.67 (min_ratio 0.7); outside the limit`. The actions after the check do not run on those records.
+- `on_fail: warn`: agac logs a warning, writes `passed: false` and passes the records on. A guard such as `openers_vary.passed == true` can then filter them.
+- A check measures the records of one file that reach it, as every FILE tool does. A record that failed, or that a guard filtered, before the check is not measured. When `agac retry` later brings such a record back, the check measures the file again. If the check now fails, the actions after it do not run on the file again, so the outputs they wrote earlier stay. `agac run --fresh` runs the workflow again from the start and clears them.
+- A check makes no LLM call. `agac list-udfs` and the tool discovery count show only the tools of your project, not the check tools.
+- Preflight refuses, before the run starts: an action without `granularity: file`, an `args` name that the check does not take, a value that it cannot use (for example `min_ratio: 7`) and a `field` that the action does not observe. The load refuses a `schema`, `expect` or `terminal` on a check action, because the check writes its own output, and a `version_consumption`, because a version merge writes its output without the action's name.
 
 ## Tool Discovery
 
