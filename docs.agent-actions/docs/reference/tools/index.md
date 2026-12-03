@@ -107,12 +107,12 @@ A tool that exists for its side effect (a file, a call to another system) is mar
 
 ```python
 @udf_tool()
-def filter_questions_by_score(data: dict, **kwargs) -> dict:
-    score = data["upstream_action"]["syllabus_alignment_score"]
+def filter_summaries_by_score(data: dict, **kwargs) -> dict:
+    score = data["upstream_action"]["coverage_score"]
     if score >= 85:
-        data['question_status'] = "KEEP"
+        data['summary_status'] = "KEEP"
     else:
-        data['question_status'] = "FILTER"
+        data['summary_status'] = "FILTER"
     return data
 ```
 
@@ -216,7 +216,7 @@ def aggregate_tool(data: list[dict], **kwargs) -> FileUDFResult:
 
 ## Check Tools {/* #check-tools */}
 
-An `expect:` rule checks one record. Some problems show only across records: every explanation opens with "However", one answer value is in most quiz items, or the lengths vary widely. Agac ships three FILE tools that measure one field across all the records of a file. You use them as the `impl` of a tool action and give their settings in `args:`. You write no tool code and no schema.
+An `expect:` rule checks one record. Some problems show only across records: every explanation opens with "However", one category value is in most records, or the lengths vary widely. Agac ships three FILE tools that measure one field across all the records of a file. You use them as the `impl` of a tool action and give their settings in `args:`. You write no tool code and no schema.
 
 ```yaml
 - name: openers_vary
@@ -242,7 +242,7 @@ An `expect:` rule checks one record. Some problems show only across records: eve
 | `impl` | `args` | Fails when |
 |--------|--------|------------|
 | `agac.check_distinct` | `field`, `min_ratio` (0 to 1), `first_words` (optional), `on_fail` | Fewer than `min_ratio` of the records hold a distinct value. Text is compared without case or extra spaces. With `first_words: N`, only the first N words are compared, which finds records that all open the same way. |
-| `agac.check_distribution` | `field`, `max_share` (0 to 1), `on_fail` | One value is held by more than `max_share` of the records, for example the correct answer in position C. |
+| `agac.check_distribution` | `field`, `max_share` (0 to 1), `on_fail` | One value is held by more than `max_share` of the records, for example the chosen item in position C. |
 | `agac.check_length_spread` | `field`, `max_ratio` (1 or more), `unit` (`words`, the default, or `chars`), `on_fail` | The longest value is more than `max_ratio` times the shortest. An empty value counts as length 1. |
 
 - `field` is the observe reference of the field, for example `write_explanation.explanation`. The check action must observe it. For a versioned action, name one version (`write_explanation_1.explanation`).

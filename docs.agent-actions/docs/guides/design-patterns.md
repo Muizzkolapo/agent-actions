@@ -1024,7 +1024,7 @@ Most real workflows use two or more patterns together. For example, a product re
 
 ## Production Example: Vote-Aggregate-Guard Workflow {/* #production-example-vote-aggregate-guard-pipeline */}
 
-This pattern comes from a production system that generates quizzes. It shows a quality gate that uses three features together: versioned parallel execution, aggregation in a tool, and guard filtering.
+This pattern comes from a production system that answers questions from source documents. It shows a quality gate that uses three features together: versioned parallel execution, aggregation in a tool, and guard filtering.
 
 In the diagram, three versions of `vote_quality` run in parallel. A tool aggregates the votes. The guard sends a record to `generate_answer` or drops it:
 

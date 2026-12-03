@@ -62,10 +62,10 @@ The error lists the paths of the files below this line. Rename or remove all but
 
 ```markdown
 {prompt Fact_extraction}
-Extract facts relevant to the {{ seed.exam_syllabus.exam_name }} exam.
+Extract facts relevant to the {{ seed.product_guide.product_name }} product.
 
 ## Target Audience
-{{ seed.exam_syllabus.audience_profile.description }}
+{{ seed.product_guide.audience_profile.description }}
 
 ## Source Content
 {{ source.content }}
@@ -75,11 +75,11 @@ Extract facts relevant to the {{ seed.exam_syllabus.exam_name }} exam.
 ### With Jinja2 Loops
 
 ```markdown
-{prompt Generate_Questions}
-{% for skill in seed.exam_syllabus.skills_measured %}
-## {{ skill.skill_area }}
-{% for objective in skill.objectives %}
-- {{ objective }}
+{prompt Generate_Faq}
+{% for area in seed.product_guide.feature_areas %}
+## {{ area.name }}
+{% for capability in area.capabilities %}
+- {{ capability }}
 {% endfor %}
 {% endfor %}
 {end_prompt}
@@ -132,7 +132,7 @@ Use an inline prompt when the prompt is specific to one action. Use the prompt s
 | Variable | Source | Example |
 |----------|--------|---------|
 | `{{ source.field }}` | Input record data | `{{ source.content }}` |
-| `{{ seed.name.field }}` | Seed data files | `{{ seed.exam_syllabus.exam_name }}` |
+| `{{ seed.name.field }}` | Seed data files | `{{ seed.product_guide.product_name }}` |
 | `{{ action_name.field }}` | Upstream action output | `{{ extract_facts.facts }}` |
 
 Agent Actions reads a field by its name, even when the name is also a dictionary method (`items`, `keys`, `values`, `get`). For example, `{{ source.items }}` is the `items` field. A record without that field fails like any missing field. A call to the method still works: `{{ source.get('description', '') }}`, `{% for key, value in source.items() %}`.
@@ -232,13 +232,13 @@ These patterns come from production workflows. They show what is possible with J
 Use inline math to set dynamic constraints from the output of an upstream tool:
 
 ```markdown
-{prompt Generate_Distractor}
-{% if add_answer_text.distractor_1_word_target == "lesser_than" %}
-Your distractor must be SHORTER: Write {{ add_answer_text.correctAnswerWords - 2 }} to {{ add_answer_text.correctAnswerWords - 1 }} words
-{% elif add_answer_text.distractor_1_word_target == "equal_to" %}
-Your distractor must match length: Write exactly {{ add_answer_text.correctAnswerWords }} words
-{% elif add_answer_text.distractor_1_word_target == "greater_than" %}
-Your distractor must be LONGER: Write {{ add_answer_text.correctAnswerWords + 2 }} to {{ add_answer_text.correctAnswerWords + 4 }} words
+{prompt Generate_Alternative}
+{% if add_reply_text.alternative_1_word_target == "lesser_than" %}
+Your alternative reply must be SHORTER: Write {{ add_reply_text.replyWords - 2 }} to {{ add_reply_text.replyWords - 1 }} words
+{% elif add_reply_text.alternative_1_word_target == "equal_to" %}
+Your alternative reply must match length: Write exactly {{ add_reply_text.replyWords }} words
+{% elif add_reply_text.alternative_1_word_target == "greater_than" %}
+Your alternative reply must be LONGER: Write {{ add_reply_text.replyWords + 2 }} to {{ add_reply_text.replyWords + 4 }} words
 {% endif %}
 {end_prompt}
 ```
@@ -289,15 +289,15 @@ Access deeply nested seed data structures:
 
 ```markdown
 {prompt Extract_Facts}
-Extract facts relevant to the {{ seed.exam_syllabus.exam_name }} exam.
+Extract facts relevant to the {{ seed.product_guide.product_name }} product.
 
 ## Target Audience
-{{ seed.exam_syllabus.audience_profile.description }}
+{{ seed.product_guide.audience_profile.description }}
 
-## Skills Measured
-{% for skill in seed.exam_syllabus.skills_measured %}
-### {{ skill.skill_area }} (Weight: {{ skill.weight }})
-{% for section in skill.sections %}
+## Feature Areas
+{% for area in seed.product_guide.feature_areas %}
+### {{ area.name }} (Weight: {{ area.weight }})
+{% for section in area.sections %}
 - {{ section }}
 {% endfor %}
 {% endfor %}
@@ -309,21 +309,21 @@ Extract facts relevant to the {{ seed.exam_syllabus.exam_name }} exam.
 When you generate more than one alternative, reference the previous outputs to prevent repetition:
 
 ```markdown
-{prompt Generate_Distractor_2}
-## EXISTING OPTIONS (DO NOT DUPLICATE)
-- Correct answer: {{ add_answer_text.answer_text }}
-- Distractor 1: {{ generate_distractor_1.distractor_1 }}
+{prompt Generate_Alternative_2}
+## EXISTING REPLIES (DO NOT DUPLICATE)
+- Approved reply: {{ add_reply_text.reply_text }}
+- Alternative 1: {{ generate_alternative_1.alternative_1 }}
 
-Write a DIFFERENT distractor that uses a wrong approach.
+Write a DIFFERENT alternative that uses a more formal tone.
 {end_prompt}
 
-{prompt Generate_Distractor_3}
-## EXISTING OPTIONS (DO NOT DUPLICATE)
-- Correct answer: {{ add_answer_text.answer_text }}
-- Distractor 1: {{ generate_distractor_1.distractor_1 }}
-- Distractor 2: {{ generate_distractor_2.distractor_2 }}
+{prompt Generate_Alternative_3}
+## EXISTING REPLIES (DO NOT DUPLICATE)
+- Approved reply: {{ add_reply_text.reply_text }}
+- Alternative 1: {{ generate_alternative_1.alternative_1 }}
+- Alternative 2: {{ generate_alternative_2.alternative_2 }}
 
-Write a DIFFERENT distractor that covers an edge case.
+Write a DIFFERENT alternative that covers an edge case.
 {end_prompt}
 ```
 
@@ -332,21 +332,21 @@ Write a DIFFERENT distractor that covers an edge case.
 Create independent evaluators that do not see the work of the other evaluators:
 
 ```markdown
-{prompt Validate_Answer}
+{prompt Validate_Choice}
 You are validator {{ i }} of {{ version.length }}, working independently.
 
-## Question
-{{ reconstruct_options.question }}
+## Request
+{{ reconstruct_options.request }}
 
 ## Options
 {% for option in reconstruct_options.options %}
 {{ loop.index | string | replace('1', 'A') | replace('2', 'B') | replace('3', 'C') | replace('4', 'D') }}. {{ option }}
 {% endfor %}
 
-## Claimed Answer
-{{ reconstruct_options.answer }}
+## Claimed Choice
+{{ reconstruct_options.choice }}
 
-Verify whether the claimed answer is correct based on the source material.
+Verify whether the source material supports the claimed choice.
 {end_prompt}
 ```
 

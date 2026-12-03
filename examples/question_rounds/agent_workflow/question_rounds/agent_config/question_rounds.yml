@@ -1,5 +1,5 @@
 name: question_rounds
-description: "Write an exam question, check it, and write it again with the reasons until it passes"
+description: "Write an FAQ question, check it, and write it again with the reasons until it passes"
 version: "1.0.0"
 
 defaults:

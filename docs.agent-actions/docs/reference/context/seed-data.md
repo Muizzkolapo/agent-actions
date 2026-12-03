@@ -13,8 +13,8 @@ Seed data loads static reference data (syllabi, rubrics, lookups) into the workf
 defaults:
   context_scope:
     seed:
-      exam_syllabus: $file:syllabus.json
-      grading_rubric: $file:rubric.yaml
+      product_guide: $file:product_guide.json
+      style_rubric: $file:rubric.yaml
 ```
 
 A FILE tool and a FILE HITL action also get the declared seed. If you observe `seed.rules`, each record of the tool input holds `rules`. `rules` is a flat key, like any observed field. A `drop` under `seed` (`drop: [seed.rules.internal_notes]`) applies to that record in the same way as it applies to a prompt. The seed goes only into the tool input, never into a stored record. A record that the tool returns is stored without the entries that the seed supplied.
@@ -59,7 +59,7 @@ The file of each `$file:` reference is looked for in this order. The reference r
 2. The project folder (`seed_data/` at the project root, or the `seed_data_path` name)
 3. Each folder of `seed_data_paths`, in order
 
-Thus a workflow can keep its own `syllabus.json` and read `question_design_rules.json` from `shared_seeds/` with no copy. The rules are:
+Thus a workflow can keep its own `product_guide.json` and read `style_rules.json` from `shared_seeds/` with no copy. The rules are:
 
 - The file of the workflow has priority over a shared file of the same name. `agac inspect context` shows the shared file that it hides.
 - If two shared folders hold the same name, the result is an error that names the two folders. The project folder counts as one shared folder. There is no silent selection. Keep the file in one folder.
@@ -74,13 +74,13 @@ In the editor, go-to-definition on a `$file:` reference opens the same file that
 my_project/
 ├── agent_actions.yml                # seed_data_paths: [shared_seeds]
 ├── shared_seeds/
-│   └── question_design_rules.json   # read by every workflow that names it
+│   └── style_rules.json             # read by every workflow that names it
 └── agent_workflow/my_workflow/
     ├── agent_config/
     │   └── my_workflow.yml
     ├── agent_io/
     └── seed_data/                   # this workflow's own files (or your custom name)
-        ├── syllabus.json
+        ├── product_guide.json
         └── rubric.yaml
 ```
 
@@ -90,9 +90,9 @@ Use the `seed` prefix in field references:
 
 ```yaml
 prompt: |
-  Exam: {{ seed.exam_syllabus.exam_name }}
-  {% for skill in seed.exam_syllabus.skills_measured %}
-  - {{ skill.skill_area }}
+  Product: {{ seed.product_guide.product_name }}
+  {% for area in seed.product_guide.feature_areas %}
+  - {{ area.name }}
   {% endfor %}
 ```
 
@@ -117,48 +117,48 @@ YAML mapping. Pre-flight does not check past a list, for example the rows of a C
 defaults:
   context_scope:
     seed:
-      syllabus: $file:exam_syllabus.json
-      rubric: $file:grading_rubric.yaml
+      guide: $file:product_guide.json
+      rubric: $file:style_rubric.yaml
 ```
 
-Use the assigned name to get each file: `{{ seed.syllabus.exam_name }}`, `{{ seed.rubric.criteria }}`.
+Use the assigned name to get each file: `{{ seed.guide.product_name }}`, `{{ seed.rubric.criteria }}`.
 
 ## Choosing a Seed File per Record
 
-A seed key can name one file for each value of a staged record field. Each record then gets the file for its own value. The prompt reads `{{ seed.syllabus }}` as before.
+A seed key can name one file for each value of a staged record field. Each record then gets the file for its own value. The prompt reads `{{ seed.guide }}` as before.
 
 ```yaml
 defaults:
   context_scope:
     seed:
-      rules: $file:question_design_rules.json      # one file for every record
-      syllabus:
-        select_by: source.exam                     # a field of the staged record
+      rules: $file:style_rules.json      # one file for every record
+      guide:
+        select_by: source.product                  # a field of the staged record
         files:
-          dbt: $file:dbt_syllabus.json
-          snowflake: $file:snowflake_syllabus.json
+          dbt: $file:dbt_guide.json
+          snowflake: $file:snowflake_guide.json
 ```
 
 ```json
 [
-  { "exam": "dbt",       "title": "Incremental models", "content": "..." },
-  { "exam": "snowflake", "title": "Micro-partitions",   "content": "..." }
+  { "product": "dbt",       "title": "Incremental models", "content": "..." },
+  { "product": "snowflake", "title": "Micro-partitions",   "content": "..." }
 ]
 ```
 
-The first record renders with `dbt_syllabus.json` as `seed.syllabus`. The second record renders with `snowflake_syllabus.json`. Both records get `question_design_rules.json` as `seed.rules`. A seed key may select by any staged field (a customer, a language, a product line). One action may have several selected keys, each with its own field.
+The first record renders with `dbt_guide.json` as `seed.guide`. The second record renders with `snowflake_guide.json`. Both records get `style_rules.json` as `seed.rules`. A seed key may select by any staged field (a customer, a language, a product line). One action may have several selected keys, each with its own field.
 
 Rules:
 
 - `select_by` is `source.<field>`. The field does not have to be observed. The selection reads the record before `observe`/`drop` apply.
 - The value of the record must be a string or an integer. The value is compared with the map keys as text. Thus `1` and `"1"` both select the file under `1:`.
-- A record with a value that is missing, null, of another type, or not in the map stops the run before any model call. Staging checks each record of each input file against the selected seeds of each action. Pre-flight checks that each file in the map exists. It also checks that template references such as `seed.syllabus.domains` exist in each of these files.
+- A record with a value that is missing, null, of another type, or not in the map stops the run before any model call. Staging checks each record of each input file against the selected seeds of each action. Pre-flight checks that each file in the map exists. It also checks that template references such as `seed.guide.feature_areas` exist in each of these files.
 
 ```
-Seed 'syllabus' in action 'generate_question': record value 'snowflak' for 'source.exam' is not in the file map. Known values: dbt, snowflake. (staging/pages.json, record 3)
+Seed 'guide' in action 'write_article': record value 'snowflak' for 'source.product' is not in the file map. Known values: dbt, snowflake. (staging/pages.json, record 3)
 ```
 
-For a record, a guard reads the same file as the prompt. Thus `seed.syllabus.domains` in a guard clause is the syllabus of that record. There is no default file. A value that the map does not name is an error, never a silent fallback. `agac inspect context -w <workflow> <action>` shows the file that each value gets.
+For a record, a guard reads the same file as the prompt. Thus `seed.guide.feature_areas` in a guard clause is the guide of that record. There is no default file. A value that the map does not name is an error, never a silent fallback. `agac inspect context -w <workflow> <action>` shows the file that each value gets.
 
 ## Seed Data vs Source Data
 
@@ -173,7 +173,7 @@ A seed gives each record the whole file, or one file that a value selects. For a
 ## Best Practices
 
 1. **Keep seed data focused**: Use specific files, not monolithic configuration files.
-2. **Use descriptive names**: Use `grading_criteria`, not `data1`.
+2. **Use descriptive names**: Use `style_criteria`, not `data1`.
 3. **Version seed data**: Include version/effective_date in the seed files.
 
 ## Workflow-Level vs Action-Level
@@ -184,7 +184,7 @@ Workflow-level (recommended):
 defaults:
   context_scope:
     seed:
-      syllabus: $file:syllabus.json
+      guide: $file:product_guide.json
 ```
 
 Per-action (merged with the defaults):

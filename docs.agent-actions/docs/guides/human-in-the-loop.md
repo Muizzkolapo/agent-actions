@@ -122,10 +122,10 @@ hitl:
 By default, the UI shows each field as markdown: it turns HTML into markdown and formats code blocks. For formatted output (an HTML question, an email body, a code sample), name the fields in `render_fields` to show them as their end user will see them:
 
 ```yaml
-- name: review_quiz
+- name: review_faq
   kind: hitl
   dependencies: [write_question]
-  intent: "Review each question as the student sees it"
+  intent: "Review each question as the reader sees it"
   hitl:
     instructions: "Check that each question reads well and renders correctly"
     render_fields:

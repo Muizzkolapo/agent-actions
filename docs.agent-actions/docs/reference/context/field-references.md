@@ -97,12 +97,12 @@ The `seed` reference gets the static seed data that `context_scope.seed` loads:
 defaults:
   context_scope:
     seed:
-      exam_syllabus: $file:syllabus.json
+      product_guide: $file:product_guide.json
 
 actions:
   - name: extract_facts
     prompt: |
-      Extract facts for {{ seed.exam_syllabus.exam_name }}
+      Extract facts for {{ seed.product_guide.product_name }}
 ```
 
 ## Examples

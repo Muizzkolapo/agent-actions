@@ -28,7 +28,7 @@ For your templates, the two modes have no differences. In batch mode and in onli
     "content": "Document text...",
     "url": "https://example.com"
   },
-  "seed": { "exam_syllabus": {...} }
+  "seed": { "product_guide": {...} }
 }
 ```
 
@@ -44,7 +44,7 @@ Analyze: {{ source.content }}
     "content": "Document text...",
     "url": "https://example.com"
   },
-  "seed": { "exam_syllabus": {...} }
+  "seed": { "product_guide": {...} }
 }
 ```
 
@@ -91,7 +91,7 @@ actions:
     context_scope:
       observe:
         - source.content
-        - seed.exam_syllabus
+        - seed.product_guide
         - prev_action.result
       drop:
         - source.sensitive_field

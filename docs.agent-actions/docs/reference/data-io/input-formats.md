@@ -136,7 +136,7 @@ The checks of the first stage are:
 A file that fails stops the run at that point. The error names the file and the record. Nothing of any file is stored or sent:
 
 ```
-Seed 'syllabus' in action 'label_page': record value 'snowflak' for 'source.exam' is not in the file map. Known values: dbt, snowflake. (staging/b_pages.json, record 1)
+Seed 'guide' in action 'label_page': record value 'snowflak' for 'source.product' is not in the file map. Known values: dbt, snowflake. (staging/b_pages.json, record 1)
 ```
 
 The pass covers every file that the run would process. Thus a `file_limit` or `record_limit` does not hide a bad file beyond the limit. A file that cannot be read or parsed is not a refusal. The run reads the file again and reports it as a lost file. The check prepares records with no store. Thus a refused run leaves the store as it found it.
