@@ -237,3 +237,46 @@ def test_a_blank_label_is_refused(online):
 
     assert result.exit_code == 2
     assert "needs a name" in result.output
+
+
+def _agac_traces(*args, code=0):
+    result = CliRunner().invoke(cli, ["traces", "-w", WORKFLOW, *args])
+    assert result.exit_code == code, result.output
+    return result
+
+
+def test_a_diff_of_two_runs_shows_the_prompt_change_in_every_pair(online):
+    _run("--fresh", "--label", "baseline")
+    _edit_prompt(online)
+    _run("--rerun", ACTION)
+
+    report = json.loads(
+        _agac_traces("-A", ACTION, "--diff", "previous", "current", "--json").stdout
+    )
+
+    assert report["a"]["label"] == "baseline"
+    assert report["summary"]["pairs"] == RECORDS
+    assert report["summary"]["prompt_changed"] == RECORDS
+    assert report["summary"]["only_a"] == report["summary"]["only_b"] == 0
+    for pair in report["pairs"]:
+        assert any(OLD in line for line in pair["prompt_diff"] if line.startswith("-"))
+        assert any(NEW in line for line in pair["prompt_diff"] if line.startswith("+"))
+    assert _agac_traces("-A", ACTION, "--diff", "baseline", "current", "--exit-code", code=1)
+
+
+def test_a_saved_run_diffs_as_the_run_in_the_store(online, tmp_path):
+    _run("--fresh", "--label", "baseline")
+    saved = tmp_path / "baseline.json.gz"
+    _agac_traces("-A", ACTION, "--run", "baseline", "--save-run", str(saved))
+    _edit_prompt(online)
+    _run("--rerun", ACTION)
+
+    from_store = _agac_traces("-A", ACTION, "--diff", "baseline", "current", "--json").stdout
+    from_file = _agac_traces("-A", ACTION, "--diff", str(saved), "current", "--json").stdout
+
+    store_report, file_report = json.loads(from_store), json.loads(from_file)
+    assert file_report["summary"] == store_report["summary"]
+    assert [p["prompt_diff"] for p in file_report["pairs"]] == [
+        p["prompt_diff"] for p in store_report["pairs"]
+    ]
+    assert file_report["a"] == {"name": str(saved), "label": "baseline"}

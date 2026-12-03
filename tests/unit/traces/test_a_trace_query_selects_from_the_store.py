@@ -224,3 +224,31 @@ def test_the_backend_reader_goes_through_the_store_and_keeps_to_the_record_id(tm
 
     assert [(t["compiled_prompt"], t["attempt"]) for t in found] == [("First.", 0), ("Again.", 1)]
     assert [t["record_id"] for t in every] == ["t1", "t2", "t1"]
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"record": "g1"},
+        {"record": "t1a"},
+        {"vendor": "OPENAI"},
+        {"model": "claude-sonnet-5-5"},
+        {"run_mode": "batch"},
+        {"max_length": 0},
+        {"min_length": 16},
+        {"min_prompt_length": 100},
+        {"max_prompt_length": 30},
+        {"grep": "repaired"},
+        {"grep": "page of g2", "grep_in": ("prompt",)},
+        {"answer": EMPTY},
+        {"answer": UNANSWERED},
+        {"vendor": "anthropic", "answer": UNANSWERED},
+    ],
+)
+def test_the_python_filters_for_saved_runs_agree_with_the_store(store, filters):
+    every = list(read_traces(store, TraceQuery(action=ACTION, run=ALL_RUNS)))
+    query = TraceQuery(action=ACTION, run=ALL_RUNS, **filters)
+
+    in_python = [(t["record_id"], t["attempt"]) for t in every if query.matches(t)]
+
+    assert in_python == _keys(store, **filters)

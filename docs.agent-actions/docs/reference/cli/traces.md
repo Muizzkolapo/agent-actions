@@ -37,6 +37,12 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--list` | Print one line for each trace in place of its text, then a count. |
 | `--count` | Print only the number of traces that match. |
 | `--runs` | List the runs that wrote traces, newest first: the run id, its label, the number of traces and the time of the first one. `-A` narrows the list to one action. Takes `--json`. |
+| `--diff A B` | Compare two runs of the action that `-A` names. See [Compare Two Runs](#compare-two-runs). |
+| `--stat` | With `--diff`: print only the summary. |
+| `--all` | With `--diff`: print the unchanged pairs too. |
+| `--diff-context` | With `--diff`: compare the context of each prompt too. |
+| `--exit-code` | With `--diff`: exit 1 when a pair changed, as `git diff --exit-code` does. |
+| `--save-run PATH` | Save the traces that `--run` selects for `-A` to a file, for a later `--diff`. A path that ends in `.gz` is compressed. |
 | `--json` | Print the traces as a JSON list |
 
 All filters must match (AND). A length is the length of the text before the store compressed it. Give one of `--list`, `--count` and `--json`, or none of them for the full text.
@@ -57,6 +63,64 @@ A run that answers an action again keeps the traces of the earlier run, so the s
 
 A label is a name that you give a run: `agac run --label baseline` (or `agac retry --label`). It need not be unique. When a label names several runs, `--run` takes the newest and says so on stderr. `--runs` lists the runs with their labels.
 
+## Compare Two Runs
+
+`--diff A B` pairs the records of two runs of one action and shows what changed in each pair: the model, the prompt and the answer.
+
+```bash
+agac traces -w my_workflow -A classify_issue --diff previous current
+```
+
+Each side is one of these:
+
+- `current`: the current traces of the action (see [Which Run](#which-run)).
+- `previous`: the run before the newest run that wrote traces for the action.
+- A run id, a label, or the last characters of a run id.
+- A file that `--save-run` wrote.
+
+How records pair:
+
+1. Each side keeps the last attempt of each record: the answer that was sent on.
+2. Records pair by `source_guid`, which stays the same from run to run.
+3. When one `source_guid` has several records in a run (an expansion), they pair by their order in the run. The output marks such a pair `paired by position`.
+4. A record in one run only is reported as `only in A` or `only in B`. For example, a guard filtered it in one run.
+
+What the diff shows for each pair:
+
+- The prompt: a unified diff, with 3 lines of context.
+- The answer: when both answers are JSON objects, each field that was added, removed or changed. A long text field gets a line diff. Any other answer gets a unified diff of its text. A call with no answer shows `(no answer)`, and a capped field shows `(truncated)`.
+- The context of the prompt, with `--diff-context` only.
+
+The command prints a summary, then each pair that changed:
+
+```text
+--- A: run_my_workflow_7e20a913 (baseline)
++++ B: current
+  40 pairs: 31 prompt changed, 12 answer changed, 9 unchanged, 0 only in A, 0 only in B
+  model: anthropic claude-haiku-5-5 in both runs
+
+=== record <target_id> (source <source_guid>) prompt changed, answer changed ===
+--- prompt
+@@ -1,3 +1,3 @@
+-Answer the question from the source text.
++Answer the question from the source text only. If the text does not answer it, say so.
+--- answer
+  answer: "The USB-C port and the HDMI port." -> "The USB-C port."
+```
+
+`--stat` prints only the summary, and `--all` adds the unchanged pairs. The filters (`--record`, `--vendor`, `--model`, `--grep` and the others) keep the pairs whose record matches on either side. `--json` prints one object: the two sides, the summary counts, and the list of pairs, each with its status and its diffs.
+
+To keep a baseline past retention, or in a CI job that starts with an empty store, save a run to a file and compare with it later:
+
+```bash
+agac traces -w my_workflow -A classify_issue --run baseline --save-run baseline.json.gz
+agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current
+```
+
+The file is versioned JSON (`schema_version`). A file of another version is refused, with its version named.
+
+`--diff` exits 0 when it ran, whether or not a pair changed. `--exit-code` makes a change exit 1. Use it for a step that must not change, such as a tool action. A model rarely gives the same answer twice, so a gate on a model's answers needs a statistic, not `--exit-code`.
+
 ## Exit Codes
 
 | Code | Meaning |
@@ -64,6 +128,8 @@ A label is a name that you give a run: `agac run --label baseline` (or `agac ret
 | 0 | The command read the store. This includes no match: the command then prints `No prompt traces ...` on stderr, `[]` with `--json`, or `0` with `--count`. |
 | 1 | The command could not read the traces. For example, the workflow has no store, or the store cannot be read. |
 | 2 | A usage error: an option is missing or blank, two options contradict each other, or `--run` names no run |
+
+With `--diff --exit-code`, exit code 1 also means that a pair changed.
 
 To stop a script when it finds bad answers, use `--count`. Exit code 1 then means that the check itself failed:
 
@@ -153,6 +219,11 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | `--run <run> names more than one run: ...` | More than one run ends with these characters. The message lists them. Give more of the run id. |
 | `--run <label> names <n> runs; using the newest, <run id>. ...` | A note on stderr, not an error: more than one run has this label. |
 | `--runs lists runs; ...` | `--runs` takes `-A` and `--json` only. |
+| `--diff compares one action with itself: give -A` | `--diff` without `-A`. |
+| `--diff needs two different runs; ...` | The two sides name the same run. |
+| `'previous' is the run before the newest run of '<action>', ...` | The store holds fewer than two runs of the action. Name the runs, or give a saved run file. |
+| `<side> holds no traces of '<action>': the run did not answer it. ...` | The run did not answer the action, so it has nothing to compare. Answer it again with `agac run --rerun <action>`. Exit code 1. |
+| `<path> is a saved run of schema_version <n>; ...` | The file was saved by another version of agac. |
 | `<option> needs a value` | An option such as `-A`, `--record` or `--vendor` was given a blank value. |
 | `--min-length <n> is above --max-length <m>` | The two bounds leave no length. The same is true for the prompt bounds. |
 | `--grep-in needs --grep` | `--grep-in` was given without `--grep`. |

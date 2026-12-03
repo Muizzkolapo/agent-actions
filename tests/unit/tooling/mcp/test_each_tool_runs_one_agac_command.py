@@ -545,3 +545,22 @@ def test_a_label_names_the_run_a_tool_starts():
 
 def test_traces_lists_the_runs_when_asked():
     assert _argv("traces", workflow="wf", runs=True)[-2:] == ["--runs", "--json"]
+
+
+def test_a_trace_diff_names_its_two_runs():
+    argv = _argv("traces", workflow="wf", action="a", diff=["previous", "-x"], stat=True)
+
+    assert argv[-5:] == ["--diff", "previous", "-x", "--stat", "--json"]
+
+
+@pytest.mark.parametrize("given", [["one"], ["a", "b", "c"]])
+def test_a_trace_diff_takes_two_runs(given):
+    with pytest.raises(ToolRefused, match="'diff' takes 2 items"):
+        check_arguments(TOOLS["traces"], {"workflow": "wf", "action": "a", "diff": given})
+
+
+def test_a_diff_and_the_run_list_are_never_cut():
+    long = json.dumps([{"run_id": f"r{n}"} for n in range(50)])
+
+    for args in ({"diff": ["a", "b"]}, {"runs": True}):
+        assert TOOLS["traces"].shape(long, {"workflow": "wf", **args}) == long

@@ -6,8 +6,10 @@ The engine that reads prompt traces: a query as plain data, and the port every t
 
 | Name | Type | Description | Signals |
 |------|------|-------------|---------|
-| `query.py` | Module | `TraceQuery`: the filters of `agac traces` as a frozen dataclass (`action`, `record`, `vendor`, `model`, `run_mode`, `run`, the answer and prompt length bounds, `grep`, `grep_in`, `answer`). `problems()` names what contradicts itself (blank values included), `has_filter()`, `matches_content()` applies `--grep` (any case) and the answer filter to the decoded text, `describe()` writes the filters as options for a message. `searchable_text` decodes a JSON field and drops its keys; `answer_state` is `unanswered` (no response recorded), `empty` (no words, such as `[{}]`) or `answered`. `CURRENT_RUN` (the default), `ALL_RUNS`, `GREP_FIELDS`. | - |
+| `query.py` | Module | `TraceQuery`: the filters of `agac traces` as a frozen dataclass (`action`, `record`, `vendor`, `model`, `run_mode`, `run`, the answer and prompt length bounds, `grep`, `grep_in`, `answer`). `problems()` names what contradicts itself (blank values included), `has_filter()`, `matches()` applies every filter but the run in Python (for saved runs; a contract test checks it agrees with the SQL), `matches_content()` applies `--grep` (any case) and the answer filter to the decoded text, `describe()` writes the filters as options for a message. `searchable_text` decodes a JSON field and drops its keys; `answer_state` is `unanswered` (no response recorded), `empty` (no words, such as `[{}]`) or `answered`. `CURRENT_RUN` (the default), `ALL_RUNS`, `GREP_FIELDS`. | - |
 | `TraceQuery` | Class | The traces to read; `None` means any. | - |
+| `diff.py` | Module | The run diff, on plain traces. `last_attempts` keeps the answer that was sent on; `compare(a, b, context=)` pairs records by `source_guid` (an expansion by position, `by_position`; one side only is `only_a`/`only_b`) and gives each `Pair` a unified diff of the prompt (and the context when asked), and for the answer a `FieldChange` list when both are JSON objects (a long text field gets a line diff), else a unified diff of the text, with `(no answer)` and `(truncated)` marked. `summarize` counts the pairs. | - |
+| `saved_run.py` | Module | One run of one action in a file (`save_run`, `load_run`): versioned JSON (`SCHEMA_VERSION`), gzip for `.gz`, holding the trace `FIELDS` the diff reads. `SavedRunError` names a file it cannot read, or the other `schema_version`. | - |
 | `store.py` | Module | `TraceStore`, the port: `capabilities`, `traces(query)` (oldest first, text plain; `query.run` is `current`, `all` or an exact id), `runs(action)` (`RunInfo` newest first: id, trace count, first and last time, label). `resolve_run` turns what a person typed (an id, a label, a suffix) into a run id, the newest for a shared label with a note. `read_traces` applies `--grep` and the answer filter in Python when the store lacks `TEXT_SEARCH`. `UnknownRunError` names the runs that do have traces, or the runs an ambiguous suffix matched. | - |
 | `RunInfo` | Class | One run that wrote traces, with its label. | - |
 | `resolve_run` | Function | A run id from an id, a label or a suffix. | - |
@@ -25,7 +27,7 @@ This package reads no project file. The adapter (`storage/backends/sqlite/trace_
 
 | Module | Direction | Description |
 |--------|-----------|-------------|
-| `cli` | inbound | `agac traces` builds a `TraceQuery` and reads through `read_traces` |
+| `cli` | inbound | `agac traces` builds a `TraceQuery` and reads through `read_traces`; `--diff` and `--save-run` use `diff` and `saved_run` |
 | `storage.backends.sqlite` | inbound | `SQLiteTraceStore` implements `TraceStore`; `SQLiteBackend.trace_store()` hands it out |
 
 ## Notes

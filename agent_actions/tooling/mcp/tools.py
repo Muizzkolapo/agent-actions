@@ -198,7 +198,12 @@ def _first_records(output: str, args: dict[str, Any]) -> str:
 
 
 def _newest_traces(output: str, args: dict[str, Any]) -> str:
-    """The last `limit` traces of a JSON list stored oldest first."""
+    """The last `limit` traces of a JSON list stored oldest first.
+
+    A diff (one object) and the run list (newest first) are left whole.
+    """
+    if args.get("diff") or args.get("runs"):
+        return output
     return _some_records(output, args, newest=True, narrow=_TRACE_NARROWING)
 
 
@@ -501,6 +506,19 @@ TOOLS: tuple[Tool, ...] = (
                 **BOOLEAN,
                 "description": "List the runs that wrote traces, with their labels, instead",
             },
+            "diff": {
+                **STRINGS,
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Compare two runs of 'action' instead: each a run id, label, "
+                "'current' or 'previous'. The filters narrow the pairs",
+            },
+            "stat": {**BOOLEAN, "description": "With 'diff': only the summary"},
+            "all": {**BOOLEAN, "description": "With 'diff': the unchanged pairs too"},
+            "diff_context": {
+                **BOOLEAN,
+                "description": "With 'diff': compare the context of each prompt too",
+            },
             "min_length": {**LENGTH, "description": "Answer at least this many characters"},
             "max_length": {**LENGTH, "description": "Answer at most this many characters"},
             "min_prompt_length": {**LENGTH, "description": "Prompt at least this long"},
@@ -530,6 +548,10 @@ TOOLS: tuple[Tool, ...] = (
             *_switch("empty", args.get("empty")),
             *_switch("unanswered", args.get("unanswered")),
             *_switch("runs", args.get("runs")),
+            *(["--diff", *args["diff"]] if args.get("diff") else []),
+            *_switch("stat", args.get("stat")),
+            *_switch("all", args.get("all")),
+            *_switch("diff-context", args.get("diff_context")),
             "--json",
         ],
         shape=_newest_traces,
@@ -644,6 +666,12 @@ def check_arguments(tool: Tool, args: dict[str, Any]) -> None:
             raise ToolRefused(f"{tool.name}: '{name}' must be one of {', '.join(allowed)}")
         if least is not None and value < least:
             raise ToolRefused(f"{tool.name}: '{name}' must be {least} or more")
+        items = (tool.properties[name].get("minItems"), tool.properties[name].get("maxItems"))
+        if wanted == "array" and items != (None, None):
+            low, high = items
+            if (low is not None and len(value) < low) or (high is not None and len(value) > high):
+                count = low if low == high else f"{low} to {high}"
+                raise ToolRefused(f"{tool.name}: '{name}' takes {count} items")
         if name == "records" and any(
             not item.strip() or item.lstrip().startswith("#") or "\n" in item or "\r" in item
             for item in value

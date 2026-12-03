@@ -98,3 +98,34 @@ def test_the_sandbox_run_reports_every_rule_for_every_model_and_picks_a_winner(p
     )
     assert len(winners) == 3
     assert set(winners) <= MODELS
+
+
+def test_step_8_diffs_a_prompt_change_across_two_runs(project):
+    _ok(run_agac(project, "run", "-a", WORKFLOW, "--sandbox", "--label", "baseline"))
+    prompts = project / "prompt_store" / "eval.md"
+    old = "Answer the question from the source text only."
+    prompts.write_text(prompts.read_text().replace(old, "Answer from the source text only."))
+    _ok(run_agac(project, "run", "-a", WORKFLOW, "--sandbox", "--rerun", "write_answer_2"))
+
+    report = json.loads(
+        _ok(
+            run_agac(
+                project,
+                "traces",
+                "-w",
+                WORKFLOW,
+                "--sandbox",
+                "-A",
+                "write_answer_2",
+                "--diff",
+                "previous",
+                "current",
+                "--json",
+            )
+        )
+    )
+
+    assert report["a"]["label"] == "baseline"
+    assert report["summary"]["pairs"] == report["summary"]["prompt_changed"] == 3
+    for pair in report["pairs"]:
+        assert f"-{old} If the text does not answer it, say so." in pair["prompt_diff"]

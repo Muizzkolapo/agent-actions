@@ -7,7 +7,9 @@ cli/traces.py ─────────────┐          (option parsin
 tooling/mcp (traces tool) ─┤ runs agac traces
                            ▼
 traces/query.py   TraceQuery           (what to read: plain data)
-traces/store.py   TraceStore, read_traces
+traces/store.py   TraceStore, read_traces, resolve_run
+traces/diff.py    compare, summarize   (two runs of one action, on plain traces)
+traces/saved_run.py  save_run, load_run (one run in a versioned file)
                            ▲ implements
 storage/backends/sqlite/trace_store.py   SQLiteTraceStore (SQL, decompression),
                                          handed out by SQLiteBackend.trace_store()
