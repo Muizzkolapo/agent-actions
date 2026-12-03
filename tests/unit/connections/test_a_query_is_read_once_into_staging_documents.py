@@ -368,3 +368,66 @@ def test_a_not_a_number_from_the_database_is_staged_as_strict_json(tmp_path: Pat
     assert json.loads(text, parse_constant=lambda name: pytest.fail(f"non-JSON {name}")) == [
         {"id": 1, "score": None}
     ]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # Read with backslash escapes (MySQL, BigQuery), the literal ends at the last quote;
+        # read without (standard SQL), it ends after the backslash and a DROP follows.
+        "SELECT id FROM topics WHERE topic = 'a\\' ; DROP TABLE topics; -- '",
+        "SELECT id FROM topics WHERE topic = 'a\\'' ; DROP TABLE topics; -- '",
+        "SELECT setval('topic_seq', 1)",
+        "SELECT nextval('topic_seq')",
+    ],
+)
+def test_a_statement_hidden_by_either_way_of_quoting_or_a_sequence_change_is_refused(project, sql):
+    with pytest.raises(ConfigurationError, match="more than one|only reads"):
+        _resolve(project, sql=sql)
+
+
+def test_two_different_queries_are_read_at_the_same_time(tmp_path: Path):
+    import threading
+
+    both_reading = threading.Barrier(2, timeout=5)
+
+    class _Waits(SqliteConnector):
+        def read(self, query):
+            both_reading.wait()  # a lock held across both reads would break the barrier
+            yield from super().read(query)
+
+    with sqlite3.connect(tmp_path / "w.db") as raw:
+        raw.execute("CREATE TABLE t (id INTEGER)")
+        raw.execute("INSERT INTO t VALUES (1)")
+    errors: list[BaseException] = []
+
+    def snapshot(name: str, sql: str) -> None:
+        try:
+            snapshot_query(_Waits(tmp_path / "w.db"), sql, tmp_path / name / name / "data")
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=snapshot, args=("one", "SELECT id FROM t")),
+        threading.Thread(target=snapshot, args=("two", "SELECT id AS n FROM t")),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("data_source", "misplaced"),
+    [
+        ({"type": "staging", "sql": "SELECT 1", "connection": "warehouse"}, "connection, sql"),
+        ({"type": "local", "folder": "in", "files": 2}, "files"),
+        ({**SOURCE, "file_type": ["csv"]}, "file_type"),
+        ({**SOURCE, "folder": "in"}, "folder"),
+    ],
+)
+def test_a_setting_the_source_s_type_does_not_use_is_refused(project, data_source, misplaced):
+    with pytest.raises((ValidationError, ConfigurationError), match=f"does not use {misplaced}"):
+        resolve_start_node_data_source(project / "agent_io", data_source, "first")

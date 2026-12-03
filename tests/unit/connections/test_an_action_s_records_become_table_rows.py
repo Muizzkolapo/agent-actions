@@ -283,3 +283,13 @@ def test_a_key_holding_a_boolean_or_a_fraction_is_refused_before_anything_is_wri
     with pytest.raises(ConfigurationError, match="key column vip of grades holds"):
         write_output(store, _output(mode=mode, key=["vip"]), connector)
     assert list(connector.read("SELECT name FROM sqlite_master WHERE name = 'grades'")) == []
+
+
+@pytest.mark.parametrize("state", ["failed", "guard_skipped"])
+def test_a_replace_keeps_its_table_when_every_record_went_unanswered(connector, state):
+    write_output(_Stored([_record("g1", {"score": 4})]), _output(), connector)
+
+    unanswered = _Stored([_record("g1", None, state=state), _record("g2", None, state=state)])
+    assert write_output(unanswered, _output(mode=WriteMode.REPLACE), connector) == 0
+
+    assert _held(connector) == [{"source_guid": "g1", "score": 4}]

@@ -296,3 +296,53 @@ def test_bigquery_writes_a_large_merge_in_one_load_job_and_few_deletes(
     assert len(driver.loaded) == 1
     assert len(driver.loaded[0][1]) == 12_000
     assert len([s for s in driver.statements if s.startswith("DELETE")]) == 2
+
+
+def test_a_relative_snowflake_key_file_is_the_project_s_wherever_agac_runs(
+    driver, tmp_path, monkeypatch
+):
+    (tmp_path / "agent_actions.yml").write_text(
+        "connections:\n  warehouse:\n    type: snowflake\n    account: acme\n    user: loader\n"
+        "    private_key_file: keys/sf.p8\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path.parent)
+
+    with open_connection("warehouse", tmp_path) as connector:
+        connector.check()
+
+    assert driver.connected_with["private_key_file"] == str(tmp_path / "keys" / "sf.p8")
+
+
+@pytest.mark.parametrize(
+    "probe_error",
+    [
+        'schema "out" does not exist',
+        "Database 'ANALYTICS' does not exist",
+        "Access denied for user 'loader' to database 'out'",
+    ],
+)
+def test_a_schema_or_database_that_cannot_be_reached_is_not_taken_as_a_missing_table(
+    probe_error, driver, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(_Cursor, "probe_error", probe_error)
+
+    with _open("redshift", tmp_path, monkeypatch) as connector:
+        with pytest.raises(ConfigurationError, match="Cannot read table labels"):
+            connector.write("labels", COLUMNS, [], mode=WriteMode.REPLACE)
+
+    assert not any(statement.startswith(("CREATE", "DELETE")) for statement in driver.statements)
+
+
+def test_snowflake_s_absent_or_not_authorized_is_created_with_a_warning(
+    driver, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(
+        _Cursor, "probe_error", "Object 'OUT.LABELS' does not exist or not authorized."
+    )
+
+    with _open("snowflake", tmp_path, monkeypatch) as connector:
+        connector.write("out.labels", COLUMNS, [(1, "a")], mode=WriteMode.REPLACE)
+
+    assert any(statement.startswith("CREATE TABLE") for statement in driver.statements)
+    assert "grant the role SELECT and INSERT" in caplog.text

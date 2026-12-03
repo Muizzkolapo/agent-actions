@@ -308,3 +308,21 @@ def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
     assert "No connection named 'warehose'" in output, output
     assert "Cleared" not in output, output
     assert not list((project / IO / "store").rglob("*manifest*")), output
+
+
+def test_a_run_answering_a_sample_does_not_write_its_outputs(project):
+    output = _agac(project, "run", "--record-limit", "1")
+
+    assert "Outputs not written: this run answered a sample (--record-limit)" in output, output
+    assert f"agac export -w {WORKFLOW}" in output, output
+    tables = {name for (name,) in _sql(project, "SELECT name FROM sqlite_master")}
+    assert "published" not in tables and "flagged" not in tables
+
+
+def test_refresh_input_says_so_when_the_workflow_reads_no_database(tmp_path: Path):
+    project = tmp_path / WORKFLOW
+    shutil.copytree(EXAMPLE, project)
+
+    output = _agac(project, "run", "--refresh-input")
+
+    assert "reads no database" in output and "nothing is refreshed" in output, output

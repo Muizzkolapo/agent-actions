@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from agent_actions.config.defaults import ApiDefaults
 from agent_actions.errors import ConfigurationError, FileSystemError
@@ -68,6 +68,23 @@ class DataSourceConfig(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _refuse_a_setting_of_another_type(self) -> DataSourceConfig:
+        """Refuse a setting this type ignores, as a forgotten ``type: database`` would."""
+        database_only = {"sql", "connection", "files"}
+        if self.type == DataSourceType.DATABASE:
+            misplaced = sorted(self.model_fields_set - database_only - {"type"})
+            belongs = "a local, staging or api source"
+        else:
+            misplaced = sorted(self.model_fields_set & database_only)
+            belongs = "type: database"
+        if misplaced:
+            raise ValueError(
+                f"a data_source of type {self.type.value} does not use "
+                f"{', '.join(misplaced)}, which belong to {belongs}"
+            )
+        return self
 
 
 logger = logging.getLogger(__name__)
@@ -362,6 +379,11 @@ def _resolve_database(
     with open_connection(config.connection, root, read_only=True) as connector:
         snapshot_query(connector, config.sql, snapshot_dir, config.files)
     return DataSourceResolutionResult(directories=[snapshot_dir])
+
+
+def is_database_data_source(data_source: Any) -> bool:
+    """Whether *data_source* reads a database query, the only kind --refresh-input reads again."""
+    return bool(data_source) and _parse_data_source(data_source).type == DataSourceType.DATABASE
 
 
 def is_api_data_source(data_source: Any) -> bool:

@@ -110,11 +110,31 @@ def _stored_records(backend: StorageBackend, action: str) -> Iterator[dict[str, 
 
 
 def write_output(backend: StorageBackend, output: OutputConfig, connector: Connector) -> int:
-    """Write the records *backend* holds for one output and return the row count."""
-    columns, rows = output_table(
-        _stored_records(backend, output.action), output.action, output.carry
-    )
+    """Write the records *backend* holds for one output and return the row count.
+
+    A replace with no answered row empties its table only when the action holds no
+    record at all: records that all failed or were skipped leave the table as it was,
+    so an outage does not wipe the last good results.
+    """
+    stored = 0
+
+    def counted() -> Iterator[dict[str, Any]]:
+        nonlocal stored
+        for record in _stored_records(backend, output.action):
+            stored += 1
+            yield record
+
+    columns, rows = output_table(counted(), output.action, output.carry)
     if not rows and output.mode is not WriteMode.REPLACE:
+        return 0
+    if not rows and stored:
+        logger.warning(
+            "Kept %s as it was: %s answered none of its %d records, and a replace "
+            "would have emptied it",
+            output.table,
+            output.action,
+            stored,
+        )
         return 0
     if output.mode is not WriteMode.REPLACE:
         rows = _one_row_per_key(columns, rows, output)

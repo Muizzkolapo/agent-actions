@@ -31,18 +31,47 @@ _LEADING_NOISE = re.compile(r"^(\s+|--[^\n]*(\n|$)|/\*.*?\*/|\()+", re.DOTALL)
 _QUOTED_OR_COMMENT = re.compile(
     r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|--[^\n]*|/\*.*?\*/", re.DOTALL
 )
+# The same where a backslash escapes a quote (MySQL, BigQuery, Databricks). A query is
+# read both ways, since which one applies depends on the database and its settings.
+_QUOTED_OR_COMMENT_ESCAPED = re.compile(
+    r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|`[^`]*`|--[^\n]*|/\*.*?\*/",
+    re.DOTALL,
+)
 # A read starting with SELECT or WITH can still write: WITH x AS (DELETE ...) SELECT,
 # SELECT ... INTO, SELECT ... FOR UPDATE.
 _WRITING_WORD = re.compile(
     r"\b(insert|update|delete|merge|upsert|drop|create|alter|truncate|grant|revoke|"
-    r"copy|call|exec|execute|into|vacuum|attach|detach|pragma)\b",
+    r"copy|call|exec|execute|into|vacuum|attach|detach|pragma|setval|nextval)\b",
     re.IGNORECASE,
 )
 
 # Start nodes run in threads and may share one source, whose rows they then share.
-_SNAPSHOT_LOCK = threading.Lock()
+# _STATE_LOCK guards the refresh bookkeeping and the table of query locks, held only
+# briefly. A read holds its query's lock, so one query is read once at a time while
+# other queries read in parallel.
+_STATE_LOCK = threading.Lock()
+_QUERY_LOCKS: dict[str, threading.Lock] = {}
 _refresh_requested = False
 _refreshed: set[Path] = set()
+
+
+def _query_lock(snapshot_dir: Path) -> threading.Lock:
+    """The lock of the query *snapshot_dir* holds, shared by every action reading it."""
+    with _STATE_LOCK:
+        return _QUERY_LOCKS.setdefault(snapshot_dir.parent.name, threading.Lock())
+
+
+def _is_current(snapshot_dir: Path) -> bool:
+    """Whether *snapshot_dir* exists and no refresh still asks for it to be read."""
+    with _STATE_LOCK:
+        if not snapshot_dir.exists():
+            return False
+        return not (_refresh_requested and snapshot_dir not in _refreshed)
+
+
+def _mark_read(snapshot_dir: Path) -> None:
+    with _STATE_LOCK:
+        _refreshed.add(snapshot_dir)
 
 
 def snapshot_fingerprint(
@@ -66,7 +95,7 @@ def snapshot_directory(agent_folder: Path, action: str, fingerprint: str) -> Pat
 def request_refresh() -> None:
     """Have each snapshot this process resolves next read its query again, once."""
     global _refresh_requested
-    with _SNAPSHOT_LOCK:
+    with _STATE_LOCK:
         _refresh_requested = True
         _refreshed.clear()
 
@@ -74,7 +103,7 @@ def request_refresh() -> None:
 def forget_refresh_request() -> None:
     """Undo :func:`request_refresh`; for a process that runs more than one command."""
     global _refresh_requested
-    with _SNAPSHOT_LOCK:
+    with _STATE_LOCK:
         _refresh_requested = False
         _refreshed.clear()
 
@@ -82,12 +111,16 @@ def forget_refresh_request() -> None:
 def refuse_a_statement_that_writes(query: str) -> None:
     """Refuse a source query that is not one read, before it can reach the database.
 
-    Redshift, Snowflake, BigQuery and Databricks open no read-only session, so on
-    those this check is what keeps a source from writing; give the connection a
-    role that can only read as well.
+    It catches the common ways a query writes, not every one: a function that writes
+    (a user-defined one, say) is not seen. Redshift, Snowflake, BigQuery and
+    Databricks open no read-only session, so give those connections a role that
+    can only read.
     """
     stripped = _LEADING_NOISE.sub("", query, count=1)
-    if ";" in _QUOTED_OR_COMMENT.sub(" ", query).strip().rstrip(";"):
+    bare = [
+        pattern.sub(" ", query) for pattern in (_QUOTED_OR_COMMENT, _QUOTED_OR_COMMENT_ESCAPED)
+    ]
+    if any(";" in text.strip().rstrip(";") for text in bare):
         # Only the first statement is checked here, and BigQuery, Snowflake, Redshift
         # and Databricks open no read-only session, so a second one would run.
         raise ConfigurationError(
@@ -102,7 +135,7 @@ def refuse_a_statement_that_writes(query: str) -> None:
             f"SELECT); it starts with {first!r}",
             context={"sql": query},
         )
-    writing = _WRITING_WORD.search(_QUOTED_OR_COMMENT.sub(" ", stripped))
+    writing = next(filter(None, (_WRITING_WORD.search(text) for text in bare)), None)
     if writing:
         raise ConfigurationError(
             f"A database data source's sql must be a SELECT that only reads; it holds "
@@ -114,10 +147,7 @@ def refuse_a_statement_that_writes(query: str) -> None:
 
 def snapshot_needs_reading(snapshot_dir: Path) -> bool:
     """Whether *snapshot_dir* must be read: it does not exist, or a refresh asked for it."""
-    with _SNAPSHOT_LOCK:
-        if not snapshot_dir.exists():
-            return True
-        return _refresh_requested and snapshot_dir not in _refreshed
+    return not _is_current(snapshot_dir)
 
 
 def replaces_a_snapshot(snapshot_dir: Path) -> bool:
@@ -148,8 +178,8 @@ def snapshot_query(
     again, so both see the same rows.
     """
     refuse_a_statement_that_writes(query)
-    with _SNAPSHOT_LOCK:
-        if snapshot_dir.exists() and not (_refresh_requested and snapshot_dir not in _refreshed):
+    with _query_lock(snapshot_dir):
+        if _is_current(snapshot_dir):
             return 0
         if _take_shared_snapshot(snapshot_dir):
             return 0
@@ -162,7 +192,7 @@ def snapshot_query(
             shutil.rmtree(partial, ignore_errors=True)
             raise
         _swap_in(partial, snapshot_dir)
-        _refreshed.add(snapshot_dir)
+        _mark_read(snapshot_dir)
         _remove_other_snapshots(snapshot_dir)
     logger.info("Read %d rows into %s", total, snapshot_dir)
     return total
@@ -170,7 +200,7 @@ def snapshot_query(
 
 def take_shared_snapshot(snapshot_dir: Path) -> bool:
     """Fill *snapshot_dir* from another start action's current snapshot of the same query."""
-    with _SNAPSHOT_LOCK:
+    with _query_lock(snapshot_dir):
         return _take_shared_snapshot(snapshot_dir)
 
 
@@ -186,7 +216,7 @@ def _take_shared_snapshot(snapshot_dir: Path) -> bool:
         shutil.rmtree(partial, ignore_errors=True)
         raise
     _swap_in(partial, snapshot_dir)
-    _refreshed.add(snapshot_dir)
+    _mark_read(snapshot_dir)
     _remove_other_snapshots(snapshot_dir)
     logger.info("Shared the snapshot %s with %s, without reading again", shared, snapshot_dir)
     return True
@@ -196,7 +226,7 @@ def _same_snapshot_of_another_action(snapshot_dir: Path) -> Path | None:
     """Another start action's snapshot of the same query, current for this run, or None.
 
     Start actions reading one query share its rows, so each sees the same input and
-    the database is asked once. Called holding the snapshot lock.
+    the database is asked once. Called holding the query's lock.
     """
     fingerprint = snapshot_dir.parent.name
     actions_dir = snapshot_dir.parent.parent.parent
@@ -204,9 +234,7 @@ def _same_snapshot_of_another_action(snapshot_dir: Path) -> Path | None:
         return None
     for action_dir in sorted(actions_dir.iterdir()):
         candidate = action_dir / fingerprint / snapshot_dir.name
-        if candidate == snapshot_dir or not candidate.is_dir():
-            continue
-        if not _refresh_requested or candidate in _refreshed:
+        if candidate != snapshot_dir and _is_current(candidate):
             return candidate
     return None
 

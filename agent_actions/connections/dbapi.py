@@ -32,6 +32,19 @@ _MISSING_TABLE = (
     "not found: table",  # bigquery
     "table_or_view_not_found",  # databricks
 )
+# A missing schema or database, or a right the role lacks, also says "does not exist"
+# or "not found": the table is not absent, it cannot be reached.
+_NOT_A_MISSING_TABLE = (
+    'schema "',
+    "schema '",
+    'database "',
+    "database '",
+    "permission denied",
+    "access denied",
+    "insufficient privileges",
+)
+# Snowflake says this both for a table that is absent and for one the role may not read.
+_ABSENT_OR_NOT_AUTHORIZED = "does not exist or not authorized"
 _WRITE_BATCH = 500
 
 _STANDARD_TYPES: Mapping[ColumnType, str] = {
@@ -410,6 +423,15 @@ class DbApiConnector(Connector):
     def _is_missing_table(self, error: Exception) -> bool:
         """Whether *error* says the table does not exist, and nothing worse."""
         message = str(error).lower()
+        if any(words in message for words in _NOT_A_MISSING_TABLE):
+            return False
+        if _ABSENT_OR_NOT_AUTHORIZED in message:
+            logger.warning(
+                "The database says the table does not exist or the role may not read it; "
+                "taking it as absent and creating it. If it exists, grant the role SELECT "
+                "and INSERT on it: %s",
+                error,
+            )
         return any(words in message for words in _MISSING_TABLE)
 
     @staticmethod
