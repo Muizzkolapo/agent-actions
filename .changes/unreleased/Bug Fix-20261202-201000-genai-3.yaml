@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "agac supports google-genai 3. That version sends its requests through httpx2, and agac did not take httpx2's errors for network errors: a Gemini request whose connection failed was not retried, and a Gemini batch status check that lost its connection failed the action. Both are retried again. The online Gemini client now asks for the v1beta API, which google-genai 1.x and 2.x called by default, so a request reaches the same API on google-genai 3, whose default is v1. The request log lines of httpx2 are kept from the console, as those of httpx are."
-time: 2026-12-02T20:10:00Z

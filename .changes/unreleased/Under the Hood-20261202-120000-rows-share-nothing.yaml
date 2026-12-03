@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "A read of an action's stored output hands back each row as its own copy. Rows rebuilt from the same upstream content shared their nested values, so an edit to one row could change another; agac gives each row its own identity today, so no run reached this. The copy is also faster for large files, because it no longer tracks every object of the whole file at once."
-time: 2026-12-02T12:00:00Z
