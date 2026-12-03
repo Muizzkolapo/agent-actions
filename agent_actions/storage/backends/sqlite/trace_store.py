@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
-from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery
+from agent_actions.traces.query import ALL_RUNS, TraceQuery
 from agent_actions.traces.store import UnknownRunError
 
 if TYPE_CHECKING:
@@ -14,25 +14,18 @@ if TYPE_CHECKING:
 _BATCH = 256
 _RUNS_LISTED = 10
 
-# For each record (its source_guid, or its record_id when it has none), the run of its
-# newest trace. A trace is current when it belongs to that run.
-_CURRENT_IDS = """
-    SELECT id FROM (
-        SELECT id, run_id,
-               FIRST_VALUE(run_id) OVER (
-                   PARTITION BY action_name, COALESCE(source_guid, record_id)
-                   ORDER BY id DESC
-               ) AS newest_run
-        FROM prompt_trace {where}
-    ) WHERE run_id IS newest_run
-"""
+
+def _as_written(identifier: str) -> str:
+    """An action name or record id as ``write_prompt_trace`` stores it."""
+    return identifier.strip().replace("\\", "/")
 
 
 class SQLiteTraceStore:
-    """Reads ``prompt_trace`` for the trace engines; it never writes.
+    """Reads ``prompt_trace`` for the trace engine; it never writes.
 
     The text is stored zlib-compressed, so SQL cannot search it: this adapter has no
-    ``TEXT_SEARCH`` and the port applies ``--grep`` after decompression.
+    ``TEXT_SEARCH``, and the port applies ``--grep`` and the answer filters after
+    decompression.
     """
 
     capabilities: frozenset[str] = frozenset()
@@ -41,7 +34,7 @@ class SQLiteTraceStore:
         self._backend = backend
 
     def runs(self, action: str | None) -> list[str]:
-        where, params = ("WHERE action_name = ?", [action]) if action else ("", [])
+        where, params = ("WHERE action_name = ?", [_as_written(action)]) if action else ("", [])
         sql = (
             f"SELECT run_id FROM prompt_trace {where} "  # nosec B608  # only a fixed clause
             "GROUP BY run_id ORDER BY MAX(id) DESC"
@@ -52,7 +45,9 @@ class SQLiteTraceStore:
 
     def traces(self, query: TraceQuery) -> Iterator[dict[str, Any]]:
         clauses, params = self._filters(query)
-        clauses.extend(self._run_clause(query, params))
+        if query.run != ALL_RUNS:
+            clauses.append("run_id = ?")
+            params.append(self._resolve_run(query.run.strip()))
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = (
             f"SELECT {self._backend._TRACE_SELECT_LIST} FROM prompt_trace "  # nosec B608
@@ -65,16 +60,17 @@ class SQLiteTraceStore:
         params: list[Any] = []
         if query.action is not None:
             clauses.append("action_name = ?")
-            params.append(query.action)
+            params.append(_as_written(query.action))
         if query.record is not None:
+            # source_guid is stored as given; record_id as the writer normalized it.
             clauses.append("(record_id = ? OR source_guid = ?)")
-            params += [query.record, query.record]
+            params += [_as_written(query.record), query.record.strip()]
         if query.vendor is not None:
             clauses.append("LOWER(model_vendor) = LOWER(?)")
-            params.append(query.vendor)
+            params.append(query.vendor.strip())
         if query.model is not None:
             clauses.append("LOWER(model_name) = LOWER(?)")
-            params.append(query.model)
+            params.append(query.model.strip())
         if query.run_mode is not None:
             clauses.append("run_mode = ?")
             params.append(query.run_mode)
@@ -90,27 +86,20 @@ class SQLiteTraceStore:
                 params.append(high)
         return clauses, params
 
-    def _run_clause(self, query: TraceQuery, params: list[Any]) -> list[str]:
-        if query.run == ALL_RUNS:
-            return []
-        if query.run == CURRENT_RUN:
-            scope, scope_params = (
-                ("WHERE action_name = ?", [query.action]) if query.action else ("", [])
-            )
-            params.extend(scope_params)
-            return [f"id IN ({_CURRENT_IDS.format(where=scope)})"]
-        params.append(self._resolve_run(query.run, query.action))
-        return ["run_id = ?"]
+    def _resolve_run(self, run: str) -> str:
+        """A run id, or the one run whose id ends with ``run``.
 
-    def _resolve_run(self, run: str, action: str | None) -> str:
-        """A run id, or the one run whose id ends with ``run`` (its 8-character suffix)."""
-        runs = self.runs(action)
+        Runs belong to the whole workflow, so an action filter never makes a run unknown.
+        """
+        runs = self.runs(None)
         if run in runs:
             return run
         matches = [known for known in runs if known.endswith(run)]
         if len(matches) == 1:
             return matches[0]
-        raise UnknownRunError(run, runs[:_RUNS_LISTED], ambiguous=len(matches) > 1)
+        if matches:
+            raise UnknownRunError(run, matches[:_RUNS_LISTED], ambiguous=True)
+        raise UnknownRunError(run, runs[:_RUNS_LISTED])
 
     def _stream(self, sql: str, params: list[Any]) -> Iterator[dict[str, Any]]:
         backend = self._backend

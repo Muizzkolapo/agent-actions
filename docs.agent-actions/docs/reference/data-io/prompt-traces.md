@@ -129,7 +129,7 @@ In JSON view, the trace is a nested `_trace` field on each record:
 The store keeps the prompt, context and response text in compressed form. Read them with `agac traces`:
 
 ```bash
-# Every trace of an action, as plain text
+# Every trace of an action, as plain text, in every run that the store keeps
 agac traces -w <workflow> -A classify_issue
 
 # One record's traces (its target_id, or its parent_target_id if an expansion produced it)
@@ -139,10 +139,10 @@ agac traces -w <workflow> -A classify_issue --record <target_id>
 agac traces -w <workflow> -A classify_issue --json
 
 # The empty answers of every action, one line each
-agac traces -w <workflow> --max-length 0 --list
+agac traces -w <workflow> --empty --list
 ```
 
-By default the command shows, for each record, the traces of the newest run that answered it. `--run all` shows the traces of every run that the store keeps. For all the filters, see [traces Command](../cli/traces.md).
+The command reads every run that the store keeps. `--run <run id>` reads one run. For all the filters, see [traces Command](../cli/traces.md).
 
 ## Querying Trace Metadata
 

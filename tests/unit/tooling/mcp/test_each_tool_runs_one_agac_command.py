@@ -187,6 +187,30 @@ def test_a_trace_filter_out_of_its_range_is_refused(args, said):
         check_arguments(TOOLS["traces"], args)
 
 
+def test_trace_switches_and_grep_places_reach_the_command():
+    argv = _argv(
+        "traces",
+        workflow="wf",
+        empty=True,
+        unanswered=False,
+        grep="x",
+        grep_in=["response", "context"],
+        min_prompt_length=5,
+    )
+
+    assert argv == [
+        "traces",
+        "--workflow=wf",
+        "--sandbox",
+        "--min-prompt-length=5",
+        "--grep=x",
+        "--grep-in=response",
+        "--grep-in=context",
+        "--empty",
+        "--json",
+    ]
+
+
 def test_a_zero_length_reaches_the_command():
     check_arguments(TOOLS["traces"], {"workflow": "wf", "max_length": 0})
 
@@ -446,6 +470,8 @@ def test_traces_keep_the_newest_when_they_are_cut(ran, tmp_path):
 
     assert "5 records in all; the last 2 (newest) are shown" in outcome.text
     assert '"r3"' in outcome.text and '"r4"' in outcome.text and '"r0"' not in outcome.text
+    assert "narrow with 'action', 'record', 'vendor', 'model', 'run', 'empty'" in outcome.text
+    assert "source_guid" not in outcome.text
 
 
 def test_one_action_is_inspected_with_its_name_after_the_options_end():

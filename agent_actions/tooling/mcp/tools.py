@@ -40,7 +40,7 @@ EXIT_MEANINGS = {
 STRING = {"type": "string"}
 BOOLEAN = {"type": "boolean"}
 INTEGER = {"type": "integer", "minimum": 1}
-LENGTH = {"type": "integer", "minimum": 0}
+LENGTH = {"type": "integer", "minimum": 0, "maximum": 2**63 - 1}
 STRINGS = {"type": "array", "items": {"type": "string"}}
 
 WORKFLOW = {**STRING, "description": "The workflow name: its config file name, no extension"}
@@ -191,12 +191,18 @@ def _first_records(output: str, args: dict[str, Any]) -> str:
     return _some_records(output, args, newest=False)
 
 
-def _newest_records(output: str, args: dict[str, Any]) -> str:
-    """The last `limit` items of a JSON list stored oldest first, such as traces."""
-    return _some_records(output, args, newest=True)
+def _newest_traces(output: str, args: dict[str, Any]) -> str:
+    """The last `limit` traces of a JSON list stored oldest first."""
+    return _some_records(output, args, newest=True, narrow=_TRACE_NARROWING)
 
 
-def _some_records(output: str, args: dict[str, Any], *, newest: bool) -> str:
+_RECORD_NARROWING = "'action', 'source_guid', 'record' or 'field'"
+_TRACE_NARROWING = "'action', 'record', 'vendor', 'model', 'run', 'empty' or 'grep'"
+
+
+def _some_records(
+    output: str, args: dict[str, Any], *, newest: bool, narrow: str = _RECORD_NARROWING
+) -> str:
     limit = args.get("limit") or DEFAULT_RECORD_LIMIT
     offset = args.get("offset") or 0
     start = output.find("[")
@@ -222,7 +228,7 @@ def _some_records(output: str, args: dict[str, Any], *, newest: bool) -> str:
     return (
         f"{len(records)} records in all; {which} are shown. "
         + ("Raise 'limit'" if newest else "Page with 'offset', raise 'limit'")
-        + ", or narrow with 'action', 'source_guid', 'record' or 'field'.\n"
+        + f", or narrow with {narrow}.\n"
         + json.dumps(kept, indent=1, ensure_ascii=False)
     )
 
@@ -236,6 +242,8 @@ _TRACE_FILTERS = (
     "run",
     "min_length",
     "max_length",
+    "min_prompt_length",
+    "max_prompt_length",
     "grep",
 )
 
@@ -461,9 +469,8 @@ TOOLS: tuple[Tool, ...] = (
         description=(
             "The prompt, the context and the response each record was run with, as JSON "
             "(`agac traces`), newest last; a cut keeps the newest. Use it to see why an "
-            "answer is what it is. Give 'action', or a filter such as 'vendor' or "
-            "'max_length' (0 finds the empty answers). Reads the newest run of each record "
-            "unless 'run' says otherwise; no match is an error."
+            "answer is what it is. Give 'action', or a filter such as 'vendor' or 'empty'. "
+            "No match returns an empty list."
         ),
         properties={
             "workflow": WORKFLOW,
@@ -479,12 +486,20 @@ TOOLS: tuple[Tool, ...] = (
             },
             "run": {
                 **STRING,
-                "description": "A run id (or its last 8 characters), 'current' (the "
-                "default) or 'all'",
+                "description": "Only this run: its id or its last characters (default: all)",
             },
             "min_length": {**LENGTH, "description": "Answer at least this many characters"},
             "max_length": {**LENGTH, "description": "Answer at most this many characters"},
+            "min_prompt_length": {**LENGTH, "description": "Prompt at least this long"},
+            "max_prompt_length": {**LENGTH, "description": "Prompt at most this long"},
             "grep": {**STRING, "description": "Only traces whose text holds this (any case)"},
+            "grep_in": {
+                **STRINGS,
+                "description": "Where 'grep' looks: any of prompt, context, response "
+                "(default: all three)",
+            },
+            "empty": {**BOOLEAN, "description": "Only answers with no words in them"},
+            "unanswered": {**BOOLEAN, "description": "Only calls with no response recorded"},
             "limit": {
                 **INTEGER,
                 "description": f"How many traces to return (default {DEFAULT_RECORD_LIMIT})",
@@ -498,9 +513,12 @@ TOOLS: tuple[Tool, ...] = (
                 for name in _TRACE_FILTERS
                 for flag in _flag(name.replace("_", "-"), args.get(name))
             ),
+            *(flag for where in args.get("grep_in") or [] for flag in _flag("grep-in", where)),
+            *_switch("empty", args.get("empty")),
+            *_switch("unanswered", args.get("unanswered")),
             "--json",
         ],
-        shape=_newest_records,
+        shape=_newest_traces,
     ),
     Tool(
         name="usage",

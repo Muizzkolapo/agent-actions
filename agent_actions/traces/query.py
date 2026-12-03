@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-CURRENT_RUN = "current"
 ALL_RUNS = "all"
 
 # Where --grep looks: the option word, then the trace field it names.
@@ -15,13 +16,53 @@ GREP_FIELDS: dict[str, str] = {
     "response": "response_text",
 }
 
+UNANSWERED = "unanswered"
+EMPTY = "empty"
+ANSWERED = "answered"
+
+
+def _strings(value: Any) -> Iterator[str]:
+    """Every scalar inside a decoded JSON value, as text; keys are left out."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+    elif value is not None:
+        yield value if isinstance(value, str) else json.dumps(value)
+
+
+def _decoded(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def searchable_text(text: str | None) -> str:
+    """The words a reader sees in a stored field: JSON is decoded, its keys dropped."""
+    if not text:
+        return ""
+    value = _decoded(text)
+    return value if isinstance(value, str) else "\n".join(_strings(value))
+
+
+def answer_state(trace: dict[str, Any]) -> str:
+    """``unanswered`` (no response recorded), ``empty`` (a response with no words) or
+    ``answered``. Writers store the response as JSON, so ``[]`` and ``[{}]`` are empty."""
+    text = trace.get("response_text")
+    if text is None:
+        return UNANSWERED
+    return EMPTY if not searchable_text(text).strip() else ANSWERED
+
 
 @dataclass(frozen=True)
 class TraceQuery:
     """The traces to read. ``None`` means "any"; every given filter must hold.
 
-    ``run`` is a run id, ``all``, or ``current``: for each record, the traces of the
-    newest run that wrote one for it, every attempt included.
+    ``run`` is ``all`` or one run id (or a suffix that names one run). ``answer`` is
+    ``None``, ``empty`` or ``unanswered``.
     """
 
     action: str | None = None
@@ -29,17 +70,29 @@ class TraceQuery:
     vendor: str | None = None
     model: str | None = None
     run_mode: str | None = None
-    run: str = CURRENT_RUN
+    run: str = ALL_RUNS
     min_length: int | None = None
     max_length: int | None = None
     min_prompt_length: int | None = None
     max_prompt_length: int | None = None
     grep: str | None = None
     grep_in: tuple[str, ...] = field(default=tuple(GREP_FIELDS))
+    answer: str | None = None
 
     def problems(self) -> list[str]:
         """What makes this query contradict itself; empty when it can run."""
-        found = [] if self.run.strip() else ["--run needs a run id, 'current' or 'all'"]
+        found = []
+        for option, text in (
+            ("-A/--action", self.action),
+            ("--record", self.record),
+            ("--vendor", self.vendor),
+            ("--model", self.model),
+            ("--grep", self.grep),
+        ):
+            if text is not None and not text.strip():
+                found.append(f"{option} needs a value")
+        if not self.run.strip():
+            found.append("--run needs a run id or 'all'")
         for low, high, name in (
             (self.min_length, self.max_length, "length"),
             (self.min_prompt_length, self.max_prompt_length, "prompt-length"),
@@ -54,6 +107,8 @@ class TraceQuery:
             found.append(
                 f"--grep-in takes {', '.join(GREP_FIELDS)}; got {', '.join(sorted(unknown))}"
             )
+        if self.answer not in (None, EMPTY, UNANSWERED):
+            found.append(f"answer takes {EMPTY} or {UNANSWERED}; got {self.answer}")
         return found
 
     def has_filter(self) -> bool:
@@ -71,18 +126,22 @@ class TraceQuery:
                     self.min_prompt_length,
                     self.max_prompt_length,
                     self.grep,
+                    self.answer,
                 )
             )
-            or self.run != CURRENT_RUN
+            or self.run != ALL_RUNS
         )
 
-    def matches_text(self, trace: dict[str, Any]) -> bool:
-        """The plain-Python ``--grep``: the text in any searched field, without regard to case."""
+    def matches_content(self, trace: dict[str, Any]) -> bool:
+        """The filters that read the decoded text: ``--grep`` (any case) and the answer."""
+        if self.answer is not None and answer_state(trace) != self.answer:
+            return False
         if self.grep is None:
             return True
         needle = self.grep.casefold()
         return any(
-            needle in (trace.get(GREP_FIELDS[name]) or "").casefold() for name in self.grep_in
+            needle in searchable_text(trace.get(GREP_FIELDS[name])).casefold()
+            for name in self.grep_in
         )
 
     def describe(self) -> str:
@@ -101,6 +160,10 @@ class TraceQuery:
         ):
             if value is not None:
                 parts.append(f"{option} {value}")
-        if self.run != CURRENT_RUN:
+        if self.grep is not None and self.grep_in != tuple(GREP_FIELDS):
+            parts.extend(f"--grep-in {name}" for name in self.grep_in)
+        if self.answer is not None:
+            parts.append(f"--{self.answer}")
+        if self.run != ALL_RUNS:
             parts.append(f"--run {self.run}")
         return " ".join(parts)

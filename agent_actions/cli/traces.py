@@ -14,9 +14,15 @@ from agent_actions.cli.cli_decorators import (
 )
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
-from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
-from agent_actions.traces.query import CURRENT_RUN, GREP_FIELDS, TraceQuery
+from agent_actions.traces.query import (
+    ALL_RUNS,
+    EMPTY,
+    GREP_FIELDS,
+    UNANSWERED,
+    TraceQuery,
+    answer_state,
+)
 from agent_actions.traces.store import UnknownRunError, read_traces
 
 _SECTIONS = (
@@ -24,7 +30,8 @@ _SECTIONS = (
     ("CONTEXT", "llm_context"),
     ("RESPONSE", "response_text"),
 )
-_LENGTH = click.IntRange(min=0)
+# SQLite binds an INTEGER of at most 2**63 - 1.
+_LENGTH = click.IntRange(min=0, max=2**63 - 1)
 
 
 def _print_trace(trace: dict) -> None:
@@ -59,13 +66,15 @@ def _print_list(found: list[dict[str, Any]]) -> None:
             for i, (cell, width) in enumerate(zip(row, widths, strict=True))
         ]
         click.echo("  ".join(cells).rstrip())
-    empty = sum(1 for trace in found if not trace.get("response_length"))
+    states = [answer_state(trace) for trace in found]
     noun = "trace" if len(found) == 1 else "traces"
-    click.echo(f"{len(found)} {noun} ({empty} with an empty answer)")
+    click.echo(
+        f"{len(found)} {noun} ({states.count(EMPTY)} empty, {states.count(UNANSWERED)} unanswered)"
+    )
 
 
 def _no_match(query: TraceQuery, db_path: Path) -> str:
-    scope = f" for action '{query.action}'" if query.action else ""
+    scope = f" for action '{query.action}'" if query.action is not None else ""
     filters = query.describe()
     return f"No prompt traces{scope}{f' with {filters}' if filters else ''} in {db_path}"
 
@@ -89,17 +98,16 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
 )
 @click.option(
     "--run",
-    default=CURRENT_RUN,
+    default=ALL_RUNS,
     show_default=True,
-    help="A run id (or its last 8 characters), 'current' or 'all'. 'current': for each "
-    "record, every trace of the newest run that answered it",
+    help="Only this run: its id, or its last characters. 'all' reads every run",
 )
 @click.option("--min-length", type=_LENGTH, default=None, help="Answer at least this long")
 @click.option(
     "--max-length",
     type=_LENGTH,
     default=None,
-    help="Answer at most this long; --max-length 0 finds the empty answers",
+    help="Answer at most this long, in stored characters. For empty answers use --empty",
 )
 @click.option("--min-prompt-length", type=_LENGTH, default=None, help="Prompt at least this long")
 @click.option("--max-prompt-length", type=_LENGTH, default=None, help="Prompt at most this long")
@@ -110,7 +118,18 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
     multiple=True,
     help="Where --grep looks (repeatable). Default: prompt, context and response",
 )
+@click.option(
+    "--empty",
+    is_flag=True,
+    help='Only answers with no words in them, such as "", [] or [{}]',
+)
+@click.option(
+    "--unanswered",
+    is_flag=True,
+    help="Only calls with no response recorded: a batch still out, or a call that failed",
+)
 @click.option("--list", "as_list", is_flag=True, help="One line per trace instead of the text")
+@click.option("--count", "as_count", is_flag=True, help="Print only the number of traces")
 @click.option("--json", "as_json", is_flag=True, help="Print the traces as a JSON list")
 @handles_user_errors("traces")
 @requires_project
@@ -128,20 +147,24 @@ def traces(
     max_prompt_length: int | None,
     grep: str | None,
     grep_in: tuple[str, ...],
+    empty: bool,
+    unanswered: bool,
     as_list: bool,
+    as_count: bool,
     as_json: bool,
     project_root: Path | None = None,
 ) -> None:
     """Print the prompt, context and response an action's records were run with.
 
     Filters combine with AND. The store keeps this text compressed, so read it here
-    rather than with sqlite3. No match exits 1: when looking for bad answers, that is
-    the good result.
+    rather than with sqlite3. No match is a result, not an error: it exits 0.
     """
     if grep_in and grep is None:
         raise click.UsageError("--grep-in needs --grep")
-    if as_list and as_json:
-        raise click.UsageError("--list and --json cannot be used together")
+    if empty and unanswered:
+        raise click.UsageError("--empty and --unanswered cannot be used together")
+    if sum((as_list, as_json, as_count)) > 1:
+        raise click.UsageError("Give one of --list, --json and --count")
     query = TraceQuery(
         action=action,
         record=record_id,
@@ -155,12 +178,13 @@ def traces(
         max_prompt_length=max_prompt_length,
         grep=grep,
         grep_in=grep_in or tuple(GREP_FIELDS),
+        answer=EMPTY if empty else UNANSWERED if unanswered else None,
     )
     problems = query.problems()
     if problems:
         raise click.UsageError("; ".join(problems))
     if action is None and not query.has_filter():
-        raise click.UsageError("Give -A/--action, or a filter such as --vendor or --max-length")
+        raise click.UsageError("Give -A/--action, or a filter such as --vendor or --empty")
 
     workflow_name = Path(workflow).stem
     paths = ProjectPathsFactory.create_project_paths(
@@ -172,14 +196,18 @@ def traces(
 
     backend = SQLiteBackend.create_readonly(db_path)
     try:
-        found = list(read_traces(SQLiteTraceStore(backend), query))
+        found = list(read_traces(backend.trace_store(), query))
     except UnknownRunError as e:
         raise click.UsageError(str(e)) from None
     finally:
         backend.close()
 
-    if not found:
-        raise click.ClickException(_no_match(query, db_path))
+    if as_count:
+        click.echo(len(found))
+        return
+    if not found and not as_json:
+        click.echo(_no_match(query, db_path), err=True)
+        return
 
     if as_json:
         click.echo(json.dumps(found, indent=2, ensure_ascii=False))

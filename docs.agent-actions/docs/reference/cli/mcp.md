@@ -90,7 +90,7 @@ Each tool runs one `agac` command in the project. The assistant gets the output 
 | `workflow_status` | [`status`](./utilities#status) | The status of each action and of the last run |
 | `dispositions` | [`dispositions`](./dispositions) | What happened to each record at each action. With `record`, follow one record through the workflow and see the guard that stopped it |
 | `records` | [`records`](./records) | The records that an action stored, or the input of each failed record. `offset` pages through them |
-| `traces` | [`traces`](./traces) | The prompt, the context and the response of each record. It takes the filters of the command: `action`, `record`, `vendor`, `model`, `run_mode`, `run`, `min_length`, `max_length` and `grep`. It needs `action` or one of the filters. |
+| `traces` | [`traces`](./traces) | The prompt, the context and the response of each record. It takes the filters of the command: `action`, `record`, `vendor`, `model`, `run_mode`, `run`, `min_length`, `max_length`, `min_prompt_length`, `max_prompt_length`, `grep`, `grep_in`, `empty` and `unanswered`. It needs `action` or one of the filters. No match returns an empty list. |
 | `usage` | [`usage`](./usage) | The model calls and the tokens that each action used |
 | `expect_report` | [`expect report`](./expect) | The verdicts that the `expect:` rules stored |
 | `workflow_schema` | [`schema`](./schema) | The input and output fields of each action |

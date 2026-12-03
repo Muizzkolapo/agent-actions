@@ -158,4 +158,4 @@ def test_traces_given_no_action_or_filter_names_the_option_it_lacks(project):
     result = run_agac(project, "traces", "-w", WORKFLOW)
 
     assert result.returncode == 2
-    assert "Error: Give -A/--action, or a filter such as --vendor or --max-length" in result.stderr
+    assert "Error: Give -A/--action, or a filter such as --vendor or --empty" in result.stderr

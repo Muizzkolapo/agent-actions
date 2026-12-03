@@ -61,21 +61,22 @@ def test_json_output_carries_the_plain_text_fields(project):
     assert traces[0]["response_text"] == "Alpha in a sentence."
 
 
-def test_an_action_with_no_traces_says_so(project):
+def test_an_action_with_no_traces_says_so_and_exits_0(project):
     result = _traces("-A", "classify")
 
-    assert result.exit_code != 0
-    assert "No prompt traces for action 'classify'" in result.output
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert "No prompt traces for action 'classify'" in result.stderr
 
 
 def test_a_filter_reads_every_action_without_dash_a(project):
-    result = _traces("--max-length", "0", "--json")
+    result = _traces("--unanswered", "--json")
 
     assert result.exit_code == 0, result.output
     assert [t["record_id"] for t in json.loads(result.output)] == ["tid-2"]
 
 
-def test_list_prints_one_line_a_trace_and_counts_the_empty_answers(project):
+def test_list_prints_one_line_a_trace_and_counts_the_answers_with_no_words(project):
     result = _traces("-A", ACTION, "--list")
 
     assert result.exit_code == 0, result.output
@@ -83,7 +84,22 @@ def test_list_prints_one_line_a_trace_and_counts_the_empty_answers(project):
     assert len(lines) == 3
     assert lines[0].startswith(f"{ACTION}  tid-1  attempt 0")
     assert "20 chars" in lines[0]
-    assert lines[-1] == "2 traces (1 with an empty answer)"
+    assert lines[-1] == "2 traces (0 empty, 1 unanswered)"
+
+
+def test_count_prints_the_number_and_0_when_nothing_matches(project):
+    assert _traces("-A", ACTION, "--count").output == "2\n"
+    result = _traces("-A", ACTION, "--empty", "--count")
+
+    assert result.exit_code == 0
+    assert result.stdout == "0\n"
+
+
+def test_no_match_with_json_prints_an_empty_list(project):
+    result = _traces("-A", ACTION, "--vendor", "nobody", "--json")
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == []
 
 
 def test_grep_keeps_the_traces_whose_text_holds_it(project):
@@ -93,11 +109,20 @@ def test_grep_keeps_the_traces_whose_text_holds_it(project):
     assert [t["record_id"] for t in json.loads(result.output)] == ["tid-1"]
 
 
-def test_no_match_exits_1_and_names_the_filters(project):
-    result = _traces("-A", ACTION, "--vendor", "nobody")
+def test_grep_in_keeps_grep_out_of_the_other_fields(project):
+    result = _traces("-A", ACTION, "--grep", "page alpha", "--grep-in", "response", "--count")
 
-    assert result.exit_code == 1
-    assert f"No prompt traces for action '{ACTION}' with --vendor nobody" in result.output
+    assert result.stdout == "0\n"
+
+
+def test_no_match_names_every_filter(project):
+    result = _traces("-A", ACTION, "--vendor", "nobody", "--grep", "x", "--grep-in", "prompt")
+
+    assert result.exit_code == 0
+    assert (
+        f"No prompt traces for action '{ACTION}' with --vendor nobody --grep x --grep-in prompt"
+        in result.stderr
+    )
 
 
 def test_an_unknown_run_is_a_usage_error_that_lists_the_runs(project):
@@ -111,10 +136,14 @@ def test_an_unknown_run_is_a_usage_error_that_lists_the_runs(project):
     ("args", "message"),
     [
         (["--grep-in", "prompt"], "--grep-in needs --grep"),
-        (["--list", "--json"], "--list and --json cannot be used together"),
+        (["--list", "--json"], "Give one of --list, --json and --count"),
+        (["--count", "--list"], "Give one of --list, --json and --count"),
+        (["--empty", "--unanswered"], "--empty and --unanswered cannot be used together"),
         (["--min-length", "5", "--max-length", "2"], "--min-length 5 is above --max-length 2"),
-        (["--max-length", "-1"], "-1 is not in the range x>=0"),
+        (["--max-length", "-1"], "-1 is not in the range"),
+        (["--max-length", str(2**63)], "is not in the range"),
         (["--run", " "], "--run needs a run id"),
+        (["--vendor", ""], "--vendor needs a value"),
     ],
 )
 def test_options_that_contradict_each_other_are_usage_errors(project, args, message):
@@ -122,3 +151,10 @@ def test_options_that_contradict_each_other_are_usage_errors(project, args, mess
 
     assert result.exit_code == 2
     assert message in result.output
+
+
+def test_a_blank_action_is_a_usage_error(project):
+    result = _traces("-A", "", "--empty")
+
+    assert result.exit_code == 2
+    assert "-A/--action needs a value" in result.output
