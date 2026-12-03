@@ -30,8 +30,13 @@ _FENCE = re.compile(r"^```[a-z]*\n(.*?)^```", re.S | re.M)
 
 
 def _project_files() -> list[Path]:
+    """The project's own files: not what a run writes into it (output, stores, logs, cache)."""
     return sorted(
-        path for path in FIXTURE.rglob("*") if path.is_file() and "__pycache__" not in path.parts
+        path
+        for path in FIXTURE.rglob("*")
+        if path.is_file()
+        and not {"__pycache__", "artefact", "templates"} & set(path.parts)
+        and not ("agent_io" in path.parts and "staging" not in path.parts)
     )
 
 

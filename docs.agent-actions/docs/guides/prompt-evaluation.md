@@ -201,7 +201,7 @@ required_by_default: true
 
 A judge call uses the vendor of its action. With no `model:` on the rule, it also uses the model of its action. Thus in the workflow above, each model judges its own answers. A model can rate its own answers higher than another judge does. Use the judged numbers to compare the dimensions of one model, and read the answers before you trust a small difference between models.
 
-To compare the models with one grader, put the three models behind one OpenAI-compatible gateway, for example OpenRouter (see [Endpoints](../reference/configuration/endpoints.md)). Then all versions have one vendor, and `model:` on each judged rule names one grader for all of them:
+To compare the models with one grader, put the three models behind one OpenAI-compatible gateway, for example OpenRouter (see [Endpoints](../reference/configuration/endpoints.md)). Then all versions have one vendor, and `model:` on each judged rule names one grader for all of them. The model ids below show the form. Use the ids that your gateway lists:
 
 ```yaml
 # agent_actions.yml
@@ -336,7 +336,8 @@ MODELS = {
 @udf_tool()
 def pick_best(data: dict, **kwargs) -> dict:
     def rules_passed(version: str) -> int:
-        return sum(outcome["passed"] for outcome in data[version]["expect"]["outcomes"])
+        outcomes = data[version]["expect"]["outcomes"]
+        return sum(outcome["passed"] for outcome in outcomes if not outcome["skipped"])
 
     best = max(MODELS, key=rules_passed)
     return {"best_model": MODELS[best], "best_answer": data[best]["answer"]}
@@ -353,7 +354,14 @@ fields:
     type: string
 ```
 
-On a tie, `max` keeps the first version. Count only the `error` rules, or give each rule a weight, if some rules matter more. To read the winners:
+Some points about the tool:
+
+- **Skipped rules do not count.** A judge rule is skipped when `judge_budget` is used up. A skipped rule says nothing about the answer, so it is not a miss.
+- **Ties.** On a tie, `max` keeps the first version.
+- **Weights.** Count only the `error` rules, or give each rule a weight, if some rules matter more.
+- **A record that one model failed gets no winner.** When a version fails a record (for example, the provider refuses it after its retries), agac skips that record in the merge. Thus each record that the tool gets holds all three versions, each with its verdict.
+
+To read the winners:
 
 ```bash
 agac records -w answer_eval -A pick_best --field content.pick_best.best_model

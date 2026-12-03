@@ -10,7 +10,8 @@ MODELS = {
 @udf_tool()
 def pick_best(data: dict, **kwargs) -> dict:
     def rules_passed(version: str) -> int:
-        return sum(outcome["passed"] for outcome in data[version]["expect"]["outcomes"])
+        outcomes = data[version]["expect"]["outcomes"]
+        return sum(outcome["passed"] for outcome in outcomes if not outcome["skipped"])
 
     best = max(MODELS, key=rules_passed)
     return {"best_model": MODELS[best], "best_answer": data[best]["answer"]}
