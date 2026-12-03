@@ -9,7 +9,7 @@ from agent_actions.traces.query import ALL_RUNS, TraceQuery
 from agent_actions.traces.store import UnknownRunError
 
 if TYPE_CHECKING:
-    from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+    from agent_actions.storage.backends.sqlite.prompt_traces import SQLitePromptTraceMixin
 
 _BATCH = 256
 _RUNS_LISTED = 10
@@ -30,7 +30,7 @@ class SQLiteTraceStore:
 
     capabilities: frozenset[str] = frozenset()
 
-    def __init__(self, backend: SQLiteBackend) -> None:
+    def __init__(self, backend: SQLitePromptTraceMixin) -> None:
         self._backend = backend
 
     def runs(self, action: str | None) -> list[str]:

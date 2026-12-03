@@ -205,3 +205,20 @@ def test_a_query_describes_every_filter_it_holds():
         f"--vendor openai --grep x --grep-in response --empty --run {NEW_RUN}"
     )
     assert not TraceQuery(action=ACTION).has_filter()
+
+
+def test_the_backend_reader_goes_through_the_store_and_keeps_to_the_record_id(tmp_path):
+    backend = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    backend.initialize()
+    backend.write_prompt_trace(ACTION, "t1", "First.", source_guid="g1", run_id=OLD_RUN)
+    backend.write_prompt_trace(ACTION, "t2", "Second.", source_guid="t1", run_id=OLD_RUN)
+    backend.write_prompt_trace(ACTION, "t1", "Again.", attempt=1, source_guid="g1", run_id=NEW_RUN)
+
+    try:
+        found = backend.get_prompt_traces(ACTION, " t1 ")
+        every = backend.get_prompt_traces(ACTION)
+    finally:
+        backend.close()
+
+    assert [(t["compiled_prompt"], t["attempt"]) for t in found] == [("First.", 0), ("Again.", 1)]
+    assert [t["record_id"] for t in every] == ["t1", "t2", "t1"]

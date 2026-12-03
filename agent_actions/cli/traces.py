@@ -7,8 +7,8 @@ from typing import Any
 import click
 
 from agent_actions.cli.cli_decorators import (
+    enter_project,
     handles_user_errors,
-    requires_project,
     sandbox_option,
     workflow_option,
 )
@@ -132,7 +132,6 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
 @click.option("--count", "as_count", is_flag=True, help="Print only the number of traces")
 @click.option("--json", "as_json", is_flag=True, help="Print the traces as a JSON list")
 @handles_user_errors("traces")
-@requires_project
 def traces(
     workflow: str,
     action: str | None,
@@ -152,7 +151,6 @@ def traces(
     as_list: bool,
     as_count: bool,
     as_json: bool,
-    project_root: Path | None = None,
 ) -> None:
     """Print the prompt, context and response an action's records were run with.
 
@@ -186,6 +184,8 @@ def traces(
     if action is None and not query.has_filter():
         raise click.UsageError("Give -A/--action, or a filter such as --vendor or --empty")
 
+    # A usage error is reported before the project is looked for, as Click reports its own.
+    project_root = enter_project()
     workflow_name = Path(workflow).stem
     paths = ProjectPathsFactory.create_project_paths(
         workflow_name, workflow, auto_create=False, project_root=project_root

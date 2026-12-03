@@ -158,3 +158,12 @@ def test_a_blank_action_is_a_usage_error(project):
 
     assert result.exit_code == 2
     assert "-A/--action needs a value" in result.output
+
+
+def test_a_usage_error_outside_a_project_exits_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    result = _traces()
+
+    assert result.exit_code == 2
+    assert "Give -A/--action, or a filter" in result.stderr
