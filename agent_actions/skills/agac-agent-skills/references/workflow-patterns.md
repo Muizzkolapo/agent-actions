@@ -1,6 +1,6 @@
 # Workflow Design Patterns
 
-These are the building blocks of high-quality workflows. Compose them in phases — each phase narrows, enriches, or validates the record set before the next.
+These are the building blocks of high-quality workflows. Compose them in phases — each phase narrows, enriches, or validates the record set before the next. The last five sections are rules for any workflow: separate generation from judgment, check structure defects, put a rule on every writer of a field, keep review decisions as data, and calibrate a dedup threshold.
 
 ## Diversity Extraction
 
@@ -282,3 +282,33 @@ flowchart LR
   context_scope:
     observe: [merge_decisions.approved]
 ```
+
+## Separate Generation, Judgment and Formatting
+
+Give each LLM action one of two jobs. A generation action creates content: its schema holds the content fields. A judgment action only evaluates: its schema holds the verdict and the reasons, and the content goes through `passthrough`. Formatting (joining, ordering, renaming) is a tool, with no model.
+
+Test each LLM action with one question: does it create content, or evaluate content? An action that does both writes content that drifts from what it judged, and a verdict that judges its own rewrite.
+
+## Structure Defects Need Checks, Not Instructions
+
+A defect in the structure of the output does not go away with prompt text. Examples: the chosen item is always much longer than the others, is always in the first position, or is the only one with a different tone. Telling the model "vary the length" does not fix it.
+
+Check the defect and let the check decide:
+
+- **In one record:** an `expect:` rule with `repair`, for example `word_count_ratio` for a list whose items differ too much in length, or `expression` for a position rule. A failed record is generated again with the failure in the prompt.
+- **Across records:** a shipped check tool, `agac.check_distinct`, `agac.check_distribution` or `agac.check_length_spread`. These tools find what no single record shows, for example most records putting the chosen item in one position (docs: `reference/tools#check-tools`).
+
+## One Rule for Every Writer of a Field
+
+A rule on a field must be on every action that writes that field. A rule on the first writer of `explanation` but not on a later fix step lets the fix step overwrite clean output with bad output, and no check sees it.
+
+Before you add an `expect:` rule, find every action whose schema outputs that field and add the rule to each. A named suite (`expect: {suite: <name>}`) keeps one copy of the rules for all of them.
+
+## Review Decisions as Data
+
+When people review records and remove some, keep their decisions in a file, not in code: a JSON list of the record keys to drop and the reason for each. A FILE tool reads the list (pass its path with `args:`) and removes those records. People who do not write code can edit the list, each removal is visible in the file history, and a run with the same list gives the same result.
+
+## Calibrate a Dedup Threshold
+
+A similarity threshold for deduplication with embeddings depends on the embedding model and the data. Do not copy a number. Start high (0.95 cosine similarity), look at the groups it makes, and lower it while the groups still hold the same item in different words. In one pipeline, 0.8 grouped items that only shared a topic.
+

@@ -13,6 +13,17 @@ The terms (item, output, reference, verifier) are defined in `../SKILL.md`.
 
 More verifiers cost one model call each for each item. Choose the smallest set that meets your error budget, measured on items whose reference people checked.
 
+### Match the vote rule to the bias of the prompt
+
+A vote rule multiplies the bias of each verifier. Suppose that each of 3 verifiers fails an item with the probability p = 0.7:
+
+| Vote rule | The item fails when | Probability that the item fails |
+|---|---|---|
+| More than half (2 of 3) | 2 or 3 verifiers fail it | 3p²(1-p) + p³ = 0.441 + 0.343 = 0.784 |
+| All 3 | All 3 verifiers fail it | p³ = 0.343 |
+
+If the prompt of the verifier leans to fail items, require all verifiers to fail an item before it fails. If the prompt leans to pass items, more than half is safe.
+
 ## 2 Correlated failures
 
 Majority voting assumes that verifiers fail independently. Verifiers that share a model, a prompt and a view often fail together:
@@ -28,7 +39,7 @@ Signs: the verifiers agree on almost every item, including items that people lat
 | Method | How in agent-actions | Cost |
 |---|---|---|
 | A second model | Set `model_vendor` and `model_name` on one verifier action | One verifier on another provider |
-| A different prompt | Give one verifier a prompt that asks for the reasoning first, or a different reading order | Low |
+| A different prompt | Give one verifier a prompt that asks for the reasoning first, or a different reading order. See "Version diversity" in `../../agac-agent-skills/references/prompt-engineering.md` | Low |
 | A refuter | An extra action that gets the blind view and the source and must find a reason the leading choice could be wrong. A tool decides if the refuter's reason holds, or a final judge action reads all reasons | 1 to 2 calls for each item |
 | A stricter vote rule | Change the threshold in the comparison tool | More items fail |
 

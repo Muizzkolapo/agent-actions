@@ -45,7 +45,7 @@ The assistant loads this skill when a request is about:
 |------|---------------|
 | `SKILL.md` | The terms, the rules, the pattern, the blind view, when a judge rule is enough, and gotchas |
 | `references/display-ids.md` | Why real ids leak, the fix, the verifier prompt, other leaks to remove, and how to check the view |
-| `references/consensus.md` | How many verifiers to use, correlated failures, ways to break the correlation, and how to use the result |
+| `references/consensus.md` | How many verifiers to use, a vote rule that fits the bias of the prompt, correlated failures, ways to break the correlation, and how to use the result |
 
 This skill has no scripts.
 
