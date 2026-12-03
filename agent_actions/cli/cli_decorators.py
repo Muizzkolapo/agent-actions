@@ -144,9 +144,19 @@ def _format_project_root_display(project_root: Path) -> str:
 
 
 def _a_label(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
-    if value is not None and not value.strip():
+    from agent_actions.traces.query import RESERVED_RUN_NAMES
+
+    if value is None:
+        return None
+    if not value.strip():
         raise click.BadParameter("needs a name, not a blank", ctx=ctx, param=param)
-    return value.strip() if value is not None else None
+    if value.strip() in RESERVED_RUN_NAMES:
+        raise click.BadParameter(
+            f"'{value.strip()}' is a word --run reads as itself; choose another name",
+            ctx=ctx,
+            param=param,
+        )
+    return value.strip()
 
 
 def label_option():

@@ -78,3 +78,16 @@ def test_an_exact_id_wins_over_a_label_that_equals_it(backend):
 
     assert resolve_run(backend.trace_store(), NEW).run_id == NEW
     assert len(list(read_traces(backend.trace_store(), TraceQuery(run=ALL_RUNS)))) == 2
+
+
+def test_a_store_error_other_than_a_missing_table_is_not_hidden(backend, monkeypatch):
+    import sqlite3
+
+    class Locked:
+        def execute(self, *args):
+            raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(type(backend), "connection", property(lambda self: Locked()))
+
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        backend.run_labels()

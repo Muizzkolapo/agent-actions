@@ -280,3 +280,25 @@ def test_a_saved_run_diffs_as_the_run_in_the_store(online, tmp_path):
         p["prompt_diff"] for p in store_report["pairs"]
     ]
     assert file_report["a"] == {"name": str(saved), "label": "baseline"}
+
+
+def test_a_batch_rerun_of_a_reader_keeps_the_run_it_replaces(project):
+    _run_to_completion("--fresh")
+    first = {t["source_guid"]: t["run_id"] for t in _traces(project, PUBLISHER)}
+
+    _run_to_completion("--rerun", PUBLISHER)
+
+    kept = _traces(project, PUBLISHER)
+    assert len(kept) == 2 * RECORDS
+    assert set(first.values()) <= {t["run_id"] for t in kept}
+    current = _assert_one_run_of_traces(project, PUBLISHER)
+    assert {t["run_id"] for t in current}.isdisjoint(first.values())
+    assert all(t["response_text"] is not None for t in current)
+
+
+@pytest.mark.parametrize("word", ["current", "all", "previous"])
+def test_a_label_that_run_reads_as_a_keyword_is_refused(online, word):
+    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--label", word])
+
+    assert result.exit_code == 2
+    assert f"'{word}' is a word --run reads as itself" in result.output

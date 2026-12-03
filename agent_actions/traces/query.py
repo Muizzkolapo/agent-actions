@@ -10,6 +10,10 @@ from typing import Any
 ALL_RUNS = "all"
 # The traces of the answers that stand, and of the records still open.
 CURRENT_RUN = "current"
+# In a diff: the run before the newest run of the action.
+PREVIOUS_RUN = "previous"
+# Words --run and --diff read as themselves, so no run can be labelled with one.
+RESERVED_RUN_NAMES = (CURRENT_RUN, ALL_RUNS, PREVIOUS_RUN)
 
 # Where --grep looks: the option word, then the trace field it names.
 GREP_FIELDS: dict[str, str] = {
