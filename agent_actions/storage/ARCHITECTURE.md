@@ -191,7 +191,11 @@ Indexes:
 - `idx_trace_action_run ON prompt_trace(action_name, run_id)`
 
 **History.** A run that answers an action again keeps the traces of the run it
-replaces; only `--fresh` (`clear_prompt_traces`) and retention remove traces. The
+replaces; only `--fresh` (`clear_prompt_traces`) and retention remove traces. A batch
+can prepare a record under the same `record_id` in two runs (it reuses the input
+row's `target_id`), so `write_prompt_trace` at attempt 0 first renames the rows of that
+`record_id` from other runs to `<record_id>~<run_id>`: they stay as history, and no
+response can land on them. Later attempts (a batch repair round) are not renamed. The
 current traces, which readers show by default, are computed by `SQLiteTraceStore`
 (`backends/sqlite/trace_store.py`): a trace is current when its `record_id` is the
 `target_id` or `parent_target_id` of a row stored in `target_data` now; a record with

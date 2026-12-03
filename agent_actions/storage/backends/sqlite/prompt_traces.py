@@ -78,6 +78,15 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                         strict=True,
                     )
                 )
+                if attempt == 0:
+                    # A new preparation of this record id. Another run's rows of it are
+                    # history: renamed, they keep their place and no response reaches them.
+                    cursor.execute(
+                        "UPDATE prompt_trace SET record_id = record_id || '~' || "
+                        "COALESCE(run_id, '') WHERE action_name = ? AND record_id = ? "
+                        "AND run_id IS NOT ?",
+                        (action_name, record_id, run_id),
+                    )
                 cursor.execute(
                     """
                     INSERT OR REPLACE INTO prompt_trace
@@ -326,8 +335,11 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         with self._lock:
             try:
                 rows = self.connection.execute("SELECT run_id, label FROM run_label").fetchall()
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as e:
+                if "no such table" not in str(e):
+                    raise
                 # A store written before run labels, opened read-only: no table, no labels.
+                logger.debug("No run_label table in %s: no run has a label", self.db_path)
                 return {}
         return {row[0]: row[1] for row in rows}
 

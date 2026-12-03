@@ -136,3 +136,29 @@ def test_the_vs_code_preview_lists_the_current_traces_newest_first(backend):
     assert [
         t["record_id"] for t in backend.preview_prompt_traces(ACTION, offset=1)["records"]
     ] == ["t1"]
+
+
+def test_a_new_preparation_of_a_record_id_keeps_the_older_run_as_history(backend):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t1", "g1", RUN_A, attempt=1)
+    _trace(backend, "t1", "g1", RUN_B, response=None)
+    _stored(backend, ("g1", "t1", None))
+
+    backend.update_prompt_trace_response(ACTION, "t1", json.dumps({"a": "new"}))
+
+    every = backend.get_prompt_traces(ACTION)
+    assert [(t["record_id"], t["attempt"], t["run_id"]) for t in every] == [
+        (f"t1~{RUN_A}", 0, RUN_A),
+        (f"t1~{RUN_A}", 1, RUN_A),
+        ("t1", 0, RUN_B),
+    ]
+    assert every[2]["response_text"] == json.dumps({"a": "new"})
+    assert every[1]["response_text"] == json.dumps({"a": "answer"})
+    assert _current(backend) == [("t1", 0, RUN_B)]
+
+
+def test_a_later_repair_round_of_the_same_preparation_is_not_renamed(backend):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t1", "g1", RUN_B, attempt=1)
+
+    assert [t["record_id"] for t in backend.get_prompt_traces(ACTION)] == ["t1", "t1"]
