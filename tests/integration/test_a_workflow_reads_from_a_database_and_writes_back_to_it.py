@@ -260,3 +260,51 @@ def test_retry_all_writes_the_tables_once_after_its_last_pass(project):
     output = " ".join((result.stdout + result.stderr).split())
     assert "Pass 2" in output, output[-3000:]
     assert output.count("rows to published") == 1, output[-3000:]
+
+
+def _misspell_the_connection(project: Path) -> str:
+    config = (project / CONFIG).read_text(encoding="utf-8")
+    written = "    connection: warehouse\n    table: published"
+    assert written in config
+    (project / CONFIG).write_text(
+        config.replace(written, "    connection: warehose\n    table: published"),
+        encoding="utf-8",
+    )
+    return config
+
+
+def test_a_misspelled_output_refuses_a_fresh_run_before_it_clears_the_store(project):
+    _agac(project, "run")
+    _sql(project, "DELETE FROM published")
+    config = _misspell_the_connection(project)
+
+    refused = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    output = " ".join((refused.stdout + refused.stderr).split())
+    assert refused.returncode != 0
+    assert "No connection named 'warehose'" in output, output
+    assert "--fresh: cleared" not in output, output
+
+    (project / CONFIG).write_text(config, encoding="utf-8")
+    assert "Wrote 2 rows to published" in _agac(project, "export")
+
+
+def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
+    tools = project / TOOLS
+    text = tools.read_text(encoding="utf-8")
+    tools.write_text(
+        text.replace(
+            READ_SPEC,
+            READ_SPEC + '    if source["topic"] == "photosynthesis":\n'
+            '        raise ValueError("refused on purpose")\n',
+        ),
+        encoding="utf-8",
+    )
+    assert run_agac(project, "run", "-a", WORKFLOW).returncode != 0
+    _misspell_the_connection(project)
+
+    refused = run_agac(project, "retry", "-a", WORKFLOW)
+    output = " ".join((refused.stdout + refused.stderr).split())
+    assert refused.returncode != 0
+    assert "No connection named 'warehose'" in output, output
+    assert "Cleared" not in output, output
+    assert not list((project / IO / "store").rglob("*manifest*")), output

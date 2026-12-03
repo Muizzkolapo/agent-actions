@@ -337,6 +337,10 @@ class RetryCommand:
             sends_requests=not self.args.dry_run,
             read_only=True,
         )
+        # Before the first write (a restored manifest, a settled batch, the cleared
+        # dispositions), so an output that cannot be written leaves the store as it was,
+        # and a dry run says so.
+        check_declared_outputs(workflow, project_root)
         execution_order = list(workflow.execution_order)
         self._execution_order = execution_order
         self._open_before = frozenset()
@@ -487,9 +491,6 @@ class RetryCommand:
                 f"file it halted in was never stored, so it is asked again.[/cyan]"
             )
         self._settle_batches_in_flight(backend, owed)
-        # Before the manifest, the cleared dispositions and the PENDING stamps, so an
-        # output that cannot be written leaves the store as it was, and a dry run says so.
-        check_declared_outputs(workflow, project_root)
 
         if self.args.dry_run:
             self.console.print("\n[yellow]Dry run — no changes made.[/yellow]")

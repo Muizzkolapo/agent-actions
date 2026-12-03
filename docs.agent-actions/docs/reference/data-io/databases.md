@@ -102,8 +102,14 @@ Every column of a row is a field of `source`, so a prompt reads `{{ source.title
 
 The `sql` must read: it has to start with `SELECT`, `WITH`, `VALUES` or `TABLE`, and
 anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
-database. SQLite and DuckDB are opened read-only for it, and Postgres and MySQL
-get a read-only session, so a `WITH ... DELETE` cannot write either.
+database. So is a read that writes on the way: `WITH ... DELETE`,
+`SELECT ... INTO`, `SELECT ... FOR UPDATE`. A column named after one of those
+words (`update`, `into`) must be quoted.
+
+SQLite and DuckDB are also opened read-only for it, and Postgres and MySQL get
+a read-only session. BigQuery, Snowflake, Redshift and Databricks have no
+read-only session, so there the check on the `sql` is the only guard: connect
+them with a user or role that can only read.
 
 It must be one statement: a `;` before the end is refused, since only the first statement
 is checked and BigQuery, Snowflake, Redshift and Databricks open no read-only session. A `;`
@@ -121,7 +127,9 @@ batch and resumes a day later therefore sees the rows it started with.
 Each start action keeps one snapshot. It belongs to the query, the file count
 and the connection's settings (a `${NAME}` setting by the value it reads, a
 credential by its name). Changing any of them reads the query again, and so
-does going back to an earlier query: only the current one is kept.
+does going back to an earlier query: only the current one is kept. Start
+actions with the same query and settings share one read, so they see the same
+rows and the database is asked once.
 
 To read the query again:
 
@@ -200,11 +208,13 @@ beside `carry: [id]`) are refused, since most databases take them as one column.
 
 A key is compared as text, so it matches whatever type its column holds: an id
 stored as `VARCHAR` matches the number `7`, and a Postgres `UUID` column matches
-the `source_guid` text. Keep keys to ids and text; a timestamp or a fraction may
-not read back as the same text.
+the `source_guid` text. Keep keys to ids and text; a timestamp may not read
+back as the same text.
 
-`merge` and `append` refuse a row with no value for its key, before anything is
-written. They also refuse two different records sharing a key, since the table would
+`merge` and `append` refuse a row with no value for its key, and a key holding a
+boolean or a fraction, before anything is written: the database reads those
+back as different text (`1` for `true` or `1.0`), so the row would be added
+again on every write. They also refuse two different records sharing a key, since the table would
 keep one and lose the other: an action that stores several records for one source row
 (an expansion) shares the default key, so carry a field that tells them apart and set
 `key` to it, or use `replace`. A record stored twice alike is written once. `merge` never removes a row. With the default key, a source row that changes

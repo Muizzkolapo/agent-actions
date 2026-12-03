@@ -326,7 +326,6 @@ class RunCommand:
             finally:
                 PromptValidator().validate(prompt_files)
 
-        check_declared_outputs(workflow, project_root)
         tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root)
 
         outcome = RunOutcome.FAILED

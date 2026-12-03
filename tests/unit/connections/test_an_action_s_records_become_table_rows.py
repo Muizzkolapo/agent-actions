@@ -271,3 +271,15 @@ def test_two_answered_fields_that_differ_only_in_case_are_refused():
 
     with pytest.raises(ConfigurationError, match="writes both 'summary' and 'Summary'"):
         output_table(records, "grade", [])
+
+
+@pytest.mark.parametrize("mode", [WriteMode.MERGE, WriteMode.APPEND])
+@pytest.mark.parametrize("value", [True, 1.0, 2.5])
+def test_a_key_holding_a_boolean_or_a_fraction_is_refused_before_anything_is_written(
+    connector, mode, value
+):
+    store = _Stored([_record("g1", {"score": 4, "vip": value})])
+
+    with pytest.raises(ConfigurationError, match="key column vip of grades holds"):
+        write_output(store, _output(mode=mode, key=["vip"]), connector)
+    assert list(connector.read("SELECT name FROM sqlite_master WHERE name = 'grades'")) == []

@@ -25,6 +25,7 @@ from agent_actions.input.loaders.database_source import (
     snapshot_fingerprint,
     snapshot_needs_reading,
     snapshot_query,
+    take_shared_snapshot,
 )
 from agent_actions.utils import deep_json
 from agent_actions.utils.atomic_write import atomic_json_write
@@ -318,7 +319,8 @@ def _resolve_database(
 
     A snapshot is kept per action, query, file count and connection settings (a
     ``${NAME}`` setting by its value, a credential by its name), so changing any
-    of them reads again. ``agac run --refresh-input`` reads it again too. A change
+    of them reads again. ``agac run --refresh-input`` reads it again too. Start
+    actions reading the same query share one read's rows. A change
     that would replace the snapshot while *has_open_batch* says the action's batch
     is open is refused: the batch answers the rows it was sent.
     """
@@ -354,6 +356,8 @@ def _resolve_database(
             "batch is collected, or run with --fresh --abandon-in-flight to discard the batch",
             context={"action": agent_name, "connection": config.connection},
         )
+    if take_shared_snapshot(snapshot_dir):
+        return DataSourceResolutionResult(directories=[snapshot_dir])
 
     with open_connection(config.connection, root, read_only=True) as connector:
         snapshot_query(connector, config.sql, snapshot_dir, config.files)
