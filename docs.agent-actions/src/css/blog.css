@@ -1,23 +1,23 @@
 /* ============================================================
    agac blog — the essay journal look
-   White and ink with a magenta accent; Inter Tight titles,
-   Source Serif 4 body, JetBrains Mono code; one 700px column.
+   White and ink with a magenta accent; Geist titles,
+   Source Serif 4 body, Geist Mono code; one 700px column.
    Every rule is scoped to blog pages (html.blog-wrapper), so the
    docs keep their own look.
    ============================================================ */
 
 html.blog-wrapper {
   --blog-bg: #ffffff;
-  --blog-ink: #1b1b1b;
-  --blog-mute: #6a6a6a;
-  --blog-line: #e4e4e2;
-  --blog-soft: #f6f6f4;
+  --blog-ink: #16171a;
+  --blog-mute: #6e7076;
+  --blog-line: #e3e4ea;
+  --blog-soft: #f6f6f9;
   --blog-acc: #c2255c;
   --blog-code: #f4f4f2;
   --blog-num: #1d4ed8;
-  --blog-sans: 'Inter Tight', system-ui, sans-serif;
+  --blog-sans: 'Geist', system-ui, sans-serif;
   --blog-serif: 'Source Serif 4', Georgia, serif;
-  --blog-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --blog-mono: 'Geist Mono', ui-monospace, monospace;
 
   --ifm-background-color: var(--blog-bg);
   --ifm-background-surface-color: var(--blog-bg);
@@ -51,6 +51,12 @@ html.blog-wrapper[data-theme='dark'] {
 html.blog-wrapper body::before,
 html.blog-wrapper body::after {
   display: none;
+}
+
+/* the essay page stays on plain paper, not the docs' page gradient */
+html.blog-wrapper,
+html.blog-wrapper body {
+  background: var(--blog-bg);
 }
 
 html.blog-wrapper .main-wrapper {
@@ -530,3 +536,11 @@ html.blog-wrapper a:focus-visible {
     margin-inline: 0;
   }
 }
+
+/* dark mode: the ink-on-white figures are inverted so they sit on the dark page
+   (white becomes the page colour, ink becomes light grey, the accent keeps its hue) */
+html[data-theme='dark'].blog-wrapper .markdown figure.dia { background: #121212; border-color: #2A2C33; }
+html[data-theme='dark'].blog-wrapper .markdown figure.dia img { filter: invert(0.93) hue-rotate(180deg); }
+html[data-theme='dark'].blog-wrapper .markdown figure.dia figcaption { color: #9A9CA3; }
+html.blog-wrapper .cb-instrument .cb-head-name, html.blog-wrapper .cb-head-btn, html.blog-wrapper .cb-head-btn-label { color: #5F6168 !important; }
+html[data-theme='dark'].blog-wrapper .cb-instrument .cb-head-name, html[data-theme='dark'].blog-wrapper .cb-head-btn, html[data-theme='dark'].blog-wrapper .cb-head-btn-label { color: #9A9CA3 !important; }

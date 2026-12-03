@@ -9,25 +9,25 @@ const pyproject = fs.readFileSync(path.resolve(__dirname, '../pyproject.toml'), 
 const versionMatch = pyproject.match(/^version\s*=\s*"([^"]+)"/m);
 const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 
-// Custom agac instrument palette — high-contrast dark theme on #0d1115.
+// Code palette from the Task Decomposition slide deck's code windows.
 // Each token type uses a distinct hue so they're visually separable at a glance.
 // prism-react-renderer applies inline styles, so CSS overrides don't work.
 const agacPrismTheme: PrismTheme = {
   plain: {
-    color: '#e2e8ec',           // bright cool white — default/fallback text
-    backgroundColor: '#1a2028',
+    color: '#E4E6EB',           // the slide deck's code window text
+    backgroundColor: '#1B1D23',
   },
   styles: [
-    { types: ['comment', 'prolog', 'doctype', 'cdata'], style: { color: '#6e7a81', fontStyle: 'italic' as const } },
-    { types: ['keyword', 'boolean', 'important', 'atrule'], style: { color: '#ff6e4a' } },   // hot coral — commands/keywords
-    { types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'inserted', 'selector'], style: { color: '#5ef0a6' } },  // vivid mint green — strings
-    { types: ['number'], style: { color: '#6eb8ff' } },           // sky blue — numbers
-    { types: ['function', 'builtin'], style: { color: '#c9a0ff' } },  // lavender — functions
-    { types: ['class-name', 'maybe-class-name', 'tag'], style: { color: '#ffb454' } },  // amber — types/tags
-    { types: ['punctuation', 'operator', 'symbol'], style: { color: '#7c878e' } },  // muted — stays quiet
-    { types: ['property', 'attr-name', 'variable', 'parameter', 'constant'], style: { color: '#5ccfe6' } },  // cyan — keys/properties (distinct from plain white)
-    { types: ['deleted'], style: { color: '#ff5a68' } },
-    { types: ['changed'], style: { color: '#ffb454' } },
+    { types: ['comment', 'prolog', 'doctype', 'cdata'], style: { color: '#7C838F', fontStyle: 'italic' as const } },
+    { types: ['keyword', 'boolean', 'important'], style: { color: '#FF7AA5' } },   // raspberry — keywords
+    { types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'inserted', 'selector'], style: { color: '#A6E3A1' } },  // soft green — strings
+    { types: ['number'], style: { color: '#8AB4FF' } },
+    { types: ['function', 'builtin'], style: { color: '#C9A0FF' } },
+    { types: ['class-name', 'maybe-class-name', 'tag'], style: { color: '#F5C27A' } },
+    { types: ['punctuation', 'operator', 'symbol'], style: { color: '#7C838F' } },
+    { types: ['property', 'attr-name', 'variable', 'parameter', 'constant', 'atrule', 'key'], style: { color: '#5FD7C7' } },  // teal — keys (YAML keys are 'atrule'), as on the slides
+    { types: ['deleted'], style: { color: '#FF6B7A' } },
+    { types: ['changed'], style: { color: '#F5C27A' } },
   ],
 };
 
@@ -70,13 +70,13 @@ const config: Config = {
   ],
   stylesheets: [
     {
-      // agac reskin fonts: Space Grotesk (display) + Hanken Grotesk (body) + JetBrains Mono (data)
-      href: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap',
+      // agac fonts: Geist for headings and text, Geist Mono for code
+      href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap',
       type: 'text/css',
     },
     {
-      // blog essay fonts: Inter Tight (titles) + Source Serif 4 (body); JetBrains Mono is loaded above
-      href: 'https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap',
+      // blog essay body: Source Serif 4 (titles and code use Geist, loaded above)
+      href: 'https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap',
       type: 'text/css',
     },
   ],
@@ -167,8 +167,8 @@ const config: Config = {
 
     // Enable light/dark mode toggle
     colorMode: {
-      defaultMode: 'dark',
-      // Static design is dark-first; light is tuned to match its light tokens.
+      defaultMode: 'light',
+      // Light-first, as in the slide deck; dark follows the deck's dark slides.
       disableSwitch: false,
       respectPrefersColorScheme: false,
     },
@@ -275,7 +275,7 @@ const config: Config = {
         dark: 'dark',
       },
       options: {
-        fontFamily: '"Space Grotesk", system-ui, sans-serif',
+        fontFamily: '"Geist", system-ui, sans-serif',
         fontSize: 15,
         flowchart: {
           curve: 'basis',
