@@ -1,0 +1,5 @@
+[
+  {"case_id": "c01", "question": "How long is the warranty on the base model?", "text": "The base model carries a two-year warranty. The pro model carries a three-year warranty.", "expected_answer": "Two years."},
+  {"case_id": "c02", "question": "Which port charges the device?", "text": "The device charges through its USB-C port. The HDMI port carries video only.", "expected_answer": "The USB-C port."},
+  {"case_id": "c03", "question": "Can the battery be replaced at home?", "text": "Only an authorised service centre may replace the battery. Opening the case voids the warranty.", "expected_answer": "No. Only an authorised service centre may replace it."}
+]

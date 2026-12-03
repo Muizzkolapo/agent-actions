@@ -1,0 +1,6 @@
+name: best
+fields:
+  - id: best_model
+    type: string
+  - id: best_answer
+    type: string

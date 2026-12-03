@@ -1,0 +1,3 @@
+seed: 7
+defaults:
+  judge: {pass_rate: 0.7}

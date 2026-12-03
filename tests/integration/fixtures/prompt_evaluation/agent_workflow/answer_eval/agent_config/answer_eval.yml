@@ -1,0 +1,79 @@
+name: answer_eval
+description: "Compare three models on one prompt"
+version: "0.1.0"
+defaults:
+  json_mode: true
+  granularity: record
+  run_mode: online
+  data_source: { type: local, folder: ./staging, file_type: [json] }
+actions:
+  - name: load_case
+    kind: tool
+    impl: load_case
+    intent: Read one evaluation case
+    schema: case
+    context_scope:
+      observe: [source.question, source.text, source.expected_answer]
+
+  - name: write_answer
+    dependencies: [load_case]
+    intent: Answer the question from the source text
+    versions:
+      range: [1, 3]
+    model_vendor: "{% if i == 1 %}openai{% elif i == 2 %}anthropic{% else %}gemini{% endif %}"
+    model_name: "{% if i == 1 %}gpt-6-luna{% elif i == 2 %}claude-haiku-5-5{% else %}gemini-3.8-flash{% endif %}"
+    api_key: "{% if i == 1 %}OPENAI_API_KEY{% elif i == 2 %}ANTHROPIC_API_KEY{% else %}GEMINI_API_KEY{% endif %}"
+    prompt: $eval.Write_Answer
+    schema: answer
+    context_scope:
+      observe: [load_case.question, load_case.text]
+    expect:
+      repair: none
+      expectations:
+        - id: answered
+          type: not_null
+          field: answer
+        - id: short
+          type: word_count_between
+          field: answer
+          params: { min: 1, max: 60 }
+          severity: warn
+        - id: no_hedging
+          type: no_forbidden_phrases
+          field: answer
+          params:
+            phrases: ["as an AI", "I think", "it seems"]
+          severity: warn
+        - id: accurate
+          type: llm_judge
+          field: answer
+          params:
+            votes: 3
+            context: [load_case.text, load_case.expected_answer]
+            rule: >
+              The answer says the same thing as the expected answer. Extra
+              detail is correct only when the source text supports it.
+        - id: grounded
+          type: llm_judge
+          field: answer
+          params:
+            context: [load_case.text]
+            rule: The answer states nothing that the source text does not support.
+        - id: clear
+          type: llm_judge
+          field: answer
+          severity: warn
+          params:
+            rule: The answer is one or two plain sentences that a customer understands at first reading.
+
+  - name: pick_best
+    dependencies: [write_answer]
+    kind: tool
+    impl: pick_best
+    intent: Keep the answer that passed the most rules
+    version_consumption:
+      source: write_answer
+      pattern: merge
+    schema: best
+    context_scope:
+      observe: [write_answer.*]
