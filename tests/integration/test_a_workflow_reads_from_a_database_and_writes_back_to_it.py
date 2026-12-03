@@ -308,3 +308,14 @@ def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
     assert "No connection named 'warehose'" in output, output
     assert "Cleared" not in output, output
     assert not list((project / IO / "store").rglob("*manifest*")), output
+
+
+def test_a_retry_with_nothing_to_retry_ends_cleanly_though_an_output_cannot_be_written(project):
+    _agac(project, "run")
+    _misspell_the_connection(project)
+
+    result = run_agac(project, "retry", "-a", WORKFLOW)
+    output = " ".join((result.stdout + result.stderr).split())
+
+    assert result.returncode == 0, output
+    assert "Nothing to retry" in output, output
