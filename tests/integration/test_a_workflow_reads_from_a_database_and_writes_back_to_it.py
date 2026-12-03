@@ -326,3 +326,14 @@ def test_refresh_input_says_so_when_the_workflow_reads_no_database(tmp_path: Pat
     output = _agac(project, "run", "--refresh-input")
 
     assert "reads no database" in output and "nothing is refreshed" in output, output
+
+
+def test_a_retry_with_nothing_to_retry_ends_cleanly_though_an_output_cannot_be_written(project):
+    _agac(project, "run")
+    _misspell_the_connection(project)
+
+    result = run_agac(project, "retry", "-a", WORKFLOW)
+    output = " ".join((result.stdout + result.stderr).split())
+
+    assert result.returncode == 0, output
+    assert "Nothing to retry" in output, output

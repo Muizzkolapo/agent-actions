@@ -106,9 +106,11 @@ another type, so a forgotten `type: database` is caught rather than the query dr
 
 The `sql` must read: it has to start with `SELECT`, `WITH`, `VALUES` or `TABLE`, and
 anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
-database. So is a read that writes on the way: `WITH ... DELETE`,
-`SELECT ... INTO`, `SELECT ... FOR UPDATE`, `setval` and `nextval`. A column
-named after one of those words (`update`, `into`) must be quoted.
+database. So is a read that writes on the way: a statement that changes data
+inside parentheses (`WITH gone AS (DELETE ...) SELECT ...`), `SELECT ... INTO`,
+a row lock (`FOR UPDATE`, `FOR SHARE`), and `setval(...)` or `nextval(...)`. A
+column can still be named `copy`, `merge` or `update`; only a column named `into`
+must be quoted.
 
 This check catches the common ways a query writes, not every one: a function that
 writes, such as one you defined, is not seen. SQLite and DuckDB are also opened
@@ -135,8 +137,10 @@ Each start action keeps one snapshot. It belongs to the query, the file count
 and the connection's settings (a `${NAME}` setting by the value it reads, a
 credential by its name). Changing any of them reads the query again, and so
 does going back to an earlier query: only the current one is kept. Start
-actions with the same query and settings share one read, so they see the same
-rows and the database is asked once.
+actions with the same query and settings share one read made in the same run,
+so they see the same rows and the database is asked once. A snapshot that an
+earlier run left is not shared: an action that has no snapshot of its own reads
+the database.
 
 To read the query again:
 
@@ -160,7 +164,8 @@ A record's identity is its content, so after a refresh:
 
 Dates, timestamps and decimals are stored as text (`2026-11-23`, `10.50`) and
 binary values as base64. A timestamp with a time zone is stored in UTC, so a
-row reads the same whichever zone the machine or the session is in. Cast a column in the query if it has a type that has
+row reads the same whichever zone the machine or the session is in. `NaN` and
+`Infinity` have no JSON form and are stored as `null`. Cast a column in the query if it has a type that has
 no JSON form.
 
 ## Writing results

@@ -337,10 +337,6 @@ class RetryCommand:
             sends_requests=not self.args.dry_run,
             read_only=True,
         )
-        # Before the first write (a restored manifest, a settled batch, the cleared
-        # dispositions), so an output that cannot be written leaves the store as it was,
-        # and a dry run says so.
-        check_declared_outputs(workflow, project_root)
         execution_order = list(workflow.execution_order)
         self._execution_order = execution_order
         self._open_before = frozenset()
@@ -358,6 +354,7 @@ class RetryCommand:
         ):
             return None
         self._name_live_rows_it_overwrites(backend, restoring, manifest_file)
+        outputs_checked = False
         if prior_manifest and self.args.dry_run:
             self.console.print(
                 "[yellow]Found incomplete retry manifest — prior retry was interrupted. "
@@ -365,6 +362,10 @@ class RetryCommand:
                 "plan counts them.[/yellow]"
             )
         elif prior_manifest:
+            # Before the restore writes, so an output that cannot be written leaves the
+            # store as it was.
+            check_declared_outputs(workflow, project_root)
+            outputs_checked = True
             self.console.print(
                 "[yellow]Found incomplete retry manifest — "
                 "prior retry was interrupted. Restoring dispositions...[/yellow]"
@@ -490,6 +491,11 @@ class RetryCommand:
                 f"hold no stored answer for, not only those listed. What it answered in the "
                 f"file it halted in was never stored, so it is asked again.[/cyan]"
             )
+        # Once there is something to retry, and before a settled batch, the manifest and
+        # the cleared dispositions, so an output that cannot be written leaves the store
+        # as it was, and a dry run says so.
+        if not outputs_checked:
+            check_declared_outputs(workflow, project_root)
         self._settle_batches_in_flight(backend, owed)
 
         if self.args.dry_run:

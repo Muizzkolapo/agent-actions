@@ -37,11 +37,16 @@ _QUOTED_OR_COMMENT_ESCAPED = re.compile(
     r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|`[^`]*`|--[^\n]*|/\*.*?\*/",
     re.DOTALL,
 )
-# A read starting with SELECT or WITH can still write: WITH x AS (DELETE ...) SELECT,
-# SELECT ... INTO, SELECT ... FOR UPDATE.
+# A read starting with SELECT or WITH can still write, in four places only: a statement
+# that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT), SELECT ... INTO,
+# a row lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as
+# DROP or GRANT can only start a statement, which the first-word and one-statement checks
+# already refuse; matched anywhere, it would refuse a column named copy or merge.
 _WRITING_WORD = re.compile(
-    r"\b(insert|update|delete|merge|upsert|drop|create|alter|truncate|grant|revoke|"
-    r"copy|call|exec|execute|into|vacuum|attach|detach|pragma|setval|nextval)\b",
+    r"\(\s*(?P<dml>insert|update|delete|merge|upsert|copy|call|exec|execute)\b"
+    r"|\b(?P<into>into)\b"
+    r"|\b(?P<lock>for\s+(?:no\s+key\s+update|key\s+share|update|share))\b"
+    r"|\b(?P<sequence>setval|nextval)\s*\(",
     re.IGNORECASE,
 )
 
@@ -67,6 +72,11 @@ def _is_current(snapshot_dir: Path) -> bool:
         if not snapshot_dir.exists():
             return False
         return not (_refresh_requested and snapshot_dir not in _refreshed)
+
+
+def _was_read_here(snapshot_dir: Path) -> bool:
+    with _STATE_LOCK:
+        return snapshot_dir in _refreshed
 
 
 def _mark_read(snapshot_dir: Path) -> None:
@@ -137,10 +147,10 @@ def refuse_a_statement_that_writes(query: str) -> None:
         )
     writing = next(filter(None, (_WRITING_WORD.search(text) for text in bare)), None)
     if writing:
+        word = " ".join(next(group for group in writing.groups() if group).upper().split())
         raise ConfigurationError(
             f"A database data source's sql must be a SELECT that only reads; it holds "
-            f"{writing.group(0).upper()!r}, which can change data. Quote a column of that "
-            f"name if it is one",
+            f"{word!r}, which can change data",
             context={"sql": query},
         )
 
@@ -223,7 +233,7 @@ def _take_shared_snapshot(snapshot_dir: Path) -> bool:
 
 
 def _same_snapshot_of_another_action(snapshot_dir: Path) -> Path | None:
-    """Another start action's snapshot of the same query, current for this run, or None.
+    """Another start action's snapshot of the same query, read in this process, or None.
 
     Start actions reading one query share its rows, so each sees the same input and
     the database is asked once. Called holding the query's lock.
@@ -234,7 +244,9 @@ def _same_snapshot_of_another_action(snapshot_dir: Path) -> Path | None:
         return None
     for action_dir in sorted(actions_dir.iterdir()):
         candidate = action_dir / fingerprint / snapshot_dir.name
-        if candidate != snapshot_dir and _is_current(candidate):
+        # Only rows read in this process: a snapshot an earlier run left can be any age,
+        # and a new action would take it in place of reading the database.
+        if candidate != snapshot_dir and candidate.is_dir() and _was_read_here(candidate):
             return candidate
     return None
 
