@@ -229,7 +229,7 @@ defaults:
     thinking: {type: disabled}
 
 actions:
-  - name: write_quiz
+  - name: write_summary
     vendor_params:
       top_k: 40
 ```

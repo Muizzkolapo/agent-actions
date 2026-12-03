@@ -65,7 +65,7 @@ The load refuses a branch file that breaks one of these rules:
 actions:
   - name: draft_spec
     intent: Write the specification
-    prompt: $quiz.Draft_Spec
+    prompt: $faq.Draft_Spec
     schema: spec
   - include: question_round
     inputs: {spec: draft_spec}
@@ -100,7 +100,7 @@ With `as:`, you can include one branch more than one time. Each include is an in
 actions:
   - name: draft_spec
     intent: Write the specification
-    prompt: $quiz.Draft_Spec
+    prompt: $faq.Draft_Spec
     schema: spec
   - include: question_round
     as: c
@@ -110,7 +110,7 @@ actions:
     inputs: {spec: draft_spec}
   - name: publish
     intent: Publish the two reviews
-    prompt: $quiz.Publish
+    prompt: $faq.Publish
     schema: published
     dependencies: [c__review, c2__review]
     context_scope:
@@ -214,10 +214,10 @@ An input bound to an action of another instance must name an output of that bran
 
 | Problem | Example message |
 |---------|-----------------|
-| The instance name breaks the rule for action names. | `Include 'question_round' in agent_config/quiz.yml: 'as: c_': the name ends with '_'. Use letters, digits and single underscores, starting with a letter.` |
-| Two includes have the same instance name. An include without `as:` has the branch name as its instance name. | `Workflow 'quiz' (agent_config/quiz.yml) includes branch 'question_round' (branches/question_round.yml) twice with the instance name 'c'. Give each include its own instance name with 'as:'.` |
-| A branch action reads a short name that the branch does not define and that no input binds. | `Branch 'question_round' (branches/question_round.yml), included in agent_config/quiz.yml as 'c2', action 'review': reads 'draft', which the branch does not define and no input of include 'c2' binds. Branch actions: write, review. Inputs: spec.` |
-| A short name of the branch is also the name of an action of the workflow. An input bound to the action of its own name is permitted. | `Include 'question_round' as 'c2' in agent_config/quiz.yml: the short name 'write' of branch 'question_round' (branches/question_round.yml) is also an action of workflow 'quiz'. Inside the include it means 'c2__write', so the branch could not tell the two apart. Rename one of them.` |
+| The instance name breaks the rule for action names. | `Include 'question_round' in agent_config/faq.yml: 'as: c_': the name ends with '_'. Use letters, digits and single underscores, starting with a letter.` |
+| Two includes have the same instance name. An include without `as:` has the branch name as its instance name. | `Workflow 'faq' (agent_config/faq.yml) includes branch 'question_round' (branches/question_round.yml) twice with the instance name 'c'. Give each include its own instance name with 'as:'.` |
+| A branch action reads a short name that the branch does not define and that no input binds. | `Branch 'question_round' (branches/question_round.yml), included in agent_config/faq.yml as 'c2', action 'review': reads 'draft', which the branch does not define and no input of include 'c2' binds. Branch actions: write, review. Inputs: spec.` |
+| A short name of the branch is also the name of an action of the workflow. An input bound to the action of its own name is permitted. | `Include 'question_round' as 'c2' in agent_config/faq.yml: the short name 'write' of branch 'question_round' (branches/question_round.yml) is also an action of workflow 'faq'. Inside the include it means 'c2__write', so the branch could not tell the two apart. Rename one of them.` |
 
 One branch cannot have an include without `as:` and an include with `as:` in the same workflow. The load refuses this with the message for a short name that is also a workflow action.
 

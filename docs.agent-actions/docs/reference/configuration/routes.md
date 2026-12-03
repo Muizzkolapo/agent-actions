@@ -14,33 +14,33 @@ actions:
     kind: tool
     impl: assign_format
     intent: Decide the format of each record
-    schema: route_focus_out          # format: enum [multi_choice, matching, fill_blank, true_false]
+    schema: route_focus_out          # format: enum [article, how_to, faq, release_note]
     context_scope: { observe: [source.text] }
 
   - route: format_router
     on: route_focus.format
     cases:
-      multi_choice: [mc_write]       # the actions that start the branch
-      matching: m                    # an include instance: its first actions
-      fill_blank: [fb_write]
+      article: [article_write]       # the actions that start the branch
+      how_to: h                      # an include instance: its first actions
+      faq: [faq_write]
     default: [other_write]           # or: default: filter
 
-  - name: mc_write
-    intent: Write a multiple-choice item
-    prompt: $quiz.Mc_Write
-    schema: mc_item
+  - name: article_write
+    intent: Write an article
+    prompt: $docs.Article_Write
+    schema: article_item
     context_scope: { observe: [source.text] }
-  # ... fb_write, other_write ...
+  # ... faq_write, other_write ...
   - include: format_branch
-    as: m
+    as: h
 
-  - join: bank
-    of: [mc_write, m, fb_write, other_write]
+  - join: pages
+    of: [article_write, h, faq_write, other_write]
 
   - name: publish
-    dependencies: [bank]
+    dependencies: [pages]
     # ...
-    context_scope: { observe: [bank.*] }
+    context_scope: { observe: [pages.*] }
 ```
 
 ## The Route Entry {/* #route-entry */}
@@ -58,7 +58,7 @@ The router compares the value of the field with each case exactly. The compariso
 
 ### What the load makes of it {/* #route-expansion */}
 
-- The router is a tool action named as the entry. It reads the field once and writes `case`: the value when it is a case, else `default`. A null value goes to `default`. A record that has no value at the field fails at the router when the router has a default branch. With `default: filter`, the router filters it. Its line in the run output counts the records of each case, for example `format_router 30 records in 0.2s — multi_choice 10, matching 10, fill_blank 10, default 0`.
+- The router is a tool action named as the entry. It reads the field once and writes `case`: the value when it is a case, else `default`. A null value goes to `default`. A record that has no value at the field fails at the router when the router has a default branch. With `default: filter`, the router filters it. Its line in the run output counts the records of each case, for example `format_router 30 records in 0.2s — article 10, how_to 10, faq 10, default 0`.
 - Each action that starts a branch gets the guard `<router>.case == "<case>"` with `on_false: filter`, the router as a dependency, and `<router>.case` in its `context_scope` observe list. The default branch is entered on the case `default`. For an include instance, the actions that start the branch are the actions of the instance that read no other action of it.
 - A record that a branch does not take is recorded `filtered` with the reason `sent_elsewhere`. It is not reported as filtered. The guard pre-filter line counts it as sent elsewhere. [`agac dispositions`](../cli/dispositions.md) shows it in the **Sent elsewhere** column, outside **Filtered** and **Total**. A branch that takes no record completes on no records. Its readers run on nothing, and the join still runs.
 - With `default: filter`, the router has the guard `<field> IN [<cases>] OR NOT (<field> IS NULL OR <field> >= "")` with `on_false: filter`. The second part lets through a value that is not a string, so that the router fails it. A record with another string value, a null value or no value is filtered at the router, and is counted as filtered there.
@@ -70,7 +70,7 @@ The router compares the value of the field with each case exactly. The compariso
 | `join` | Names the join. The same name rule as a router applies. |
 | `of` | Lists the last action of each branch. An include instance stands for its one output. |
 
-The join is a tool action that depends on every action of `of`. Each record holds the output of the one branch it went through, and the join writes that output under its own name. Thus an action downstream of the join reads `bank.<field>`. The schema of the join holds every field of the schemas of the joined actions, none of them required. A record that a branch sent elsewhere returns at the join through the branch that took it. It is live in every action downstream of the join. A record that a guard filtered in the usual way is not in the join.
+The join is a tool action that depends on every action of `of`. Each record holds the output of the one branch it went through, and the join writes that output under its own name. Thus an action downstream of the join reads `pages.<field>`. The schema of the join holds every field of the schemas of the joined actions, none of them required. A record that a branch sent elsewhere returns at the join through the branch that took it. It is live in every action downstream of the join. A record that a guard filtered in the usual way is not in the join.
 
 A join can name another join, and a router can read the output of a join (`on: <join>.<field>`). A join cannot name an action that runs as versions: name the action that merges the versions. If the `of:` list of a join covers some branches of a router but not all of them, the load logs a warning. The records of the other branches stop at the join.
 
@@ -93,8 +93,8 @@ The load, and so `agac inspect` and `agac run`, refuse:
 `agac inspect` shows the router with its field, its cases and the default, and the join with what it joins:
 
 ```
-  ✓  format_router  route on route_focus.format: multi_choice → mc_write · matching → m__write · fill_blank → fb_write · default → other_write
-  ✓  bank           join of mc_write, m__finalize, fb_write, other_write
+  ✓  format_router  route on route_focus.format: article → article_write · how_to → h__write · faq → faq_write · default → other_write
+  ✓  pages          join of article_write, h__finalize, faq_write, other_write
 ```
 
 `agac docs` lists the router and the join, also in a workflow with no include, and in the editor a read of the router's or the join's name resolves to its entry.

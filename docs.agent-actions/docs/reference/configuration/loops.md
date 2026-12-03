@@ -18,7 +18,7 @@ outputs: [check]
 actions:
   - name: write
     intent: Write the question
-    prompt: $quiz.Write              # {% if prior %}Fix this: {{ prior.reasons }}{% endif %}
+    prompt: $faq.Write              # {% if prior %}Fix this: {{ prior.reasons }}{% endif %}
     schema: draft
     dependencies: [spec]
     context_scope: { observe: [spec.topic, prior.*] }
@@ -32,7 +32,7 @@ actions:
 ```
 
 ```yaml
-# agent_config/quiz.yml
+# agent_config/faq.yml
 actions:
   - name: spec
     # ...

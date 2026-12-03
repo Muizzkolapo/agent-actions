@@ -174,7 +174,7 @@ The `drop` directive removes fields that `observe` selected from the context. Us
     observe:
       - source.*
     drop:
-      - source.syllabus    # Reference data not needed
+      - source.catalog     # Reference data not needed
       - source.url         # URL not relevant
 ```
 
@@ -211,7 +211,7 @@ You can load static reference data with `seed`. See [Seed Data](./seed-data.md) 
 defaults:
   context_scope:
     seed:
-      exam_syllabus: $file:syllabus.json
+      product_guide: $file:product_guide.json
   data_source:
     type: local
     folder: ./staging

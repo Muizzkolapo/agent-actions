@@ -150,14 +150,14 @@ The `context_scope` in the defaults block applies to all actions. This is partic
 defaults:
   context_scope:
     seed:
-      syllabus: $file:exam_syllabus.json
-      rubric: $file:grading_rubric.yaml
+      guide: $file:product_guide.json
+      rubric: $file:style_rubric.yaml
 
 actions:
   - name: extract_facts
-    # Has access to seed.syllabus and seed.rubric
+    # Has access to seed.guide and seed.rubric
     prompt: |
-      Using syllabus: {{ seed.syllabus.exam_name }}
+      Using guide: {{ seed.guide.product_name }}
       Extract facts from: {{ source.content }}
 
   - name: score_quality

@@ -1,6 +1,6 @@
 # Question rounds — a loop, a router and a join
 
-An LLM writes one exam question per topic and a tool checks it. A question that fails is
+An LLM writes one FAQ question per topic and a tool checks it. A question that fails is
 written again, with the reasons, and checked again, up to three rounds. The questions that
 passed are published; the ones that never passed are flagged for a human. Both are gathered
 under one name at the end.

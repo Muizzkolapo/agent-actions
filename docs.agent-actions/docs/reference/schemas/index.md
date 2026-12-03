@@ -41,11 +41,11 @@ project/
 ├── agent_actions.yml
 ├── schema/                          # Project-level (shared)
 │   ├── candidate_facts_list.yml     # YAML format
-│   ├── question_quality_score.yml
+│   ├── summary_quality_score.yml
 │   ├── product_data.json            # JSON format works too
 │   └── cluster_validation.yml
 └── agent_workflow/
-    ├── quiz_generation/             # Workflow uses project schemas
+    ├── ticket_triage/               # Workflow uses project schemas
     └── document_analysis/
         └── schema/                  # Optional: schemas only this workflow keeps
 ```
@@ -128,24 +128,24 @@ the required properties of the items under `items.required`, as the example abov
 Use the simplified syntax for simple schemas:
 
 ```yaml
-# schema/question_quality_score.yml
-name: question_quality_score
+# schema/summary_quality_score.yml
+name: summary_quality_score
 fields:
-  - id: syllabus_alignment_score
+  - id: coverage_score
     type: number
-    description: "How well the question tests objectives (0-100)"
+    description: "How well the summary covers the source (0-100)"
 
-  - id: objective_tested
+  - id: topics_covered
     type: string
-    description: "Which objective(s) this question tests"
+    description: "Which topic(s) of the source the summary covers"
 
-  - id: aligned_skill_area
+  - id: primary_topic
     type: string
-    description: "Primary exam skill area tested"
+    description: "Primary topic of the source"
 
   - id: reasoning
     type: string
-    description: "Explanation of alignment"
+    description: "Explanation of the score"
 ```
 
 A field may also have an `expectations:` block. The block holds quality rules about that field.
@@ -154,9 +154,9 @@ schema file to help the author. The rules never go to the provider:
 
 ```yaml
 fields:
-  - id: syllabus_alignment_score
+  - id: coverage_score
     type: number
-    description: "How well the question tests objectives (0-100)"
+    description: "How well the summary covers the source (0-100)"
     expectations:
       - id: score_is_a_known_band
         type: accepted_values
@@ -180,7 +180,7 @@ actions:
 
   - name: score_quality
     prompt: $prompts.score_quality
-    schema: question_quality_score
+    schema: summary_quality_score
 ```
 
 :::note[Schema Compilation]
@@ -216,35 +216,35 @@ schema:
 ### Complex Inline Schema
 
 ```yaml
-- name: generate_distractor
+- name: generate_alternative_reply
   schema:
-    distractor_1: string
-    explanation_why_it_is_incorrect_1: string
+    alternative_reply_1: string
+    explanation_why_it_differs_1: string
     thinking_process_1: string
 ```
 
 ## Dynamic Schema Selection
 
-Different records can need different output structures. For example, a quiz generator can need one schema for multiple-choice questions and another schema for open-ended questions. Set `schema:` to a `dispatch_task()` call. List the schemas that the call can choose under `schema_options:`. A tool then selects one of them for each record. Another method also works: use [guards](../execution/guards.md) to divide the records into separate actions, each with its own schema.
+Different records can need different output structures. For example, a support desk can need one schema for refund requests and another schema for bug reports. Set `schema:` to a `dispatch_task()` call. List the schemas that the call can choose under `schema_options:`. A tool then selects one of them for each record. Another method also works: use [guards](../execution/guards.md) to divide the records into separate actions, each with its own schema.
 
 ### Basic Usage
 
 ```yaml
-- name: generate_question
-  prompt: $quiz_gen.question_prompt
-  schema: dispatch_task('select_question_schema')
-  schema_options: [mc_question_schema, tf_question_schema, open_question_schema]
+- name: classify_ticket
+  prompt: $support.ticket_prompt
+  schema: dispatch_task('select_ticket_schema')
+  schema_options: [refund_ticket_schema, bug_ticket_schema, general_ticket_schema]
 ```
 
 `schema_options` is the contract of the action. It is the full list of shapes that the action can write. For each record, Agent Actions does these steps:
-1. Calls `select_question_schema` with the context of the record.
+1. Calls `select_ticket_schema` with the context of the record.
 2. Loads the schema file that has the returned name. The name must be in `schema_options`.
 3. Asks the model for output in that schema, and checks the answer against the schema.
 
 Before any action runs, `agac inspect` and `agac run` do these checks:
 1. Refuse a `dispatch_task()` schema with no `schema_options`. Refuse `schema_options` with no `dispatch_task()` schema.
 2. Load each schema in `schema_options`. Refuse a name that has no file.
-3. Find the function in the same way as the run. The function is in `select_question_schema.py` under the tool path of the project. The file defines a function of the same name.
+3. Find the function in the same way as the run. The function is in `select_ticket_schema.py` under the tool path of the project. The file defines a function of the same name.
 4. Refuse a `dispatch_task()` call inside the fields of a fixed schema. If the schema is chosen for each record, the full schema must be chosen.
 
 The value must be exactly one `dispatch_task()` call. The call works under `run_mode: online` and `run_mode: batch`. In batch mode, Agent Actions sends each record with its own schema.
@@ -257,14 +257,14 @@ Return one name from `schema_options`:
 import json
 
 
-def select_question_schema(context_json: str) -> str:
-    question_type = json.loads(context_json)["source"]["question_type"].upper()
+def select_ticket_schema(context_json: str) -> str:
+    ticket_type = json.loads(context_json)["source"]["ticket_type"].upper()
 
-    if question_type == "MULTIPLE_CHOICE":
-        return "mc_question_schema"  # schema/mc_question_schema.yml (or .yaml/.json)
-    if question_type == "TRUE_FALSE":
-        return "tf_question_schema"
-    return "open_question_schema"
+    if ticket_type == "REFUND":
+        return "refund_ticket_schema"  # schema/refund_ticket_schema.yml (or .yaml/.json)
+    if ticket_type == "BUG":
+        return "bug_ticket_schema"
+    return "general_ticket_schema"
 ```
 
 The chosen schema follows the `required_by_default` setting of the project, as all schema files do. Any other return value fails only that record. For example, a schema definition, `None` or a name that is not in the list fails the record. The message is `dispatch_task('<function>') in schema returned None, which is not in schema_options [<names>].` An error in the function also fails only that record.
@@ -305,7 +305,7 @@ A downstream action reads one of several shapes. `agac inspect` checks each fiel
 |----------|----------|
 | **Multi-domain content** | Select `technical_schema`, `business_schema`, or `legal_schema` from the content type |
 | **Adaptive complexity** | Use a detailed schema for long content and a simple schema for short content |
-| **Question types** | Use different schemas for multiple-choice, true/false and open-ended questions |
+| **Ticket types** | Use different schemas for refund requests, bug reports and general questions |
 
 For more information about `dispatch_task()`, see [Dynamic Dispatch](../prompts/dispatch).
 

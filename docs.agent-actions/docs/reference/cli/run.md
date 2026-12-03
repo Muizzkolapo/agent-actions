@@ -556,7 +556,7 @@ can match the exit code 75, or the line `Another run of workflow '<workflow>' is
 the command again later:
 
 ```
-Problem: RunInProgressError: Another run of workflow 'ql_trace_probe' is in progress (pid 48211). Wait for it to finish or stop it, then run again.
+Problem: RunInProgressError: Another run of workflow 'support_triage' is in progress (pid 48211). Wait for it to finish or stop it, then run again.
 ```
 
 Runs of different workflows do not block each other. A [sandbox run](#sandbox) of a workflow holds the same lock as a real run, so the two cannot run at the same time. Read-only commands (`inspect`,

@@ -297,12 +297,12 @@ Under a repair policy, the action does not only report the quality. It enforces 
     max_iterations: 3
     on_exhausted: fail
     expectations:
-      - id: option_count
+      - id: headline_count
         type: item_count
-        field: options
+        field: headlines
         params:
           equals: 4
-        hint: write exactly four options, one correct and three plausible distractors
+        hint: write exactly four headlines, each with a different angle on the article
 ```
 
 A repair generates the output of this one action again, against its own rules. When the verdict comes from later actions (a tool, a validator LLM, an examiner), or when several actions must run again and the next attempt must read what they found, use a [loop](../configuration/loops.md#loop-or-repair) instead.
@@ -539,10 +539,10 @@ Preflight checks the condition as it checks all other conditions. The condition 
 A record may correctly not have a field. To gate on such a field, use `IS NULL` / `IS NOT NULL`. These operators read an absent field as absent, and the evaluation does not fail:
 
 ```yaml
-    row_condition: "question_type IS NOT NULL and question_type == 'multiple_choice'"
+    row_condition: "ticket_type IS NOT NULL and ticket_type == 'refund'"
 ```
 
-A record that does not have `question_type` waives the rule. A record that has `question_type` is checked. If you write only `question_type == 'multiple_choice'`, the rule fails on records that do not have the field. That is the safe default, but it is not what you meant.
+A record that does not have `ticket_type` waives the rule. A record that has `ticket_type` is checked. If you write only `ticket_type == 'refund'`, the rule fails on records that do not have the field. That is the safe default, but it is not what you meant.
 
 ## Preflight validation
 

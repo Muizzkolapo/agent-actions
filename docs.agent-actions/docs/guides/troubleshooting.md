@@ -18,7 +18,7 @@ This guide helps you debug and correct common errors in your workflow. It gives 
 This error occurs when a tool returns data that the `schema:` of the action does not accept. The framework checks each item that a tool returns against that schema.
 
 ```
-Output schema validation failed for UDF 'add_answer_text' (item 0) at target_word_counts -> correct_answer_words: 18 is not of type 'string'
+Output schema validation failed for UDF 'add_reply_text' (item 0) at target_word_counts -> reply_words: 18 is not of type 'string'
 ```
 
 `(item N)` appears when the tool returns a list. `at root` means that the failure is on the item itself, not on one field.
@@ -27,10 +27,10 @@ Output schema validation failed for UDF 'add_answer_text' (item 0) at target_wor
 
 | Field | Description | Example |
 |-------|-------------|---------|
-| `error_path` | The path to the field that failed, joined by `->` (`root` for the item itself) | `target_word_counts -> correct_answer_words` |
+| `error_path` | The path to the field that failed, joined by `->` (`root` for the item itself) | `target_word_counts -> reply_words` |
 | `failed_value` | The value that the framework received | `18`, `'some text'`, `['a', 'b']` |
 | `schema_constraint` | The expected schema rule | `{'type': 'string'}` |
-| `function` | The tool that failed | `add_answer_text` |
+| `function` | The tool that failed | `add_reply_text` |
 | `validation_type` | The side that the framework validated | `output` |
 | `item_index` | The position in the returned list, or `None` | `0` |
 
@@ -77,14 +77,14 @@ This section gives the most common errors and their fixes.
 
 **Error:**
 ```
-Template rendering failed for agent 'write_question'
+Template rendering failed for agent 'write_reply'
 
-  Reference: classify.question_type
+  Reference: classify.ticket_type
   Namespace 'classify' exists: YES
-  Field 'question_type' in namespace: NO
-  Available in 'classify': question_category, difficulty_level, tags
+  Field 'ticket_type' in namespace: NO
+  Available in 'classify': ticket_category, priority_level, tags
 
-  Did you mean 'classify.question_category'?
+  Did you mean 'classify.ticket_category'?
 
 Fix: Check that 'classify' produces the referenced field.
 ```
@@ -115,7 +115,7 @@ A staged input must be rows; found dict. Wrap it in an array: [ ... ].
 **Wrong format:**
 ```json
 {
-  "exam_name": "My Exam",
+  "report_name": "Q3 Report",
   "items": [
     {"id": "1", "content": "..."},
     {"id": "2", "content": "..."}
@@ -144,12 +144,12 @@ The prompt expects `{{ source.content }}`, but `source` is the wrapper, not the 
    ```
 
 2. **Keep the wrapper as one record.** If the document really is one record, put it in an
-   array. The document then stages as one record whose fields are `exam_name` and `items`.
+   array. The document then stages as one record whose fields are `report_name` and `items`.
    The prompt loops over the array inside that record:
    ```json
    [
      {
-       "exam_name": "My Exam",
+       "report_name": "Q3 Report",
        "items": [{"id": "1", "content": "..."}]
      }
    ]
@@ -199,9 +199,9 @@ Or change the type of the field in the `schema:` of the action.
 
 **Fix:** Normalize the value in your tool:
 ```python
-answer_text = data["upstream_action"]["answer_text"]
-if isinstance(answer_text, str):
-    answer_text = [answer_text]
+reply_text = data["upstream_action"]["reply_text"]
+if isinstance(reply_text, str):
+    reply_text = [reply_text]
 ```
 
 ---
@@ -238,7 +238,7 @@ The full message is `Additional properties are not allowed ('new_field' was unex
 
 **Error:**
 ```
-'question' is a required property
+'reply' is a required property
 ```
 
 **Cause:** The `schema:` of the action requires the field, but the tool did not return it. If the tool sets the field only inside a branch, pre-flight usually refuses the workflow before it runs. Pre-flight then names the line. See [Required Output Field Set Only in a Branch](../reference/tools/index.md#required-output-field-set-only-in-a-branch).
@@ -248,7 +248,7 @@ The full message is `Additional properties are not allowed ('new_field' was unex
 @udf_tool()
 def my_function(data: dict) -> dict:
     return {
-        'question': data["upstream_action"]["question"],
+        'reply': data["upstream_action"]["reply"],
         'processed': True
     }
 ```
@@ -560,10 +560,10 @@ The events are in JSON Lines format. The structured fields are under the `.data`
 jq -c 'select(.message | test("schema validation failed"))' agent_io/logs/events.json
 
 # Find events for a specific action
-jq -c 'select(.data.action_name == "add_answer_text")' agent_io/logs/events.json
+jq -c 'select(.data.action_name == "add_reply_text")' agent_io/logs/events.json
 
 # Find events that mention a specific field
-jq -c 'select(.message | test("answer_text"))' agent_io/logs/events.json
+jq -c 'select(.message | test("reply_text"))' agent_io/logs/events.json
 ```
 
 ### Execution History

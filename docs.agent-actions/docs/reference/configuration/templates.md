@@ -79,7 +79,7 @@ project/
 ├── agent_actions.yml
 ├── templates/
 │   ├── common_actions.jinja2
-│   ├── thinkific_tools.jinja2
+│   ├── publish_tools.jinja2
 │   └── validation_macros.jinja2
 └── agent_workflow/
     └── ...
@@ -94,36 +94,36 @@ A macro must write the full name of each action that it reads. To use one group 
 :::
 
 ```jinja2
-{# templates/thinkific_tools.jinja2 #}
+{# templates/publish_tools.jinja2 #}
 
-{% macro thinkific_tools(first_dependency) -%}
-- name: format_quiz_object
+{% macro publish_tools(first_dependency) -%}
+- name: format_article_object
   kind: tool
-  impl: format_quiz_object_with_html
-  intent: "Format quiz object with HTML text"
+  impl: format_article_with_html
+  intent: "Format the article object with HTML text"
   dependencies: [{{ first_dependency }}]
-  schema: formatted_quiz
+  schema: formatted_article
   context_scope:
     observe: [{{ first_dependency }}.*]
 
-- name: add_asterisk_to_correct_answer
+- name: mark_featured_item
   kind: tool
-  impl: add_asterisk_to_correct_answer
-  intent: "Add asterisk marker to correct answer option"
-  dependencies: [format_quiz_object]
-  schema: formatted_quiz
+  impl: mark_featured_item
+  intent: "Add an asterisk marker to the featured item"
+  dependencies: [format_article_object]
+  schema: formatted_article
   context_scope:
-    observe: [format_quiz_object.*]
+    observe: [format_article_object.*]
 
-- name: convert_html_json_to_thinkific
+- name: convert_html_json_to_cms
   kind: tool
-  impl: convert_html_json_to_thinkific
+  impl: convert_html_json_to_cms
   granularity: file
-  intent: "Convert HTML JSON format to Thinkific-compatible structure"
-  dependencies: [add_asterisk_to_correct_answer]
-  schema: thinkific_quiz
+  intent: "Convert the HTML JSON format to the structure of the CMS"
+  dependencies: [mark_featured_item]
+  schema: cms_article
   context_scope:
-    observe: [add_asterisk_to_correct_answer.*]
+    observe: [mark_featured_item.*]
 {%- endmacro %}
 ```
 
@@ -161,7 +161,7 @@ Import and use macros in workflow files. When you import a macro, you include a 
 
 ```yaml
 # agent_config/my_workflow.yml
-{% from 'thinkific_tools.jinja2' import thinkific_tools %}
+{% from 'publish_tools.jinja2' import publish_tools %}
 
 name: my_workflow
 description: "Workflow using template macros"
@@ -176,7 +176,7 @@ actions:
       observe: [source.*]
 
   # Include macro-defined actions
-  {{ thinkific_tools("prepare_data") | indent(2) }}
+  {{ publish_tools("prepare_data") | indent(2) }}
 ```
 
 Put two spaces before the call. `indent(2)` indents each line after the first line. The two spaces set the indentation of the first line.
@@ -315,7 +315,7 @@ These patterns make templates easier to maintain.
 
 ```jinja2
 {# Good #}
-{% macro quiz_generation_chain(source_action) %}
+{% macro article_publishing_chain(source_action) %}
 
 {# Avoid #}
 {% macro m1(s) %}
