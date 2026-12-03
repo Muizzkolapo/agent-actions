@@ -76,8 +76,10 @@ class FileReader(ProcessorErrorHandlerMixin):
     def _read_pdf(self):
         with open(self.file_path, "rb") as file:
             reader = pypdf.PdfReader(file)
-            # Use join() instead of += for O(n) instead of O(n²)
-            return "".join(page.extract_text() or "" for page in reader.pages)
+            # pypdf 5 ends some pages with a newline and pypdf 7 ends none,
+            # so the pages are joined by one separator of our own.
+            pages = ((page.extract_text() or "").rstrip("\n") for page in reader.pages)
+            return "\n".join(text for text in pages if text)
 
     def _read_xml(self):
         tree = DefusedET.parse(self.file_path)
