@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "The docs and the question_rounds example no longer use examples from one assessment-generation project. Their examples now use support tickets, product guides, articles and FAQ entries. Each documented key, behavior and message shape is unchanged. A test now keeps the docs and the examples free of those domain words, as one already does for the bundled skills."
-time: 2026-12-03T15:00:00Z

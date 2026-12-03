@@ -1,6 +1,6 @@
 [project]
 name = "agent-actions"
-version = "4.1.0"
+version = "4.2.0"
 description = "Declarative YAML-based framework for orchestrating agentic workflows"
 authors = [
     {name = "Muizz Kolapo"},

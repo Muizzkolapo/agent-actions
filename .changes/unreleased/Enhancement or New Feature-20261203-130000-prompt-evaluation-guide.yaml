@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "New guide, Guides > Prompt Evaluation: build a repeatable prompt evaluation in one workflow. One versioned action sends the prompt to several models, `expect:` rules in observe mode check each answer, and `agac expect report` gives the pass rate of each rule for each model. The guide also shows how to keep the judge model the same for every model, how to try the evaluation free with a sandbox run, and how to keep the best answer for each record. Its example project is tested."
-time: 2026-12-03T13:00:00Z

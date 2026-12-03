@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "Each bundled skill has its own docs page under Guides > AI Assistant Skills: what it teaches, when an assistant loads it, every file it ships, how to run its scripts and example requests. The four skills now share one structure (Rules, the skill's own sections, Gotchas, References, Docs, Related skills), and a test checks it, with every file and docs page a skill names. The skills also gained gotchas, the exit codes 2 and 130, and a correct rule for when `-u tools` is needed (only when no `tool_path` is set). Run `agac skills install --claude --force` (or `--codex --force`) to get them."
-time: 2026-12-02T14:00:00Z

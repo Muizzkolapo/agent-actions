@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "The HITL review UI shows a field as its end user sees it. `hitl.render_fields` maps a field to `html` (rendered in a sandboxed frame that runs no script), `code` or `text` (shown as written), or `markdown` (the default). The Show raw button switches to the raw view of every field, and `hitl.preview_mode: raw` opens the UI in it. The load refuses a `render_fields` name that the action does not observe."
-time: 2026-12-01T09:00:00Z
