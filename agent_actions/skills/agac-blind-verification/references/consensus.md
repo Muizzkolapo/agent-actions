@@ -22,7 +22,7 @@ A vote rule multiplies the bias of each verifier. Suppose that each of 3 verifie
 | More than half (2 of 3) | 2 or 3 verifiers fail it | 3p²(1-p) + p³ = 0.441 + 0.343 = 0.784 |
 | All 3 | All 3 verifiers fail it | p³ = 0.343 |
 
-If the prompt of the verifier leans to fail items, require all verifiers to fail an item before it fails. If the prompt leans to pass items, more than half is safe.
+If the prompt of the verifier leans to fail items, require all verifiers to fail an item before it fails. If the prompt leans to pass items, more than half is safe. These numbers hold only when the verifiers fail independently. Verifiers that share a model and a prompt often agree, and then the two rules give almost the same result (see section 2).
 
 ## 2 Correlated failures
 
