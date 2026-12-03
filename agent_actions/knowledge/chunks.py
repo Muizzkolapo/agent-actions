@@ -269,7 +269,8 @@ def _text(data: bytes, suffix: str, name: str, relpath: str) -> str:
             import pypdf
 
             reader = pypdf.PdfReader(io.BytesIO(data))
-            return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+            pages = ((page.extract_text() or "").rstrip("\n") for page in reader.pages)
+            return "\n\n".join(text for text in pages if text)
         if suffix == ".docx":
             from docx import Document
 
