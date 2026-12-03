@@ -1,0 +1,8 @@
+name: case
+fields:
+  - id: question
+    type: string
+  - id: text
+    type: string
+  - id: expected_answer
+    type: string

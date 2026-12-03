@@ -1,0 +1,3 @@
+tool_path: ["tools"]
+schema_path: schema
+required_by_default: true

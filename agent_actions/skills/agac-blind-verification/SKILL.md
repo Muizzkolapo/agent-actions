@@ -152,7 +152,7 @@ An `llm_judge` expectation (see the `agac-expectations` skill) sees the field it
 | File | Read it when |
 |---|---|
 | `references/display-ids.md` | You write `build_blind_view`: why real ids leak, the fix, the verifier prompt, other leaks and how to check the view |
-| `references/consensus.md` | You choose how many verifiers to use, and how to break correlated failures |
+| `references/consensus.md` | You choose how many verifiers to use and a vote rule that fits the bias of the prompt, and how to break correlated failures |
 
 ## Docs
 
