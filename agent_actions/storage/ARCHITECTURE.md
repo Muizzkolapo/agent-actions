@@ -188,6 +188,20 @@ Indexes:
 - `idx_trace_action ON prompt_trace(action_name)`
 - `idx_trace_action_record ON prompt_trace(action_name, record_id)`
 - `idx_trace_action_source ON prompt_trace(action_name, source_guid)`
+- `idx_trace_action_run ON prompt_trace(action_name, run_id)`
+
+**History.** A run that answers an action again keeps the traces of the run it
+replaces; only `--fresh` (`clear_prompt_traces`) and retention remove traces. The
+current traces, which readers show by default, are computed by `SQLiteTraceStore`
+(`backends/sqlite/trace_store.py`): a trace is current when its `record_id` is the
+`target_id` or `parent_target_id` of a row stored in `target_data` now; a record with
+no stored row keeps its newest preparation while a `record_disposition` row holds it
+open, or while it is in the action's newest run.
+
+**Run labels.** `agac run --label` writes `run_label(run_id TEXT PRIMARY KEY, label
+TEXT NOT NULL, created_at)`. `initialize` only reads a store that has tables, so
+`SQLiteBackend.begin_run`, called at the start of each run, creates this table and
+`idx_trace_action_run` with `IF NOT EXISTS` on a store written before them.
 
 **Text compression.** `compiled_prompt`, `llm_context` and `response_text` are
 stored as BLOBs: a 4-byte dictionary id, then a zlib stream compressed against that

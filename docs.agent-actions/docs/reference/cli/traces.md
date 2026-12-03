@@ -25,7 +25,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--vendor TEXT` | Only the traces of this vendor, such as `openai`. Case does not matter. |
 | `--model TEXT` | Only the traces of this model, such as `gpt-6-luna`. Case does not matter. |
 | `--run-mode [online\|batch]` | Only the traces of online calls, or of batch calls. |
-| `--run TEXT` | Only the traces of one run. Give its run id, or enough of its last characters to name one run. The default, `all`, reads every run that the store keeps. Each line of `--list` ends with the run id. |
+| `--run TEXT` | Which run. `current` (the default) shows the traces of the answers that stand. `all` shows every run that the store keeps. To show one run, give its run id, its label, or enough of its last characters to name one run. See [Which Run](#which-run). |
 | `--empty` | Only the answers with no words in them. The store keeps a response as JSON, so `""`, `[]`, `[{}]` and `{"summary": ""}` are empty. |
 | `--unanswered` | Only the calls that have no response recorded: a batch that is still out, a call that failed, or a run that stopped before the answer came. |
 | `--min-length INTEGER` | Only answers of at least this many characters, as stored. |
@@ -36,11 +36,26 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--grep-in [prompt\|context\|response]` | Where `--grep` looks. Give it more than one time for more than one place. The default is all three. |
 | `--list` | Print one line for each trace in place of its text, then a count. |
 | `--count` | Print only the number of traces that match. |
+| `--runs` | List the runs that wrote traces, newest first: the run id, its label, the number of traces and the time of the first one. `-A` narrows the list to one action. Takes `--json`. |
 | `--json` | Print the traces as a JSON list |
 
 All filters must match (AND). A length is the length of the text before the store compressed it. Give one of `--list`, `--count` and `--json`, or none of them for the full text.
 
 Without `-w`, the command stops with exit code 2 and prints `Error: Missing option '-w' / '--workflow' / '-a'.` Without `-A` and without a filter, the command stops with exit code 2 and prints `Error: Give -A/--action, or a filter such as --vendor or --empty`. See [The Workflow and the Action](./index.md#the-workflow-and-the-action).
+
+## Which Run
+
+A run that answers an action again keeps the traces of the earlier run, so the store can hold several runs of an action. Storage maintenance removes old ones. See [Prompt Traces](../data-io/prompt-traces.md#how-long-traces-are-kept).
+
+`--run current`, the default, shows the traces of the answers that stand now:
+
+- A trace is current when the record that it answered is stored now. Every attempt of that record is current, also the repair rounds of a batch that a later run collected.
+- A record with no stored answer shows the traces of its newest prompt when it is still open (failed, exhausted, a batch still out, or not processed), or when that prompt is in the newest run of the action. A failed call thus shows, and a record that a later run replaced does not.
+- A run that asked a record again but got no answer leaves the stored answer current.
+
+`--run all` shows every trace that the store keeps. `--run <run>` shows the traces of one run. Each line of `--list` ends with the run id and its label.
+
+A label is a name that you give a run: `agac run --label baseline` (or `agac retry --label`). It need not be unique. When a label names several runs, `--run` takes the newest and says so on stderr. `--runs` lists the runs with their labels.
 
 ## Exit Codes
 
@@ -63,8 +78,17 @@ fi
 ## Examples
 
 ```bash
-# Every trace of an action, in every run that the store keeps
+# The current traces of an action
 agac traces -w my_workflow -A classify_issue
+
+# Every trace of an action, in every run that the store keeps
+agac traces -w my_workflow -A classify_issue --run all --list
+
+# The runs that the store keeps, with their labels
+agac traces -w my_workflow --runs
+
+# The traces of the run labelled baseline
+agac traces -w my_workflow -A classify_issue --run baseline --list
 
 # One record's traces, all attempts
 agac traces -w my_workflow -A classify_issue --record <target_id>
@@ -127,6 +151,8 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | `No prompt traces for action '<action>' with <filters> in <path>` | No trace matches the filters. The message names each filter that you gave. Exit code 0. |
 | `--run <run> matches no run with traces. Runs with traces, newest first: ...` | No run with traces has this id or ends with these characters. The message lists the runs (at most 10). |
 | `--run <run> names more than one run: ...` | More than one run ends with these characters. The message lists them. Give more of the run id. |
+| `--run <label> names <n> runs; using the newest, <run id>. ...` | A note on stderr, not an error: more than one run has this label. |
+| `--runs lists runs; ...` | `--runs` takes `-A` and `--json` only. |
 | `<option> needs a value` | An option such as `-A`, `--record` or `--vendor` was given a blank value. |
 | `--min-length <n> is above --max-length <m>` | The two bounds leave no length. The same is true for the prompt bounds. |
 | `--grep-in needs --grep` | `--grep-in` was given without `--grep`. |

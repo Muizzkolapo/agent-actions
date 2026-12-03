@@ -266,6 +266,7 @@ def run_in_sandbox(
         wait=True,
         poll=None,
         wait_timeout=None,
+        label=None,
     )
     try:
         RunCommand(args).execute(project_root=project_root, holding_the_lock=holding_the_lock)

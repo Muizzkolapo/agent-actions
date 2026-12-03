@@ -1,10 +1,10 @@
-"""An action answered again keeps no prompt trace from before; one left as it is keeps them.
+"""An action answered again keeps the traces of the run it replaces, as history.
 
-``--rerun``, or an action's output gone missing, asks every record again, so the traces of
-the run it replaces describe answers that no longer stand, for the action and every reader
-reset with it. A config edit alone asks nothing again, so the traces of the answers that
-stand stay. A retry, which answers only what failed, keeps the traces of what it does not
-ask again.
+``--rerun``, or an action's output gone missing, asks every record again. The store keeps
+the traces of both runs, and the current view (the default of ``agac traces``) shows only
+the traces of the answers that stand, for the action and every reader reset with it. A
+config edit alone asks nothing again, so the current traces do not change. A retry, which
+answers only what failed, keeps the traces of what it does not ask again as current.
 """
 
 import json
@@ -17,6 +17,7 @@ from click.testing import CliRunner
 from agent_actions.cli.exit_codes import EXIT_PAUSED, EXIT_SUCCESS
 from agent_actions.cli.main import cli
 from agent_actions.llm.providers.agac.client import AgacClient
+from agent_actions.traces.query import TraceQuery
 
 SOURCE = Path(__file__).parent / "fixtures" / "expectation_authors"
 WORKFLOW = "batch_field_rules"
@@ -102,9 +103,18 @@ def _backend(root):
 
 
 def _traces(root, action):
+    """Every trace the store keeps for the action."""
     backend = _backend(root)
     try:
         return backend.get_prompt_traces(action)
+    finally:
+        backend.close()
+
+
+def _current(root, action):
+    backend = _backend(root)
+    try:
+        return list(backend.trace_store().traces(TraceQuery(action=action)))
     finally:
         backend.close()
 
@@ -117,7 +127,7 @@ def _edit_prompt(root):
 
 
 def _assert_one_run_of_traces(root, action):
-    traces = _traces(root, action)
+    traces = _current(root, action)
     assert len(traces) == RECORDS, [t["compiled_prompt"][:40] for t in traces]
     assert len({t["source_guid"] for t in traces}) == RECORDS
     assert len({t["run_id"] for t in traces}) == 1
@@ -125,7 +135,7 @@ def _assert_one_run_of_traces(root, action):
 
 
 @pytest.mark.parametrize("mode", ["online", "batch"])
-def test_an_edit_keeps_the_traces_that_stand_until_a_rerun_leaves_only_the_new_ones(project, mode):
+def test_an_edit_keeps_the_current_traces_until_a_rerun_makes_the_new_ones_current(project, mode):
     if mode == "online":
         config = _config(project)
         config.write_text(config.read_text().replace("run_mode: batch", "run_mode: online"))
@@ -142,6 +152,7 @@ def test_an_edit_keeps_the_traces_that_stand_until_a_rerun_leaves_only_the_new_o
     assert all(OLD in t["compiled_prompt"] for t in kept)
     assert all(NEW not in t["compiled_prompt"] for t in kept)
     assert {t["run_id"] for t in _assert_one_run_of_traces(project, PUBLISHER)} == first_run
+    assert len(_traces(project, ACTION)) == RECORDS
 
     _run_to_completion("--rerun", ACTION)
 
@@ -150,9 +161,13 @@ def test_an_edit_keeps_the_traces_that_stand_until_a_rerun_leaves_only_the_new_o
     assert all(OLD not in t["compiled_prompt"] for t in summaries)
     published = _assert_one_run_of_traces(project, PUBLISHER)
     assert {t["run_id"] for t in published}.isdisjoint(first_run)
+    kept = _traces(project, ACTION)
+    assert sum(OLD in t["compiled_prompt"] for t in kept) == RECORDS
+    assert sum(NEW in t["compiled_prompt"] for t in kept) == RECORDS
+    assert first_run <= {t["run_id"] for t in _traces(project, PUBLISHER)}
 
 
-def test_an_action_whose_output_is_gone_keeps_only_the_traces_of_its_new_answers(online):
+def test_an_action_whose_output_is_gone_makes_only_its_new_answers_current(online):
     _run("--fresh")
     first_run = {t["run_id"] for t in _traces(online, ACTION)}
     backend = _backend(online)
@@ -166,6 +181,7 @@ def test_an_action_whose_output_is_gone_keeps_only_the_traces_of_its_new_answers
     for action in (ACTION, PUBLISHER):
         traces = _assert_one_run_of_traces(online, action)
         assert {t["run_id"] for t in traces}.isdisjoint(first_run)
+        assert first_run <= {t["run_id"] for t in _traces(online, action)}
 
 
 def test_a_retry_keeps_the_traces_of_the_records_it_does_not_ask_again(online, monkeypatch):
@@ -187,7 +203,37 @@ def test_a_retry_keeps_the_traces_of_the_records_it_does_not_ask_again(online, m
     result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
 
     assert result.exit_code == 0, result.output
-    after = _traces(online, ACTION)
-    assert len({t["source_guid"] for t in after}) == RECORDS
+    after = _current(online, ACTION)
+    assert len(after) == len({t["source_guid"] for t in after}) == RECORDS
     kept = [t for t in after if before.get(t["source_guid"]) == t["run_id"]]
-    assert len({t["source_guid"] for t in kept}) >= RECORDS - 1
+    assert len(kept) == RECORDS - 1
+    (retried,) = [t for t in after if t not in kept]
+    assert "Page beta." in retried["compiled_prompt"]
+    assert retried["response_text"] is not None
+
+
+def test_a_labelled_run_is_read_by_its_label(online):
+    _run("--fresh", "--label", "baseline")
+    _edit_prompt(online)
+    _run("--rerun", ACTION, "--label", "five-words")
+
+    def traces(*args):
+        result = CliRunner().invoke(cli, ["traces", "-w", WORKFLOW, *args])
+        assert result.exit_code == 0, result.output
+        return result.stdout
+
+    listed = traces("--runs", "--json", "-A", ACTION)
+    assert [run["label"] for run in json.loads(listed)] == ["five-words", "baseline"]
+    baseline = json.loads(traces("-A", ACTION, "--run", "baseline", "--json"))
+    assert len(baseline) == RECORDS
+    assert all(OLD in t["compiled_prompt"] for t in baseline)
+    assert traces("-A", ACTION, "--run", "five-words", "--count") == f"{RECORDS}\n"
+    history = json.loads((online / "artefact" / "runs.json").read_text())["executions"]
+    assert [run.get("label") for run in history[:2]] == ["five-words", "baseline"]
+
+
+def test_a_blank_label_is_refused(online):
+    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--label", " "])
+
+    assert result.exit_code == 2
+    assert "needs a name" in result.output

@@ -160,6 +160,9 @@ class SQLiteBackend(
         CREATE INDEX IF NOT EXISTS idx_trace_action_source
             ON prompt_trace(action_name, source_guid)
     """
+    TRACE_INDEX_ACTION_RUN_SQL = """
+        CREATE INDEX IF NOT EXISTS idx_trace_action_run ON prompt_trace(action_name, run_id)
+    """
 
     CHECKPOINT_TABLE_SQL = """
         CREATE TABLE IF NOT EXISTS checkpoint_output (
@@ -181,6 +184,14 @@ class SQLiteBackend(
     # Restrictive as defense-in-depth; all SQL is parameterized.
     _VALID_IDENTIFIER_CHARS = set(string.ascii_letters + string.digits + "_-./ ")
 
+    # A name people read for a run (`agac run --label`). Not unique: the newest run wins.
+    RUN_LABEL_TABLE_SQL = """
+        CREATE TABLE IF NOT EXISTS run_label (
+            run_id TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """
     METADATA_TABLE_SQL = """
         CREATE TABLE IF NOT EXISTS workflow_metadata (
             key TEXT PRIMARY KEY,
@@ -282,6 +293,21 @@ class SQLiteBackend(
             # Refused on write too, so it is listed under no name at all.
             return relative_path
 
+    def begin_run(self, run_id: str, label: str | None = None) -> None:
+        """Create what a store written before trace history lacks, then label the run.
+
+        ``initialize`` only reads a store that has tables, so each run adds these here.
+        """
+        with self._lock:
+            for sql in (self.RUN_LABEL_TABLE_SQL, self.TRACE_INDEX_ACTION_RUN_SQL):
+                self.connection.execute(sql)
+            if label is not None:
+                self.connection.execute(
+                    "INSERT OR REPLACE INTO run_label (run_id, label) VALUES (?, ?)",
+                    (run_id, label),
+                )
+            self.connection.commit()
+
     def trace_store(self) -> "SQLiteTraceStore":
         """This store's prompt traces behind the ``traces.TraceStore`` port."""
         return SQLiteTraceStore(self)
@@ -380,10 +406,12 @@ class SQLiteBackend(
             self.TRACE_INDEX_ACTION_SQL,
             self.TRACE_INDEX_ACTION_RECORD_SQL,
             self.TRACE_INDEX_ACTION_SOURCE_SQL,
+            self.TRACE_INDEX_ACTION_RUN_SQL,
             self.TRACE_DICTIONARY_TABLE_SQL,
             self.CHECKPOINT_TABLE_SQL,
             self.CHECKPOINT_INDEX_SQL,
             self.METADATA_TABLE_SQL,
+            self.RUN_LABEL_TABLE_SQL,
         ):
             cursor.execute(sql)
         cursor.execute(

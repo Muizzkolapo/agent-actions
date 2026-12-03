@@ -1,0 +1,138 @@
+"""The current view keeps the traces of the answers that stand, and of the records still open.
+
+Each case is one the plain "newest run of each source_guid" rule gets wrong.
+"""
+
+import json
+
+import pytest
+
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.traces.query import ALL_RUNS, TraceQuery
+
+ACTION = "judge"
+RUN_A = "run_wf_aaaaaaaa"
+RUN_B = "run_wf_bbbbbbbb"
+
+
+@pytest.fixture
+def backend(tmp_path):
+    b = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    b.initialize()
+    b.save_metadata("execution_order", json.dumps([ACTION]))
+    b.save_metadata("dependency_graph", json.dumps({ACTION: []}))
+    yield b
+    b.close()
+
+
+def _trace(b, record_id, guid, run_id, response="answer", attempt=0, action=ACTION):
+    b.write_prompt_trace(
+        action,
+        record_id,
+        f"prompt of {record_id} attempt {attempt}",
+        response_text=None if response is None else json.dumps({"a": response}),
+        attempt=attempt,
+        source_guid=guid,
+        run_id=run_id,
+    )
+
+
+def _stored(b, *rows):
+    b.write_target(
+        ACTION,
+        "f.json",
+        [
+            {
+                "source_guid": guid,
+                "target_id": target_id,
+                "parent_target_id": parent,
+                "_state": "processed",
+                "_schema_version": 1,
+                "content": {ACTION: {"a": "x"}},
+            }
+            for guid, target_id, parent in rows
+        ],
+        force_full=True,
+    )
+
+
+def _current(b, action=ACTION):
+    return [
+        (t["record_id"], t["attempt"], t["run_id"])
+        for t in b.trace_store().traces(TraceQuery(action=action))
+    ]
+
+
+def test_every_round_of_a_batch_repair_is_current_though_a_later_run_wrote_it(backend):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t1", "g1", RUN_B, attempt=1)
+    _stored(backend, ("g1", "t1", None))
+
+    assert _current(backend) == [("t1", 0, RUN_A), ("t1", 1, RUN_B)]
+
+
+def test_a_later_prompt_that_got_no_answer_does_not_hide_the_answer_that_stands(backend):
+    _trace(backend, "t1", "g1", RUN_A)
+    _trace(backend, "t1-again", "g1", RUN_B, response=None)
+    _stored(backend, ("g1", "t1", None))
+
+    assert _current(backend) == [("t1", 0, RUN_A)]
+    assert len(list(backend.trace_store().traces(TraceQuery(action=ACTION, run=ALL_RUNS)))) == 2
+
+
+def test_the_records_a_re_split_replaced_are_not_current(backend):
+    _trace(backend, "old-child", "x-old", RUN_A)
+    _trace(backend, "new-child", "x-new", RUN_B)
+    _stored(backend, ("x-new", "new-child", "input-1"))
+
+    assert _current(backend) == [("new-child", 0, RUN_B)]
+
+
+def test_an_expanded_record_finds_its_trace_by_its_parent(backend):
+    _trace(backend, "input-1", "g1", RUN_A)
+    _stored(backend, ("c1", "child-1", "input-1"), ("c2", "child-2", "input-1"))
+
+    assert _current(backend) == [("input-1", 0, RUN_A)]
+
+
+def test_a_failed_record_of_an_older_run_stays_current_while_the_store_tracks_it(backend):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t2", "g2", RUN_B)
+    _stored(backend, ("g2", "t2", None))
+    backend.set_disposition(ACTION, "g1", "failed", reason="refused")
+
+    assert _current(backend) == [("t1", 0, RUN_A), ("t2", 0, RUN_B)]
+
+
+def test_an_unstored_record_of_the_newest_run_is_current_with_only_its_newest_preparation(
+    backend,
+):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t1-again", "g1", RUN_B, response=None)
+
+    assert _current(backend) == [("t1-again", 0, RUN_B)]
+
+
+def test_current_is_decided_for_each_action_without_dash_a(backend):
+    _trace(backend, "t1", "g1", RUN_A)
+    _trace(backend, "t9", "g1", RUN_B, action="other")
+    _stored(backend, ("g1", "t1", None))
+
+    found = list(backend.trace_store().traces(TraceQuery(record="g1")))
+
+    assert [(t["action_name"], t["record_id"]) for t in found] == [(ACTION, "t1"), ("other", "t9")]
+
+
+def test_the_vs_code_preview_lists_the_current_traces_newest_first(backend):
+    _trace(backend, "t1", "g1", RUN_A)
+    _trace(backend, "t1-again", "g1", RUN_B, response=None)
+    _trace(backend, "t2", "g2", RUN_B)
+    _stored(backend, ("g1", "t1", None), ("g2", "t2", None))
+
+    page = backend.preview_prompt_traces(ACTION, limit=1)
+
+    assert page["total_count"] == 2
+    assert [t["record_id"] for t in page["records"]] == ["t2"]
+    assert [
+        t["record_id"] for t in backend.preview_prompt_traces(ACTION, offset=1)["records"]
+    ] == ["t1"]

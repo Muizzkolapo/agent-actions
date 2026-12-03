@@ -1,6 +1,7 @@
 """Print prompt traces as plain text, one line each, or JSON."""
 
 import json
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +18,14 @@ from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.traces.query import (
     ALL_RUNS,
+    CURRENT_RUN,
     EMPTY,
     GREP_FIELDS,
     UNANSWERED,
     TraceQuery,
     answer_state,
 )
-from agent_actions.traces.store import UnknownRunError, read_traces
+from agent_actions.traces.store import RunInfo, UnknownRunError, read_traces, resolve_run
 
 _SECTIONS = (
     ("PROMPT", "compiled_prompt"),
@@ -46,7 +48,17 @@ def _print_trace(trace: dict) -> None:
     click.echo()
 
 
-def _print_list(found: list[dict[str, Any]]) -> None:
+def _print_runs(runs: list[RunInfo]) -> None:
+    rows = [
+        (info.run_id, info.label or "-", f"{info.traces} traces", info.first_at or "-")
+        for info in runs
+    ]
+    widths = [max(len(row[i]) for row in rows) for i in range(4)]
+    for row in rows:
+        click.echo("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
+
+
+def _print_list(found: list[dict[str, Any]], labels: dict[str, str]) -> None:
     rows = [
         (
             trace["action_name"],
@@ -55,7 +67,7 @@ def _print_list(found: list[dict[str, Any]]) -> None:
             f"{trace.get('model_vendor') or '-'} {trace.get('model_name') or '-'}",
             trace.get("run_mode") or "-",
             f"{trace.get('response_length') or 0} chars",
-            trace.get("run_id") or "-",
+            _run_name(trace.get("run_id"), labels),
         )
         for trace in found
     ]
@@ -71,6 +83,12 @@ def _print_list(found: list[dict[str, Any]]) -> None:
     click.echo(
         f"{len(found)} {noun} ({states.count(EMPTY)} empty, {states.count(UNANSWERED)} unanswered)"
     )
+
+
+def _run_name(run_id: str | None, labels: dict[str, str]) -> str:
+    if not run_id:
+        return "-"
+    return f"{run_id} ({labels[run_id]})" if run_id in labels else run_id
 
 
 def _no_match(query: TraceQuery, db_path: Path) -> str:
@@ -98,9 +116,10 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
 )
 @click.option(
     "--run",
-    default=ALL_RUNS,
+    default=CURRENT_RUN,
     show_default=True,
-    help="Only this run: its id, or its last characters. 'all' reads every run",
+    help="'current': the traces of the answers that stand, and of the records still open. "
+    "'all': every run the store keeps. Or one run: its id, its label, or its last characters",
 )
 @click.option("--min-length", type=_LENGTH, default=None, help="Answer at least this long")
 @click.option(
@@ -130,6 +149,12 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
 )
 @click.option("--list", "as_list", is_flag=True, help="One line per trace instead of the text")
 @click.option("--count", "as_count", is_flag=True, help="Print only the number of traces")
+@click.option(
+    "--runs",
+    "as_runs",
+    is_flag=True,
+    help="List the runs that wrote traces, newest first, with their labels; -A narrows them",
+)
 @click.option("--json", "as_json", is_flag=True, help="Print the traces as a JSON list")
 @handles_user_errors("traces")
 def traces(
@@ -150,6 +175,7 @@ def traces(
     unanswered: bool,
     as_list: bool,
     as_count: bool,
+    as_runs: bool,
     as_json: bool,
 ) -> None:
     """Print the prompt, context and response an action's records were run with.
@@ -163,6 +189,8 @@ def traces(
         raise click.UsageError("--empty and --unanswered cannot be used together")
     if sum((as_list, as_json, as_count)) > 1:
         raise click.UsageError("Give one of --list, --json and --count")
+    if as_runs and (as_list or as_count):
+        raise click.UsageError("--runs lists runs; it takes --json and -A, not --list or --count")
     query = TraceQuery(
         action=action,
         record=record_id,
@@ -181,7 +209,9 @@ def traces(
     problems = query.problems()
     if problems:
         raise click.UsageError("; ".join(problems))
-    if action is None and not query.has_filter():
+    if as_runs and query.has_filter():
+        raise click.UsageError("--runs lists runs; it takes -A and no other filter")
+    if action is None and not query.has_filter() and not as_runs:
         raise click.UsageError("Give -A/--action, or a filter such as --vendor or --empty")
 
     # A usage error is reported before the project is looked for, as Click reports its own.
@@ -196,7 +226,24 @@ def traces(
 
     backend = SQLiteBackend.create_readonly(db_path)
     try:
-        found = list(read_traces(backend.trace_store(), query))
+        store = backend.trace_store()
+        if as_runs:
+            runs = store.runs(action)
+            if as_json:
+                click.echo(json.dumps([asdict(info) for info in runs], indent=2))
+            elif runs:
+                _print_runs(runs)
+            else:
+                scope = f" for action '{action}'" if action is not None else ""
+                click.echo(f"No runs with traces{scope} in {db_path}", err=True)
+            return
+        if query.run.strip() not in (CURRENT_RUN, ALL_RUNS):
+            resolved = resolve_run(store, query.run)
+            if resolved.note:
+                click.echo(resolved.note, err=True)
+            query = replace(query, run=resolved.run_id)
+        found = list(read_traces(store, query))
+        labels = backend.run_labels() if as_list else {}
     except UnknownRunError as e:
         raise click.UsageError(str(e)) from None
     finally:
@@ -212,7 +259,7 @@ def traces(
     if as_json:
         click.echo(json.dumps(found, indent=2, ensure_ascii=False))
     elif as_list:
-        _print_list(found)
+        _print_list(found, labels)
     else:
         for trace in found:
             _print_trace(trace)

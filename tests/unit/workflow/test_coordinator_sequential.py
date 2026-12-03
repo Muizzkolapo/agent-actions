@@ -258,10 +258,11 @@ class TestResetRetryableActions:
 
         wf.services.core.state_manager.reset_retryable.assert_called_once()
         wf.storage_backend.clear_disposition.assert_called_once_with("agent_a")
-        wf.storage_backend.clear_prompt_traces.assert_called_once_with("agent_a")
+        wf.storage_backend.clear_prompt_traces.assert_not_called()
 
     def test_multiple_reset_actions_each_cleared(self):
-        """When multiple actions reset, each gets dispositions and prompt traces cleared."""
+        """When multiple actions reset, each gets its dispositions cleared and keeps its
+        prompt traces as history."""
         wf = _build_workflow()
         wf.storage_backend = MagicMock()
         wf.services.core.state_manager.reset_retryable.return_value = ["agent_a", "agent_b"]
@@ -271,9 +272,7 @@ class TestResetRetryableActions:
         assert wf.storage_backend.clear_disposition.call_count == 2
         wf.storage_backend.clear_disposition.assert_any_call("agent_a")
         wf.storage_backend.clear_disposition.assert_any_call("agent_b")
-        assert wf.storage_backend.clear_prompt_traces.call_count == 2
-        wf.storage_backend.clear_prompt_traces.assert_any_call("agent_a")
-        wf.storage_backend.clear_prompt_traces.assert_any_call("agent_b")
+        wf.storage_backend.clear_prompt_traces.assert_not_called()
 
     def test_no_reset_no_clearing(self):
         """No actions to reset means no disposition or prompt trace clearing."""

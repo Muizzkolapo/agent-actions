@@ -6,6 +6,7 @@ import pytest
 
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.traces.query import (
+    ALL_RUNS,
     ANSWERED,
     EMPTY,
     UNANSWERED,
@@ -70,14 +71,15 @@ def store(tmp_path):
 
 
 def _keys(store, **filters):
-    query = TraceQuery(**{"action": ACTION, **filters})
+    """The traces of every run the query selects; the current view has its own tests."""
+    query = TraceQuery(**{"action": ACTION, "run": ALL_RUNS, **filters})
     return [(t["record_id"], t["attempt"]) for t in read_traces(store, query)]
 
 
 EVERY = [("t1a", 0), ("t2a", 0), ("t1b", 0), ("t1b", 1)]
 
 
-def test_every_run_is_read_by_default(store):
+def test_all_reads_every_run(store):
     assert _keys(store) == EVERY
 
 
@@ -179,7 +181,7 @@ def test_a_store_that_searches_text_itself_is_not_filtered_again():
         def runs(self, action):
             return []
 
-    found = list(read_traces(Indexed(), TraceQuery(grep="absent", answer=EMPTY)))
+    found = list(read_traces(Indexed(), TraceQuery(grep="absent", answer=EMPTY, run=ALL_RUNS)))
 
     assert found == [{"response_text": "no match here"}]
 
@@ -189,7 +191,7 @@ def test_a_query_names_what_contradicts_it():
 
     assert query.problems() == [
         "-A/--action needs a value",
-        "--run needs a run id or 'all'",
+        "--run needs a run id, 'current' or 'all'",
         "--min-length 5 is above --max-length 2",
         "--grep-in takes prompt, context, response; got title",
     ]

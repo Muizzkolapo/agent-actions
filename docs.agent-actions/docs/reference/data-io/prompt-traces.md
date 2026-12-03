@@ -77,24 +77,26 @@ WHERE action_name = 'classify';
 
 ## How Long Traces Are Kept
 
-Traces stay across runs that build on what an action already answered. A
-resumed run and `agac retry` keep the traces of the records that they do not ask
-again. They keep these traces beside the traces of the records that they ask again.
-Traces are cleared when the answers that they describe are replaced:
+Each run adds its traces beside the traces of the earlier runs. An action that
+runs again over every record (`agac run --rerun`, a lost output, changed limits, or
+a failed action that starts again) keeps the traces of the run that it replaces.
+So you can compare two runs of an action. Each trace names the config that it was
+answered under.
 
-- `agac run --fresh` clears the traces of every action.
-- An action that runs again over every record clears its own traces. It also
-  clears the traces of every action that reads it and runs again with it. This
-  occurs on `agac run --rerun`, when its stored output is gone, and when its
-  limits changed. A config edit or a change to the staged input clears nothing.
-  The traces of the answers that stand are kept, and each trace names the config
-  that it was answered under. The traces of a record that is no longer staged are
-  also kept.
-- A failed or skipped action that runs again from the start clears its traces.
+Readers show the current traces by default: for each record, the traces of the
+answer that stands now, every attempt included. See
+[Which Run](../cli/traces.md#which-run).
 
-In all other cases, storage maintenance keeps the traces of the most recent
-`storage.prompt_trace_retention_runs` calendar days on which traces were written
-(`0` never prunes).
+Traces are removed in two cases only:
+
+- `agac run --fresh` removes the traces of every action.
+- Storage maintenance keeps the traces of the most recent
+  `storage.prompt_trace_retention_runs` calendar days on which traces were written
+  (`0` never prunes). Lower it if the store grows too large.
+
+To name a run for later, give it a label: `agac run --label baseline`. Then
+`agac traces --run baseline` reads it, and `agac traces --runs` lists the runs with
+their labels.
 
 ## Viewing Traces in VS Code
 
@@ -129,7 +131,7 @@ In JSON view, the trace is a nested `_trace` field on each record:
 The store keeps the prompt, context and response text in compressed form. Read them with `agac traces`:
 
 ```bash
-# Every trace of an action, as plain text, in every run that the store keeps
+# The current traces of an action, as plain text
 agac traces -w <workflow> -A classify_issue
 
 # One record's traces (its target_id, or its parent_target_id if an expansion produced it)
@@ -142,7 +144,7 @@ agac traces -w <workflow> -A classify_issue --json
 agac traces -w <workflow> --empty --list
 ```
 
-The command reads every run that the store keeps. `--run <run id>` reads one run. For all the filters, see [traces Command](../cli/traces.md).
+By default the command shows the current traces: those of the answers that stand. `--run all` shows every run that the store keeps, and `--run <run id or label>` shows one run. For all the filters, see [traces Command](../cli/traces.md).
 
 ## Querying Trace Metadata
 

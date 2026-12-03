@@ -16,6 +16,7 @@ import click
 from agent_actions.cli.args import DEFAULT_POLL_SECONDS, RunCommandArgs
 from agent_actions.cli.cli_decorators import (
     handles_user_errors,
+    label_option,
     requires_project,
     sandbox_option,
     scenario_option,
@@ -137,7 +138,7 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
 
 
 def start_tracked_run(
-    workflow: AgentWorkflow, agent_name: str, project_root: Path | None
+    workflow: AgentWorkflow, agent_name: str, project_root: Path | None, label: str | None = None
 ) -> tuple[RunTracker, str]:
     """Start a run in the run history, hand its id to the workflow, and open its log files."""
     run_dir = sandbox.run_dir(
@@ -149,7 +150,9 @@ def start_tracked_run(
         workflow_id=agent_name,
         workflow_name=agent_name,
         actions_total=len(workflow.execution_order),
+        label=label,
     )
+    workflow.storage_backend.begin_run(run_id, label)
 
     workflow.services.core.action_executor.run_tracker = tracker
     workflow.services.core.action_executor.run_id = run_id
@@ -327,7 +330,9 @@ class RunCommand:
                 PromptValidator().validate(prompt_files)
 
         check_declared_outputs(workflow, project_root)
-        tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root)
+        tracker, run_id = start_tracked_run(
+            workflow, self.agent_name, project_root, self.args.label
+        )
 
         outcome = RunOutcome.FAILED
         error_message = None
@@ -617,6 +622,7 @@ class RunCommand:
         "leaving the batch job(s) open for the next run (default: no limit)"
     ),
 )
+@label_option()
 @handles_user_errors("run")
 @requires_project
 def run(
@@ -638,6 +644,7 @@ def run(
     wait: bool = False,
     poll: int | None = None,
     wait_timeout: float | None = None,
+    label: str | None = None,
     project_root: Path | None = None,
 ) -> None:
     """Run agents with a specified agent configuration.
@@ -661,6 +668,7 @@ def run(
         agac run -a my_agent --record-limit 2 --file-limit 1
         agac run -a my_agent --wait --poll 60 --wait-timeout 86400
         agac run -a my_agent --sandbox
+        agac run -a my_agent --rerun classify --label shorter-prompt
     """
     if abandon_in_flight and not fresh:
         raise click.UsageError(
@@ -689,6 +697,7 @@ def run(
         wait=wait,
         poll=poll,
         wait_timeout=wait_timeout,
+        label=label,
     )
     if where is not None or records is not None or dry_run:
         rerun_selected_records(args, project_root)
@@ -742,6 +751,7 @@ def rerun_selected_records(args: RunCommandArgs, project_root: Path | None) -> N
         from_action=args.rerun[0],
         dry_run=args.dry_run,
         collected_after=args.wait and not args.dry_run,
+        label=args.label,
     )
     try:
         RetryCommand(retry_args, record_filter).execute(project_root=project_root)

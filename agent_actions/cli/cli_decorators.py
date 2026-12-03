@@ -141,3 +141,20 @@ def enter_project() -> Path:
 
 def _format_project_root_display(project_root: Path) -> str:
     return "." if Path.cwd() == project_root else str(project_root)
+
+
+def _a_label(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
+    if value is not None and not value.strip():
+        raise click.BadParameter("needs a name, not a blank", ctx=ctx, param=param)
+    return value.strip() if value is not None else None
+
+
+def label_option():
+    """``--label``: a name people read for each run the command starts."""
+    return click.option(
+        "--label",
+        default=None,
+        callback=_a_label,
+        help="A name for the run, read by agac traces --run and --runs in place of its id. "
+        "Need not be unique: the newest run with a label wins",
+    )
