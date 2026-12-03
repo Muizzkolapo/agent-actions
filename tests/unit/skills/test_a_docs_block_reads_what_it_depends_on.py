@@ -57,6 +57,9 @@ _NOT_LOADED = {
     f"{_REFERENCE}/configuration/endpoints.md::extract+classify+review+final_check": (
         "selects endpoints this project does not declare"
     ),
+    "docs.agent-actions/docs/guides/prompt-evaluation.md::write_answer": (
+        "selects an endpoint that another block declares"
+    ),
     f"{_PATTERNS}::validate_data+validate_data+use_validated": _WRONG_FORM,
     f"{_PATTERNS}::inject_data+inject_data": _WRONG_FORM,
 }

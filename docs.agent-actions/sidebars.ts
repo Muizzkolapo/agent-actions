@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         'guides/human-in-the-loop',
         'guides/sandbox',
         'guides/knowledge',
+        'guides/prompt-evaluation',
         'guides/editor-setup',
         {
           type: 'category',

@@ -1,0 +1,4 @@
+name: answer
+fields:
+  - id: answer
+    type: string
