@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 try:
-    import httpx
     from google import genai
     from google.genai import errors as genai_errors
     from google.genai import types
@@ -21,6 +20,7 @@ except ImportError:
     types = None  # type: ignore[assignment]
 from agent_actions.config.defaults import LLMDefaults
 from agent_actions.llm.providers.error_wrapper import (
+    HTTPX_TRANSPORT_ERRORS,
     NoAnswer,
     is_unfinished,
 )
@@ -99,7 +99,7 @@ class GeminiBatchClient(BaseBatchClient):
             },
         )
         # The SDK lets its transport's errors through unwrapped.
-        self._transient_errors = (httpx.TransportError, genai_errors.ServerError)
+        self._transient_errors = (*HTTPX_TRANSPORT_ERRORS, genai_errors.ServerError)
 
     def format_task_for_provider(
         self, batch_task: BatchTask, schema: dict[str, Any] | None = None

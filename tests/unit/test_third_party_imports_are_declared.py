@@ -1,7 +1,8 @@
 """Every third-party package that `agent_actions` imports is declared in pyproject.toml.
 
 A package installed only as another dependency's dependency can vanish when that
-dependency changes, and then `agac` fails on import.
+dependency changes, and then `agac` fails on import. An import in a ``try`` that handles
+ImportError cannot fail so, and is not counted.
 """
 
 from __future__ import annotations
@@ -39,10 +40,33 @@ def _declared() -> set[str]:
     return declared
 
 
+def _handles_import_error(handler: ast.ExceptHandler) -> bool:
+    caught = handler.type
+    names = caught.elts if isinstance(caught, ast.Tuple) else [caught]
+    return any(
+        isinstance(name, ast.Name) and name.id in {"ImportError", "ModuleNotFoundError"}
+        for name in names
+    )
+
+
+def _guarded_imports(tree: ast.AST) -> set[int]:
+    """Imports in a ``try`` that handles ImportError: a missing package cannot fail them."""
+    guarded: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try) and any(map(_handles_import_error, node.handlers)):
+            for statement in node.body:
+                guarded |= {id(inner) for inner in ast.walk(statement)}
+    return guarded
+
+
 def _imported_top_level_modules() -> dict[str, set[str]]:
     imported: dict[str, set[str]] = {}
     for path in (ROOT / "agent_actions").rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        guarded = _guarded_imports(tree)
+        for node in ast.walk(tree):
+            if id(node) in guarded:
+                continue
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
@@ -81,3 +105,18 @@ def test_click_and_werkzeug_are_declared():
 
 def test_no_undeclared_third_party_import():
     assert _undeclared() == {}
+
+
+def test_an_import_guarded_against_import_error_is_not_counted():
+    tree = ast.parse(
+        "try:\n    import optional_pkg\nexcept ImportError:\n    pass\n"
+        "try:\n    import other_pkg\nexcept (ValueError, ModuleNotFoundError):\n    pass\n"
+        "try:\n    import needed_pkg\nexcept ValueError:\n    pass\n"
+    )
+    guarded = _guarded_imports(tree)
+
+    imports = [node for node in ast.walk(tree) if isinstance(node, ast.Import)]
+    assert [node.names[0].name for node in imports if id(node) in guarded] == [
+        "optional_pkg",
+        "other_pkg",
+    ]
