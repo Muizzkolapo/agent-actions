@@ -23,6 +23,7 @@ from agent_actions.input.loaders.database_source import (
     snapshot_fingerprint,
     snapshot_needs_reading,
     snapshot_query,
+    take_shared_snapshot,
 )
 from agent_actions.utils import deep_json
 from agent_actions.utils.atomic_write import atomic_json_write
@@ -345,7 +346,8 @@ def _resolve_database(
 
     A snapshot is kept per action, query, file count and connection settings (a
     ``${NAME}`` setting by its value, a credential by its name), so changing any
-    of them reads again. ``agac run --refresh-input`` reads it again too.
+    of them reads again. ``agac run --refresh-input`` reads it again too. Start
+    actions reading the same query share one read's rows.
     """
     if not config.connection or not config.sql or not config.sql.strip():
         raise ConfigurationError(
@@ -364,7 +366,7 @@ def _resolve_database(
     settings = settings_as_resolved(connection_settings(config.connection, root))
     fingerprint = snapshot_fingerprint(config.connection, config.sql, settings, config.files)
     snapshot_dir = snapshot_directory(agent_folder, agent_name, fingerprint)
-    if not snapshot_needs_reading(snapshot_dir):
+    if not snapshot_needs_reading(snapshot_dir) or take_shared_snapshot(snapshot_dir):
         logger.info("Using the stored snapshot of '%s': %s", config.connection, snapshot_dir)
         return DataSourceResolutionResult(directories=[snapshot_dir])
 

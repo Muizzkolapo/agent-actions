@@ -72,6 +72,8 @@ class AgentWorkflow:
         self.metadata = load_workflow_configs(config, self.console)
         self._check_rerun_names_an_action()
         self._run_static_validation()
+        if not read_only:
+            self._check_declared_outputs()
         strip_unreachable_drops(self.action_configs)
 
         # Storage & services
@@ -117,6 +119,17 @@ class AgentWorkflow:
         service.validate()
         # Reuse the rebuilt schema service to avoid a second pass.
         self.schema_service = service.schema_service
+
+    def _check_declared_outputs(self) -> None:
+        """Refuse ``outputs:`` naming an unknown action or connection before --fresh or --rerun clears anything."""
+        declared = (self.config.manager.user_config or {}).get("outputs")
+        if not declared:
+            return
+        from agent_actions.connections.export import check_outputs
+
+        check_outputs(
+            declared, self.config.resolve_project_root(), actions=list(self.execution_order)
+        )
 
     def _validate_guard_conditions(self) -> list[str]:
         return validate_guard_conditions(self.action_configs)

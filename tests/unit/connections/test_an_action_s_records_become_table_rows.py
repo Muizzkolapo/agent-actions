@@ -218,3 +218,25 @@ def test_an_append_output_written_twice_adds_each_record_once(connector):
     store = _Stored([_record("g1", {"score": 4}), _record("g3", {"score": 5})])
     assert write_output(store, _output(mode=WriteMode.APPEND), connector) == 1
     assert len(_held(connector)) == 3
+
+
+def test_two_outputs_writing_one_table_are_refused_before_any_is_written(tmp_path):
+    declared = [
+        {"action": "grade", "connection": "warehouse", "table": "grades", "mode": "replace"},
+        {"action": "rank", "connection": "warehouse", "table": "GRADES", "mode": "replace"},
+    ]
+
+    with pytest.raises(ConfigurationError, match="write grade, rank to the same table grades"):
+        write_outputs(_Stored([]), declared, tmp_path, actions=["grade", "rank"])
+
+
+@pytest.mark.parametrize("mode", [WriteMode.MERGE, WriteMode.APPEND])
+@pytest.mark.parametrize("value", [True, 1.0, 2.5])
+def test_a_key_holding_a_boolean_or_a_fraction_is_refused_before_anything_is_written(
+    connector, mode, value
+):
+    store = _Stored([_record("g1", {"score": 4, "vip": value})])
+
+    with pytest.raises(ConfigurationError, match="key column vip of grades holds"):
+        write_output(store, _output(mode=mode, key=["vip"]), connector)
+    assert list(connector.read("SELECT name FROM sqlite_master WHERE name = 'grades'")) == []

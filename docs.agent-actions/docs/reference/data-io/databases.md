@@ -100,10 +100,17 @@ Every column of a row is a field of `source`, so a prompt reads `{{ source.title
 
 ### The query
 
-The `sql` must read: it has to start with `SELECT`, `WITH` or `VALUES`, and
-anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
-database. SQLite and DuckDB are opened read-only for it, and Postgres and MySQL
-get a read-only session, so a `WITH ... DELETE` cannot write either.
+The `sql` must be one statement that reads: it has to start with `SELECT`,
+`WITH` or `VALUES`, and anything else (`DELETE`, `UPDATE`, `DROP`) is refused
+before it reaches the database. So is a second statement after a `;`, and a
+read that writes on the way: `WITH ... DELETE`, `SELECT ... INTO`,
+`SELECT ... FOR UPDATE`. A column named after one of those words (`update`,
+`into`) must be quoted.
+
+SQLite and DuckDB are also opened read-only for it, and Postgres and MySQL get
+a read-only session. Redshift, Snowflake, BigQuery and Databricks have no
+read-only session, so there the check on the `sql` is the only guard: connect
+them with a user or role that can only read.
 
 It must return rows, and each column must have a name of its own:
 `SELECT t.id, u.id` is refused, so alias one with `AS`.
@@ -117,7 +124,9 @@ batch and resumes a day later therefore sees the rows it started with.
 Each start action keeps one snapshot. It belongs to the query, the file count
 and the connection's settings (a `${NAME}` setting by the value it reads, a
 credential by its name). Changing any of them reads the query again, and so
-does going back to an earlier query: only the current one is kept.
+does going back to an earlier query: only the current one is kept. Start
+actions with the same query and settings share one read, so they see the same
+rows and the database is asked once.
 
 To read the query again:
 
@@ -181,6 +190,10 @@ when a column's type must not depend on the first rows.
 A carried field that no answered record's source holds is refused, since it is
 more often a misspelling than a column of nulls.
 
+Each output needs a table of its own on its connection. Two outputs naming the
+same table are refused before the run, since the second would overwrite or mix
+into the first's rows.
+
 ### Modes
 
 | Mode | What the table holds afterwards |
@@ -191,11 +204,13 @@ more often a misspelling than a column of nulls.
 
 A key is compared as text, so it matches whatever type its column holds: an id
 stored as `VARCHAR` matches the number `7`, and a Postgres `UUID` column matches
-the `source_guid` text. Keep keys to ids and text; a timestamp or a fraction may
-not read back as the same text.
+the `source_guid` text. Keep keys to ids and text; a timestamp may not read
+back as the same text.
 
-`merge` and `append` refuse a row with no value for its key, before anything is
-written. `merge` never removes a row. With the default key, a source row that changes
+`merge` and `append` refuse a row with no value for its key, and a key holding a
+boolean or a fraction, before anything is written: the database reads those
+back as different text (`1` for `true` or `1.0`), so the row would be added
+again on every write. `merge` never removes a row. With the default key, a source row that changes
 gets a new `source_guid`, so the table keeps both versions. Set `key` to the
 row's own identifier (carried from the source) to have the new version replace
 the old one, or use `replace` to mirror the store.

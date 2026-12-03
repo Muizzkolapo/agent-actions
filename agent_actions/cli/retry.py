@@ -269,6 +269,9 @@ class RetryCommand:
             sends_requests=not self.args.dry_run,
             read_only=True,
         )
+        # Before the first write (a restore, a settled batch, the manifest): a typo in
+        # outputs would otherwise refuse only once the records were already reset.
+        check_declared_outputs(workflow, project_root)
         execution_order = list(workflow.execution_order)
         self._execution_order = execution_order
         self._open_before = frozenset()
@@ -451,7 +454,6 @@ class RetryCommand:
         for action in downstream_actions:
             state_mgr.update_status(action, ActionStatus.PENDING, **{REPAIRED_BY: created_at})
 
-        check_declared_outputs(workflow, project_root)
         tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root)
 
         outcome = RunOutcome.FAILED

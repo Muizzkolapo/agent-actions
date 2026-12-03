@@ -267,3 +267,76 @@ def test_a_source_connection_cannot_write_even_inside_a_select(project):
             connector.write("topics", ["id"], [(1,)], mode=WriteMode.APPEND)
         with pytest.raises(ConfigurationError, match="readonly|read-only|read only"):
             list(connector.read("WITH gone AS (SELECT 1) DELETE FROM topics RETURNING id"))
+
+
+@pytest.mark.parametrize(
+    ("sql", "problem"),
+    [
+        ("WITH gone AS (DELETE FROM topics RETURNING id) SELECT * FROM gone", "'DELETE'"),
+        ("SELECT * INTO copied FROM topics", "'INTO'"),
+        ("SELECT id FROM topics FOR UPDATE", "'UPDATE'"),
+        ("SELECT 1; DROP TABLE topics", "more than one statement"),
+        ("SELECT 1;\n-- trailing\nDELETE FROM topics", "more than one statement"),
+    ],
+)
+def test_a_read_that_writes_on_the_way_is_refused_and_never_runs(project, sql, problem):
+    with pytest.raises(ConfigurationError, match=problem):
+        _resolve(project, sql=sql)
+
+    with sqlite3.connect(project / "warehouse.db") as raw:
+        assert raw.execute("SELECT count(*) FROM topics").fetchone() == (5,)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT id, topic FROM topics;",
+        "SELECT id, 'delete; drop table x' AS topic FROM topics",
+        'SELECT id, topic AS "update" FROM topics',
+        "SELECT id, replace(topic, 'topic', 't') AS topic FROM topics",
+        "SELECT id, topic FROM topics -- insert into later\n",
+    ],
+)
+def test_a_write_word_in_a_literal_quote_or_comment_is_not_a_write(project, sql):
+    assert len(_staged(_resolve(project, sql=sql))) == 5
+
+
+def test_start_actions_reading_one_query_share_its_rows(project):
+    first = resolve_start_node_data_source(project / "agent_io", SOURCE, "first").directories[0]
+    with sqlite3.connect(project / "warehouse.db") as raw:
+        raw.execute("INSERT INTO topics VALUES (5, 'topic 5')")
+    second = resolve_start_node_data_source(project / "agent_io", SOURCE, "second").directories[0]
+
+    assert second != first
+    assert _staged(second) == _staged(first)
+    assert len(_staged(second)) == 5
+
+
+def test_a_refresh_shares_the_one_new_read_between_start_actions(project):
+    resolve_start_node_data_source(project / "agent_io", SOURCE, "first")
+    resolve_start_node_data_source(project / "agent_io", SOURCE, "second")
+    with sqlite3.connect(project / "warehouse.db") as raw:
+        raw.execute("INSERT INTO topics VALUES (5, 'topic 5')")
+    request_refresh()
+
+    first = resolve_start_node_data_source(project / "agent_io", SOURCE, "first").directories[0]
+    (project / "warehouse.db").unlink()
+    second = resolve_start_node_data_source(project / "agent_io", SOURCE, "second").directories[0]
+
+    assert len(_staged(first)) == 6
+    assert _staged(second) == _staged(first)
+
+
+def test_a_not_a_number_from_the_database_is_staged_as_strict_json(tmp_path: Path):
+    with sqlite3.connect(tmp_path / "w.db") as raw:
+        raw.execute("CREATE TABLE scores (id INTEGER, score REAL)")
+        raw.execute("INSERT INTO scores VALUES (1, 9e999)")
+
+    snapshot_query(
+        SqliteConnector(tmp_path / "w.db"), "SELECT id, score FROM scores", tmp_path / "data"
+    )
+
+    text = (tmp_path / "data" / "part-00000.json").read_text(encoding="utf-8")
+    assert json.loads(text, parse_constant=lambda name: pytest.fail(f"non-JSON {name}")) == [
+        {"id": 1, "score": None}
+    ]

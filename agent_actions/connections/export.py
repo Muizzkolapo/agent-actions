@@ -144,8 +144,25 @@ def check_outputs(declared: Any, project_root: Path, *, actions: Collection[str]
             f"(it runs {', '.join(actions)})",
             context={"unknown": unknown},
         )
+    _refuse_a_shared_table(outputs)
     for connection in sorted({output.connection for output in outputs}):
         connection_settings(connection, project_root)
+
+
+def _refuse_a_shared_table(outputs: list[OutputConfig]) -> None:
+    """Refuse two outputs writing one table: the second would overwrite or mix in the first's rows."""
+    writers: dict[tuple[str, str], list[OutputConfig]] = {}
+    for output in outputs:
+        writers.setdefault((output.connection, output.table.casefold()), []).append(output)
+    shared = [group for _, group in sorted(writers.items()) if len(group) > 1]
+    if shared:
+        connection, table = shared[0][0].connection, shared[0][0].table
+        actions = [output.action for output in shared[0]]
+        raise ConfigurationError(
+            f"outputs write {', '.join(actions)} to the same table {table} on connection "
+            f"{connection}; give each output its own table",
+            context={"connection": connection, "table": table, "actions": actions},
+        )
 
 
 def _parsed(declared: Any) -> list[OutputConfig]:

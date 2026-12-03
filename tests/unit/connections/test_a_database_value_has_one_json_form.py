@@ -32,6 +32,10 @@ from agent_actions.utils.id_generation import IDGenerator
             {"when": "2026-01-02", "3": ["1"]},
         ),
         ((1, 2), [1, 2]),
+        (float("nan"), None),
+        (float("inf"), None),
+        (float("-inf"), None),
+        ([1.0, float("nan")], [1.0, None]),
     ],
 )
 def test_a_value_takes_its_json_form(value, expected):
