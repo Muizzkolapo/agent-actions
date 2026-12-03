@@ -1,7 +1,8 @@
-"""Print the prompt traces of an action as plain text."""
+"""Print prompt traces as plain text, one line each, or JSON."""
 
 import json
 from pathlib import Path
+from typing import Any
 
 import click
 
@@ -13,13 +14,17 @@ from agent_actions.cli.cli_decorators import (
 )
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
+from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.traces.query import CURRENT_RUN, GREP_FIELDS, TraceQuery
+from agent_actions.traces.store import UnknownRunError, read_traces
 
 _SECTIONS = (
     ("PROMPT", "compiled_prompt"),
     ("CONTEXT", "llm_context"),
     ("RESPONSE", "response_text"),
 )
+_LENGTH = click.IntRange(min=0)
 
 
 def _print_trace(trace: dict) -> None:
@@ -34,25 +39,129 @@ def _print_trace(trace: dict) -> None:
     click.echo()
 
 
+def _print_list(found: list[dict[str, Any]]) -> None:
+    rows = [
+        (
+            trace["action_name"],
+            trace["record_id"],
+            f"attempt {trace['attempt']}",
+            f"{trace.get('model_vendor') or '-'} {trace.get('model_name') or '-'}",
+            trace.get("run_mode") or "-",
+            f"{trace.get('response_length') or 0} chars",
+            trace.get("run_id") or "-",
+        )
+        for trace in found
+    ]
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    for row in rows:
+        cells = [
+            cell.rjust(width) if i == 5 else cell.ljust(width)
+            for i, (cell, width) in enumerate(zip(row, widths, strict=True))
+        ]
+        click.echo("  ".join(cells).rstrip())
+    empty = sum(1 for trace in found if not trace.get("response_length"))
+    noun = "trace" if len(found) == 1 else "traces"
+    click.echo(f"{len(found)} {noun} ({empty} with an empty answer)")
+
+
+def _no_match(query: TraceQuery, db_path: Path) -> str:
+    scope = f" for action '{query.action}'" if query.action else ""
+    filters = query.describe()
+    return f"No prompt traces{scope}{f' with {filters}' if filters else ''} in {db_path}"
+
+
 @click.command()
 @workflow_option("workflow", help="Workflow name")
 @sandbox_option()
-@click.option("-A", "--action", required=True, help="Action whose traces to print")
-@click.option("--record", "record_id", default=None, help="Only this record's traces")
+@click.option(
+    "-A",
+    "--action",
+    default=None,
+    help="Action whose traces to print. Optional when another filter is given",
+)
+@click.option(
+    "--record", "record_id", default=None, help="Only this record: its id or source_guid"
+)
+@click.option("--vendor", default=None, help="Only traces of this vendor (any case)")
+@click.option("--model", default=None, help="Only traces of this model (any case)")
+@click.option(
+    "--run-mode", type=click.Choice(["online", "batch"]), default=None, help="Only this run mode"
+)
+@click.option(
+    "--run",
+    default=CURRENT_RUN,
+    show_default=True,
+    help="A run id (or its last 8 characters), 'current' or 'all'. 'current': for each "
+    "record, every trace of the newest run that answered it",
+)
+@click.option("--min-length", type=_LENGTH, default=None, help="Answer at least this long")
+@click.option(
+    "--max-length",
+    type=_LENGTH,
+    default=None,
+    help="Answer at most this long; --max-length 0 finds the empty answers",
+)
+@click.option("--min-prompt-length", type=_LENGTH, default=None, help="Prompt at least this long")
+@click.option("--max-prompt-length", type=_LENGTH, default=None, help="Prompt at most this long")
+@click.option("--grep", default=None, help="Only traces whose text holds this (any case)")
+@click.option(
+    "--grep-in",
+    type=click.Choice(list(GREP_FIELDS)),
+    multiple=True,
+    help="Where --grep looks (repeatable). Default: prompt, context and response",
+)
+@click.option("--list", "as_list", is_flag=True, help="One line per trace instead of the text")
 @click.option("--json", "as_json", is_flag=True, help="Print the traces as a JSON list")
 @handles_user_errors("traces")
 @requires_project
 def traces(
     workflow: str,
-    action: str,
+    action: str | None,
     record_id: str | None,
+    vendor: str | None,
+    model: str | None,
+    run_mode: str | None,
+    run: str,
+    min_length: int | None,
+    max_length: int | None,
+    min_prompt_length: int | None,
+    max_prompt_length: int | None,
+    grep: str | None,
+    grep_in: tuple[str, ...],
+    as_list: bool,
     as_json: bool,
     project_root: Path | None = None,
 ) -> None:
     """Print the prompt, context and response an action's records were run with.
 
-    The store keeps this text compressed, so read it here rather than with sqlite3.
+    Filters combine with AND. The store keeps this text compressed, so read it here
+    rather than with sqlite3. No match exits 1: when looking for bad answers, that is
+    the good result.
     """
+    if grep_in and grep is None:
+        raise click.UsageError("--grep-in needs --grep")
+    if as_list and as_json:
+        raise click.UsageError("--list and --json cannot be used together")
+    query = TraceQuery(
+        action=action,
+        record=record_id,
+        vendor=vendor,
+        model=model,
+        run_mode=run_mode,
+        run=run,
+        min_length=min_length,
+        max_length=max_length,
+        min_prompt_length=min_prompt_length,
+        max_prompt_length=max_prompt_length,
+        grep=grep,
+        grep_in=grep_in or tuple(GREP_FIELDS),
+    )
+    problems = query.problems()
+    if problems:
+        raise click.UsageError("; ".join(problems))
+    if action is None and not query.has_filter():
+        raise click.UsageError("Give -A/--action, or a filter such as --vendor or --max-length")
+
     workflow_name = Path(workflow).stem
     paths = ProjectPathsFactory.create_project_paths(
         workflow_name, workflow, auto_create=False, project_root=project_root
@@ -63,16 +172,19 @@ def traces(
 
     backend = SQLiteBackend.create_readonly(db_path)
     try:
-        found = backend.get_prompt_traces(action, record_id)
+        found = list(read_traces(SQLiteTraceStore(backend), query))
+    except UnknownRunError as e:
+        raise click.UsageError(str(e)) from None
     finally:
         backend.close()
 
     if not found:
-        scope = f" record '{record_id}'" if record_id else ""
-        raise click.ClickException(f"No prompt traces for action '{action}'{scope} in {db_path}")
+        raise click.ClickException(_no_match(query, db_path))
 
     if as_json:
         click.echo(json.dumps(found, indent=2, ensure_ascii=False))
-        return
-    for trace in found:
-        _print_trace(trace)
+    elif as_list:
+        _print_list(found)
+    else:
+        for trace in found:
+            _print_trace(trace)

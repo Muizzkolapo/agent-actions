@@ -40,6 +40,7 @@ EXIT_MEANINGS = {
 STRING = {"type": "string"}
 BOOLEAN = {"type": "boolean"}
 INTEGER = {"type": "integer", "minimum": 1}
+LENGTH = {"type": "integer", "minimum": 0}
 STRINGS = {"type": "array", "items": {"type": "string"}}
 
 WORKFLOW = {**STRING, "description": "The workflow name: its config file name, no extension"}
@@ -225,6 +226,18 @@ def _some_records(output: str, args: dict[str, Any], *, newest: bool) -> str:
         + json.dumps(kept, indent=1, ensure_ascii=False)
     )
 
+
+_TRACE_FILTERS = (
+    "action",
+    "record",
+    "vendor",
+    "model",
+    "run_mode",
+    "run",
+    "min_length",
+    "max_length",
+    "grep",
+)
 
 TOOLS: tuple[Tool, ...] = (
     Tool(
@@ -446,25 +459,45 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="traces",
         description=(
-            "The prompt, the context and the response each record of an action was run "
-            "with, as JSON (`agac traces`), newest last; a cut keeps the newest. Use it to "
-            "see why an answer is what it is."
+            "The prompt, the context and the response each record was run with, as JSON "
+            "(`agac traces`), newest last; a cut keeps the newest. Use it to see why an "
+            "answer is what it is. Give 'action', or a filter such as 'vendor' or "
+            "'max_length' (0 finds the empty answers). Reads the newest run of each record "
+            "unless 'run' says otherwise; no match is an error."
         ),
         properties={
             "workflow": WORKFLOW,
             "sandbox": SANDBOX_READ,
-            "action": {**STRING, "description": "The action whose traces to read"},
-            "record": {**STRING, "description": "Only this record, by source_guid"},
+            "action": {**STRING, "description": "Only the traces of this action"},
+            "record": {**STRING, "description": "Only this record: its id or source_guid"},
+            "vendor": {**STRING, "description": "Only this vendor (any case)"},
+            "model": {**STRING, "description": "Only this model (any case)"},
+            "run_mode": {
+                "type": "string",
+                "enum": ["online", "batch"],
+                "description": "Only traces of this run mode",
+            },
+            "run": {
+                **STRING,
+                "description": "A run id (or its last 8 characters), 'current' (the "
+                "default) or 'all'",
+            },
+            "min_length": {**LENGTH, "description": "Answer at least this many characters"},
+            "max_length": {**LENGTH, "description": "Answer at most this many characters"},
+            "grep": {**STRING, "description": "Only traces whose text holds this (any case)"},
             "limit": {
                 **INTEGER,
                 "description": f"How many traces to return (default {DEFAULT_RECORD_LIMIT})",
             },
         },
-        required=("workflow", "action"),
+        required=("workflow",),
         command=lambda args: [
             *_base(["traces"], args),
-            *_flag("action", args["action"]),
-            *_flag("record", args.get("record")),
+            *(
+                flag
+                for name in _TRACE_FILTERS
+                for flag in _flag(name.replace("_", "-"), args.get(name))
+            ),
             "--json",
         ],
         shape=_newest_records,

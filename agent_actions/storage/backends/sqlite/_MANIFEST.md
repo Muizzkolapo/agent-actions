@@ -22,6 +22,8 @@ Plain mixin classes, one per concern, that `SQLiteBackend` (in `../sqlite_backen
 | `SQLiteCheckpointMixin` | Class | `checkpoint_output` access. | — |
 | `prompt_traces.py` | Module | `SQLitePromptTraceMixin`: `write_prompt_trace`, `update_prompt_trace_response`, `get_prompt_traces`, `get_prompt_trace_summary`, `preview_prompt_traces`, `clear_prompt_traces`; trace fields over `_MAX_TRACE_FIELD_SIZE` are replaced by a marker. | `logging` |
 | `SQLitePromptTraceMixin` | Class | `prompt_trace` access. | — |
+| `trace_store.py` | Module | `SQLiteTraceStore`: the SQLite adapter of `traces.TraceStore`; read-only. Filters in SQL (record by `record_id` or `source_guid`, vendor and model in any case, lengths with NULL as 0); `current` keeps the traces of each record's newest run (`FIRST_VALUE(run_id)` over action and `COALESCE(source_guid, record_id)`); a run resolves by id or a unique suffix, else `UnknownRunError`. Streams rows in batches of 256 and decompresses them. No `TEXT_SEARCH`: the text is compressed. | `traces` |
+| `SQLiteTraceStore` | Class | Reads `prompt_trace` for the trace engine. | — |
 | `maintenance.py` | Module | `SQLiteMaintenanceMixin`: `get_storage_stats`, `perform_maintenance` (WAL checkpoint, stale-disposition cleanup, trace retention, source TTL, VACUUM past `_VACUUM_FREE_FRACTION`), `scan_data`. | `config` |
 | `SQLiteMaintenanceMixin` | Class | Store-wide statistics, maintenance and scanning. | — |
 
@@ -39,6 +41,7 @@ Plain mixin classes, one per concern, that `SQLiteBackend` (in `../sqlite_backen
 | `SQLiteCheckpointMixin.save_checkpoint_records()` | `agent_io/store/{workflow_name}.db` | Writes | — |
 | `SQLitePromptTraceMixin.write_prompt_trace()` | `agent_io/store/{workflow_name}.db` | Writes | — |
 | `SQLiteMaintenanceMixin.perform_maintenance()` | `agent_io/store/{workflow_name}.db` | Writes | — |
+| `SQLiteTraceStore.traces()` | `agent_io/store/{workflow_name}.db` | Reads | — |
 
 ## Dependencies
 
@@ -50,3 +53,5 @@ Plain mixin classes, one per concern, that `SQLiteBackend` (in `../sqlite_backen
 | `logging` | outbound | `DIAGNOSTIC` marks trace-truncation and missing-trace notices |
 | `config` | outbound | `StorageDefaults` for maintenance retention defaults |
 | `storage.backends.sqlite_backend` | inbound | `SQLiteBackend` composes every mixin here |
+| `traces` | outbound | `TraceQuery`, `UnknownRunError` for `SQLiteTraceStore` |
+| `cli` | inbound | `agac traces` reads through `SQLiteTraceStore` |

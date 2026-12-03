@@ -66,3 +66,59 @@ def test_an_action_with_no_traces_says_so(project):
 
     assert result.exit_code != 0
     assert "No prompt traces for action 'classify'" in result.output
+
+
+def test_a_filter_reads_every_action_without_dash_a(project):
+    result = _traces("--max-length", "0", "--json")
+
+    assert result.exit_code == 0, result.output
+    assert [t["record_id"] for t in json.loads(result.output)] == ["tid-2"]
+
+
+def test_list_prints_one_line_a_trace_and_counts_the_empty_answers(project):
+    result = _traces("-A", ACTION, "--list")
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert len(lines) == 3
+    assert lines[0].startswith(f"{ACTION}  tid-1  attempt 0")
+    assert "20 chars" in lines[0]
+    assert lines[-1] == "2 traces (1 with an empty answer)"
+
+
+def test_grep_keeps_the_traces_whose_text_holds_it(project):
+    result = _traces("-A", ACTION, "--grep", "ALPHA IN", "--grep-in", "response", "--json")
+
+    assert result.exit_code == 0, result.output
+    assert [t["record_id"] for t in json.loads(result.output)] == ["tid-1"]
+
+
+def test_no_match_exits_1_and_names_the_filters(project):
+    result = _traces("-A", ACTION, "--vendor", "nobody")
+
+    assert result.exit_code == 1
+    assert f"No prompt traces for action '{ACTION}' with --vendor nobody" in result.output
+
+
+def test_an_unknown_run_is_a_usage_error_that_lists_the_runs(project):
+    result = _traces("-A", ACTION, "--run", "nope")
+
+    assert result.exit_code == 2
+    assert "--run nope matches no run with traces" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--grep-in", "prompt"], "--grep-in needs --grep"),
+        (["--list", "--json"], "--list and --json cannot be used together"),
+        (["--min-length", "5", "--max-length", "2"], "--min-length 5 is above --max-length 2"),
+        (["--max-length", "-1"], "-1 is not in the range x>=0"),
+        (["--run", " "], "--run needs a run id"),
+    ],
+)
+def test_options_that_contradict_each_other_are_usage_errors(project, args, message):
+    result = _traces("-A", ACTION, *args)
+
+    assert result.exit_code == 2
+    assert message in result.output

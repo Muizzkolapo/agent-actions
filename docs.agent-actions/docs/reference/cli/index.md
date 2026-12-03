@@ -83,7 +83,7 @@ If one of these options is missing or wrong, the command prints an error on stde
 | Cause | Error |
 |-------|-------|
 | No workflow option, in a command that needs it (including `inspect action` and `inspect context`), other than `inspect` with no subcommand | `Error: Missing option '-w' / '--workflow' / '-a'.` |
-| No action option, in `traces` | `Error: Missing option '-A' / '--action'.` |
+| No action option and no filter, in `traces` | `Error: Give -A/--action, or a filter such as --vendor or --max-length` |
 
 [`agac inspect`](./inspect), with no subcommand, gives its own error for a missing workflow option:
 

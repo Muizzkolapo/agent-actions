@@ -189,11 +189,11 @@ def test_records_a_workflow_snapshots_prints_the_failed_record(project):
     assert [r["record_id"] for r in json.loads(result.stdout)] == ["guid-9"]
 
 
-def test_traces_without_an_action_names_the_option_it_lacks(project):
+def test_traces_without_an_action_or_a_filter_names_the_option_it_lacks(project):
     result = _run("traces", "-a", WORKFLOW)
 
     assert result.exit_code == 2
-    assert "Missing option '-A' / '--action'" in result.stderr
+    assert "Give -A/--action, or a filter" in result.stderr
 
 
 def test_help_prints_no_warning(project):

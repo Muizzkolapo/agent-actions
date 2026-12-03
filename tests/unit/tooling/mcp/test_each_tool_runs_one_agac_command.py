@@ -101,6 +101,27 @@ def test_a_value_is_bound_to_its_option_so_it_cannot_be_read_as_another():
             {"action": "a"},
             ["traces", "--workflow=wf", "--sandbox", "--action=a", "--json"],
         ),
+        (
+            "traces",
+            {
+                "vendor": "openai",
+                "run_mode": "batch",
+                "max_length": 0,
+                "grep": "--x",
+                "run": "all",
+            },
+            [
+                "traces",
+                "--workflow=wf",
+                "--sandbox",
+                "--vendor=openai",
+                "--run-mode=batch",
+                "--run=all",
+                "--max-length=0",
+                "--grep=--x",
+                "--json",
+            ],
+        ),
         ("usage", {}, ["usage", "--workflow=wf", "--sandbox", "--json"]),
         (
             "expect_report",
@@ -152,6 +173,22 @@ def test_reading_what_real_runs_stored_is_never_refused():
 def test_arguments_the_schema_does_not_allow_are_refused_by_name(args, said):
     with pytest.raises(ToolRefused, match=said):
         check_arguments(TOOLS["run_workflow"], args)
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        ({"workflow": "wf", "max_length": -1}, "max_length"),
+        ({"workflow": "wf", "run_mode": "nightly"}, "run_mode"),
+    ],
+)
+def test_a_trace_filter_out_of_its_range_is_refused(args, said):
+    with pytest.raises(ToolRefused, match=said):
+        check_arguments(TOOLS["traces"], args)
+
+
+def test_a_zero_length_reaches_the_command():
+    check_arguments(TOOLS["traces"], {"workflow": "wf", "max_length": 0})
 
 
 def test_every_tool_s_schema_closes_its_arguments_and_requires_what_it_needs():

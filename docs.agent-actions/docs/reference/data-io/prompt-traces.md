@@ -137,7 +137,12 @@ agac traces -w <workflow> -A classify_issue --record <target_id>
 
 # The same traces as a JSON list
 agac traces -w <workflow> -A classify_issue --json
+
+# The empty answers of every action, one line each
+agac traces -w <workflow> --max-length 0 --list
 ```
+
+By default the command shows, for each record, the traces of the newest run that answered it. `--run all` shows the traces of every run that the store keeps. For all the filters, see [traces Command](../cli/traces.md).
 
 ## Querying Trace Metadata
 
