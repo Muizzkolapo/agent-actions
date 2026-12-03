@@ -10,11 +10,9 @@ from typing import Any
 import click
 
 from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, compare, summarize
-from agent_actions.traces.query import CURRENT_RUN, TraceQuery
+from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
 from agent_actions.traces.saved_run import SavedRunError, load_run
 from agent_actions.traces.store import TraceStore, read_traces, resolve_run
-
-PREVIOUS_RUN = "previous"
 
 
 @dataclass(frozen=True)

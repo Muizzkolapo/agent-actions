@@ -298,6 +298,7 @@ def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
         (["--diff", "a", "b"], "--diff compares one action with itself: give -A"),
         (["-A", "judge", "--diff", "x", "x"], "--diff needs two different runs"),
         (["-A", "judge", "--diff", "baseline", "00000001"], "--diff needs two different runs"),
+        (["-A", "judge", "--diff", "run_wf_00000001", "baseline"], "both name run_wf_00000001"),
         (["-A", "judge", "--stat"], "--stat changes what --diff prints"),
         (["-A", "judge", "--diff", "a", "b", "--list"], "it takes no --list"),
         (["-A", "judge", "--diff", "a", "b", "--run", "all"], "give no --run"),

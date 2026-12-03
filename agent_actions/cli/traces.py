@@ -133,7 +133,7 @@ def _diff(
 ) -> tuple[list[Any], trace_diff.Side, trace_diff.Side]:
     side_a = trace_diff.read_side(store, action, sides[0].strip())
     side_b = trace_diff.read_side(store, action, sides[1].strip())
-    if side_a.name == side_b.name and side_a.name not in sides:
+    if side_a.name == side_b.name:
         raise click.UsageError(f"--diff needs two different runs; both name {side_a.name}")
     return trace_diff.diff(side_a, side_b, action, query, context=context), side_a, side_b
 
