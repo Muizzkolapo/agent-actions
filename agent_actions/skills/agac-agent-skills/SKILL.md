@@ -481,11 +481,11 @@ python3 scripts/reset_workflow.py {workflow} --full
 
 | File | Read it when |
 |---|---|
-| `references/workflow-patterns.md` | You design a workflow: 8 patterns with YAML (diversity extraction, 1→N expand, semantic dedup, quality voting, parallel generate and consolidate, distil before generating, verify and rewrite, HITL as a gate) |
+| `references/workflow-patterns.md` | You design a workflow: 8 patterns with YAML (diversity extraction, 1→N expand, semantic dedup, quality voting, parallel generate and consolidate, distil before generating, verify and rewrite, HITL as a gate), and 5 rules (separate generation from judgment, check structure defects, a rule on every writer of a field, review decisions as data, calibrate a dedup threshold) |
 | `references/context-scoping.md` | You choose `observe`, `passthrough` and `drop`: the dependency anchor rule, wildcard and explicit fields, common mistakes |
 | `references/loop-patterns.md` | An output must be checked and rewritten: `- loop:` entries, and chains of actions with guards |
 | `references/pooling-approach.md` | You generate several candidates and select one: sequential and parallel pooling, the selection action, pooling compared with versions |
-| `references/prompt-engineering.md` | You write a prompt: one unit of outcome, distil before generating, seed data, output contracts, version diversity |
+| `references/prompt-engineering.md` | You write a prompt: one unit of outcome, distil before generating, seed data, output contracts, version diversity, and how to prompt small models in pipelines |
 | `references/database-io.md` | The input comes from a database, or the results go to a table: `connections:`, the snapshot, `outputs:`, `--refresh-input`, `agac export` |
 | `references/knowledge-retrieval.md` | A prompt needs passages of a large reference: `knowledge:` bases, `context_scope.retrieve`, citations, `agac knowledge`, the change warning and `--rerun` |
 | `references/sandbox-testing.md` | You test without a model call: `agac run --sandbox`, the scenario file, presets, the starter template, `agac sandbox check` |

@@ -145,11 +145,11 @@ Deep-dive documentation that `SKILL.md` links to. Each file covers one topic in 
 
 | File | Topic |
 |------|-------|
-| `workflow-patterns.md` | Composable harness patterns (diversity extraction, expand, fan-in, pooling, loops) |
+| `workflow-patterns.md` | Composable harness patterns (diversity extraction, expand, fan-in, pooling, loops), and rules for any workflow (separate generation from judgment, check structure defects, a rule on every writer of a field, review decisions as data, dedup thresholds) |
 | `context-scoping.md` | observe / passthrough / drop, dependency anchor rule, wildcards vs explicit fields, common mistakes |
 | `loop-patterns.md` | Verify→rewrite, aggregate threshold patterns, sequential enrichment, contract check loops |
 | `pooling-approach.md` | Sequential vs parallel pooling, selection action design, pooling vs versioning |
-| `prompt-engineering.md` | One unit of outcome, distil before generating, seed data, output contracts, version diversity |
+| `prompt-engineering.md` | One unit of outcome, distil before generating, seed data, output contracts, version diversity, prompting small models in pipelines |
 | `database-io.md` | Connections, a `database` data source and its snapshot, `outputs:` tables, `--refresh-input`, `agac export` |
 | `knowledge-retrieval.md` | Seed or retrieve, `knowledge:` bases, `context_scope.retrieve` (methods, `where`, limits), the `<action>__<entry>` step, the prompt with citations, `agac knowledge`, the change warning |
 | `sandbox-testing.md` | `agac run --sandbox` with the offline mock, what is mocked and what is real, the `sandbox.yml` scenario (faults, `pin`, tool `stub`), presets, reading the results, testing recipes, limits |

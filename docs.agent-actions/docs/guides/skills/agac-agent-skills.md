@@ -52,11 +52,11 @@ The assistant loads this skill when a request is about:
 | File | What it holds |
 |------|---------------|
 | `SKILL.md` | The rules, the layout, the action types, prompts, context scope, schemas, commands and debugging |
-| `references/workflow-patterns.md` | Eight patterns with YAML: diversity extraction, 1→N expand, semantic dedup, quality voting, parallel generate and consolidate, distil before generating, verify and rewrite if failed, HITL as a conditional gate |
+| `references/workflow-patterns.md` | Eight patterns with YAML: diversity extraction, 1→N expand, semantic dedup, quality voting, parallel generate and consolidate, distil before generating, verify and rewrite if failed, HITL as a conditional gate. Five rules for any workflow: separate generation from judgment, check structure defects, put a rule on every writer of a field, keep review decisions as data, calibrate a dedup threshold |
 | `references/context-scoping.md` | `observe`, `passthrough` and `drop`, the dependency anchor rule, wildcard and explicit fields, common mistakes |
 | `references/loop-patterns.md` | When to use a `- loop:` entry, and chains of actions with guards: verify and rewrite, aggregate thresholds, sequential enrichment, contract checks |
 | `references/pooling-approach.md` | Sequential and parallel pooling, the design of a selection action, pooling compared with versions |
-| `references/prompt-engineering.md` | One unit of outcome for each action, distil before generating, seed data, output contracts, version diversity |
+| `references/prompt-engineering.md` | One unit of outcome for each action, distil before generating, seed data, output contracts, version diversity, and nine lessons for prompting small models in pipelines |
 | `references/database-io.md` | `connections:`, a `database` data source and its snapshot, `outputs:` tables and their modes, `--refresh-input`, `agac export` |
 | `references/knowledge-retrieval.md` | `knowledge:` bases, `context_scope.retrieve`, the search step, prompts with citations, `agac knowledge`, the change warning and `--rerun` |
 | `references/sandbox-testing.md` | `agac run --sandbox`, what the mock answers, the scenario file, presets, the starter template, `agac sandbox check`, recipes and limits |
