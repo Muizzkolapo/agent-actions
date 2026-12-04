@@ -262,3 +262,24 @@ def test_a_response_can_be_attached_to_an_earlier_attempt(tmp_path):
     rows = {row["attempt"]: row["response_text"] for row in backend.get_prompt_traces("act")}
     assert rows == {0: "answer", 1: "newest"}
     backend.close()
+
+
+def test_get_prompt_traces_holds_the_lock_between_batches(backend, monkeypatch):
+    from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
+
+    for n in range(300):  # more than one batch of 256
+        backend.write_prompt_trace(
+            action_name="extract", record_id=f"rec-{n}", compiled_prompt="p"
+        )
+    streamed = SQLiteTraceStore.traces
+    held = []
+
+    def watched(self, query):
+        for trace in streamed(self, query):
+            held.append(backend._lock._is_owned())
+            yield trace
+
+    monkeypatch.setattr(SQLiteTraceStore, "traces", watched)
+
+    assert len(backend.get_prompt_traces("extract")) == 300
+    assert all(held)

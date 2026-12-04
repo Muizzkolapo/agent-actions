@@ -252,3 +252,17 @@ def test_the_python_filters_for_saved_runs_agree_with_the_store(store, filters):
     in_python = [(t["record_id"], t["attempt"]) for t in every if query.matches(t)]
 
     assert in_python == _keys(store, **filters)
+
+
+def test_grep_finds_a_key_of_a_prompt_that_reads_as_json():
+    trace = {"compiled_prompt": '{"refund_policy": "thirty days"}', "response_text": None}
+
+    assert TraceQuery(grep="refund_policy", grep_in=("prompt",), run=ALL_RUNS).matches_content(
+        trace
+    )
+
+
+def test_the_described_filters_quote_a_value_with_spaces():
+    query = TraceQuery(action="a", grep="refund now", run="my label")
+
+    assert query.describe() == "--grep 'refund now' --run 'my label'"

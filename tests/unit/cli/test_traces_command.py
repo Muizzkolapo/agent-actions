@@ -61,12 +61,28 @@ def test_json_output_carries_the_plain_text_fields(project):
     assert traces[0]["response_text"] == "Alpha in a sentence."
 
 
-def test_an_action_with_no_traces_says_so_and_exits_0(project):
-    result = _traces("-A", "classify")
+@pytest.mark.parametrize("extra", [(), ("--count",), ("--list",), ("--empty", "--count")])
+def test_an_action_with_no_traces_is_refused_and_lists_the_actions_that_have_them(project, extra):
+    result = _traces("-A", "summarise", *extra)
+
+    assert result.exit_code == 2, result.output
+    assert result.stdout == ""
+    assert "-A summarise names no action with traces" in result.stderr
+    assert "Actions with traces: summarize" in result.stderr
+
+
+def test_a_filter_that_matches_none_of_an_actions_traces_says_so_and_exits_0(project):
+    result = _traces("-A", ACTION, "--grep", "not in any trace")
 
     assert result.exit_code == 0, result.output
     assert result.stdout == ""
-    assert "No prompt traces for action 'classify'" in result.stderr
+    assert "with --grep 'not in any trace'" in result.stderr
+
+
+def test_a_run_word_with_spaces_around_it_is_read_as_the_word(project):
+    assert _traces("-A", ACTION, "--run", " all ", "--count").stdout == (
+        _traces("-A", ACTION, "--run", "all", "--count").stdout
+    )
 
 
 def test_a_filter_reads_every_action_without_dash_a(project):

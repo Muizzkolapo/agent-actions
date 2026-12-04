@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -182,10 +183,7 @@ class TraceQuery:
         if self.grep is None:
             return True
         needle = self.grep.casefold()
-        return any(
-            needle in searchable_text(trace.get(GREP_FIELDS[name])).casefold()
-            for name in self.grep_in
-        )
+        return any(needle in _grep_text(trace, name).casefold() for name in self.grep_in)
 
     def describe(self) -> str:
         """The filters as the options that set them, for a message; empty with none."""
@@ -202,11 +200,20 @@ class TraceQuery:
             ("--grep", self.grep),
         ):
             if value is not None:
-                parts.append(f"{option} {value}")
+                parts.append(f"{option} {shlex.quote(str(value))}")
         if self.grep is not None and self.grep_in != tuple(GREP_FIELDS):
             parts.extend(f"--grep-in {name}" for name in self.grep_in)
         if self.answer is not None:
             parts.append(f"--{self.answer}")
         if self.run != CURRENT_RUN:
-            parts.append(f"--run {self.run}")
+            parts.append(f"--run {shlex.quote(self.run)}")
         return " ".join(parts)
+
+
+def _grep_text(trace: dict[str, Any], name: str) -> str:
+    """The text ``--grep`` searches. Writers store the context and the response as JSON;
+    the prompt is plain text, so a prompt that reads as JSON keeps its keys."""
+    text = trace.get(GREP_FIELDS[name])
+    if name == "prompt":
+        return text or ""
+    return searchable_text(text)

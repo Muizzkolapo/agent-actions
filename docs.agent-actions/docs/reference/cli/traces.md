@@ -32,7 +32,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--max-length INTEGER` | Only answers of at most this many characters, as stored. An empty answer is stored as JSON, so use `--empty` to find empty answers. |
 | `--min-prompt-length INTEGER` | Only prompts of at least this many characters. |
 | `--max-prompt-length INTEGER` | Only prompts of at most this many characters. |
-| `--grep TEXT` | Only traces whose text contains this text. Case does not matter. The command reads the text as it shows it: a JSON response or context is decoded, and its keys are not searched. |
+| `--grep TEXT` | Only traces whose text contains this text. Case does not matter. The command reads the text as it shows it: a JSON response or context is decoded, and its keys are not searched. The prompt is searched as written. |
 | `--grep-in [prompt\|context\|response]` | Where `--grep` looks. Give it more than one time for more than one place. The default is all three. |
 | `--list` | Print one line for each trace in place of its text, then a count. |
 | `--count` | Print only the number of traces that match. |
@@ -127,11 +127,11 @@ The file is versioned JSON (`schema_version`), read as gzip by its first bytes w
 |------|---------|
 | 0 | The command read the store. This includes no match: the command then prints `No prompt traces ...` on stderr, `[]` with `--json`, or `0` with `--count`. |
 | 1 | The command could not read the traces. For example, the workflow has no store, or the store cannot be read. |
-| 2 | A usage error: an option is missing or blank, two options contradict each other, or `--run` names no run |
+| 2 | A usage error: an option is missing or blank, two options contradict each other, `--run` names no run, or `-A` names no action with traces in the store |
 
 With `--diff --exit-code`, exit code 1 means that a pair changed, and a diff that could not run exits 2.
 
-To stop a script when it finds bad answers, use `--count`. Exit code 1 then means that the check itself failed:
+To stop a script when it finds bad answers, use `--count`. A nonzero exit code then means that the check itself failed: 1 for a store that cannot be read, 2 for a usage error such as a misspelled action:
 
 ```bash
 empty=$(agac traces -w my_workflow -A classify_issue --empty --count) || exit 1
@@ -213,7 +213,8 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | Message | Cause |
 |---------|-------|
 | `No store for workflow '<name>' at <path>` | The workflow did not run. Thus it has no store. Exit code 1. |
-| `No prompt traces for action '<action>' in <path>` | The action wrote no traces. The action is a tool action that runs over a whole file (`granularity: file`), or it did not run, or `--fresh` cleared its traces. Exit code 0. |
+| `-A <action> names no action with traces in <path>. Actions with traces: ...` | The store holds no trace of this action. The name is misspelled, or the action is a tool action that runs over a whole file (`granularity: file`), or it did not run, or `--fresh` cleared its traces. The message lists the actions that have traces. Exit code 2. |
+| `No prompt traces for action '<action>' in <path>` | The action has traces, but none is current: `--run current` (the default) found no answer that stands and no open record. Give `--run all` to see the older traces. Exit code 0. |
 | `No prompt traces for action '<action>' with <filters> in <path>` | No trace matches the filters. The message names each filter that you gave. Exit code 0. |
 | `--run <run> matches no run with traces. Runs with traces, newest first: ...` | No run with traces has this id or ends with these characters. The message lists the runs (at most 10). |
 | `--run <run> names more than one run: ...` | More than one run ends with these characters. The message lists them. Give more of the run id. |

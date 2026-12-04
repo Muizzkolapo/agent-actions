@@ -176,7 +176,7 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 
 `--diff <a> <b>` compares two runs of one action, record by record: the prompt and the answer of each pair that changed. A side is a run id, a label, `current`, `previous` (the run before the newest), or a file that `--save-run` wrote. `--stat` prints only the summary. `--exit-code` exits 1 on a change; use it only for a step that must not change, since a model rarely answers the same twice.
 
-The filters of `agac traces` combine with AND, and `-A` is optional when you give another filter. No match is a result, not an error: the command exits 0 and prints the message on stderr. To gate a script on bad answers, use `--count`, so that exit code 1 means only that the check itself failed.
+The filters of `agac traces` combine with AND, and `-A` is optional when you give another filter. No match is a result, not an error: the command exits 0 and prints the message on stderr. An `-A` that names no action with traces is an error (exit code 2), and the message lists the actions that have traces. To gate a script on bad answers, use `--count`, so that a nonzero exit code means only that the check itself failed.
 
 Do not read the store tables directly. Their payload columns are compressed, and their layout can change between releases. Use the commands above.
 
