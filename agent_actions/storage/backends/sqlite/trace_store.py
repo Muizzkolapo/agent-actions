@@ -77,6 +77,9 @@ class SQLiteTraceStore:
         )
         return self._stream(sql, params, current)
 
+    def actions(self) -> list[str]:
+        return sorted(self._actions([], []))
+
     def current_ids(self, action: str | None) -> set[int]:
         """The ids of the current traces, for one action or for all.
 

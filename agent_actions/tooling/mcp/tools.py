@@ -506,7 +506,8 @@ TOOLS: tuple[Tool, ...] = (
             "The prompt, the context and the response each record was run with, as JSON "
             "(`agac traces`), newest last; a cut keeps the newest. Use it to see why an "
             "answer is what it is. Give 'action', or a filter such as 'vendor' or 'empty'. "
-            "No match returns an empty list."
+            "No match returns an empty list; an action with no traces is an error that "
+            "lists the actions with traces."
         ),
         properties={
             "workflow": WORKFLOW,

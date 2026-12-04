@@ -264,12 +264,14 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         if record_id is not None:
             record_id = self._validate_identifier(record_id, "record_id")
         query = TraceQuery(action=action_name, record=record_id, run=ALL_RUNS)
+        # One lock for the whole read, so a write between two batches cannot split it.
         # The store also matches a source_guid; this reader keeps to the record id.
-        return [
-            trace
-            for trace in SQLiteTraceStore(self).traces(query)
-            if record_id is None or trace["record_id"] == record_id
-        ]
+        with self._lock:
+            return [
+                trace
+                for trace in SQLiteTraceStore(self).traces(query)
+                if record_id is None or trace["record_id"] == record_id
+            ]
 
     def get_prompt_trace_summary(
         self,

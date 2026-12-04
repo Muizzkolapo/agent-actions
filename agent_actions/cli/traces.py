@@ -1,7 +1,7 @@
 """Print prompt traces as plain text, one line each, or JSON."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -27,9 +27,16 @@ from agent_actions.traces.query import (
     UNANSWERED,
     TraceQuery,
     answer_state,
+    as_written,
 )
 from agent_actions.traces.saved_run import SavedRun, save_run
-from agent_actions.traces.store import RunInfo, UnknownRunError, read_traces, resolve_run
+from agent_actions.traces.store import (
+    RunInfo,
+    TraceStore,
+    UnknownRunError,
+    read_traces,
+    resolve_run,
+)
 
 _SECTIONS = (
     ("PROMPT", "compiled_prompt"),
@@ -62,19 +69,26 @@ def _print_runs(runs: list[RunInfo]) -> None:
         click.echo("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
 
 
-def _print_list(found: list[dict[str, Any]], labels: dict[str, str]) -> None:
-    rows = [
-        (
-            trace["action_name"],
-            trace["record_id"],
-            f"attempt {trace['attempt']}",
-            f"{trace.get('model_vendor') or '-'} {trace.get('model_name') or '-'}",
-            trace.get("run_mode") or "-",
-            f"{trace.get('response_length') or 0} chars",
-            _run_name(trace.get("run_id"), labels),
+def _print_list(found: Iterable[dict[str, Any]], labels: dict[str, str]) -> int:
+    """Print one line for each trace and the count line; return the count, printing
+    nothing for none. Only the short cells are kept, not the text of each trace."""
+    states: list[str] = []
+    rows: list[tuple[str, ...]] = []
+    for trace in found:
+        states.append(answer_state(trace))
+        rows.append(
+            (
+                trace["action_name"],
+                trace["record_id"],
+                f"attempt {trace['attempt']}",
+                f"{trace.get('model_vendor') or '-'} {trace.get('model_name') or '-'}",
+                trace.get("run_mode") or "-",
+                f"{trace.get('response_length') or 0} chars",
+                _run_name(trace.get("run_id"), labels),
+            )
         )
-        for trace in found
-    ]
+    if not rows:
+        return 0
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
     for row in rows:
         cells = [
@@ -82,11 +96,11 @@ def _print_list(found: list[dict[str, Any]], labels: dict[str, str]) -> None:
             for i, (cell, width) in enumerate(zip(row, widths, strict=True))
         ]
         click.echo("  ".join(cells).rstrip())
-    states = [answer_state(trace) for trace in found]
-    noun = "trace" if len(found) == 1 else "traces"
+    noun = "trace" if len(rows) == 1 else "traces"
     click.echo(
-        f"{len(found)} {noun} ({states.count(EMPTY)} empty, {states.count(UNANSWERED)} unanswered)"
+        f"{len(rows)} {noun} ({states.count(EMPTY)} empty, {states.count(UNANSWERED)} unanswered)"
     )
+    return len(rows)
 
 
 def _run_name(run_id: str | None, labels: dict[str, str]) -> str:
@@ -179,6 +193,16 @@ def _read_errors(exit_code: bool) -> Iterator[None]:
             raise
         message = e.format_message() if isinstance(e, click.ClickException) else str(e)
         raise _CompareFailed(f"The diff could not run: {message}") from None
+
+
+def _check_action(store: TraceStore, action: str, db_path: Path) -> None:
+    """A misspelled -A is a usage error, so a `--count` gate cannot pass on it."""
+    known = store.actions()
+    if as_written(action) not in known:
+        listed = ", ".join(known) if known else "none"
+        raise click.UsageError(
+            f"-A {action} names no action with traces in {db_path}. Actions with traces: {listed}"
+        )
 
 
 def _no_match(query: TraceQuery, db_path: Path) -> str:
@@ -381,9 +405,18 @@ def traces(
             if len(resolved.run_ids) == 1:
                 query = replace(query, run=resolved.run_id)
         if diff_sides is None:
-            found = list(read_traces(store, query))
+            if action is not None:
+                _check_action(store, action, db_path)
+            stream = read_traces(store, query)
+            if as_count:
+                click.echo(sum(1 for _ in stream))
+                return
+            if as_list:
+                if not _print_list(stream, backend.run_labels()):
+                    click.echo(_no_match(query, db_path), err=True)
+                return
+            found = list(stream)
             run_labels = backend.run_labels()
-            labels = run_labels if as_list else {}
             saved_label = (
                 run_labels.get(query.run, query.run if query.run in run_labels.values() else None)
                 if save_path
@@ -407,17 +440,12 @@ def traces(
         click.echo(f"Saved {count} traces of {action} ({query.run}) to {save_path}", err=True)
         return
 
-    if as_count:
-        click.echo(len(found))
-        return
     if not found and not as_json:
         click.echo(_no_match(query, db_path), err=True)
         return
 
     if as_json:
         click.echo(json.dumps(found, indent=2, ensure_ascii=False))
-    elif as_list:
-        _print_list(found, labels)
     else:
         for trace in found:
             _print_trace(trace)

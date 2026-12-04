@@ -73,6 +73,10 @@ class TraceStore(Protocol):
         """The runs with traces, for one action or for all, newest first, with labels."""
         ...
 
+    def actions(self) -> list[str]:
+        """The actions with traces, sorted, as the writer stores their names."""
+        ...
+
 
 def resolve_run(store: TraceStore, run: str) -> ResolvedRun:
     """The runs a person named: an id, a label, or the last characters of an id.
