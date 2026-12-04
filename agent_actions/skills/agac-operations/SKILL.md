@@ -168,9 +168,13 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | How many traces of one model are there? | `agac traces -w <workflow> --vendor <vendor> --model <model> --count` |
 | Which runs does the store keep, and their labels? | `agac traces -w <workflow> --runs` |
 | What did an earlier run prompt and answer? | `agac traces -w <workflow> -A <action> --run <run id or label> --list` |
+| What changed after I edited the prompt? | `agac traces -w <workflow> -A <action> --diff previous current` |
+| How do I keep a baseline past retention or for CI? | `agac traces -w <workflow> -A <action> --run <label> --save-run baseline.json.gz` |
 | What did the run cost in tokens? | `agac usage -w <workflow>` |
 
 `agac traces` shows the current traces by default: those of the answers that stand now. A rerun keeps the traces of the run it replaces until retention removes them, so `--run all` shows the history and `--run <run id or label>` shows one run. Before you change a prompt, give the run a label (`agac run --label <name>`), so that you can find it again by name. A label cannot be `current`, `all` or `previous`.
+
+`--diff <a> <b>` compares two runs of one action, record by record: the prompt and the answer of each pair that changed. A side is a run id, a label, `current`, `previous` (the run before the newest), or a file that `--save-run` wrote. `--stat` prints only the summary. `--exit-code` exits 1 on a change; use it only for a step that must not change, since a model rarely answers the same twice.
 
 The filters of `agac traces` combine with AND, and `-A` is optional when you give another filter. No match is a result, not an error: the command exits 0 and prints the message on stderr. To gate a script on bad answers, use `--count`, so that exit code 1 means only that the check itself failed.
 
@@ -189,7 +193,7 @@ When you reach agac through its MCP server (`agac mcp`), you have tools, not a s
 | `agac status --json` | `workflow_status` |
 | `agac dispositions --json`, `--quarantined`, `--record` | `dispositions` (`quarantined`, `record`) |
 | `agac records`, `--snapshots` | `records` (`failed_inputs`) |
-| `agac traces` (also `--empty`, `--unanswered`, `--grep`, `--vendor`, `--model`, `--run`, `--runs`) | `traces` (the same filters, and `runs`; `action` is optional when another filter is given) |
+| `agac traces` (also `--empty`, `--unanswered`, `--grep`, `--vendor`, `--model`, `--run`, `--runs`, `--diff`) | `traces` (the same filters, `runs`, and `diff` with `stat`, `all`, `diff_context`; `action` is optional when another filter is given; no `--save-run`, since the server writes no files) |
 | `agac usage` | `usage` |
 | `agac expect report` | `expect_report` |
 | `agac schema` | `workflow_schema` |

@@ -1,12 +1,15 @@
 """Print prompt traces as plain text, one line each, or JSON."""
 
 import json
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 import click
 
+from agent_actions.cli import trace_diff
 from agent_actions.cli.cli_decorators import (
     enter_project,
     handles_user_errors,
@@ -25,6 +28,7 @@ from agent_actions.traces.query import (
     TraceQuery,
     answer_state,
 )
+from agent_actions.traces.saved_run import SavedRun, save_run
 from agent_actions.traces.store import RunInfo, UnknownRunError, read_traces, resolve_run
 
 _SECTIONS = (
@@ -91,6 +95,92 @@ def _run_name(run_id: str | None, labels: dict[str, str]) -> str:
     return f"{run_id} ({labels[run_id]})" if run_id in labels else run_id
 
 
+def _check_diff_options(
+    sides: tuple[str, str] | None,
+    action: str | None,
+    run: str,
+    stat: bool,
+    show_all: bool,
+    diff_context: bool,
+    exit_code: bool,
+    save_path: str | None,
+    listing: bool,
+) -> None:
+    if sides is None:
+        for given, flag in (
+            (stat, "--stat"),
+            (show_all, "--all"),
+            (diff_context, "--diff-context"),
+            (exit_code, "--exit-code"),
+        ):
+            if given:
+                raise click.UsageError(
+                    f"{flag} changes what --diff prints, and --diff was not given"
+                )
+        return
+    if action is None:
+        raise click.UsageError("--diff compares one action with itself: give -A")
+    if sides[0].strip() == sides[1].strip():
+        raise click.UsageError(f"--diff needs two different runs; both are '{sides[0]}'")
+    if listing or save_path is not None:
+        raise click.UsageError(
+            "--diff prints a diff; it takes no --list, --count, --runs or --save-run"
+        )
+    if run.strip() != CURRENT_RUN:
+        raise click.UsageError("--diff names its runs itself; give no --run")
+
+
+def _diff(
+    store: Any, action: str, sides: tuple[str, str], query: TraceQuery, context: bool
+) -> tuple[list[Any], trace_diff.Side, trace_diff.Side]:
+    side_a = trace_diff.read_side(store, action, sides[0].strip())
+    side_b = trace_diff.read_side(store, action, sides[1].strip())
+    if side_a.name == side_b.name:
+        raise click.UsageError(f"--diff needs two different runs; both name {side_a.name}")
+    return trace_diff.diff(side_a, side_b, action, query, context=context), side_a, side_b
+
+
+def _check_save_run_options(
+    save_path: str | None, action: str | None, run: str, printing: bool
+) -> None:
+    if save_path is None:
+        return
+    if action is None:
+        raise click.UsageError("--save-run saves one action's traces: give -A")
+    if printing:
+        raise click.UsageError(
+            "--save-run writes a file; it takes no --json, --list, --count or --runs"
+        )
+    if run.strip() == ALL_RUNS:
+        # A saved file is one side of a later diff, which keeps one answer per record.
+        raise click.UsageError(
+            "--save-run saves one run: give --run <run or label>, or leave the current "
+            "traces, not --run all"
+        )
+
+
+class _CompareFailed(click.ClickException):
+    """With --exit-code, 1 means a pair changed, so a diff that could not run exits 2."""
+
+    exit_code = 2
+
+
+@contextmanager
+def _read_errors(exit_code: bool) -> Iterator[None]:
+    """An unknown run is a usage error. With --exit-code, any other failure exits 2."""
+    try:
+        yield
+    except UnknownRunError as e:
+        raise click.UsageError(str(e)) from None
+    except click.UsageError:
+        raise
+    except Exception as e:
+        if not exit_code:
+            raise
+        message = e.format_message() if isinstance(e, click.ClickException) else str(e)
+        raise _CompareFailed(f"The diff could not run: {message}") from None
+
+
 def _no_match(query: TraceQuery, db_path: Path) -> str:
     scope = f" for action '{query.action}'" if query.action is not None else ""
     filters = query.describe()
@@ -155,6 +245,31 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
     is_flag=True,
     help="List the runs that wrote traces, newest first, with their labels; -A narrows them",
 )
+@click.option(
+    "--diff",
+    "diff_sides",
+    nargs=2,
+    default=None,
+    metavar="A B",
+    help="Compare two runs of one action: each a run id, label, 'current', 'previous', "
+    "or a file that --save-run wrote. Needs -A",
+)
+@click.option("--stat", is_flag=True, help="With --diff: print only the summary")
+@click.option("--all", "show_all", is_flag=True, help="With --diff: print the unchanged pairs too")
+@click.option(
+    "--diff-context", is_flag=True, help="With --diff: compare the context of each prompt too"
+)
+@click.option(
+    "--exit-code", is_flag=True, help="With --diff: exit 1 when a pair changed, as git diff does"
+)
+@click.option(
+    "--save-run",
+    "save_path",
+    type=click.Path(dir_okay=False, writable=True),
+    default=None,
+    help="Save the traces --run selects for -A to this file (.gz compresses it), for a "
+    "later --diff",
+)
 @click.option("--json", "as_json", is_flag=True, help="Print the traces as a JSON list")
 @handles_user_errors("traces")
 def traces(
@@ -176,6 +291,12 @@ def traces(
     as_list: bool,
     as_count: bool,
     as_runs: bool,
+    diff_sides: tuple[str, str] | None,
+    stat: bool,
+    show_all: bool,
+    diff_context: bool,
+    exit_code: bool,
+    save_path: str | None,
     as_json: bool,
 ) -> None:
     """Print the prompt, context and response an action's records were run with.
@@ -191,6 +312,18 @@ def traces(
         raise click.UsageError("Give one of --list, --json and --count")
     if as_runs and (as_list or as_count):
         raise click.UsageError("--runs lists runs; it takes --json and -A, not --list or --count")
+    _check_diff_options(
+        diff_sides,
+        action,
+        run,
+        stat,
+        show_all,
+        diff_context,
+        exit_code,
+        save_path,
+        as_list or as_count or as_runs,
+    )
+    _check_save_run_options(save_path, action, run, as_json or as_list or as_count or as_runs)
     query = TraceQuery(
         action=action,
         record=record_id,
@@ -221,12 +354,16 @@ def traces(
         workflow_name, workflow, auto_create=False, project_root=project_root
     )
     db_path = sandbox.store_file(paths.io_dir, workflow_name)
+    failure = _CompareFailed if exit_code else click.ClickException
     if not db_path.exists():
-        raise click.ClickException(f"No store for workflow '{workflow_name}' at {db_path}")
+        raise failure(f"No store for workflow '{workflow_name}' at {db_path}")
 
     backend = SQLiteBackend.create_readonly(db_path)
-    try:
+    with closing(backend), _read_errors(exit_code):
         store = backend.trace_store()
+        if diff_sides is not None:
+            assert action is not None
+            pairs, side_a, side_b = _diff(store, action, diff_sides, query, diff_context)
         if as_runs:
             runs = store.runs(action)
             if as_json:
@@ -243,12 +380,32 @@ def traces(
                 click.echo(resolved.note, err=True)
             if len(resolved.run_ids) == 1:
                 query = replace(query, run=resolved.run_id)
-        found = list(read_traces(store, query))
-        labels = backend.run_labels() if as_list else {}
-    except UnknownRunError as e:
-        raise click.UsageError(str(e)) from None
-    finally:
-        backend.close()
+        if diff_sides is None:
+            found = list(read_traces(store, query))
+            run_labels = backend.run_labels()
+            labels = run_labels if as_list else {}
+            saved_label = (
+                run_labels.get(query.run, query.run if query.run in run_labels.values() else None)
+                if save_path
+                else None
+            )
+
+    if diff_sides is not None:
+        if as_json:
+            click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
+        else:
+            trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
+        if exit_code and trace_diff.changed(pairs):
+            raise SystemExit(1)
+        return
+    if save_path is not None:
+        if not found:
+            click.echo(_no_match(query, db_path) + "; nothing saved", err=True)
+            return
+        assert action is not None
+        count = save_run(Path(save_path), SavedRun(action, query.run, saved_label, found))
+        click.echo(f"Saved {count} traces of {action} ({query.run}) to {save_path}", err=True)
+        return
 
     if as_count:
         click.echo(len(found))

@@ -46,6 +46,11 @@ def _decoded(text: str) -> Any:
         return text
 
 
+def as_written(identifier: str) -> str:
+    """An action name or record id as ``write_prompt_trace`` stores it."""
+    return identifier.strip().replace("\\", "/")
+
+
 def searchable_text(text: str | None) -> str:
     """The words a reader sees in a stored field: JSON is decoded, its keys dropped."""
     if not text:
@@ -137,6 +142,38 @@ class TraceQuery:
             )
             or self.run != CURRENT_RUN
         )
+
+    def matches(self, trace: dict[str, Any]) -> bool:
+        """Every filter but the run, in plain Python: for traces read from a file."""
+
+        def same(given: str | None, value: Any, *, any_case: bool = False) -> bool:
+            if given is None:
+                return True
+            text = str(value or "")
+            return text.lower() == given.strip().lower() if any_case else text == given.strip()
+
+        # An action name and a record id as the writer stores them, as the store matches.
+        action = None if self.action is None else as_written(self.action)
+        if not (
+            same(action, trace.get("action_name"))
+            and (
+                self.record is None
+                or as_written(self.record) == trace.get("record_id")
+                or self.record.strip() == trace.get("source_guid")
+            )
+            and same(self.vendor, trace.get("model_vendor"), any_case=True)
+            and same(self.model, trace.get("model_name"), any_case=True)
+            and same(self.run_mode, trace.get("run_mode"))
+        ):
+            return False
+        for low, high, column in (
+            (self.min_length, self.max_length, "response_length"),
+            (self.min_prompt_length, self.max_prompt_length, "prompt_length"),
+        ):
+            length = trace.get(column) or 0
+            if (low is not None and length < low) or (high is not None and length > high):
+                return False
+        return self.matches_content(trace)
 
     def matches_content(self, trace: dict[str, Any]) -> bool:
         """The filters that read the decoded text: ``--grep`` (any case) and the answer."""

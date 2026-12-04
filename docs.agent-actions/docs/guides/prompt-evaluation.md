@@ -376,7 +376,17 @@ agac run -a answer_eval
 agac expect report -w answer_eval --json
 ```
 
-Save the JSON of each run in a file with the date in its name. Compare each report with the last one. A rule whose pass rate went down tells you what the change broke. To see the rendered prompt that each model got, see [Prompt Traces](../reference/data-io/prompt-traces.md).
+Save the JSON of each run in a file with the date in its name. Compare each report with the last one. A rule whose pass rate went down tells you what the change broke.
+
+To see what the change did to each record, compare the traces of the two runs. Give the first run a label, change the prompt, and run the version again:
+
+```bash
+agac run -a answer_eval --label baseline
+agac run -a answer_eval --rerun write_answer_2
+agac traces -w answer_eval -A write_answer_2 --diff previous current
+```
+
+Each version is its own action, so `-A write_answer_2` compares one model across the two runs. The diff shows, for each case, the change in the prompt and in the answer. To keep the baseline past the store's retention, save it with `--save-run` (see [Compare Two Runs](../reference/cli/traces.md#compare-two-runs)).
 
 When the rules agree with your own reading of the answers, you can let them enforce: change `repair: none` to a repair policy (see [Repairing instead of observing](../reference/validation/expectations.md#repairing-instead-of-observing)). Keep a copy of the workflow in observe mode for the evaluation, so that the report keeps measuring the prompt and not the repair loop.
 

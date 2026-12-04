@@ -545,3 +545,54 @@ def test_a_label_names_the_run_a_tool_starts():
 
 def test_traces_lists_the_runs_when_asked():
     assert _argv("traces", workflow="wf", runs=True)[-2:] == ["--runs", "--json"]
+
+
+def test_a_trace_diff_names_its_two_runs():
+    argv = _argv("traces", workflow="wf", action="a", diff=["previous", "-x"], stat=True)
+
+    assert argv[-5:] == ["--diff", "previous", "-x", "--stat", "--json"]
+
+
+@pytest.mark.parametrize("given", [["one"], ["a", "b", "c"]])
+def test_a_trace_diff_takes_two_runs(given):
+    with pytest.raises(ToolRefused, match="'diff' takes 2 items"):
+        check_arguments(TOOLS["traces"], {"workflow": "wf", "action": "a", "diff": given})
+
+
+def test_a_diff_and_the_run_list_are_never_cut():
+    long = json.dumps([{"run_id": f"r{n}"} for n in range(50)])
+
+    for args in ({"diff": ["a", "b"]}, {"runs": True}):
+        assert TOOLS["traces"].shape(long, {"workflow": "wf", **args}) == long
+
+
+@pytest.mark.parametrize("side", ["/etc/passwd", "../x.json", "sub\\x.json", "~/x", ".hidden"])
+def test_a_diff_side_that_names_a_file_is_refused(side, tmp_path):
+    with pytest.raises(ToolRefused, match="not a file"):
+        mcp_tools.refuse_a_file_outside_the_project(
+            TOOLS["traces"], {"workflow": "wf", "diff": [side, "current"]}, Context(tmp_path)
+        )
+
+
+def test_a_diff_side_that_is_a_file_of_the_project_is_refused(tmp_path):
+    (tmp_path / "baseline.json").write_text("{}")
+
+    with pytest.raises(ToolRefused, match="not a file"):
+        mcp_tools.refuse_a_file_outside_the_project(
+            TOOLS["traces"],
+            {"workflow": "wf", "diff": ["baseline.json", "current"]},
+            Context(tmp_path),
+        )
+
+
+def test_a_long_diff_is_cut_by_whole_pairs_and_stays_json():
+    pairs = [{"source": f"g{n}", "prompt_diff": ["x" * 500]} for n in range(400)]
+    long = json.dumps({"a": {}, "b": {}, "summary": {"pairs": 400}, "pairs": pairs})
+
+    shaped = TOOLS["traces"].shape(long, {"workflow": "wf", "diff": ["previous", "current"]})
+
+    header, _, body = shaped.partition("\n")
+    report = json.loads(body)
+    assert len(shaped) <= MAX_OUTPUT_CHARS
+    assert header.startswith("400 pairs in all; the first ")
+    assert report["summary"] == {"pairs": 400} and 0 < len(report["pairs"]) < 400

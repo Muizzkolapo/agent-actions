@@ -218,3 +218,160 @@ def test_runs_takes_only_the_action_and_json(labelled, args, message):
 
     assert result.exit_code == 2
     assert message in result.output
+
+
+@pytest.fixture
+def two_runs(project):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    for run_id, answer in (("run_wf_00000001", "Alpha."), ("run_wf_00000002", "Alpha, shorter.")):
+        backend.write_prompt_trace(
+            "judge",
+            f"t-{run_id}",
+            f"Judge the page. ({run_id})",
+            response_text=json.dumps({"verdict": answer}),
+            source_guid="g1",
+            run_id=run_id,
+        )
+    backend.begin_run("run_wf_00000001", "baseline")
+    backend.close()
+    return project
+
+
+def test_diff_prints_a_summary_then_each_changed_pair(two_runs):
+    result = _traces("-A", "judge", "--diff", "baseline", "00000002")
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[:3] == [
+        "--- A: run_wf_00000001 (baseline)",
+        "+++ B: run_wf_00000002",
+        "  1 pairs: 1 prompt changed, 1 answer changed, 0 model changed, 0 unchanged, "
+        "0 only in A, 0 only in B",
+    ]
+    assert "=== record t-run_wf_00000002 (source g1) prompt changed, answer changed ===" in lines
+    assert '  verdict: "Alpha." -> "Alpha, shorter."' in lines
+
+
+def test_diff_stat_prints_only_the_summary(two_runs):
+    result = _traces("-A", "judge", "--diff", "baseline", "00000002", "--stat")
+
+    assert len(result.stdout.splitlines()) == 4
+
+
+def test_diff_exit_code_is_1_only_on_a_change(two_runs):
+    assert _traces("-A", "judge", "--diff", "baseline", "00000002", "--exit-code").exit_code == 1
+    assert _traces("-A", "judge", "--diff", "baseline", "00000002").exit_code == 0
+
+
+def test_previous_needs_two_runs_of_the_action(project):
+    result = _traces("-A", ACTION, "--diff", "previous", "current")
+
+    assert result.exit_code == 2
+    assert "'previous' is the run before the newest run of 'summarize'" in result.output
+
+
+def test_a_filter_narrows_the_pairs(two_runs):
+    result = _traces("-A", "judge", "--diff", "baseline", "00000002", "--record", "none")
+
+    assert result.exit_code == 0, result.output
+    assert "  0 pairs:" in result.stdout
+
+
+def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
+    store = two_runs / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    backend.write_prompt_trace("other", "t9", "Other prompt.", run_id="run_wf_00000003")
+    backend.close()
+
+    result = _traces("-A", "judge", "--diff", "baseline", "00000003")
+
+    assert result.exit_code == 1
+    assert "run_wf_00000003 holds no traces of 'judge'" in result.output
+    assert "agac run --rerun judge" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--diff", "a", "b"], "--diff compares one action with itself: give -A"),
+        (["-A", "judge", "--diff", "x", "x"], "--diff needs two different runs"),
+        (["-A", "judge", "--diff", "baseline", "00000001"], "--diff needs two different runs"),
+        (["-A", "judge", "--diff", "run_wf_00000001", "baseline"], "both name run_wf_00000001"),
+        (["-A", "judge", "--stat"], "--stat changes what --diff prints"),
+        (["-A", "judge", "--diff", "a", "b", "--list"], "it takes no --list"),
+        (["-A", "judge", "--diff", "a", "b", "--run", "all"], "give no --run"),
+        (["--save-run", "out.json"], "--save-run saves one action's traces"),
+        (["-A", "judge", "--save-run", "o.json", "--runs"], "it takes no --json, --list"),
+        (["-A", "judge", "--save-run", "o.json", "--count"], "it takes no --json, --list"),
+        (["-A", "judge", "--save-run", "o.json", "--run", "all"], "not --run all"),
+    ],
+)
+def test_diff_options_that_contradict_each_other_are_usage_errors(two_runs, args, message):
+    result = _traces(*args)
+
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+def test_save_run_writes_the_selected_run(two_runs, tmp_path):
+    path = tmp_path / "base.json"
+
+    result = _traces("-A", "judge", "--run", "baseline", "--save-run", str(path))
+
+    assert result.exit_code == 0, result.output
+    saved = json.loads(path.read_text())
+    assert (saved["run"], saved["label"]) == ("run_wf_00000001", "baseline")
+    assert [t["record_id"] for t in saved["traces"]] == ["t-run_wf_00000001"]
+
+
+def test_a_diff_side_given_by_a_label_of_several_runs_reads_them_all(two_runs):
+    store = two_runs / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    backend.write_prompt_trace(
+        "judge", "t-extra", "Judge the extra page.", source_guid="g2", run_id="run_wf_00000003"
+    )
+    backend.begin_run("run_wf_00000003", "baseline")
+    backend.close()
+
+    report = json.loads(_traces("-A", "judge", "--diff", "baseline", "00000002", "--json").stdout)
+
+    assert report["a"] == {"name": "baseline", "label": "baseline"}
+    assert {p["source"] for p in report["pairs"]} == {"g1", "g2"}
+
+
+def test_diff_json_follows_stat_and_all(two_runs):
+    store = two_runs / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    for run_id in ("run_wf_00000001", "run_wf_00000002"):
+        backend.write_prompt_trace(
+            "judge", f"s-{run_id}", "Same prompt.", source_guid="g-same", run_id=run_id
+        )
+    backend.close()
+
+    def report(*args):
+        return json.loads(
+            _traces("-A", "judge", "--diff", "baseline", "00000002", "--json", *args).stdout
+        )
+
+    assert [p["source"] for p in report()["pairs"]] == ["g1"]
+    assert [p["source"] for p in report("--all")["pairs"]] == ["g1", "g-same"]
+    stat = report("--stat")
+    assert "pairs" not in stat and stat["summary"]["unchanged"] == 1
+
+
+def test_with_exit_code_a_diff_that_cannot_run_exits_2(two_runs):
+    store = two_runs / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    backend.write_prompt_trace("other", "t9", "Other prompt.", run_id="run_wf_00000003")
+    backend.close()
+
+    result = _traces("-A", "judge", "--diff", "baseline", "00000003", "--exit-code")
+
+    assert result.exit_code == 2
+    assert "The diff could not run" in result.output
