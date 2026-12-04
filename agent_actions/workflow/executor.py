@@ -1218,9 +1218,8 @@ class ActionExecutor:
         storage_backend.clear_disposition(action_name)
         storage_backend.clear_checkpoint_records(action_name)
         sandbox.forget_attempts(storage_backend, action_name)
-        # Every record is asked again, so a trace of the run being replaced shows a
-        # prompt whose answer no longer stands.
-        storage_backend.clear_prompt_traces(action_name)
+        # The traces of the run being replaced stay as history: readers show the current
+        # traces by default, and retention removes old ones.
         # The batch this reset replaces left a registry entry, recovery state and
         # a context map the next submission must not read as its own.
         storage_backend.clear_batch_state(action_name)
@@ -1372,8 +1371,6 @@ class ActionExecutor:
             # answer everything again. Outside the try: a failure part-way through the
             # reset is not a failure to verify.
             readers = self._reset_readers(action_name)
-            if not getattr(self.deps.action_runner, "retried_records", ()):
-                storage_backend.clear_prompt_traces(action_name)
             self.deps.state_manager.reopen([*readers, action_name])
         return (should_skip, result)
 

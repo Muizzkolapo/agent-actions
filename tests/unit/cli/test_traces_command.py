@@ -167,3 +167,54 @@ def test_a_usage_error_outside_a_project_exits_2(tmp_path, monkeypatch):
 
     assert result.exit_code == 2
     assert "Give -A/--action, or a filter" in result.stderr
+
+
+@pytest.fixture
+def labelled(project):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    backend.write_prompt_trace(ACTION, "tid-9", "Run two prompt.", run_id="run_wf_00000002")
+    backend.write_prompt_trace(ACTION, "tid-8", "Run one prompt.", run_id="run_wf_00000001")
+    backend.begin_run("run_wf_00000001", "baseline")
+    backend.close()
+    return project
+
+
+def test_runs_lists_the_runs_with_their_labels_newest_first(labelled):
+    result = _traces("--runs")
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0].split()[:3] == ["run_wf_00000001", "baseline", "1"]
+    assert lines[1].split()[:3] == ["run_wf_00000002", "-", "1"]
+
+
+def test_runs_as_json(labelled):
+    runs = json.loads(_traces("--runs", "--json", "-A", ACTION).stdout)
+
+    assert [(r["run_id"], r["label"]) for r in runs] == [
+        ("run_wf_00000001", "baseline"),
+        ("run_wf_00000002", None),
+    ]
+
+
+def test_a_label_names_its_run_and_list_shows_it(labelled):
+    result = _traces("-A", ACTION, "--run", "baseline", "--list")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[0].endswith("run_wf_00000001 (baseline)")
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--runs", "--list"], "--runs lists runs; it takes --json and -A"),
+        (["--runs", "--vendor", "x"], "--runs lists runs; it takes -A and no other filter"),
+    ],
+)
+def test_runs_takes_only_the_action_and_json(labelled, args, message):
+    result = _traces(*args)
+
+    assert result.exit_code == 2
+    assert message in result.output

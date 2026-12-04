@@ -215,9 +215,20 @@ def _reader_echoed(root):
 
 
 def _traces(root, action):
+    """Every trace the store keeps for the action, the runs a rerun replaced included."""
     backend = _backend(root)
     try:
         return backend.get_prompt_traces(action)
+    finally:
+        backend.close()
+
+
+def _current_traces(root, action):
+    from agent_actions.traces.query import TraceQuery
+
+    backend = _backend(root)
+    try:
+        return list(backend.trace_store().traces(TraceQuery(action=action)))
     finally:
         backend.close()
 
@@ -356,9 +367,10 @@ def test_each_prompt_trace_row_records_the_config_it_was_answered_under(complete
     after = _statuses(completed)["summary"]["answered_under"]
     assert after["model_name"] == "gpt-4o"
     assert before["model_name"] == "gpt-4o-mini"
-    assert [json.loads(row["answered_under"]) for row in _traces(completed, "summary")] == [
-        after
-    ] * len(ITEMS)
+    current = _current_traces(completed, "summary")
+    assert [json.loads(row["answered_under"]) for row in current] == [after] * len(ITEMS)
+    kept = [json.loads(row["answered_under"]) for row in _traces(completed, "summary")]
+    assert kept == [before] * len(ITEMS) + [after] * len(ITEMS)
 
 
 def _project_default(root, line):

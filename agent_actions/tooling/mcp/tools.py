@@ -42,6 +42,10 @@ BOOLEAN = {"type": "boolean"}
 INTEGER = {"type": "integer", "minimum": 1}
 LENGTH = {"type": "integer", "minimum": 0, "maximum": 2**63 - 1}
 STRINGS = {"type": "array", "items": {"type": "string"}}
+LABEL = {
+    "type": "string",
+    "description": "A name for the run, which `traces` takes in 'run' in place of its id",
+}
 
 WORKFLOW = {**STRING, "description": "The workflow name: its config file name, no extension"}
 SANDBOX_READ = {
@@ -157,6 +161,7 @@ def _run(args: dict[str, Any]) -> list[str]:
     argv += _flag("record-limit", args.get("record_limit"))
     argv += _flag("file-limit", args.get("file_limit"))
     argv += _flag("user-code", args.get("user_code"))
+    argv += _flag("label", args.get("label"))
     # A dry run starts nothing to wait for. A real batch can take hours, longer than a
     # client waits for one reply: by default it returns at exit code 4, to be called again.
     if args.get("wait", args.get("sandbox", True)) and not args.get("dry_run"):
@@ -173,6 +178,7 @@ def _retry(args: dict[str, Any]) -> list[str]:
         *_switch("all", args.get("all")),
         *_flag("max-passes", args.get("max_passes")),
         *_switch("dry-run", args.get("dry_run")),
+        *_flag("label", args.get("label")),
     ]
 
 
@@ -306,6 +312,7 @@ TOOLS: tuple[Tool, ...] = (
             "record_limit": {**INTEGER, "description": "At most this many records a file"},
             "file_limit": {**INTEGER, "description": "At most this many input files"},
             "user_code": {**STRING, "description": "The folder that holds the project's tools"},
+            "label": LABEL,
         },
         command=_run,
         real_when_not_sandbox=True,
@@ -336,6 +343,7 @@ TOOLS: tuple[Tool, ...] = (
             },
             "max_passes": {**INTEGER, "description": "With 'all': stop after this many passes"},
             "dry_run": {**BOOLEAN, "description": "Show what would be retried, run nothing"},
+            "label": LABEL,
         },
         command=_retry,
         real_when_not_sandbox=True,
@@ -486,7 +494,12 @@ TOOLS: tuple[Tool, ...] = (
             },
             "run": {
                 **STRING,
-                "description": "Only this run: its id or its last characters (default: all)",
+                "description": "'current' (default): the traces of the answers that stand; "
+                "'all': every run kept; or one run: its id, label or last characters",
+            },
+            "runs": {
+                **BOOLEAN,
+                "description": "List the runs that wrote traces, with their labels, instead",
             },
             "min_length": {**LENGTH, "description": "Answer at least this many characters"},
             "max_length": {**LENGTH, "description": "Answer at most this many characters"},
@@ -516,6 +529,7 @@ TOOLS: tuple[Tool, ...] = (
             *(flag for where in args.get("grep_in") or [] for flag in _flag("grep-in", where)),
             *_switch("empty", args.get("empty")),
             *_switch("unanswered", args.get("unanswered")),
+            *_switch("runs", args.get("runs")),
             "--json",
         ],
         shape=_newest_traces,

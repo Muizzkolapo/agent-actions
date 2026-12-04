@@ -21,6 +21,7 @@ from rich.text import Text
 from agent_actions.cli.args import RetryCommandArgs
 from agent_actions.cli.cli_decorators import (
     handles_user_errors,
+    label_option,
     requires_project,
     sandbox_option,
     scenario_option,
@@ -560,7 +561,9 @@ class RetryCommand:
         for action in downstream_actions:
             state_mgr.update_status(action, ActionStatus.PENDING, **{REPAIRED_BY: created_at})
 
-        tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root)
+        tracker, run_id = start_tracked_run(
+            workflow, self.agent_name, project_root, self.args.label
+        )
 
         outcome = RunOutcome.FAILED
         error_message = None
@@ -1738,6 +1741,7 @@ def _open_pairs(failures: dict[str, list[dict]]) -> frozenset[tuple[str, str]]:
     metavar="N",
     help="With --all: stop after N passes (default: no limit).",
 )
+@label_option()
 @handles_user_errors("retry")
 @requires_project
 def retry(
@@ -1750,6 +1754,7 @@ def retry(
     reason: str | None,
     retry_all: bool = False,
     max_passes: int | None = None,
+    label: str | None = None,
     project_root: Path | None = None,
 ) -> None:
     """Retry failed/exhausted records from a specific action forward.
@@ -1795,6 +1800,7 @@ def retry(
         reason=reason.strip() if reason else None,
         all=retry_all,
         max_passes=max_passes,
+        label=label,
     )
     if filters:
         # Deferred import: retry_filter imports this module.

@@ -531,3 +531,17 @@ def test_each_tool_says_whether_it_changes_or_reaches_outside_anything():
     assert hints["export_outputs"]["destructiveHint"]
     assert not hints["retry_workflow"]["destructiveHint"]
     assert all(hint["idempotentHint"] == hint["readOnlyHint"] for hint in hints.values())
+
+
+def test_a_label_names_the_run_a_tool_starts():
+    assert _argv("run_workflow", workflow="wf", label="baseline", wait=False) == [
+        "run",
+        "--workflow=wf",
+        "--sandbox",
+        "--label=baseline",
+    ]
+    assert _argv("retry_workflow", workflow="wf", label="baseline")[-1] == "--label=baseline"
+
+
+def test_traces_lists_the_runs_when_asked():
+    assert _argv("traces", workflow="wf", runs=True)[-2:] == ["--runs", "--json"]

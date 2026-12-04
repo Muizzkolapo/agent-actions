@@ -84,6 +84,9 @@ class RetryCommandArgs(BaseModel):
     max_passes: int | None = Field(
         default=None, ge=1, description="The most passes --all makes; None is no limit."
     )
+    label: str | None = Field(
+        default=None, description="A name people read for each run this command starts."
+    )
 
 
 class RunCommandArgs(BaseModel):
@@ -148,4 +151,7 @@ class RunCommandArgs(BaseModel):
     )
     wait_timeout: float | None = Field(
         None, description="Seconds after which --wait stops and leaves the batches open", ge=0
+    )
+    label: str | None = Field(
+        None, description="A name people read for each run this command starts"
     )

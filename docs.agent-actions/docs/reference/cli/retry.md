@@ -39,6 +39,7 @@ resumes from where it stopped.
 | `--reason TEXT` | The reason why the `--filter` records are filtered (required with `--filter`). The command stores this reason as the disposition reason of the records. |
 | `--all` | Retry from the earliest failure. Then retry again while a pass closes an open failure. See [Retry until no failure is left](#retry-all) |
 | `--max-passes N` | With `--all`: stop after N passes (default: no limit) |
+| `--label TEXT` | A name for each run that the retry starts, read by `agac traces --run` and `--runs`. See [`agac run --label`](./run.md) |
 
 ## Examples
 
