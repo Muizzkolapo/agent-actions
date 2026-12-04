@@ -326,6 +326,7 @@ def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
         (["-A", "judge", "--stats"], "--stats tests the change between two runs"),
         (["-A", "judge", "--diff", "a", "b", "--stats", "--stat"], "it takes no --stat"),
         (["-A", "judge", "--diff", "a", "b", "--stats", "--exit-code"], "--exit-code"),
+        (["-A", "judge", "--diff", "a", "b", "--stats", "--diff-context"], "--diff-context"),
     ],
 )
 def test_diff_options_that_contradict_each_other_are_usage_errors(two_runs, args, message):

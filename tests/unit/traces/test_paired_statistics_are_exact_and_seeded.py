@@ -63,3 +63,12 @@ def test_benjamini_hochberg_corrects_in_the_order_given():
     corrected = stats.benjamini_hochberg([0.01, 0.04, 0.03, 0.2])
 
     assert corrected == pytest.approx([0.04, 0.04 * 4 / 3, 0.04 * 4 / 3, 0.2])
+
+
+@pytest.mark.parametrize("scale", [0.1, 2333.331, 123456.789])
+def test_a_sign_flip_test_counts_ties_whatever_the_scale(scale):
+    differences = np.array([1.0] * 11 + [-1.0] * 9)
+
+    assert stats.sign_flip(differences * scale, stats.generator("m")) == stats.sign_flip(
+        differences, stats.generator("m")
+    )

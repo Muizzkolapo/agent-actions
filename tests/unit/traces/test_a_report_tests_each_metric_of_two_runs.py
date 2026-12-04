@@ -84,16 +84,58 @@ def test_too_few_pairs_show_the_effects_without_a_test():
     assert _metric(report, "field.score").effect == 1.0
 
 
-def test_the_whole_answer_is_measured_and_a_plain_text_action_gets_no_parse_error_rate():
-    plain = [_trace(n, None, response=f"answer {n}") for n in range(25)]
-    longer = [_trace(n, None, response=f"answer {n}!!") for n in range(25)]
+def test_the_whole_answer_is_measured_for_a_text_action():
+    plain = [_trace(n, f"answer {n}") for n in range(25)]
+    longer = [_trace(n, f"answer {n}!!") for n in range(25)]
 
     report = _report(plain, longer)
 
-    names = [metric.name for metric in report.metrics]
-    assert "answer.parse_error" not in names
     assert _metric(report, "answer.length").effect == 2.0
     assert _metric(report, "answer.empty").effect == 0.0
+    assert _metric(report, "answer.parse_error").effect == 0.0
+
+
+def test_an_answer_the_provider_could_not_parse_is_a_parse_error_not_a_field():
+    a, b = _runs(25)
+    for trace in b[:10]:
+        unread = [{"raw_response": "Sure! Here is", "_parse_error": "Failed to parse JSON"}]
+        trace["response_text"] = json.dumps(unread)
+
+    report = _report(a, b)
+
+    parse_error = _metric(report, "answer.parse_error")
+    assert (parse_error.b, parse_error.significant) == (10 / 25, True)
+    names = {metric.name for metric in report.metrics} | {s["name"] for s in report.skipped}
+    assert not names & {"field.raw_response", "field._parse_error"}
+
+
+def test_a_label_has_a_test_and_no_interval():
+    label = _metric(_report(*_runs()), "field.label")
+
+    assert (label.interval, label.p) == (None, 1.0)
+
+
+def test_a_value_that_is_not_finite_is_left_out_of_its_pair():
+    a, b = _runs(25)
+    b[0]["response_text"] = b[0]["response_text"].replace('"score": 1', '"score": NaN')
+
+    report = _report(a, b)
+
+    score = _metric(report, "field.score")
+    assert (score.pairs, score.effect, score.significant) == (24, 1.0, True)
+    assert json.loads(json.dumps(report.as_dict())) == report.as_dict()
+
+
+def test_answers_of_several_objects_say_their_fields_are_not_measured():
+    a, b = _runs(25)
+    b[3]["response_text"] = json.dumps([{"score": 1}, {"score": 2}])
+
+    skipped = _report(a, b).skipped
+
+    assert {
+        "name": "fields of answers with several objects",
+        "reason": "1 answers are lists of several objects, whose fields have no automatic metric",
+    } in skipped
 
 
 def test_a_report_is_versioned_json():

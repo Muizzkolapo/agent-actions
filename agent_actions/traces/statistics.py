@@ -13,10 +13,13 @@ RESAMPLES = 10_000
 SEED = 0
 # Cells of one resample block (resamples x pairs), so memory stays flat for large runs.
 _BLOCK_CELLS = 2_000_000
+# A resample within this relative rounding of the observed statistic ties with it.
+_TIE = 1 - 1e-9
 
 
 def generator(metric: str) -> np.random.Generator:
-    """A generator of its own for each metric: adding a metric changes no other's numbers."""
+    """A generator of its own for each metric, so adding a metric leaves the raw p-value and
+    interval of every other metric as they were (the corrected p-values do change)."""
     return np.random.default_rng([SEED, zlib.crc32(metric.encode("utf-8"))])
 
 
@@ -40,7 +43,7 @@ def sign_flip(differences: np.ndarray, rng: np.random.Generator) -> float:
     hits = 0
     for size in _blocks(n):
         signs = rng.choice(np.array([-1.0, 1.0]), size=(size, n))
-        hits += int((np.abs(signs @ differences) / n >= observed - 1e-12).sum())
+        hits += int((np.abs(signs @ differences) / n >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
@@ -54,7 +57,7 @@ def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) ->
     for size in _blocks(len(a) * (int(max(a.max(), b.max())) + 1)):
         swap = rng.random((size, len(a))) < 0.5
         left, right = np.where(swap, b, a), np.where(swap, a, b)
-        hits += int((distribution_distance(left, right) >= observed - 1e-12).sum())
+        hits += int((distribution_distance(left, right) >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
@@ -69,17 +72,11 @@ def distribution_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def bootstrap(
-    n: int,
-    statistic: Callable[[np.ndarray], np.ndarray],
-    rng: np.random.Generator,
-    width: int = 1,
+    n: int, statistic: Callable[[np.ndarray], np.ndarray], rng: np.random.Generator
 ) -> tuple[float, float]:
     """The 95% percentile interval of ``statistic`` over pairs resampled with replacement.
-    ``statistic`` takes a block of index rows and returns one value for each row;
-    ``width`` is the cells it builds for each index, to size the blocks."""
-    values = np.concatenate(
-        [statistic(rng.integers(0, n, size=(size, n))) for size in _blocks(n * width)]
-    )
+    ``statistic`` takes a block of index rows and returns one value for each row."""
+    values = np.concatenate([statistic(rng.integers(0, n, size=(size, n))) for size in _blocks(n)])
     low, high = np.percentile(values, [2.5, 97.5])
     return float(low), float(high)
 

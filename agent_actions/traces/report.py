@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import statistics as plain
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -73,7 +74,7 @@ class ComparisonReport:
 
     def as_dict(self) -> dict[str, Any]:
         """The report as plain JSON types, as a renderer or a CI script reads it."""
-        document: dict[str, Any] = json.loads(json.dumps(asdict(self)))
+        document: dict[str, Any] = json.loads(json.dumps(asdict(self), allow_nan=False))
         return document
 
 
@@ -82,10 +83,11 @@ class _Side:
     """What one trace's answer gives the metrics."""
 
     empty: bool
-    json: bool
-    not_json: bool
+    parse_error: bool
     length: int
     fields: dict[str, Any]
+    # An answer of several objects (one call, several records): its fields are not measured.
+    several: bool = False
 
 
 def build_report(
@@ -102,10 +104,14 @@ def build_report(
         metrics.append(
             _boolean("answer.empty", "Answers with no words, or no response", both, _empty)
         )
-        if any(side.json for pair in both for side in pair):
-            metrics.append(
-                _boolean("answer.parse_error", "Answers that are not valid JSON", both, _broken)
+        metrics.append(
+            _boolean(
+                "answer.parse_error",
+                "Answers the model wrote that could not be read as JSON",
+                both,
+                _broken,
             )
+        )
         metrics.append(
             _number(
                 "answer.length",
@@ -119,6 +125,15 @@ def build_report(
                 metrics.append(metric)
             else:
                 skipped.append({"name": f"field.{name}", "reason": reason})
+        several = sum(side.several for pair in both for side in pair)
+        if several:
+            skipped.append(
+                {
+                    "name": "fields of answers with several objects",
+                    "reason": f"{several} answers are lists of several objects, whose fields "
+                    "have no automatic metric",
+                }
+            )
     metrics = _corrected(metrics)
     note = None
     if len(both) < MIN_PAIRS:
@@ -148,17 +163,20 @@ def _side(trace: dict[str, Any] | None) -> _Side:
             decoded = True
         except ValueError:
             pass
+    items = value if isinstance(value, list) else [value]
+    # A provider stores an answer it could not parse as {"raw_response", "_parse_error"}.
+    parse_error = any(isinstance(item, dict) and "_parse_error" in item for item in items)
     if isinstance(value, list) and len(value) == 1:
         value = value[0]
     truncated = isinstance(value, dict) and value.get("__truncated__") is True
-    fields = value if isinstance(value, dict) and not truncated else {}
+    readable = isinstance(value, dict) and not truncated and not parse_error
     length = trace.get("response_length")
     return _Side(
         empty=answer_state(trace) != ANSWERED,
-        json=decoded,
-        not_json=text is not None and not decoded,
+        parse_error=parse_error or (text is not None and not decoded),
         length=int(length) if length is not None else len(text or ""),
-        fields=fields,
+        fields=value if readable else {},
+        several=isinstance(value, list) and sum(isinstance(i, dict) for i in value) > 1,
     )
 
 
@@ -167,7 +185,7 @@ def _empty(side: _Side) -> bool:
 
 
 def _broken(side: _Side) -> bool:
-    return side.not_json
+    return side.parse_error
 
 
 def _field_names(both: list[tuple[_Side, _Side]]) -> list[str]:
@@ -182,7 +200,7 @@ def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | 
     values = [
         (left.fields[name], right.fields[name])
         for left, right in both
-        if left.fields.get(name) is not None and right.fields.get(name) is not None
+        if _measurable(left.fields.get(name)) and _measurable(right.fields.get(name))
     ]
     if not values:
         return None, "no pair has a value on both sides"
@@ -201,6 +219,11 @@ def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | 
     if any(isinstance(value, dict | list) for value in seen):
         return None, "holds lists or objects, which have no automatic metric"
     return None, "holds values of more than one type"
+
+
+def _measurable(value: Any) -> bool:
+    """A value a metric can use: present, and not NaN or infinite, which JSON may carry."""
+    return value is not None and not (isinstance(value, float) and not math.isfinite(value))
 
 
 def _boolean(
@@ -251,12 +274,9 @@ def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
     code = {label: index for index, label in enumerate(labels)}
     a = np.array([code[left] for left, _ in pairs])
     b = np.array([code[right] for _, right in pairs])
-    interval = _interval(
-        len(a),
-        lambda rows: stats.distribution_distance(a[rows], b[rows]),
-        name,
-        width=len(labels),
-    )
+    # No interval: the distance is never below 0, so a bootstrap interval would leave out
+    # 0 even for a chance change. The permutation test alone says whether it is real.
+    tested = len(a) >= MIN_PAIRS
     return Metric(
         name=name,
         kind=LABEL,
@@ -267,8 +287,7 @@ def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
         b=_most_common([right for _, right in pairs]),
         effect=float(stats.distribution_distance(a[None, :], b[None, :])[0]),
         effect_name="distance between the label shares (0 to 1)",
-        interval=interval,
-        p=stats.label_permutation(a, b, stats.generator(name)) if interval else None,
+        p=stats.label_permutation(a, b, stats.generator(name)) if tested else None,
         detail={
             "a": {label: int((a == code[label]).sum()) for label in labels},
             "b": {label: int((b == code[label]).sum()) for label in labels},
@@ -292,11 +311,11 @@ def _text(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
 
 
 def _interval(
-    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str, width: int = 1
+    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str
 ) -> tuple[float, float] | None:
     if n < MIN_PAIRS:
         return None
-    return stats.bootstrap(n, statistic, stats.generator(name), width)
+    return stats.bootstrap(n, statistic, stats.generator(name))
 
 
 def _most_common(values: list[str]) -> str:

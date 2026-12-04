@@ -147,15 +147,21 @@ def _check_diff_options(
 
 
 def _check_stats_options(
-    stats: bool, sides: tuple[str, str] | None, stat: bool, show_all: bool, exit_code: bool
+    stats: bool,
+    sides: tuple[str, str] | None,
+    stat: bool,
+    show_all: bool,
+    diff_context: bool,
+    exit_code: bool,
 ) -> None:
     if not stats:
         return
     if sides is None:
         raise click.UsageError("--stats tests the change between two runs: give --diff A B")
-    if stat or show_all or exit_code:
+    if stat or show_all or diff_context or exit_code:
         raise click.UsageError(
-            "--stats prints the metric table; it takes no --stat, --all or --exit-code"
+            "--stats prints the metric table; it takes no --stat, --all, --diff-context "
+            "or --exit-code"
         )
 
 
@@ -393,7 +399,7 @@ def traces(
         save_path,
         as_list or as_count or as_runs,
     )
-    _check_stats_options(stats, diff_sides, stat, show_all, exit_code)
+    _check_stats_options(stats, diff_sides, stat, show_all, diff_context, exit_code)
     _check_save_run_options(save_path, action, run, as_json or as_list or as_count or as_runs)
     query = TraceQuery(
         action=action,
