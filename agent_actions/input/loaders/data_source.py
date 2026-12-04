@@ -349,13 +349,12 @@ def _resolve_database(
                 "operation": "resolve_database_data_source",
             },
         )
-    refuse_a_statement_that_writes(config.sql)
-
     from agent_actions.connections import connection_settings, open_connection
     from agent_actions.connections.settings import settings_as_resolved
 
     root = project_root or find_project_root(str(agent_folder)) or agent_folder.resolve().parent
     settings = settings_as_resolved(connection_settings(config.connection, root))
+    refuse_a_statement_that_writes(config.sql, settings.get("type"))
     fingerprint = snapshot_fingerprint(config.connection, config.sql, settings, config.files)
     snapshot_dir = snapshot_directory(agent_folder, agent_name, fingerprint)
     if not snapshot_needs_reading(snapshot_dir):

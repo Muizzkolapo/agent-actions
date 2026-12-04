@@ -290,6 +290,20 @@ def test_a_replace_keeps_its_table_when_every_record_went_unanswered(connector, 
     write_output(_Stored([_record("g1", {"score": 4})]), _output(), connector)
 
     unanswered = _Stored([_record("g1", None, state=state), _record("g2", None, state=state)])
-    assert write_output(unanswered, _output(mode=WriteMode.REPLACE), connector) == 0
+    assert write_output(unanswered, _output(mode=WriteMode.REPLACE), connector) is None
 
     assert _held(connector) == [{"source_guid": "g1", "score": 4}]
+
+
+def test_a_boolean_key_that_repeats_is_refused_for_its_type_not_as_a_shared_key(connector):
+    store = _Stored([_record(f"g{n}", {"score": n, "vip": n % 2 == 0}) for n in range(4)])
+
+    with pytest.raises(ConfigurationError, match="key column vip of grades holds"):
+        write_output(store, _output(key=["vip"]), connector)
+
+
+def test_a_kept_table_is_reported_as_kept_not_as_zero_rows_written():
+    from agent_actions.connections.export import written_line
+
+    assert written_line("grades", None).startswith("Kept grades as it was")
+    assert written_line("grades", 0) == "Wrote 0 rows to grades"

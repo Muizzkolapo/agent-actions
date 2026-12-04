@@ -31,12 +31,13 @@ _LEADING_NOISE = re.compile(r"^(\s+|--[^\n]*(\n|$)|/\*.*?\*/|\()+", re.DOTALL)
 _QUOTED_OR_COMMENT = re.compile(
     r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|--[^\n]*|/\*.*?\*/", re.DOTALL
 )
-# The same where a backslash escapes a quote (MySQL, BigQuery, Databricks). A query is
-# read both ways, since which one applies depends on the database and its settings.
+# The same where a backslash escapes a quote. A query whose connection type is not known
+# is read both ways.
 _QUOTED_OR_COMMENT_ESCAPED = re.compile(
     r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|`[^`]*`|--[^\n]*|/\*.*?\*/",
     re.DOTALL,
 )
+_BACKSLASH_ESCAPES = frozenset({"mysql", "bigquery", "databricks"})
 # A read starting with SELECT or WITH can still write, in four places only: a statement
 # that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT), SELECT ... INTO,
 # a row lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as
@@ -118,18 +119,23 @@ def forget_refresh_request() -> None:
         _refreshed.clear()
 
 
-def refuse_a_statement_that_writes(query: str) -> None:
+def refuse_a_statement_that_writes(query: str, kind: str | None = None) -> None:
     """Refuse a source query that is not one read, before it can reach the database.
 
     It catches the common ways a query writes, not every one: a function that writes
     (a user-defined one, say) is not seen. Redshift, Snowflake, BigQuery and
     Databricks open no read-only session, so give those connections a role that
-    can only read.
+    can only read. *kind*, the connection's type, decides whether a backslash
+    escapes a quote; without it the query is read both ways.
     """
     stripped = _LEADING_NOISE.sub("", query, count=1)
-    bare = [
-        pattern.sub(" ", query) for pattern in (_QUOTED_OR_COMMENT, _QUOTED_OR_COMMENT_ESCAPED)
-    ]
+    if kind is None:
+        patterns = (_QUOTED_OR_COMMENT, _QUOTED_OR_COMMENT_ESCAPED)
+    elif kind in _BACKSLASH_ESCAPES:
+        patterns = (_QUOTED_OR_COMMENT_ESCAPED,)
+    else:
+        patterns = (_QUOTED_OR_COMMENT,)
+    bare = [pattern.sub(" ", query) for pattern in patterns]
     if any(";" in text.strip().rstrip(";") for text in bare):
         # Only the first statement is checked here, and BigQuery, Snowflake, Redshift
         # and Databricks open no read-only session, so a second one would run.
@@ -187,7 +193,7 @@ def snapshot_query(
     already holds this query's rows for the run, they are copied rather than read
     again, so both see the same rows.
     """
-    refuse_a_statement_that_writes(query)
+    refuse_a_statement_that_writes(query, getattr(connector, "kind", None))
     with _query_lock(snapshot_dir):
         if _is_current(snapshot_dir):
             return 0

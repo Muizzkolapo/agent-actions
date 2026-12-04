@@ -120,9 +120,9 @@ a user or role that can only read.
 
 It must be one statement: a `;` before the end is refused, since only the first statement
 is checked and BigQuery, Snowflake, Redshift and Databricks open no read-only session. A `;`
-inside a quoted text or a comment, or at the very end, is accepted. A quote escaped
-with a backslash (`'it\'s'`) ends a text on some databases and not on others, so the
-`sql` is read both ways and refused if either way finds a second statement.
+inside a quoted text or a comment, or at the very end, is accepted. A backslash
+escapes a quote on MySQL, BigQuery and Databricks (`'it\'s'`) and not on the other
+types, and the `sql` is read the way its connection reads it.
 
 It must return rows, and each column must have a name of its own:
 `SELECT t.id, u.id` is refused, so alias one with `AS`.

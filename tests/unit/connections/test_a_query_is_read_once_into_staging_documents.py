@@ -404,10 +404,8 @@ def test_a_not_a_number_from_the_database_is_staged_as_strict_json(tmp_path: Pat
 @pytest.mark.parametrize(
     "sql",
     [
-        # Read with backslash escapes (MySQL, BigQuery), the literal ends at the last quote;
-        # read without (standard SQL), it ends after the backslash and a DROP follows.
+        # SQLite reads standard quotes: the text ends after the backslash, and a DROP follows.
         "SELECT id FROM topics WHERE topic = 'a\\' ; DROP TABLE topics; -- '",
-        "SELECT id FROM topics WHERE topic = 'a\\'' ; DROP TABLE topics; -- '",
         "SELECT setval('topic_seq', 1)",
         "SELECT nextval('topic_seq')",
     ],
@@ -462,3 +460,27 @@ def test_two_different_queries_are_read_at_the_same_time(tmp_path: Path):
 def test_a_setting_the_source_s_type_does_not_use_is_refused(project, data_source, misplaced):
     with pytest.raises((ValidationError, ConfigurationError), match=f"does not use {misplaced}"):
         resolve_start_node_data_source(project / "agent_io", data_source, "first")
+
+
+@pytest.mark.parametrize(
+    ("kind", "sql"),
+    [
+        ("mysql", "SELECT id FROM t WHERE note <> 'it\\'s; fine'"),
+        ("postgres", "SELECT id FROM t WHERE p = 'C:\\' AND note = 'a; into b'"),
+    ],
+)
+def test_a_query_is_read_with_the_quoting_of_its_connection(kind, sql):
+    from agent_actions.input.loaders.database_source import refuse_a_statement_that_writes
+
+    refuse_a_statement_that_writes(sql, kind)
+    with pytest.raises(ConfigurationError):
+        refuse_a_statement_that_writes(sql)
+
+
+def test_a_statement_hidden_by_a_backslash_escaped_quote_is_refused_where_it_would_run():
+    from agent_actions.input.loaders.database_source import refuse_a_statement_that_writes
+
+    sql = "SELECT id FROM topics WHERE topic = 'a\\'' ; DROP TABLE topics; -- '"
+    with pytest.raises(ConfigurationError, match="more than one"):
+        refuse_a_statement_that_writes(sql, "mysql")
+    refuse_a_statement_that_writes(sql, "sqlite")  # one text there: the DROP is inside it

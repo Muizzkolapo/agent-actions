@@ -109,6 +109,27 @@ def check_declared_outputs(workflow: AgentWorkflow, project_root: Path | None) -
     check_outputs(declared, root, actions=list(workflow.execution_order))
 
 
+def actions_answered_from_a_sample(workflow: AgentWorkflow) -> list[str]:
+    """The output actions whose stored answers came under a limit set for one run.
+
+    The store stamps each action with the limits in force when it did its work; one
+    the action's own config does not set came from a flag or a variable.
+    """
+    declared = (workflow.config.manager.user_config or {}).get("outputs") or []
+    state_mgr = workflow.services.core.state_manager
+    sampled = []
+    for entry in declared:
+        action = entry["action"] if isinstance(entry, dict) else entry.action
+        details = state_mgr.get_status_details(action) or {}
+        own = workflow.action_configs.get(action) or {}
+        if action not in sampled and any(
+            details.get(key) is not None and details.get(key) != own.get(key)
+            for key in ("record_limit", "file_limit")
+        ):
+            sampled.append(action)
+    return sampled
+
+
 def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, agent: str) -> None:
     """Write the workflow's declared outputs once every action has finished."""
     declared = (workflow.config.manager.user_config or {}).get("outputs")
@@ -117,7 +138,7 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
     if sandbox.is_active():
         click.echo("SANDBOX: the outputs the workflow declares are not written.")
         return
-    from agent_actions.connections.export import write_outputs
+    from agent_actions.connections.export import write_outputs, written_line
     from agent_actions.utils.project_root import find_project_root
 
     root = project_root or find_project_root(str(Path.cwd())) or Path.cwd()
@@ -133,7 +154,7 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
         )
         raise
     for table, count in written.items():
-        click.echo(f"Wrote {count} rows to {table}")
+        click.echo(written_line(table, count))
 
 
 def start_tracked_run(

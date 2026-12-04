@@ -32,8 +32,9 @@ _MISSING_TABLE = (
     "not found: table",  # bigquery
     "table_or_view_not_found",  # databricks
 )
-# A missing schema or database, or a right the role lacks, also says "does not exist"
-# or "not found": the table is not absent, it cannot be reached.
+# A probe error naming a schema or database (Snowflake's), or a right the role lacks, also
+# says "does not exist" or "not found": the table is not absent, it cannot be reached.
+# Postgres, MySQL and DuckDB name the table instead, and CREATE TABLE then fails.
 _NOT_A_MISSING_TABLE = (
     'schema "',
     "schema '",
@@ -254,7 +255,7 @@ class DbApiConnector(Connector):
         rows = list(rows)
         positions = [columns.index(column) for column in key]
         if key and mode is not WriteMode.REPLACE:
-            _refuse_unmatchable_keys(table, key, positions, rows)
+            refuse_unmatchable_keys(table, key, positions, rows)
         if mode is WriteMode.APPEND and key:
             rows = self._not_held(table, rows, positions, key)
         dialect = self.dialect
@@ -456,7 +457,7 @@ def _close_quietly(cursor: Any) -> None:
         logger.debug("Could not close a cursor: %s", error)
 
 
-def _refuse_unmatchable_keys(
+def refuse_unmatchable_keys(
     table: str, key: Sequence[str], positions: Sequence[int], rows: Sequence[Sequence[Any]]
 ) -> None:
     """Refuse a row whose key cannot be matched against the table, before any statement is sent.

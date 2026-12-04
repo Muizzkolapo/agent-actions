@@ -337,3 +337,28 @@ def test_a_retry_with_nothing_to_retry_ends_cleanly_though_an_output_cannot_be_w
 
     assert result.returncode == 0, output
     assert "Nothing to retry" in output, output
+
+
+def test_a_retry_of_a_sampled_run_does_not_write_its_outputs(project):
+    tools = project / TOOLS
+    text = tools.read_text(encoding="utf-8")
+    tools.write_text(
+        "from pathlib import Path\n"
+        + text.replace(
+            READ_SPEC,
+            READ_SPEC
+            + '    if source["topic"] == "photosynthesis" and '
+            + 'Path(__file__).with_name("fail").exists():\n'
+            + '        raise ValueError("refused on purpose")\n',
+        ),
+        encoding="utf-8",
+    )
+    (tools.parent / "fail").touch()
+    assert run_agac(project, "run", "-a", WORKFLOW, "--record-limit", "2").returncode != 0
+    (tools.parent / "fail").unlink()
+
+    output = _agac(project, "retry")
+
+    assert "Outputs not written" in output and "answered a sample" in output, output
+    tables = {name for (name,) in _sql(project, "SELECT name FROM sqlite_master")}
+    assert "published" not in tables, output
