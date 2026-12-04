@@ -152,10 +152,14 @@ Each metric gets one value for each pair of records, from the pairs that `--diff
 | `answer.empty` | boolean | change in the rate of answers with no words, no response, or no text from the provider | exact McNemar test on the pairs that flipped |
 | `answer.parse_error` | boolean | change in the rate of answers that the model wrote but agac could not read as JSON | exact McNemar test |
 | `answer.length` | number | mean change in the stored length | paired sign-flip permutation test |
+| `rule.all` | boolean | change in the rate of records that passed every error rule of `expect:` | exact McNemar test |
+| `rule.<id>` | boolean | change in the pass rate of one `expect:` rule; a pair where either side skipped the rule is left out | exact McNemar test |
 | `field.<name>`, true or false | boolean | change in the rate of true | exact McNemar test |
 | `field.<name>`, a number | number | mean change, B minus A; a NaN, infinite or too large value leaves its pair out, and a field whose values overflow when compared is not measured | paired sign-flip permutation test |
 | `field.<name>`, at most 10 distinct short values | label | distance between the shares of each value, 0 to 1; no interval | paired permutation test |
 | `field.<name>`, other text | text | mean change in length; `--json` adds the median similarity | paired sign-flip permutation test |
+
+The rule metrics read the `expect:` verdict that each answer carries, so an `llm_judge` rule is compared without calling the judge again. A rule whose definition differs between the runs is named under the table: its two pass rates check different things. The verdict is not measured as a field.
 
 A field that holds lists or objects, or values of more than one type, is listed as not measured, and so are the fields of an answer that is a list of several objects.
 
@@ -173,7 +177,7 @@ A test says that a change is unlikely to be chance. It does not say that the cha
 
 ### Directions, Margins and a CI Gate
 
-A metric has a direction: `higher_is_better`, `lower_is_better` or `none`. `answer.empty` and `answer.parse_error` are lower-is-better. The other metrics have no direction for now, so they are reported as `up` or `down` and never fail a gate.
+A metric has a direction: `higher_is_better`, `lower_is_better` or `none`. `answer.empty` and `answer.parse_error` are lower-is-better, and `rule.all` and each `rule.<id>` are higher-is-better. The other metrics have no direction for now, so they are reported as `up` or `down` and never fail a gate.
 
 "Not significant" does not mean "no worse". `--margin <size>` asks the question that a model swap needs: did each rate with a direction move the bad way by less than the margin? The margin is in points of the rate: `0.03` is 3 points. Each such rate gets one verdict:
 
