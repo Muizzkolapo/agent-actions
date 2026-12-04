@@ -166,5 +166,5 @@ def label_option():
         default=None,
         callback=_a_label,
         help="A name for the run, read by agac traces --run and --runs in place of its id. "
-        "Need not be unique: the newest run with a label wins",
+        "Each pass of --wait carries it, and --run reads every run with the label",
     )

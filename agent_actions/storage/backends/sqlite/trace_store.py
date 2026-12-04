@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
+from agent_actions.errors.processing import SerializationError
 from agent_actions.storage.backend import (
     DISPOSITION_DEFERRED,
     DISPOSITION_EXHAUSTED,
@@ -16,6 +18,8 @@ from agent_actions.traces.store import RunInfo
 
 if TYPE_CHECKING:
     from agent_actions.storage.backends.sqlite.prompt_traces import SQLitePromptTraceMixin
+
+logger = logging.getLogger(__name__)
 
 _BATCH = 256
 # Records the store still tracks as not answered, keyed by source_guid.
@@ -39,6 +43,8 @@ class SQLiteTraceStore:
 
     def __init__(self, backend: SQLitePromptTraceMixin) -> None:
         self._backend = backend
+        # Each action's current ids, worked out once for the life of this store.
+        self._current: dict[str, set[int]] = {}
 
     def runs(self, action: str | None) -> list[RunInfo]:
         where = "WHERE run_id IS NOT NULL"
@@ -60,7 +66,10 @@ class SQLiteTraceStore:
         run = query.run.strip()
         current = None
         if run == CURRENT_RUN:
-            current = self.current_ids(query.action)
+            # Only the actions with a row the other filters keep: the work is per action.
+            current = set()
+            for name in self._actions(clauses, params):
+                current |= self._current_ids_of(name)
         elif run != ALL_RUNS:
             clauses.append("run_id = ?")
             params.append(run)
@@ -81,25 +90,41 @@ class SQLiteTraceStore:
         unprocessed) or when they are in the action's newest run, so a failed call or a
         batch still out shows, and a record a later run replaced does not.
         """
-        names = [_as_written(action)] if action is not None else self._actions()
+        names = [_as_written(action)] if action is not None else self._actions([], [])
         found: set[int] = set()
         for name in names:
             found |= self._current_ids_of(name)
         return found
 
-    def _actions(self) -> list[str]:
+    def _actions(self, clauses: list[str], params: list[Any]) -> list[str]:
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT DISTINCT action_name FROM prompt_trace {where}"  # nosec B608
         with self._backend._lock:
-            rows = self._backend.connection.execute(
-                "SELECT DISTINCT action_name FROM prompt_trace"
-            ).fetchall()
+            rows = self._backend.connection.execute(sql, params).fetchall()
         return [row[0] for row in rows]
 
     def _current_ids_of(self, action: str) -> set[int]:
+        if action not in self._current:
+            self._current[action] = self._work_out_current_ids(action)
+        return self._current[action]
+
+    def _work_out_current_ids(self, action: str) -> set[int]:
         backend = self._backend
         stored: set[str] = set()
         # A delta row keeps the whole envelope, so the raw rows hold every identity.
         for path in backend.list_target_files(action):
-            for row in backend._read_target_raw(action, path):
+            try:
+                target_rows = backend._read_target_raw(action, path)
+            except SerializationError as e:
+                logger.warning(
+                    "Cannot read %s/%s, so its records count as not stored in the current "
+                    "traces: %s",
+                    action,
+                    path,
+                    e,
+                )
+                continue
+            for row in target_rows:
                 stored.update(
                     value
                     for value in (row.get("target_id"), row.get("parent_target_id"))

@@ -241,7 +241,8 @@ def traces(
             resolved = resolve_run(store, query.run)
             if resolved.note:
                 click.echo(resolved.note, err=True)
-            query = replace(query, run=resolved.run_id)
+            if len(resolved.run_ids) == 1:
+                query = replace(query, run=resolved.run_id)
         found = list(read_traces(store, query))
         labels = backend.run_labels() if as_list else {}
     except UnknownRunError as e:
