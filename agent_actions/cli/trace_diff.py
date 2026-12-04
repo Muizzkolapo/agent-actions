@@ -53,6 +53,9 @@ def read_side(store: TraceStore, action: str, spec: str) -> Side:
         resolved = resolve_run(store, spec)
         if resolved.note:
             click.echo(resolved.note, err=True)
+        if len(resolved.run_ids) > 1:
+            # A label of several runs (the passes of one --wait run): read them together.
+            return Side(spec, spec, list(read_traces(store, replace(query, run=spec))))
         info = next(run for run in store.runs(None) if run.run_id == resolved.run_id)
     return Side(info.run_id, info.label, list(read_traces(store, replace(query, run=info.run_id))))
 

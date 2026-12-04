@@ -321,3 +321,19 @@ def test_save_run_writes_the_selected_run(two_runs, tmp_path):
     saved = json.loads(path.read_text())
     assert (saved["run"], saved["label"]) == ("run_wf_00000001", "baseline")
     assert [t["record_id"] for t in saved["traces"]] == ["t-run_wf_00000001"]
+
+
+def test_a_diff_side_given_by_a_label_of_several_runs_reads_them_all(two_runs):
+    store = two_runs / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    backend.write_prompt_trace(
+        "judge", "t-extra", "Judge the extra page.", source_guid="g2", run_id="run_wf_00000003"
+    )
+    backend.begin_run("run_wf_00000003", "baseline")
+    backend.close()
+
+    report = json.loads(_traces("-A", "judge", "--diff", "baseline", "00000002", "--json").stdout)
+
+    assert report["a"] == {"name": "baseline", "label": "baseline"}
+    assert {p["source"] for p in report["pairs"]} == {"g1", "g2"}
