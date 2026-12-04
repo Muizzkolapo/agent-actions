@@ -29,6 +29,7 @@ from agent_actions.traces.query import (
     answer_state,
     as_written,
 )
+from agent_actions.traces.report import build_report
 from agent_actions.traces.saved_run import SavedRun, save_run
 from agent_actions.traces.store import (
     RunInfo,
@@ -145,6 +146,19 @@ def _check_diff_options(
         raise click.UsageError("--diff names its runs itself; give no --run")
 
 
+def _check_stats_options(
+    stats: bool, sides: tuple[str, str] | None, stat: bool, show_all: bool, exit_code: bool
+) -> None:
+    if not stats:
+        return
+    if sides is None:
+        raise click.UsageError("--stats tests the change between two runs: give --diff A B")
+    if stat or show_all or exit_code:
+        raise click.UsageError(
+            "--stats prints the metric table; it takes no --stat, --all or --exit-code"
+        )
+
+
 def _diff(
     store: Any, action: str, sides: tuple[str, str], query: TraceQuery, context: bool
 ) -> tuple[list[Any], trace_diff.Side, trace_diff.Side]:
@@ -153,6 +167,31 @@ def _diff(
     if side_a.name == side_b.name:
         raise click.UsageError(f"--diff needs two different runs; both name {side_a.name}")
     return trace_diff.diff(side_a, side_b, action, query, context=context), side_a, side_b
+
+
+def _print_diff(
+    action: str,
+    side_a: trace_diff.Side,
+    side_b: trace_diff.Side,
+    pairs: list[Any],
+    *,
+    stats: bool,
+    stat: bool,
+    show_all: bool,
+    as_json: bool,
+) -> None:
+    if stats:
+        report = build_report(
+            action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs
+        )
+        if as_json:
+            click.echo(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+        else:
+            trace_diff.print_stats(report)
+    elif as_json:
+        click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
+    else:
+        trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
 
 
 def _check_save_run_options(
@@ -280,6 +319,11 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
     "or a file that --save-run wrote. Needs -A",
 )
 @click.option("--stat", is_flag=True, help="With --diff: print only the summary")
+@click.option(
+    "--stats",
+    is_flag=True,
+    help="With --diff: test whether each metric moved by more than chance, and print the table",
+)
 @click.option("--all", "show_all", is_flag=True, help="With --diff: print the unchanged pairs too")
 @click.option(
     "--diff-context", is_flag=True, help="With --diff: compare the context of each prompt too"
@@ -318,6 +362,7 @@ def traces(
     as_runs: bool,
     diff_sides: tuple[str, str] | None,
     stat: bool,
+    stats: bool,
     show_all: bool,
     diff_context: bool,
     exit_code: bool,
@@ -348,6 +393,7 @@ def traces(
         save_path,
         as_list or as_count or as_runs,
     )
+    _check_stats_options(stats, diff_sides, stat, show_all, exit_code)
     _check_save_run_options(save_path, action, run, as_json or as_list or as_count or as_runs)
     query = TraceQuery(
         action=action,
@@ -425,10 +471,17 @@ def traces(
             )
 
     if diff_sides is not None:
-        if as_json:
-            click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
-        else:
-            trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
+        assert action is not None
+        _print_diff(
+            action,
+            side_a,
+            side_b,
+            pairs,
+            stats=stats,
+            stat=stat,
+            show_all=show_all,
+            as_json=as_json,
+        )
         if exit_code and trace_diff.changed(pairs):
             raise SystemExit(1)
         return

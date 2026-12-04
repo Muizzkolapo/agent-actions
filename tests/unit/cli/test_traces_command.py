@@ -323,6 +323,9 @@ def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
         (["-A", "judge", "--save-run", "o.json", "--runs"], "it takes no --json, --list"),
         (["-A", "judge", "--save-run", "o.json", "--count"], "it takes no --json, --list"),
         (["-A", "judge", "--save-run", "o.json", "--run", "all"], "not --run all"),
+        (["-A", "judge", "--stats"], "--stats tests the change between two runs"),
+        (["-A", "judge", "--diff", "a", "b", "--stats", "--stat"], "it takes no --stat"),
+        (["-A", "judge", "--diff", "a", "b", "--stats", "--exit-code"], "--exit-code"),
     ],
 )
 def test_diff_options_that_contradict_each_other_are_usage_errors(two_runs, args, message):
@@ -421,3 +424,48 @@ def test_previous_joins_a_collect_pass_to_the_run_it_finished(project):
     (pair,) = report["pairs"]
     assert (pair["a"]["run_id"], pair["b"]["run_id"]) == ("run_wf_00000002", "run_wf_00000004")
     assert [(f["old"], f["new"]) for f in pair["answer_fields"]] == [("first", "second")]
+
+
+@pytest.fixture
+def scored_runs(project):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    for run_id, bump in (("run_wf_00000001", 0), ("run_wf_00000002", 1)):
+        for n in range(25):
+            backend.write_prompt_trace(
+                "judge",
+                f"t{n}-{run_id}",
+                "Score the page.",
+                response_text=json.dumps({"score": n % 4 + bump, "kind": "bug"}),
+                source_guid=f"g{n}",
+                run_id=run_id,
+            )
+    backend.close()
+    return project
+
+
+def test_stats_prints_the_metric_table_with_the_moved_field_flagged(scored_runs):
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[:3] == [
+        "--- A: run_wf_00000001",
+        "+++ B: current",
+        "  25 pairs; p-values corrected (benjamini-hochberg); * = significant at 0.05",
+    ]
+    (score,) = [line for line in lines if line.lstrip().startswith("field.score")]
+    assert score.split()[-1] == "*"
+    assert "+1" in score.split()
+
+
+def test_stats_json_is_the_versioned_report(scored_runs):
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats", "--json")
+
+    report = json.loads(result.stdout)
+    assert report["schema_version"] == 1
+    assert report["pairs"] == 25
+    metrics = {metric["name"]: metric for metric in report["metrics"]}
+    assert metrics["field.score"]["significant"] is True
+    assert metrics["field.kind"]["significant"] is False

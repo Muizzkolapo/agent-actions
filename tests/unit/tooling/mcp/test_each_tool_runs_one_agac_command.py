@@ -553,6 +553,12 @@ def test_a_trace_diff_names_its_two_runs():
     assert argv[-5:] == ["--diff", "previous", "-x", "--stat", "--json"]
 
 
+def test_a_trace_diff_can_ask_for_the_metric_table():
+    argv = _argv("traces", workflow="wf", action="a", diff=["previous", "current"], stats=True)
+
+    assert argv[-5:] == ["--diff", "previous", "current", "--stats", "--json"]
+
+
 @pytest.mark.parametrize("given", [["one"], ["a", "b", "c"]])
 def test_a_trace_diff_takes_two_runs(given):
     with pytest.raises(ToolRefused, match="'diff' takes 2 items"):

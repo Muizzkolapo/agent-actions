@@ -538,6 +538,11 @@ TOOLS: tuple[Tool, ...] = (
                 "'current' or 'previous'. The filters narrow the pairs",
             },
             "stat": {**BOOLEAN, "description": "With 'diff': only the summary"},
+            "stats": {
+                **BOOLEAN,
+                "description": "With 'diff': the metric table instead, each metric with a "
+                "paired test of whether it moved by more than chance",
+            },
             "all": {**BOOLEAN, "description": "With 'diff': the unchanged pairs too"},
             "diff_context": {
                 **BOOLEAN,
@@ -574,6 +579,7 @@ TOOLS: tuple[Tool, ...] = (
             *_switch("runs", args.get("runs")),
             *(["--diff", *args["diff"]] if args.get("diff") else []),
             *_switch("stat", args.get("stat")),
+            *_switch("stats", args.get("stats")),
             *_switch("all", args.get("all")),
             *_switch("diff-context", args.get("diff_context")),
             "--json",

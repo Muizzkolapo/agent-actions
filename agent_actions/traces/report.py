@@ -1,0 +1,318 @@
+"""The metric table of two runs of one action: what moved, by how much, and by chance or not.
+
+Each metric gets one value for each pair of records (Part 3 pairs them), a paired test,
+and a place in a ``ComparisonReport``, the versioned JSON every renderer reads.
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import statistics as plain
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, replace
+from typing import Any
+
+import numpy as np
+
+from agent_actions.traces import statistics as stats
+from agent_actions.traces.diff import Pair
+from agent_actions.traces.query import ANSWERED, answer_state
+
+SCHEMA_VERSION = 1
+MIN_PAIRS = 20
+ALPHA = 0.05
+CORRECTION = "benjamini-hochberg"
+# A text field is a label when it has at most this many distinct values across both runs,
+# each a short word or phrase on one line; free text is measured by its length.
+LABEL_LIMIT = 10
+LABEL_LENGTH = 40
+
+BOOLEAN = "boolean"
+LABEL = "label"
+NUMBER = "number"
+TEXT = "text"
+
+
+@dataclass(frozen=True)
+class Metric:
+    """One row of the table. ``a`` and ``b`` summarize each run: a rate for a boolean, a
+    mean for a number or a text length, the most common value for a label."""
+
+    name: str
+    kind: str
+    description: str
+    pairs: int
+    changed: float
+    a: Any
+    b: Any
+    effect: float
+    effect_name: str
+    interval: tuple[float, float] | None = None
+    p: float | None = None
+    p_corrected: float | None = None
+    significant: bool = False
+    detail: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ComparisonReport:
+    action: str
+    a: dict[str, str | None]
+    b: dict[str, str | None]
+    pairs: int
+    metrics: list[Metric]
+    skipped: list[dict[str, str]]
+    schema_version: int = SCHEMA_VERSION
+    min_pairs: int = MIN_PAIRS
+    alpha: float = ALPHA
+    correction: str = CORRECTION
+    resamples: int = stats.RESAMPLES
+    seed: int = stats.SEED
+    note: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """The report as plain JSON types, as a renderer or a CI script reads it."""
+        document: dict[str, Any] = json.loads(json.dumps(asdict(self)))
+        return document
+
+
+@dataclass(frozen=True)
+class _Side:
+    """What one trace's answer gives the metrics."""
+
+    empty: bool
+    json: bool
+    not_json: bool
+    length: int
+    fields: dict[str, Any]
+
+
+def build_report(
+    action: str,
+    a: tuple[str, str | None],
+    b: tuple[str, str | None],
+    pairs: list[Pair],
+) -> ComparisonReport:
+    """The metrics of the pairs found in both runs, tested, corrected and ranked."""
+    both = [(_side(pair.a), _side(pair.b)) for pair in pairs if pair.a and pair.b]
+    metrics: list[Metric] = []
+    skipped: list[dict[str, str]] = []
+    if both:
+        metrics.append(
+            _boolean("answer.empty", "Answers with no words, or no response", both, _empty)
+        )
+        if any(side.json for pair in both for side in pair):
+            metrics.append(
+                _boolean("answer.parse_error", "Answers that are not valid JSON", both, _broken)
+            )
+        metrics.append(
+            _number(
+                "answer.length",
+                "Answer length in characters",
+                [(left.length, right.length) for left, right in both],
+            )
+        )
+        for name in _field_names(both):
+            metric, reason = _field_metric(name, both)
+            if metric is not None:
+                metrics.append(metric)
+            else:
+                skipped.append({"name": f"field.{name}", "reason": reason})
+    metrics = _corrected(metrics)
+    note = None
+    if len(both) < MIN_PAIRS:
+        note = (
+            f"{len(both)} pairs: too few for a test (at least {MIN_PAIRS}). "
+            "The effects are shown without intervals or p-values"
+        )
+    return ComparisonReport(
+        action=action,
+        a={"name": a[0], "label": a[1]},
+        b={"name": b[0], "label": b[1]},
+        pairs=len(both),
+        metrics=metrics,
+        skipped=skipped,
+        note=note,
+    )
+
+
+def _side(trace: dict[str, Any] | None) -> _Side:
+    assert trace is not None
+    text = trace.get("response_text")
+    value: Any = None
+    decoded = False
+    if text is not None:
+        try:
+            value = json.loads(text)
+            decoded = True
+        except ValueError:
+            pass
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    truncated = isinstance(value, dict) and value.get("__truncated__") is True
+    fields = value if isinstance(value, dict) and not truncated else {}
+    length = trace.get("response_length")
+    return _Side(
+        empty=answer_state(trace) != ANSWERED,
+        json=decoded,
+        not_json=text is not None and not decoded,
+        length=int(length) if length is not None else len(text or ""),
+        fields=fields,
+    )
+
+
+def _empty(side: _Side) -> bool:
+    return side.empty
+
+
+def _broken(side: _Side) -> bool:
+    return side.not_json
+
+
+def _field_names(both: list[tuple[_Side, _Side]]) -> list[str]:
+    names: dict[str, None] = {}
+    for left, right in both:
+        names.update(dict.fromkeys(left.fields))
+        names.update(dict.fromkeys(right.fields))
+    return list(names)
+
+
+def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | None, str]:
+    values = [
+        (left.fields[name], right.fields[name])
+        for left, right in both
+        if left.fields.get(name) is not None and right.fields.get(name) is not None
+    ]
+    if not values:
+        return None, "no pair has a value on both sides"
+    seen = [value for pair in values for value in pair]
+    description = f"Field {name}"
+    metric_name = f"field.{name}"
+    if all(isinstance(value, bool) for value in seen):
+        return _boolean(metric_name, description, values, bool), ""
+    if all(isinstance(value, int | float) and not isinstance(value, bool) for value in seen):
+        return _number(metric_name, description, values), ""
+    if all(isinstance(value, str) for value in seen):
+        short = all(len(value) <= LABEL_LENGTH and "\n" not in value for value in seen)
+        if short and len(set(seen)) <= LABEL_LIMIT:
+            return _label(metric_name, description, values), ""
+        return _text(metric_name, description, values), ""
+    if any(isinstance(value, dict | list) for value in seen):
+        return None, "holds lists or objects, which have no automatic metric"
+    return None, "holds values of more than one type"
+
+
+def _boolean(
+    name: str, description: str, pairs: list[tuple[Any, Any]], value: Callable[[Any], bool]
+) -> Metric:
+    a = np.array([value(left) for left, _ in pairs], dtype=float)
+    b = np.array([value(right) for _, right in pairs], dtype=float)
+    p = stats.mcnemar(a.astype(bool).tolist(), b.astype(bool).tolist())
+    interval = _interval(len(a), lambda rows: b[rows].mean(axis=1) - a[rows].mean(axis=1), name)
+    return Metric(
+        name=name,
+        kind=BOOLEAN,
+        description=description,
+        pairs=len(a),
+        changed=float((a != b).mean()),
+        a=float(a.mean()),
+        b=float(b.mean()),
+        effect=float(b.mean() - a.mean()),
+        effect_name="change in rate (B - A)",
+        interval=interval,
+        p=p if interval else None,
+    )
+
+
+def _number(name: str, description: str, pairs: list[tuple[float, float]]) -> Metric:
+    a = np.array([left for left, _ in pairs], dtype=float)
+    b = np.array([right for _, right in pairs], dtype=float)
+    differences = b - a
+    interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name)
+    return Metric(
+        name=name,
+        kind=NUMBER,
+        description=description,
+        pairs=len(a),
+        changed=float((differences != 0).mean()),
+        a=float(a.mean()),
+        b=float(b.mean()),
+        effect=float(differences.mean()),
+        effect_name="mean change (B - A)",
+        interval=interval,
+        p=stats.sign_flip(differences, stats.generator(name)) if interval else None,
+        detail={"median_change": float(np.median(differences))},
+    )
+
+
+def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
+    labels = sorted({value for pair in pairs for value in pair})
+    code = {label: index for index, label in enumerate(labels)}
+    a = np.array([code[left] for left, _ in pairs])
+    b = np.array([code[right] for _, right in pairs])
+    interval = _interval(
+        len(a),
+        lambda rows: stats.distribution_distance(a[rows], b[rows]),
+        name,
+        width=len(labels),
+    )
+    return Metric(
+        name=name,
+        kind=LABEL,
+        description=description,
+        pairs=len(a),
+        changed=float((a != b).mean()),
+        a=_most_common([left for left, _ in pairs]),
+        b=_most_common([right for _, right in pairs]),
+        effect=float(stats.distribution_distance(a[None, :], b[None, :])[0]),
+        effect_name="distance between the label shares (0 to 1)",
+        interval=interval,
+        p=stats.label_permutation(a, b, stats.generator(name)) if interval else None,
+        detail={
+            "a": {label: int((a == code[label]).sum()) for label in labels},
+            "b": {label: int((b == code[label]).sum()) for label in labels},
+        },
+    )
+
+
+def _text(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
+    metric = _number(name, description, [(len(left), len(right)) for left, right in pairs])
+    similarity = [
+        1.0 if left == right else difflib.SequenceMatcher(None, left, right).ratio()
+        for left, right in pairs
+    ]
+    return replace(
+        metric,
+        kind=TEXT,
+        changed=sum(left != right for left, right in pairs) / len(pairs),
+        effect_name="mean length change in characters (B - A)",
+        detail={**metric.detail, "median_similarity": plain.median(similarity)},
+    )
+
+
+def _interval(
+    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str, width: int = 1
+) -> tuple[float, float] | None:
+    if n < MIN_PAIRS:
+        return None
+    return stats.bootstrap(n, statistic, stats.generator(name), width)
+
+
+def _most_common(values: list[str]) -> str:
+    return max(sorted(set(values)), key=values.count)
+
+
+def _corrected(metrics: list[Metric]) -> list[Metric]:
+    """Correct the p-values for the number of metrics, then rank: tested by corrected
+    p-value, then the untested in their own order."""
+    tested = [metric for metric in metrics if metric.p is not None]
+    corrected = stats.benjamini_hochberg([metric.p for metric in tested if metric.p is not None])
+    ranked = sorted(
+        (
+            replace(metric, p_corrected=value, significant=value < ALPHA)
+            for metric, value in zip(tested, corrected, strict=True)
+        ),
+        key=lambda metric: (metric.p_corrected, metric.name),
+    )
+    return ranked + [metric for metric in metrics if metric.p is None]
