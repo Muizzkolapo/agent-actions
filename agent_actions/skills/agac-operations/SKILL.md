@@ -162,7 +162,13 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | How does the run see one action (guard, reads, writes, prompt)? | `agac inspect -w <workflow> action <action>` |
 | What did one action output? | `agac records -w <workflow> -A <action>` |
 | What prompt did the model get? | `agac traces -w <workflow> -A <action>` |
+| Which records got an empty answer, in any action? | `agac traces -w <workflow> --empty --list` |
+| Which calls got no response (a failed call, a batch still out)? | `agac traces -w <workflow> --unanswered --list` |
+| Which answers hold a phrase? | `agac traces -w <workflow> -A <action> --grep "<phrase>" --grep-in response --list` |
+| How many traces of one model are there? | `agac traces -w <workflow> --vendor <vendor> --model <model> --count` |
 | What did the run cost in tokens? | `agac usage -w <workflow>` |
+
+The filters of `agac traces` combine with AND, and `-A` is optional when you give another filter. No match is a result, not an error: the command exits 0 and prints the message on stderr. To gate a script on bad answers, use `--count`, so that exit code 1 means only that the check itself failed.
 
 Do not read the store tables directly. Their payload columns are compressed, and their layout can change between releases. Use the commands above.
 
@@ -179,7 +185,7 @@ When you reach agac through its MCP server (`agac mcp`), you have tools, not a s
 | `agac status --json` | `workflow_status` |
 | `agac dispositions --json`, `--quarantined`, `--record` | `dispositions` (`quarantined`, `record`) |
 | `agac records`, `--snapshots` | `records` (`failed_inputs`) |
-| `agac traces` | `traces` |
+| `agac traces` (also `--empty`, `--unanswered`, `--grep`, `--vendor`, `--model`) | `traces` (the same filters; `action` is optional when another filter is given) |
 | `agac usage` | `usage` |
 | `agac expect report` | `expect_report` |
 | `agac schema` | `workflow_schema` |
