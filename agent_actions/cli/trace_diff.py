@@ -185,8 +185,7 @@ def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) 
 
 
 def print_stats(report: ComparisonReport) -> None:
-    """The metric table: tested metrics first, by corrected p-value; * marks a change
-    unlikely to be chance."""
+    """Print the metric table; * marks a change unlikely to be chance."""
     click.echo(f"--- A: {_name(report.a)}")
     click.echo(f"+++ B: {_name(report.b)}")
     click.echo(
@@ -208,6 +207,9 @@ def print_stats(report: ComparisonReport) -> None:
                 for i, (cell, width) in enumerate(zip(row, widths, strict=True))
             ]
             click.echo(("  " + "  ".join(cells)).rstrip())
+    for metric in report.metrics:
+        if metric.note:
+            click.echo(f"  not tested: {metric.name} ({metric.note})")
     for item in report.skipped:
         click.echo(f"  not measured: {item['name']} ({item['reason']})")
 

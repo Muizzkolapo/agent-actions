@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import zlib
 from collections.abc import Callable, Sequence
-from fractions import Fraction
 
 import numpy as np
 
@@ -18,8 +17,11 @@ _TIE = 1 - 1e-9
 
 
 def generator(metric: str) -> np.random.Generator:
-    """A generator of its own for each metric, so adding a metric leaves the raw p-value and
-    interval of every other metric as they were (the corrected p-values do change)."""
+    """A generator of its own for each metric, seeded on its name.
+
+    Adding a metric leaves the raw p-value and interval of every other metric as they
+    were; the corrected p-values do change.
+    """
     return np.random.default_rng([SEED, zlib.crc32(metric.encode("utf-8"))])
 
 
@@ -30,8 +32,14 @@ def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> float:
     flips = up + down
     if flips == 0:
         return 1.0
-    tail = sum(math.comb(flips, k) for k in range(min(up, down) + 1))
-    return min(1.0, float(Fraction(2 * tail, 2**flips)))
+    # The binomial tail in log space: exact integers grow too slowly to sum for large runs.
+    whole = math.lgamma(flips + 1) - flips * math.log(2)
+    terms = [
+        whole - math.lgamma(k + 1) - math.lgamma(flips - k + 1) for k in range(min(up, down) + 1)
+    ]
+    peak = max(terms)
+    log_tail = peak + math.log(sum(math.exp(term - peak) for term in terms))
+    return min(1.0, 2 * math.exp(log_tail))
 
 
 def sign_flip(differences: np.ndarray, rng: np.random.Generator) -> float:
@@ -48,8 +56,10 @@ def sign_flip(differences: np.ndarray, rng: np.random.Generator) -> float:
 
 
 def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) -> float:
-    """Paired permutation test of the distance between two label distributions: each
-    pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1."""
+    """Paired permutation test of the distance between two label distributions.
+
+    Each pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1.
+    """
     observed = distribution_distance(a[None, :], b[None, :])[0]
     if observed == 0:
         return 1.0
@@ -62,8 +72,11 @@ def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) ->
 
 
 def distribution_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Total variation distance between the label distributions of each row of ``a`` and
-    ``b`` (label codes 0..k-1): 0 for the same shares, 1 for no label in common."""
+    """Total variation distance between the label distributions of each row of a and b.
+
+    The rows hold label codes 0..k-1. The distance is 0 for the same shares and 1 for no
+    label in common.
+    """
     labels = np.arange(int(max(a.max(), b.max())) + 1)
     count_a = (a[..., None] == labels).sum(axis=1)
     count_b = (b[..., None] == labels).sum(axis=1)
@@ -75,7 +88,9 @@ def bootstrap(
     n: int, statistic: Callable[[np.ndarray], np.ndarray], rng: np.random.Generator
 ) -> tuple[float, float]:
     """The 95% percentile interval of ``statistic`` over pairs resampled with replacement.
-    ``statistic`` takes a block of index rows and returns one value for each row."""
+
+    ``statistic`` takes a block of index rows and returns one value for each row.
+    """
     values = np.concatenate([statistic(rng.integers(0, n, size=(size, n))) for size in _blocks(n)])
     low, high = np.percentile(values, [2.5, 97.5])
     return float(low), float(high)

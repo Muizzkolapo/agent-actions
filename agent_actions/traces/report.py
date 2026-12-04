@@ -1,13 +1,14 @@
 """The metric table of two runs of one action: what moved, by how much, and by chance or not.
 
-Each metric gets one value for each pair of records (Part 3 pairs them), a paired test,
-and a place in a ``ComparisonReport``, the versioned JSON every renderer reads.
+Each metric gets one value for each pair of records (``diff.compare`` pairs them), a
+paired test, and a place in a ``ComparisonReport``, the versioned JSON every renderer reads.
 """
 
 from __future__ import annotations
 
 import difflib
 import json
+import logging
 import math
 import statistics as plain
 from collections.abc import Callable
@@ -19,6 +20,8 @@ import numpy as np
 from agent_actions.traces import statistics as stats
 from agent_actions.traces.diff import Pair
 from agent_actions.traces.query import ANSWERED, answer_state
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 MIN_PAIRS = 20
@@ -37,8 +40,12 @@ TEXT = "text"
 
 @dataclass(frozen=True)
 class Metric:
-    """One row of the table. ``a`` and ``b`` summarize each run: a rate for a boolean, a
-    mean for a number or a text length, the most common value for a label."""
+    """One row of the table.
+
+    ``a`` and ``b`` summarize each run: a rate for a boolean, a mean for a number or a
+    text length, the most common value for a label. ``note`` says why a metric of enough
+    pairs in all has no test: too few pairs hold a value on both sides.
+    """
 
     name: str
     kind: str
@@ -54,6 +61,7 @@ class Metric:
     p_corrected: float | None = None
     significant: bool = False
     detail: dict[str, Any] = field(default_factory=dict)
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,6 +142,16 @@ def build_report(
                     "have no automatic metric",
                 }
             )
+    if len(both) >= MIN_PAIRS:
+        metrics = [
+            replace(
+                metric,
+                note=f"{metric.pairs} pairs hold a value on both sides; a test needs {MIN_PAIRS}",
+            )
+            if metric.pairs < MIN_PAIRS
+            else metric
+            for metric in metrics
+        ]
     metrics = _corrected(metrics)
     note = None
     if len(both) < MIN_PAIRS:
@@ -162,18 +180,22 @@ def _side(trace: dict[str, Any] | None) -> _Side:
             value = json.loads(text)
             decoded = True
         except ValueError:
-            pass
+            logger.debug(
+                "Answer of %s is not JSON; it counts as a parse error", trace.get("record_id")
+            )
     items = value if isinstance(value, list) else [value]
-    # A provider stores an answer it could not parse as {"raw_response", "_parse_error"}.
-    parse_error = any(isinstance(item, dict) and "_parse_error" in item for item in items)
+    # A provider stores an answer it could not parse as {"raw_response", "_parse_error"};
+    # with no raw text the model wrote nothing, which is an empty answer, not a parse error.
+    unread = [item for item in items if isinstance(item, dict) and "_parse_error" in item]
+    wrote = any(str(item.get("raw_response") or "").strip() for item in unread)
     if isinstance(value, list) and len(value) == 1:
         value = value[0]
     truncated = isinstance(value, dict) and value.get("__truncated__") is True
-    readable = isinstance(value, dict) and not truncated and not parse_error
+    readable = isinstance(value, dict) and not truncated and not unread
     length = trace.get("response_length")
     return _Side(
-        empty=answer_state(trace) != ANSWERED,
-        parse_error=parse_error or (text is not None and not decoded),
+        empty=(bool(unread) and not wrote) or answer_state(trace) != ANSWERED,
+        parse_error=wrote or (text is not None and not decoded),
         length=int(length) if length is not None else len(text or ""),
         fields=value if readable else {},
         several=isinstance(value, list) and sum(isinstance(i, dict) for i in value) > 1,
@@ -210,7 +232,10 @@ def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | 
     if all(isinstance(value, bool) for value in seen):
         return _boolean(metric_name, description, values, bool), ""
     if all(isinstance(value, int | float) and not isinstance(value, bool) for value in seen):
-        return _number(metric_name, description, values), ""
+        metric = _number(metric_name, description, values)
+        if not _finite(metric):
+            return None, "its values are too large to compare"
+        return metric, ""
     if all(isinstance(value, str) for value in seen):
         short = all(len(value) <= LABEL_LENGTH and "\n" not in value for value in seen)
         if short and len(set(seen)) <= LABEL_LIMIT:
@@ -222,8 +247,15 @@ def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | 
 
 
 def _measurable(value: Any) -> bool:
-    """A value a metric can use: present, and not NaN or infinite, which JSON may carry."""
-    return value is not None and not (isinstance(value, float) and not math.isfinite(value))
+    """A value a metric can use: present, and a number only when it is a finite float."""
+    if value is None:
+        return False
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        try:
+            return math.isfinite(float(value))
+        except OverflowError:
+            return False
+    return True
 
 
 def _boolean(
@@ -251,22 +283,24 @@ def _boolean(
 def _number(name: str, description: str, pairs: list[tuple[float, float]]) -> Metric:
     a = np.array([left for left, _ in pairs], dtype=float)
     b = np.array([right for _, right in pairs], dtype=float)
-    differences = b - a
-    interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name)
-    return Metric(
-        name=name,
-        kind=NUMBER,
-        description=description,
-        pairs=len(a),
-        changed=float((differences != 0).mean()),
-        a=float(a.mean()),
-        b=float(b.mean()),
-        effect=float(differences.mean()),
-        effect_name="mean change (B - A)",
-        interval=interval,
-        p=stats.sign_flip(differences, stats.generator(name)) if interval else None,
-        detail={"median_change": float(np.median(differences))},
-    )
+    # Values near the float limit overflow to inf here; the caller skips such a metric.
+    with np.errstate(over="ignore", invalid="ignore"):
+        differences = b - a
+        interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name)
+        return Metric(
+            name=name,
+            kind=NUMBER,
+            description=description,
+            pairs=len(a),
+            changed=float((differences != 0).mean()),
+            a=float(a.mean()),
+            b=float(b.mean()),
+            effect=float(differences.mean()),
+            effect_name="mean change (B - A)",
+            interval=interval,
+            p=stats.sign_flip(differences, stats.generator(name)) if interval else None,
+            detail={"median_change": float(np.median(differences))},
+        )
 
 
 def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
@@ -318,13 +352,20 @@ def _interval(
     return stats.bootstrap(n, statistic, stats.generator(name))
 
 
+def _finite(metric: Metric) -> bool:
+    numbers = [metric.a, metric.b, metric.effect, *(metric.interval or ())]
+    return all(isinstance(n, int | float) and math.isfinite(n) for n in numbers)
+
+
 def _most_common(values: list[str]) -> str:
     return max(sorted(set(values)), key=values.count)
 
 
 def _corrected(metrics: list[Metric]) -> list[Metric]:
-    """Correct the p-values for the number of metrics, then rank: tested by corrected
-    p-value, then the untested in their own order."""
+    """Correct the p-values for the number of metrics, then rank them.
+
+    The tested metrics come first, by corrected p-value, then the untested in their order.
+    """
     tested = [metric for metric in metrics if metric.p is not None]
     corrected = stats.benjamini_hochberg([metric.p for metric in tested if metric.p is not None])
     ranked = sorted(

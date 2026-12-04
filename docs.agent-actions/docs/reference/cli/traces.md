@@ -147,11 +147,11 @@ Each metric gets one value for each pair of records, from the pairs that `--diff
 
 | Metric | Kind | Effect | Test |
 |--------|------|--------|------|
-| `answer.empty` | boolean | change in the rate of answers with no words, or no response | exact McNemar test on the pairs that flipped |
+| `answer.empty` | boolean | change in the rate of answers with no words, no response, or no text from the provider | exact McNemar test on the pairs that flipped |
 | `answer.parse_error` | boolean | change in the rate of answers that the model wrote but agac could not read as JSON | exact McNemar test |
 | `answer.length` | number | mean change in the stored length | paired sign-flip permutation test |
 | `field.<name>`, true or false | boolean | change in the rate of true | exact McNemar test |
-| `field.<name>`, a number | number | mean change, B minus A; a NaN or infinite value leaves its pair out | paired sign-flip permutation test |
+| `field.<name>`, a number | number | mean change, B minus A; a NaN, infinite or too large value leaves its pair out, and a field whose values overflow when compared is not measured | paired sign-flip permutation test |
 | `field.<name>`, at most 10 distinct short values | label | distance between the shares of each value, 0 to 1; no interval | paired permutation test |
 | `field.<name>`, other text | text | mean change in length; `--json` adds the median similarity | paired sign-flip permutation test |
 
@@ -162,7 +162,7 @@ How to read the table:
 - `changed` is the share of pairs whose value differs. `A` and `B` are the rate, the mean, or the most common value in each run.
 - The effect and its 95% interval come first. A significant but tiny change is shown as tiny. A label has no interval: its distance is never below 0, so an interval would leave out 0 even for a chance change. Read its p-value.
 - One table tests many metrics, so the p-values are corrected (Benjamini-Hochberg). A metric is marked `*` only when its corrected p-value is below 0.05. The tested metrics are ranked by it.
-- Under 20 pairs, the table shows the effects with no interval and no test, and says that the sample is too small.
+- Under 20 pairs, the table shows the effects with no interval and no test, and says that the sample is too small. A field with a value on both sides in fewer than 20 pairs is not tested either, and a `not tested` line under the table says so.
 - The tests use 10,000 seeded resamples, so the same two runs always give the same numbers. Each metric has its own seed: a new metric leaves the raw p-value and the interval of the others as they were, but the corrected p-values depend on how many metrics there are.
 
 A test says that a change is unlikely to be chance. It does not say that the change is better: your `expect:` rules and a person decide that. A sandbox run answers at random, so its statistics test the connections, not the prompt.

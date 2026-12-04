@@ -591,6 +591,19 @@ def test_a_diff_side_that_is_a_file_of_the_project_is_refused(tmp_path):
         )
 
 
+def test_a_long_metric_table_drops_details_then_rows_and_stays_json():
+    metrics = [{"name": f"field.f{n}", "detail": {"a": "x" * 500}} for n in range(300)]
+    long = json.dumps({"pairs": 40, "metrics": metrics, "skipped": []})
+
+    args = {"workflow": "wf", "diff": ["previous", "current"], "stats": True}
+    shaped = TOOLS["traces"].shape(long, args)
+
+    header, _, body = shaped.partition("\n")
+    assert header.startswith("300 metrics in all, ranked; the first 300 are shown")
+    report = json.loads(body)
+    assert len(report["metrics"]) == 300 and "detail" not in report["metrics"][0]
+
+
 def test_a_long_diff_is_cut_by_whole_pairs_and_stays_json():
     pairs = [{"source": f"g{n}", "prompt_diff": ["x" * 500]} for n in range(400)]
     long = json.dumps({"a": {}, "b": {}, "summary": {"pairs": 400}, "pairs": pairs})

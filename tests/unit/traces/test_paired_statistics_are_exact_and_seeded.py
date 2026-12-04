@@ -72,3 +72,12 @@ def test_a_sign_flip_test_counts_ties_whatever_the_scale(scale):
     assert stats.sign_flip(differences * scale, stats.generator("m")) == stats.sign_flip(
         differences, stats.generator("m")
     )
+
+
+def test_mcnemar_is_fast_and_exact_enough_for_a_large_run():
+    half = 100_000
+    balanced = stats.mcnemar([False] * half + [True] * half, [True] * half + [False] * half)
+    lopsided = stats.mcnemar([False] * 50, [True] * 40 + [False] * 10)
+
+    assert balanced == pytest.approx(1.0)
+    assert lopsided == pytest.approx(2 / 2**40)

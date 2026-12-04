@@ -144,3 +144,39 @@ def test_a_report_is_versioned_json():
     assert document["schema_version"] == SCHEMA_VERSION
     assert document["a"] == {"name": "run_a", "label": "baseline"}
     assert json.loads(json.dumps(document)) == document
+
+
+def test_a_provider_answer_with_no_text_is_empty_not_a_parse_error():
+    a, b = _runs(25)
+    for trace in b[:10]:
+        nothing = [{"raw_response": "", "_parse_error": "Empty response from API (stop)"}]
+        trace["response_text"] = json.dumps(nothing)
+
+    report = _report(a, b)
+
+    assert _metric(report, "answer.empty").b == 10 / 25
+    assert _metric(report, "answer.parse_error").b == 0.0
+
+
+def test_a_number_field_too_large_to_compare_is_skipped():
+    a, b = _runs(25)
+    for n, (left, right) in enumerate(zip(a, b, strict=True)):
+        left["response_text"] = json.dumps({"x": 1e308, "huge": 10**400 if n == 0 else n})
+        right["response_text"] = json.dumps({"x": -1e308, "huge": n})
+
+    report = _report(a, b)
+
+    assert {"name": "field.x", "reason": "its values are too large to compare"} in report.skipped
+    assert _metric(report, "field.huge").pairs == 24
+    assert json.loads(json.dumps(report.as_dict())) == report.as_dict()
+
+
+def test_a_field_on_too_few_pairs_says_why_it_has_no_test():
+    a, b = _runs(30)
+    for left, right in zip(a[:15], b[:15], strict=True):
+        for trace in (left, right):
+            trace["response_text"] = json.dumps({**json.loads(trace["response_text"]), "new": 1})
+
+    new = _metric(_report(a, b), "field.new")
+
+    assert (new.p, new.note) == (None, "15 pairs hold a value on both sides; a test needs 20")
