@@ -4,7 +4,7 @@
  * Replaces the default code block layout with a structured header bar
  * matching the agac "code instrument" reference design:
  *
- *   [ traffic-lights | filename / label  ...  LANG chip  copy btn ]
+ *   [ traffic-lights | filename / label  ...  copy btn ]
  *   [ ─────────────────────────────────────────────────────────── ]
  *   [ code content                                                ]
  *
@@ -73,39 +73,6 @@ const LANG_LABELS: Record<string, string> = {
   plaintext: 'text',
 };
 
-/* ── chip abbreviations (short uppercase badge) ── */
-const LANG_CHIPS: Record<string, string> = {
-  bash: 'BASH',
-  yaml: 'YAML',
-  json: 'JSON',
-  python: 'PY',
-  toml: 'TOML',
-  typescript: 'TS',
-  javascript: 'JS',
-  diff: 'DIFF',
-  css: 'CSS',
-  html: 'HTML',
-  xml: 'XML',
-  sql: 'SQL',
-  rust: 'RS',
-  go: 'GO',
-  java: 'JAVA',
-  'c++': 'C++',
-  c: 'C',
-  ruby: 'RB',
-  php: 'PHP',
-  swift: 'SWIFT',
-  kotlin: 'KT',
-  markdown: 'MD',
-  mdx: 'MDX',
-  graphql: 'GQL',
-  docker: 'DOCKER',
-  makefile: 'MAKE',
-  lua: 'LUA',
-  r: 'R',
-  text: 'TXT',
-};
-
 /* ── inline copy button (moved into the header) ── */
 async function copyToClipboard(text: string) {
   if (navigator.clipboard) {
@@ -164,7 +131,6 @@ export default function CodeBlockLayout({className}: Props): ReactNode {
   const {language, title} = metadata;
 
   const langLabel = LANG_LABELS[language] || language || 'code';
-  const chip = LANG_CHIPS[langLabel] || langLabel.toUpperCase().slice(0, 6);
   const displayName = title || langLabel;
 
   return (
@@ -180,7 +146,6 @@ export default function CodeBlockLayout({className}: Props): ReactNode {
         </div>
         <span className="cb-head-name">{displayName}</span>
         <div className="cb-head-right">
-          <span className="cb-head-chip">{chip}</span>
           <HeaderCopyButton />
         </div>
       </div>

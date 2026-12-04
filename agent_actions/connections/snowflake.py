@@ -53,20 +53,25 @@ class SnowflakeConnector(DbApiConnector):
         text_cast="VARCHAR",
     )
 
-    def __init__(self, settings: SnowflakeSettings) -> None:
+    def __init__(self, settings: SnowflakeSettings, project_root: Path | None = None) -> None:
         super().__init__()
         self._settings = settings
+        self._project_root = project_root
 
     @classmethod
     def from_settings(
         cls, name: str, settings: dict[str, Any], project_root: Path
     ) -> SnowflakeConnector:
-        return cls(read_settings(name, settings, SnowflakeSettings))
+        return cls(read_settings(name, settings, SnowflakeSettings), project_root)
 
     def _connect(self) -> Any:
         import snowflake.connector
 
         options = self._settings.model_dump(exclude_none=True, by_alias=True)
+        key_file = options.get("private_key_file")
+        if key_file and self._project_root is not None:
+            # A relative key path is the project's, wherever agac is run from.
+            options["private_key_file"] = str(self._project_root / key_file)
         return snowflake.connector.connect(autocommit=False, **options)
 
     def _column_name(self, name: str) -> str:

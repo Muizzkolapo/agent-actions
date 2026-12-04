@@ -12,7 +12,7 @@ from agent_actions.config.schema import OUTPUT_IDENTITY_COLUMN as IDENTITY_COLUM
 from agent_actions.config.schema import OutputConfig
 from agent_actions.connections import ColumnType, Connector, WriteMode, open_connection
 from agent_actions.connections.base import quoted_identifier
-from agent_actions.connections.dbapi import key_text
+from agent_actions.connections.dbapi import key_text, refuse_unmatchable_keys
 from agent_actions.errors import ConfigurationError
 from agent_actions.record.state import CASCADE_BLOCKING_STATES, RecordState
 from agent_actions.storage.backend import StorageBackend
@@ -109,13 +109,35 @@ def _stored_records(backend: StorageBackend, action: str) -> Iterator[dict[str, 
         yield from backend.read_target(action, relative_path)
 
 
-def write_output(backend: StorageBackend, output: OutputConfig, connector: Connector) -> int:
-    """Write the records *backend* holds for one output and return the row count."""
-    columns, rows = output_table(
-        _stored_records(backend, output.action), output.action, output.carry
-    )
+def write_output(
+    backend: StorageBackend, output: OutputConfig, connector: Connector
+) -> int | None:
+    """Write the records *backend* holds for one output and return the row count.
+
+    A replace with no answered row empties its table only when the action holds no
+    record at all: records that all failed or were skipped leave the table as it was,
+    so an outage does not wipe the last good results. That returns None, not 0.
+    """
+    stored = 0
+
+    def counted() -> Iterator[dict[str, Any]]:
+        nonlocal stored
+        for record in _stored_records(backend, output.action):
+            stored += 1
+            yield record
+
+    columns, rows = output_table(counted(), output.action, output.carry)
     if not rows and output.mode is not WriteMode.REPLACE:
         return 0
+    if not rows and stored:
+        logger.warning(
+            "Kept %s as it was: %s answered none of its %d records, and a replace "
+            "would have emptied it",
+            output.table,
+            output.action,
+            stored,
+        )
+        return None
     if output.mode is not WriteMode.REPLACE:
         rows = _one_row_per_key(columns, rows, output)
     return connector.write(
@@ -146,6 +168,9 @@ def _one_row_per_key(
             context={"table": table, "key": key},
         )
     positions = [columns.index(name) for name in key]
+    # Before the shared-key check: a boolean key repeats by nature, and that message
+    # would point at the wrong problem.
+    refuse_unmatchable_keys(table, key, positions, rows)
     kept: dict[tuple[Any, ...], tuple[Any, ...]] = {}
     for row in rows:
         # As text, as the write compares keys: 7 and "7" are one key in the table.
@@ -215,8 +240,10 @@ def write_outputs(
     *,
     actions: Collection[str],
     only_action: str | None = None,
-) -> dict[str, int]:
+) -> dict[str, int | None]:
     """Write every output a workflow declares; rows written, keyed by table.
+
+    None for a replace table kept as it was (see :func:`write_output`).
 
     A table name two connections share is told apart by its connection.
 
@@ -232,7 +259,7 @@ def write_outputs(
         )
     check_outputs(outputs, project_root, actions=actions)
     tables = [output.table.lower() for output in outputs]
-    written: dict[str, int] = {}
+    written: dict[str, int | None] = {}
     for output in outputs:
         if only_action and output.action != only_action:
             continue
@@ -241,5 +268,15 @@ def write_outputs(
             label = f"{output.table} on {output.connection}"
         with open_connection(output.connection, project_root) as connector:
             written[label] = write_output(backend, output, connector)
-        logger.info("Wrote %d rows of %s to %s", written[label], output.action, label)
+        logger.info("Wrote %s rows of %s to %s", written[label], output.action, label)
     return written
+
+
+def written_line(table: str, count: int | None) -> str:
+    """What a CLI prints for one output :func:`write_outputs` reported."""
+    if count is None:
+        return (
+            f"Kept {table} as it was: its action answered none of its records, so a "
+            "replace would have emptied it"
+        )
+    return f"Wrote {count} rows to {table}"

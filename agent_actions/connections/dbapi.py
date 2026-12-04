@@ -32,6 +32,20 @@ _MISSING_TABLE = (
     "not found: table",  # bigquery
     "table_or_view_not_found",  # databricks
 )
+# A probe error naming a schema or database (Snowflake's), or a right the role lacks, also
+# says "does not exist" or "not found": the table is not absent, it cannot be reached.
+# Postgres, MySQL and DuckDB name the table instead, and CREATE TABLE then fails.
+_NOT_A_MISSING_TABLE = (
+    'schema "',
+    "schema '",
+    'database "',
+    "database '",
+    "permission denied",
+    "access denied",
+    "insufficient privileges",
+)
+# Snowflake says this both for a table that is absent and for one the role may not read.
+_ABSENT_OR_NOT_AUTHORIZED = "does not exist or not authorized"
 _WRITE_BATCH = 500
 
 _STANDARD_TYPES: Mapping[ColumnType, str] = {
@@ -241,7 +255,7 @@ class DbApiConnector(Connector):
         rows = list(rows)
         positions = [columns.index(column) for column in key]
         if key and mode is not WriteMode.REPLACE:
-            _refuse_null_keys(table, key, positions, rows)
+            refuse_unmatchable_keys(table, key, positions, rows)
         if mode is WriteMode.APPEND and key:
             rows = self._not_held(table, rows, positions, key)
         dialect = self.dialect
@@ -410,6 +424,15 @@ class DbApiConnector(Connector):
     def _is_missing_table(self, error: Exception) -> bool:
         """Whether *error* says the table does not exist, and nothing worse."""
         message = str(error).lower()
+        if any(words in message for words in _NOT_A_MISSING_TABLE):
+            return False
+        if _ABSENT_OR_NOT_AUTHORIZED in message:
+            logger.warning(
+                "The database says the table does not exist or the role may not read it; "
+                "taking it as absent and creating it. If it exists, grant the role SELECT "
+                "and INSERT on it: %s",
+                error,
+            )
         return any(words in message for words in _MISSING_TABLE)
 
     @staticmethod
@@ -434,16 +457,31 @@ def _close_quietly(cursor: Any) -> None:
         logger.debug("Could not close a cursor: %s", error)
 
 
-def _refuse_null_keys(
+def refuse_unmatchable_keys(
     table: str, key: Sequence[str], positions: Sequence[int], rows: Sequence[Sequence[Any]]
 ) -> None:
-    """Refuse every row with no value for its key, before any statement is sent."""
-    if any(row[position] is None for row in rows for position in positions):
-        raise ConfigurationError(
-            f"A row written to {table} has no value for its key ({', '.join(key)}); "
-            "it cannot be told from another row",
-            context={"table": table, "key": list(key)},
-        )
+    """Refuse a row whose key cannot be matched against the table, before any statement is sent.
+
+    A key is matched as text. A database casts a stored boolean or fraction to text
+    its own way (``1`` for true or 1.0), which never equals ``true`` or ``1.0``, so
+    such a key would add the row again on every write.
+    """
+    for row in rows:
+        for column, position in zip(key, positions, strict=True):
+            value = row[position]
+            if value is None:
+                raise ConfigurationError(
+                    f"A row written to {table} has no value for its key ({', '.join(key)}); "
+                    "it cannot be told from another row",
+                    context={"table": table, "key": list(key)},
+                )
+            if isinstance(value, bool | float):
+                raise ConfigurationError(
+                    f"The key column {column} of {table} holds {value!r}; a key must be "
+                    "an id or text, since a boolean or a fraction does not read back as "
+                    "the same text and the row would be written again on every write",
+                    context={"table": table, "key": list(key), "column": column},
+                )
 
 
 def key_text(value: Any) -> str:
