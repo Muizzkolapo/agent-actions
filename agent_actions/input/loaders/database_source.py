@@ -129,6 +129,7 @@ def refuse_a_statement_that_writes(query: str, kind: str | None = None) -> None:
     escapes a quote; without it the query is read both ways.
     """
     stripped = _LEADING_NOISE.sub("", query, count=1)
+    patterns: tuple[re.Pattern[str], ...]
     if kind is None:
         patterns = (_QUOTED_OR_COMMENT, _QUOTED_OR_COMMENT_ESCAPED)
     elif kind in _BACKSLASH_ESCAPES:
