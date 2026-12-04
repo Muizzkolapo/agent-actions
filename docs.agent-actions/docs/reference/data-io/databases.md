@@ -109,8 +109,10 @@ anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
 database. So is a read that writes on the way: a statement that changes data
 inside parentheses (`WITH gone AS (DELETE ...) SELECT ...`), `SELECT ... INTO`,
 a row lock (`FOR UPDATE`, `FOR SHARE`), and `setval(...)` or `nextval(...)`. A
-column can still be named `copy`, `merge` or `update`; only a column named `into`
-must be quoted.
+column can still be named `copy`, `merge` or `update`, also inside a function such
+as `COUNT(copy)`: a word inside parentheses counts only in its statement's shape
+(`DELETE FROM`, `UPDATE ... SET`, `INSERT INTO`). Only a column named `into` must be
+quoted.
 
 This check catches the common ways a query writes, not every one: a function that
 writes, such as one you defined, is not seen. SQLite and DuckDB are also opened
@@ -213,7 +215,7 @@ more often a misspelling than a column of nulls.
 | Mode | What the table holds afterwards |
 |------|---------------------------------|
 | `append` | What it held, plus each row whose `key` it does not hold yet. Writing twice changes nothing; a source row that changed is added beside the old one. |
-| `replace` | Exactly the rows the store holds now; left as it was when the action answered none of its records. |
+| `replace` | Exactly the rows the store holds now; left as it was when the action answered none of its records and one of them failed. |
 | `merge` | What it held, with each row sharing a `key` replaced. Writing twice changes nothing. |
 
 Two field names that differ only in case (`summary` and `Summary`, or an answer field `ID`
@@ -247,10 +249,11 @@ every action complete. A [filtered rerun](../cli/run.md#rerun-selected-records)
 answer of each record that it answered again, and an `append` table keeps the earlier answer.
 A [sandbox run](../../guides/sandbox.md) writes no table, and neither does a run that
 answers a sample (`--record-limit`, `--file-limit`, `AGAC_RECORD_LIMIT` or
-`AGAC_FILE_LIMIT`): it says so, and `agac export` writes the tables once every record
-is answered. A `replace` table is left as it was when its action answered none of the
-records it holds (every one failed or was skipped), so an outage does not empty it; it
-is emptied only when the action holds no records at all. If the write
+`AGAC_FILE_LIMIT`) that cut records anywhere in the workflow: it says so, and
+`agac export` writes the tables once every record is answered. A limit too large to cut
+anything writes the tables. A `replace` table is left as it was when its action answered
+none of the records it holds and one of them failed, so an outage does not empty it. It
+is emptied when the action holds no records, or when its guard filtered every record. If the write
 fails, the results are still in the store. Write them again, without calling a model, with
 [`agac export`](../cli/export.md):
 

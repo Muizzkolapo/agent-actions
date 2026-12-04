@@ -110,22 +110,28 @@ def check_declared_outputs(workflow: AgentWorkflow, project_root: Path | None) -
 
 
 def actions_answered_from_a_sample(workflow: AgentWorkflow) -> list[str]:
-    """The output actions whose stored answers came under a limit set for one run.
+    """The actions whose stored answers are a sample, when the workflow declares outputs.
 
     The store stamps each action with the limits in force when it did its work; one
-    the action's own config does not set came from a flag or a variable.
+    the action's own config does not set came from a flag or a variable. Every action
+    counts, not only the output ones: a limit cuts where records enter, and the actions
+    after it see only the sample. A record limit whose stamp says it cut nothing
+    (``truncated`` False) answered every record; a file limit cannot say, so it counts.
     """
-    declared = (workflow.config.manager.user_config or {}).get("outputs") or []
+    if not (workflow.config.manager.user_config or {}).get("outputs"):
+        return []
     state_mgr = workflow.services.core.state_manager
     sampled = []
-    for entry in declared:
-        action = entry["action"] if isinstance(entry, dict) else entry.action
+    for action in workflow.execution_order:
         details = state_mgr.get_status_details(action) or {}
         own = workflow.action_configs.get(action) or {}
-        if action not in sampled and any(
-            details.get(key) is not None and details.get(key) != own.get(key)
+        one_run = {
+            key
             for key in ("record_limit", "file_limit")
-        ):
+            if details.get(key) is not None and details.get(key) != own.get(key)
+        }
+        cut = "record_limit" in one_run and details.get("truncated") is not False
+        if cut or "file_limit" in one_run:
             sampled.append(action)
     return sampled
 
@@ -412,21 +418,15 @@ class RunCommand:
             )
 
     def _write_outputs(self, workflow: AgentWorkflow, project_root: Path | None) -> None:
-        from agent_actions.utils import limits
-
-        limited = [
-            flag
-            for flag, value in (
-                ("--record-limit", self.args.record_limit),
-                ("--file-limit", self.args.file_limit),
-            )
-            if value is not None
-        ] + list(limits.limits_from_environment())
-        if limited and (workflow.config.manager.user_config or {}).get("outputs"):
-            # A trial pass answers a sample: written now, a replace output would hold only it.
+        # By the stamps, not this run's flags: an action a limited run answered earlier
+        # still holds a sample when a plain run finds it completed.
+        sampled = actions_answered_from_a_sample(workflow)
+        if sampled:
+            # Written now, a replace output would hold only the sample.
             click.echo(
-                f"Outputs not written: this run answered a sample ({', '.join(limited)}). "
-                f"Write them with agac export -w {self.args.agent} once every record is answered."
+                f"Outputs not written: {', '.join(sampled)} answered a sample under a "
+                f"record or file limit. Write them with agac export -w {self.args.agent} "
+                "once every record is answered."
             )
             return
         write_declared_outputs(workflow, project_root, self.args.agent)

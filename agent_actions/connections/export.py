@@ -114,22 +114,25 @@ def write_output(
 ) -> int | None:
     """Write the records *backend* holds for one output and return the row count.
 
-    A replace with no answered row empties its table only when the action holds no
-    record at all: records that all failed or were skipped leave the table as it was,
-    so an outage does not wipe the last good results. That returns None, not 0.
+    A replace with no answered row empties its table when the action holds no record,
+    or only records its guard filtered (the answer is "no rows"). Records that failed
+    leave the table as it was, so an outage does not wipe the last good results. That
+    returns None, not 0.
     """
     stored = 0
+    filtered = 0
 
     def counted() -> Iterator[dict[str, Any]]:
-        nonlocal stored
+        nonlocal stored, filtered
         for record in _stored_records(backend, output.action):
             stored += 1
+            filtered += record.get("_state") == RecordState.GUARD_SKIPPED.value
             yield record
 
     columns, rows = output_table(counted(), output.action, output.carry)
     if not rows and output.mode is not WriteMode.REPLACE:
         return 0
-    if not rows and stored:
+    if not rows and stored > filtered:
         logger.warning(
             "Kept %s as it was: %s answered none of its %d records, and a replace "
             "would have emptied it",
@@ -268,7 +271,8 @@ def write_outputs(
             label = f"{output.table} on {output.connection}"
         with open_connection(output.connection, project_root) as connector:
             written[label] = write_output(backend, output, connector)
-        logger.info("Wrote %s rows of %s to %s", written[label], output.action, label)
+        if written[label] is not None:
+            logger.info("Wrote %s rows of %s to %s", written[label], output.action, label)
     return written
 
 
