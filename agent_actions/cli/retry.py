@@ -38,6 +38,7 @@ from agent_actions.cli.exit_codes import (
 )
 from agent_actions.cli.rerun_selection import RecordFilter, Selection, select_records
 from agent_actions.cli.run import (
+    actions_answered_from_a_sample,
     check_declared_outputs,
     report_scenario,
     start_tracked_run,
@@ -237,9 +238,19 @@ class RetryCommand:
                     # showed a pass's partial tables and paid for each load.
                     if self._outputs_to_write is not None:
                         workflow, root, ran = self._outputs_to_write
-                        write_declared_outputs(workflow, root, self.args.agent)
-                        if self._selection is not None:
-                            self._note_appended_outputs(workflow, ran)
+                        sampled = actions_answered_from_a_sample(workflow)
+                        if sampled:
+                            # A trial run's answers: a replace output would hold only them.
+                            click.echo(
+                                f"Outputs not written: {', '.join(sampled)} answered a sample "
+                                "(a --record-limit or --file-limit run). Write them with "
+                                f"agac export -w {self.args.agent} once every record is "
+                                "answered."
+                            )
+                        else:
+                            write_declared_outputs(workflow, root, self.args.agent)
+                            if self._selection is not None:
+                                self._note_appended_outputs(workflow, ran)
             except ProviderQuotaStop as stop:
                 # Its manifest stays, as after an interrupt, so the next retry resumes it.
                 report_quota_stop(stop)
@@ -354,6 +365,7 @@ class RetryCommand:
         ):
             return None
         self._name_live_rows_it_overwrites(backend, restoring, manifest_file)
+        outputs_checked = False
         if prior_manifest and self.args.dry_run:
             self.console.print(
                 "[yellow]Found incomplete retry manifest — prior retry was interrupted. "
@@ -361,6 +373,10 @@ class RetryCommand:
                 "plan counts them.[/yellow]"
             )
         elif prior_manifest:
+            # Before the restore writes, so an output that cannot be written leaves the
+            # store as it was.
+            check_declared_outputs(workflow, project_root)
+            outputs_checked = True
             self.console.print(
                 "[yellow]Found incomplete retry manifest — "
                 "prior retry was interrupted. Restoring dispositions...[/yellow]"
@@ -486,10 +502,12 @@ class RetryCommand:
                 f"hold no stored answer for, not only those listed. What it answered in the "
                 f"file it halted in was never stored, so it is asked again.[/cyan]"
             )
+        # Once there is something to retry, and before a settled batch, the manifest and
+        # the cleared dispositions, so an output that cannot be written leaves the store
+        # as it was, and a dry run says so.
+        if not outputs_checked:
+            check_declared_outputs(workflow, project_root)
         self._settle_batches_in_flight(backend, owed)
-        # Before the manifest, the cleared dispositions and the PENDING stamps, so an
-        # output that cannot be written leaves the store as it was, and a dry run says so.
-        check_declared_outputs(workflow, project_root)
 
         if self.args.dry_run:
             self.console.print("\n[yellow]Dry run — no changes made.[/yellow]")

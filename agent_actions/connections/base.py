@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import datetime
 import decimal
+import math
 import re
 import uuid
 from abc import ABC, abstractmethod
@@ -111,6 +112,9 @@ def json_safe(value: Any) -> Any:
     A record's identity is a hash of its content, so a timestamp or a decimal
     has to come out as the same text each time the row is read.
     """
+    if isinstance(value, float) and not math.isfinite(value):
+        # JSON has no NaN or Infinity; json.dumps would write a token strict readers refuse.
+        return None
     if value is None or isinstance(value, bool | int | float | str):
         return value
     if isinstance(value, decimal.Decimal):

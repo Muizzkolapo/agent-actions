@@ -109,6 +109,27 @@ def check_declared_outputs(workflow: AgentWorkflow, project_root: Path | None) -
     check_outputs(declared, root, actions=list(workflow.execution_order))
 
 
+def actions_answered_from_a_sample(workflow: AgentWorkflow) -> list[str]:
+    """The output actions whose stored answers came under a limit set for one run.
+
+    The store stamps each action with the limits in force when it did its work; one
+    the action's own config does not set came from a flag or a variable.
+    """
+    declared = (workflow.config.manager.user_config or {}).get("outputs") or []
+    state_mgr = workflow.services.core.state_manager
+    sampled = []
+    for entry in declared:
+        action = entry["action"] if isinstance(entry, dict) else entry.action
+        details = state_mgr.get_status_details(action) or {}
+        own = workflow.action_configs.get(action) or {}
+        if action not in sampled and any(
+            details.get(key) is not None and details.get(key) != own.get(key)
+            for key in ("record_limit", "file_limit")
+        ):
+            sampled.append(action)
+    return sampled
+
+
 def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, agent: str) -> None:
     """Write the workflow's declared outputs once every action has finished."""
     declared = (workflow.config.manager.user_config or {}).get("outputs")
@@ -117,7 +138,7 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
     if sandbox.is_active():
         click.echo("SANDBOX: the outputs the workflow declares are not written.")
         return
-    from agent_actions.connections.export import write_outputs
+    from agent_actions.connections.export import write_outputs, written_line
     from agent_actions.utils.project_root import find_project_root
 
     root = project_root or find_project_root(str(Path.cwd())) or Path.cwd()
@@ -133,7 +154,7 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
         )
         raise
     for table, count in written.items():
-        click.echo(f"Wrote {count} rows to {table}")
+        click.echo(written_line(table, count))
 
 
 def start_tracked_run(
@@ -326,7 +347,8 @@ class RunCommand:
             finally:
                 PromptValidator().validate(prompt_files)
 
-        check_declared_outputs(workflow, project_root)
+        if self.args.refresh_input and not resuming:
+            self._say_when_nothing_is_refreshed(workflow)
         tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root)
 
         outcome = RunOutcome.FAILED
@@ -378,7 +400,35 @@ class RunCommand:
 
         return outcome
 
+    def _say_when_nothing_is_refreshed(self, workflow: AgentWorkflow) -> None:
+        from agent_actions.input.loaders.data_source import is_database_data_source
+
+        source = workflow.services.core.action_runner.data_source_config
+        if not is_database_data_source(source):
+            click.echo(
+                f"--refresh-input reads a database source again, and {self.args.agent} reads "
+                "no database (its data_source is not type: database), so nothing is refreshed.",
+                err=True,
+            )
+
     def _write_outputs(self, workflow: AgentWorkflow, project_root: Path | None) -> None:
+        from agent_actions.utils import limits
+
+        limited = [
+            flag
+            for flag, value in (
+                ("--record-limit", self.args.record_limit),
+                ("--file-limit", self.args.file_limit),
+            )
+            if value is not None
+        ] + list(limits.limits_from_environment())
+        if limited and (workflow.config.manager.user_config or {}).get("outputs"):
+            # A trial pass answers a sample: written now, a replace output would hold only it.
+            click.echo(
+                f"Outputs not written: this run answered a sample ({', '.join(limited)}). "
+                f"Write them with agac export -w {self.args.agent} once every record is answered."
+            )
+            return
         write_declared_outputs(workflow, project_root, self.args.agent)
 
     def _refuse_fresh_over_an_open_batch(self, paths: ProjectPaths) -> None:

@@ -38,6 +38,8 @@ def export(agent: str, action: str | None, project_root: Path | None = None) -> 
         if not declared:
             raise click.ClickException(f"Workflow '{name}' declares no outputs")
         root = project_root or find_project_root(str(paths.current_dir)) or paths.current_dir
+        from agent_actions.connections.export import written_line
+
         written = write_outputs(
             loaded.storage_backend,
             declared,
@@ -46,4 +48,4 @@ def export(agent: str, action: str | None, project_root: Path | None = None) -> 
             only_action=action,
         )
     for table, count in written.items():
-        click.echo(f"Wrote {count} rows to {table}")
+        click.echo(written_line(table, count))

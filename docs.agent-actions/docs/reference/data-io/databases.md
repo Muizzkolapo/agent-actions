@@ -54,7 +54,7 @@ pip install 'agent-actions[postgres]'
 | `bigquery` | `google-cloud-bigquery` | **`project`**, `dataset`, `location`, `keyfile` |
 | `databricks` | `databricks-sql-connector` | **`server_hostname`**, **`http_path`**, **`access_token`**, `catalog`, `schema` |
 
-A `path` or `keyfile` is relative to the project. `bigquery` without a
+A `path`, `keyfile` or `private_key_file` is relative to the project. `bigquery` without a
 `keyfile` uses the environment's own Google credentials; `redshift` with
 `iam: true` uses the environment's AWS credentials.
 
@@ -98,16 +98,31 @@ defaults:
 
 Every column of a row is a field of `source`, so a prompt reads `{{ source.title }}`.
 
+A database source takes only these keys. A `folder`, `file_type`, `url`, `headers` or
+`query` on it is refused, and so is a `sql`, `connection` or `files` on a source of
+another type, so a forgotten `type: database` is caught rather than the query dropped.
+
 ### The query
 
 The `sql` must read: it has to start with `SELECT`, `WITH`, `VALUES` or `TABLE`, and
 anything else (`DELETE`, `UPDATE`, `DROP`) is refused before it reaches the
-database. SQLite and DuckDB are opened read-only for it, and Postgres and MySQL
-get a read-only session, so a `WITH ... DELETE` cannot write either.
+database. So is a read that writes on the way: a statement that changes data
+inside parentheses (`WITH gone AS (DELETE ...) SELECT ...`), `SELECT ... INTO`,
+a row lock (`FOR UPDATE`, `FOR SHARE`), and `setval(...)` or `nextval(...)`. A
+column can still be named `copy`, `merge` or `update`; only a column named `into`
+must be quoted.
+
+This check catches the common ways a query writes, not every one: a function that
+writes, such as one you defined, is not seen. SQLite and DuckDB are also opened
+read-only for it, and Postgres and MySQL get a read-only session. BigQuery,
+Snowflake, Redshift and Databricks have no read-only session, so connect them with
+a user or role that can only read.
 
 It must be one statement: a `;` before the end is refused, since only the first statement
 is checked and BigQuery, Snowflake, Redshift and Databricks open no read-only session. A `;`
-inside a quoted text or a comment, or at the very end, is accepted.
+inside a quoted text or a comment, or at the very end, is accepted. A backslash
+escapes a quote on MySQL, BigQuery and Databricks (`'it\'s'`) and not on the other
+types, and the `sql` is read the way its connection reads it.
 
 It must return rows, and each column must have a name of its own:
 `SELECT t.id, u.id` is refused, so alias one with `AS`.
@@ -121,7 +136,11 @@ batch and resumes a day later therefore sees the rows it started with.
 Each start action keeps one snapshot. It belongs to the query, the file count
 and the connection's settings (a `${NAME}` setting by the value it reads, a
 credential by its name). Changing any of them reads the query again, and so
-does going back to an earlier query: only the current one is kept.
+does going back to an earlier query: only the current one is kept. Start
+actions with the same query and settings share one read made in the same run,
+so they see the same rows and the database is asked once. A snapshot that an
+earlier run left is not shared: an action that has no snapshot of its own reads
+the database.
 
 To read the query again:
 
@@ -134,7 +153,8 @@ that fails leaves the snapshot there was. `--refresh-input` is refused, before
 anything else happens, while a batch is still open, since the batch answers the
 rows it was sent. So is a change to the query, the file count or the connection's
 settings while the start action's batch is open: put it back until the batch is
-collected, or run with `--fresh --abandon-in-flight`.
+collected, or run with `--fresh --abandon-in-flight`. On a workflow with no
+database source, `--refresh-input` says that nothing is refreshed.
 
 A record's identity is its content, so after a refresh:
 
@@ -144,7 +164,8 @@ A record's identity is its content, so after a refresh:
 
 Dates, timestamps and decimals are stored as text (`2026-11-23`, `10.50`) and
 binary values as base64. A timestamp with a time zone is stored in UTC, so a
-row reads the same whichever zone the machine or the session is in. Cast a column in the query if it has a type that has
+row reads the same whichever zone the machine or the session is in. `NaN` and
+`Infinity` have no JSON form and are stored as `null`. Cast a column in the query if it has a type that has
 no JSON form.
 
 ## Writing results
@@ -192,7 +213,7 @@ more often a misspelling than a column of nulls.
 | Mode | What the table holds afterwards |
 |------|---------------------------------|
 | `append` | What it held, plus each row whose `key` it does not hold yet. Writing twice changes nothing; a source row that changed is added beside the old one. |
-| `replace` | Exactly the rows the store holds now. |
+| `replace` | Exactly the rows the store holds now; left as it was when the action answered none of its records. |
 | `merge` | What it held, with each row sharing a `key` replaced. Writing twice changes nothing. |
 
 Two field names that differ only in case (`summary` and `Summary`, or an answer field `ID`
@@ -200,11 +221,13 @@ beside `carry: [id]`) are refused, since most databases take them as one column.
 
 A key is compared as text, so it matches whatever type its column holds: an id
 stored as `VARCHAR` matches the number `7`, and a Postgres `UUID` column matches
-the `source_guid` text. Keep keys to ids and text; a timestamp or a fraction may
-not read back as the same text.
+the `source_guid` text. Keep keys to ids and text; a timestamp may not read
+back as the same text.
 
-`merge` and `append` refuse a row with no value for its key, before anything is
-written. They also refuse two different records sharing a key, since the table would
+`merge` and `append` refuse a row with no value for its key, and a key holding a
+boolean or a fraction, before anything is written: the database reads those
+back as different text (`1` for `true` or `1.0`), so the row would be added
+again on every write. They also refuse two different records sharing a key, since the table would
 keep one and lose the other: an action that stores several records for one source row
 (an expansion) shares the default key, so carry a field that tells them apart and set
 `key` to it, or use `replace`. A record stored twice alike is written once. `merge` never removes a row. With the default key, a source row that changes
@@ -222,7 +245,12 @@ the same connection stops the run at once. Tables are written when `agac run` or
 every action complete. A [filtered rerun](../cli/run.md#rerun-selected-records)
 (`--rerun ACTION --where`) writes them too: a `merge` or `replace` table then holds the new
 answer of each record that it answered again, and an `append` table keeps the earlier answer.
-A [sandbox run](../../guides/sandbox.md) writes no table. If the write
+A [sandbox run](../../guides/sandbox.md) writes no table, and neither does a run that
+answers a sample (`--record-limit`, `--file-limit`, `AGAC_RECORD_LIMIT` or
+`AGAC_FILE_LIMIT`): it says so, and `agac export` writes the tables once every record
+is answered. A `replace` table is left as it was when its action answered none of the
+records it holds (every one failed or was skipped), so an outage does not empty it; it
+is emptied only when the action holds no records at all. If the write
 fails, the results are still in the store. Write them again, without calling a model, with
 [`agac export`](../cli/export.md):
 

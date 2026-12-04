@@ -39,6 +39,12 @@ def check_environment() -> None:
     _from_environment(FILE_LIMIT_ENV)
 
 
+def limits_from_environment() -> dict[str, int]:
+    """The record and file limits the environment sets for this run, by variable name."""
+    found = {name: _from_environment(name) for name in (RECORD_LIMIT_ENV, FILE_LIMIT_ENV)}
+    return {name: value for name, value in found.items() if value is not None}
+
+
 def _from_environment(name: str) -> int | None:
     """Read the limit *name* asks for, refusing one that cannot limit anything.
 
