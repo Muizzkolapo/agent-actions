@@ -231,3 +231,14 @@ def test_the_python_filters_match_a_record_and_an_action_as_the_writer_stores_th
     assert TraceQuery(record="docs\\a.md", run="all").matches(trace)
     assert TraceQuery(action=" a\\b ", run="all").matches(trace)
     assert not TraceQuery(record="docs\\b.md", run="all").matches(trace)
+
+
+def test_rows_kept_as_history_count_as_one_record():
+    traces = [
+        _t("t1~run_submit", "g1", answer={"a": "first"}),
+        _t("t1~run_collect", "g1", answer={"a": "repaired"}, attempt=1),
+    ]
+
+    (pair,) = compare(traces, [_t("t9", "g1", answer={"a": "repaired"})])
+
+    assert (pair.status, pair.by_position) == ("unchanged", False)

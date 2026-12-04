@@ -74,7 +74,7 @@ agac traces -w my_workflow -A classify_issue --diff previous current
 Each side is one of these:
 
 - `current`: the current traces of the action (see [Which Run](#which-run)).
-- `previous`: the run before the newest run that wrote traces for the action.
+- `previous`: the run before the newest run that wrote traces for the action. A pass that prepared no record of the action, such as a collect pass of `agac run --wait` that wrote only repair attempts, counts with the run it finished, so `--diff previous current` compares two commands, not two passes of one.
 - A run id, a label, or the last characters of a run id.
 - A file that `--save-run` wrote.
 
@@ -221,7 +221,7 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | `--runs lists runs; ...` | `--runs` takes `-A` and `--json` only. |
 | `--diff compares one action with itself: give -A` | `--diff` without `-A`. |
 | `--diff needs two different runs; ...` | The two sides name the same run. |
-| `'previous' is the run before the newest run of '<action>', ...` | The store holds fewer than two runs of the action. Name the runs, or give a saved run file. |
+| `'previous' is the run before the newest run of '<action>', ...` | The store holds fewer than two runs of the action; a collect pass counts with the run it finished. Name the runs, or give a saved run file. |
 | `<side> holds no traces of '<action>': the run did not answer it. ...` | The run did not answer the action, so it has nothing to compare. Answer it again with `agac run --rerun <action>`. Exit code 1. |
 | `<path> is a saved run of schema_version <n>; ...` | The file was saved by another version of agac. |
 | `--save-run saves one run: ...` | `--save-run` with `--run all`. A saved file is one side of a diff, which keeps one answer for each record. |
