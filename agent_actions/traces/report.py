@@ -42,6 +42,10 @@ HIGHER_IS_BETTER = "higher_is_better"
 LOWER_IS_BETTER = "lower_is_better"
 NO_DIRECTION = "none"
 DIRECTIONS = {"answer.empty": LOWER_IS_BETTER, "answer.parse_error": LOWER_IS_BETTER}
+RULES = "rule."
+
+# Writers attach the record's expect: verdict to its answer under this key.
+VERDICT_KEY = "expect"
 
 # Non-inferiority: is a change in the bad direction smaller than the margin?
 NON_INFERIOR = "non-inferior"
@@ -114,6 +118,10 @@ class _Side:
     fields: dict[str, Any]
     # An answer of several objects (one call, several records): its fields are not measured.
     several: bool = False
+    # Each rule's outcome by id ({"passed", "skipped", "definition_hash", ...}), and whether
+    # every error rule passed; empty and None when the answer carries no verdict.
+    rules: dict[str, dict[str, Any]] = field(default_factory=dict)
+    overall_pass: bool | None = None
 
 
 def build_report(
@@ -150,6 +158,7 @@ def build_report(
                 [(left.length, right.length) for left, right in both],
             )
         )
+        metrics.extend(_rule_metrics(both))
         for name in _field_names(both):
             metric, reason = _field_metric(name, both)
             if metric is not None:
@@ -176,7 +185,7 @@ def build_report(
             for metric in metrics
         ]
     metrics = [
-        _judged(replace(metric, direction=DIRECTIONS.get(metric.name, NO_DIRECTION)), margin)
+        _judged(replace(metric, direction=_direction(metric.name)), margin)
         for metric in _corrected(metrics)
     ]
     note = None
@@ -219,14 +228,85 @@ def _side(trace: dict[str, Any] | None) -> _Side:
         value = value[0]
     truncated = isinstance(value, dict) and value.get("__truncated__") is True
     readable = isinstance(value, dict) and not truncated and not unread
+    fields = dict(value) if readable else {}
+    verdict = fields.get(VERDICT_KEY)
+    rules: dict[str, dict[str, Any]] = {}
+    overall_pass = None
+    if isinstance(verdict, dict) and "overall_pass" in verdict:
+        del fields[VERDICT_KEY]
+        overall_pass = bool(verdict["overall_pass"])
+        rules = {
+            str(outcome["id"]): outcome
+            for outcome in verdict.get("outcomes") or []
+            if isinstance(outcome, dict) and "id" in outcome
+        }
     length = trace.get("response_length")
     return _Side(
-        empty=(bool(unread) and not wrote) or answer_state(trace) != ANSWERED,
+        # A verdict is metadata: an answer that holds nothing else is empty.
+        empty=(bool(unread) and not wrote)
+        or answer_state(trace) != ANSWERED
+        or (overall_pass is not None and not fields),
         parse_error=wrote or (text is not None and not decoded),
         length=int(length) if length is not None else len(text or ""),
-        fields=value if readable else {},
+        fields=fields,
         several=isinstance(value, list) and sum(isinstance(i, dict) for i in value) > 1,
+        rules=rules,
+        overall_pass=overall_pass,
     )
+
+
+def _direction(name: str) -> str:
+    if name.startswith(RULES):
+        return HIGHER_IS_BETTER
+    return DIRECTIONS.get(name, NO_DIRECTION)
+
+
+def _rule_metrics(both: list[tuple[_Side, _Side]]) -> list[Metric]:
+    """``rule.all`` (every error rule passed) and one pass rate for each expect: rule.
+
+    A pair counts for a rule when both answers checked it; a rule skipped on either side
+    (it could not be checked) leaves that pair out.
+    """
+    metrics = []
+    verdicts = [(left, right) for left, right in both if left.overall_pass is not None]
+    verdicts = [(left, right) for left, right in verdicts if right.overall_pass is not None]
+    if verdicts:
+        metrics.append(
+            _boolean(
+                f"{RULES}all",
+                "Records that passed every error rule",
+                [(left.overall_pass, right.overall_pass) for left, right in verdicts],
+                bool,
+            )
+        )
+    ids: dict[str, None] = {}
+    for left, right in verdicts:
+        ids.update(dict.fromkeys(left.rules))
+        ids.update(dict.fromkeys(right.rules))
+    for rule in ids:
+        checked = [
+            (left.rules[rule], right.rules[rule])
+            for left, right in verdicts
+            if _checked(left.rules.get(rule)) and _checked(right.rules.get(rule))
+        ]
+        if not checked:
+            continue
+        first = checked[0][0]
+        metric = _boolean(
+            f"{RULES}{rule}",
+            f"Rule {rule} ({first.get('type', '?')}, {first.get('severity', '?')})",
+            [(bool(left["passed"]), bool(right["passed"])) for left, right in checked],
+            bool,
+        )
+        hashes = {outcome.get("definition_hash") for pair in checked for outcome in pair} - {None}
+        if len(hashes) > 1:
+            metric = replace(metric, detail={**metric.detail, "definition_changed": True})
+        metrics.append(metric)
+    return metrics
+
+
+def _checked(outcome: dict[str, Any] | None) -> bool:
+    return outcome is not None and not (outcome.get("skipped") and not outcome.get("passed"))
 
 
 def _empty(side: _Side) -> bool:

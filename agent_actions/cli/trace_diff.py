@@ -223,6 +223,11 @@ def print_stats(report: ComparisonReport) -> None:
     for metric in report.metrics:
         if metric.note:
             click.echo(f"  not tested: {metric.name} ({metric.note})")
+        if metric.detail.get("definition_changed"):
+            click.echo(
+                f"  changed rule: {metric.name}; its definition differs between the runs, so "
+                "the two pass rates check different things"
+            )
         if metric.verdict == INCONCLUSIVE and metric.pairs_to_decide:
             click.echo(
                 f"  inconclusive: {metric.name}; about {metric.pairs_to_decide} pairs would "

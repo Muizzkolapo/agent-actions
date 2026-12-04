@@ -226,3 +226,91 @@ def test_a_margin_gives_no_verdict_to_a_metric_with_no_direction_or_no_rate():
     assert _metric(report, "field.urgent").verdict is None
     assert _metric(report, "answer.length").verdict is None
     assert report.as_dict()["margin"] == 0.05
+
+
+def _verdict(accurate, short=True, skipped=False, rule_hash="h1"):
+    outcomes = [
+        {
+            "id": "accurate",
+            "type": "llm_judge",
+            "severity": "error",
+            "passed": accurate,
+            "skipped": False,
+            "definition_hash": rule_hash,
+        },
+        {
+            "id": "short",
+            "type": "word_count_between",
+            "severity": "warn",
+            "passed": short,
+            "skipped": skipped,
+            "definition_hash": "h2",
+        },
+    ]
+    return {
+        "overall_pass": accurate,
+        "failed": [] if accurate else ["accurate"],
+        "skipped": [],
+        "outcomes": outcomes,
+    }
+
+
+def _judged_runs(count=30, failing_in_b=12, **b_rule):
+    a = [_trace(n, {"answer": f"a{n}", "expect": _verdict(True)}) for n in range(count)]
+    b = [
+        _trace(n, {"answer": f"a{n}", "expect": _verdict(n >= failing_in_b, **b_rule)})
+        for n in range(count)
+    ]
+    return a, b
+
+
+def test_each_rule_of_the_kept_verdict_gets_a_pass_rate():
+    report = _report(*_judged_runs())
+
+    accurate = _metric(report, "rule.accurate")
+    assert (accurate.kind, accurate.direction) == (BOOLEAN, "higher_is_better")
+    assert (accurate.a, accurate.b, accurate.change) == (1.0, 18 / 30, "worse")
+    assert _metric(report, "rule.all").change == "worse"
+    assert _metric(report, "rule.short").change is None
+    assert accurate.description == "Rule accurate (llm_judge, error)"
+
+
+def test_the_verdict_is_not_measured_as_a_field():
+    report = _report(*_judged_runs())
+
+    names = {metric.name for metric in report.metrics} | {s["name"] for s in report.skipped}
+    assert "field.expect" not in names
+    assert "field.answer" in names
+
+
+def test_a_margin_judges_a_rule_pass_rate():
+    a, b = _judged_runs(failing_in_b=12)
+    report = build_report("t", ("a", None), ("b", None), compare(a, b), margin=0.05)
+
+    assert _metric(report, "rule.accurate").verdict == INFERIOR
+
+
+def test_a_rule_skipped_on_one_side_leaves_that_pair_out():
+    a, b = _judged_runs(failing_in_b=0)
+    for trace in b[:5]:
+        trace["response_text"] = json.dumps(
+            {"answer": "x", "expect": _verdict(True, short=False, skipped=True)}
+        )
+
+    assert _metric(_report(a, b), "rule.short").pairs == 25
+
+
+def test_a_rule_whose_definition_changed_is_flagged():
+    a, b = _judged_runs(failing_in_b=0, rule_hash="h9")
+
+    report = _report(a, b)
+
+    assert _metric(report, "rule.accurate").detail == {"definition_changed": True}
+    assert "definition_changed" not in _metric(report, "rule.short").detail
+
+
+def test_an_answer_that_holds_only_its_verdict_is_empty():
+    a, b = _judged_runs(failing_in_b=0)
+    b[0]["response_text"] = json.dumps({"expect": _verdict(False)})
+
+    assert _metric(_report(a, b), "answer.empty").b == 1 / 30

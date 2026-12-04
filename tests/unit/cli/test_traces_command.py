@@ -534,3 +534,30 @@ def test_a_margin_adds_a_verdict_to_each_rate_with_a_direction(project):
     assert "  margin 0.05: a rate may move this far the bad way" in lines
     (empty,) = [line for line in lines if line.lstrip().startswith("answer.empty")]
     assert empty.split()[-2:] == ["worse", "inferior"]
+
+
+def test_a_changed_rule_is_named_under_the_table(project):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    for run_id, rule_hash in (("run_wf_00000001", "h1"), ("run_wf_00000002", "h2")):
+        for n in range(25):
+            outcome = {"id": "short", "passed": True, "definition_hash": rule_hash}
+            verdict = {"overall_pass": True, "outcomes": [outcome]}
+            backend.write_prompt_trace(
+                "judge",
+                f"t{n}-{run_id}",
+                "Score the page.",
+                response_text=json.dumps({"score": n % 4, "expect": verdict}),
+                source_guid=f"g{n}",
+                run_id=run_id,
+            )
+    backend.close()
+
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "  changed rule: rule.short; its definition differs between the runs, so the two "
+        "pass rates check different things"
+    ) in result.stdout.splitlines()
