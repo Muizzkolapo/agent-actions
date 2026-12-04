@@ -313,6 +313,8 @@ def test_a_semicolon_that_ends_the_statement_or_sits_in_a_text_is_accepted(proje
         ("SELECT id FROM topics FOR  NO KEY UPDATE", "'FOR NO KEY UPDATE'"),
         ("SELECT id FROM topics FOR SHARE", "'FOR SHARE'"),
         ("SELECT * FROM (\n  insert INTO topics VALUES (9, 'x') RETURNING *)", "'INSERT'"),
+        ("WITH u AS (UPDATE topics SET topic = 'x' RETURNING id) SELECT * FROM u", "'UPDATE'"),
+        ('WITH u AS (UPDATE "topics" SET topic = 1 RETURNING id) SELECT * FROM u', "'UPDATE'"),
     ],
 )
 def test_a_read_that_writes_on_the_way_is_refused_and_never_runs(project, sql, problem):
@@ -342,6 +344,8 @@ def test_a_write_word_in_a_literal_quote_or_comment_is_not_a_write(project, sql)
         "SELECT id, topic AS copy FROM topics",
         "SELECT id, topic AS merge, topic AS call, topic AS grant FROM topics",
         "SELECT id, topic AS drop_reason, topic AS execute FROM topics",
+        "SELECT id, COUNT(topic) AS copy, MAX(topic) AS merge FROM topics GROUP BY id",
+        "SELECT id, COALESCE((SELECT MAX(id) FROM topics), 0) AS top FROM topics",
         "SELECT id, topic FROM topics WHERE topic <> 'update'",
     ],
 )

@@ -313,10 +313,31 @@ def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
 def test_a_run_answering_a_sample_does_not_write_its_outputs(project):
     output = _agac(project, "run", "--record-limit", "1")
 
-    assert "Outputs not written: this run answered a sample (--record-limit)" in output, output
+    assert "Outputs not written:" in output and "answered a sample" in output, output
     assert f"agac export -w {WORKFLOW}" in output, output
     tables = {name for (name,) in _sql(project, "SELECT name FROM sqlite_master")}
     assert "published" not in tables and "flagged" not in tables
+
+    # A plain run sees the limit changed, answers every record again, and writes them.
+    again = _agac(project, "run")
+
+    assert "Outputs not written" not in again, again
+    assert "Wrote 2 rows to published" in again, again
+
+
+def test_a_limit_that_cut_nothing_still_writes_the_outputs(project):
+    output = _agac(project, "run", "--record-limit", "1000")
+
+    assert "Outputs not written" not in output, output
+    assert "rows to published" in output, output
+
+
+def test_a_run_started_in_a_subfolder_checks_its_outputs_against_the_project(project):
+    result = run_agac(project / "agent_workflow", "run", "-a", WORKFLOW)
+    output = " ".join((result.stdout + result.stderr).split())
+
+    assert result.returncode == 0, output[-3000:]
+    assert "rows to published" in output, output[-3000:]
 
 
 def test_refresh_input_says_so_when_the_workflow_reads_no_database(tmp_path: Path):

@@ -285,14 +285,43 @@ def test_a_key_holding_a_boolean_or_a_fraction_is_refused_before_anything_is_wri
     assert list(connector.read("SELECT name FROM sqlite_master WHERE name = 'grades'")) == []
 
 
-@pytest.mark.parametrize("state", ["failed", "guard_skipped"])
-def test_a_replace_keeps_its_table_when_every_record_went_unanswered(connector, state):
+@pytest.mark.parametrize("states", [("failed", "failed"), ("failed", "guard_skipped")])
+def test_a_replace_keeps_its_table_when_a_record_failed_and_none_was_answered(connector, states):
     write_output(_Stored([_record("g1", {"score": 4})]), _output(), connector)
 
-    unanswered = _Stored([_record("g1", None, state=state), _record("g2", None, state=state)])
+    unanswered = _Stored([_record(f"g{n}", None, state=s) for n, s in enumerate(states)])
     assert write_output(unanswered, _output(mode=WriteMode.REPLACE), connector) is None
 
     assert _held(connector) == [{"source_guid": "g1", "score": 4}]
+
+
+def test_a_replace_empties_its_table_when_the_guard_filtered_every_record(connector):
+    write_output(_Stored([_record("g1", {"score": 4})]), _output(), connector)
+
+    filtered = _Stored([_record("g1", None, state="guard_skipped")])
+    assert write_output(filtered, _output(mode=WriteMode.REPLACE), connector) == 0
+
+    assert _held(connector) == []
+
+
+def test_a_kept_table_is_not_logged_as_rows_written(tmp_path, monkeypatch, caplog):
+    caplog.set_level("INFO")
+    from agent_actions.connections import export
+
+    monkeypatch.setattr(export, "write_output", lambda backend, output, connector: None)
+    (tmp_path / "agent_actions.yml").write_text(
+        "connections:\n  warehouse:\n    type: sqlite\n    path: warehouse.db\n"
+    )
+
+    written = write_outputs(
+        _Stored([]),
+        [{"action": "grade", "connection": "warehouse", "table": "grades"}],
+        tmp_path,
+        actions=["grade"],
+    )
+
+    assert written == {"grades": None}
+    assert "Wrote None rows" not in caplog.text
 
 
 def test_a_boolean_key_that_repeats_is_refused_for_its_type_not_as_a_shared_key(connector):

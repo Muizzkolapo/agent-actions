@@ -139,10 +139,12 @@ class AgentWorkflow:
         if not declared or sandbox.is_active():
             return
         from agent_actions.connections.export import check_outputs
+        from agent_actions.utils.project_root import find_project_root
 
-        check_outputs(
-            declared, self.config.resolve_project_root(), actions=list(self.execution_order)
-        )
+        # Walked up as the run's own output paths do: agac may start in a subfolder.
+        root = self.config.resolve_project_root()
+        root = find_project_root(str(root)) or root
+        check_outputs(declared, root, actions=list(self.execution_order))
 
     def _validate_guard_conditions(self) -> list[str]:
         return validate_guard_conditions(self.action_configs)
