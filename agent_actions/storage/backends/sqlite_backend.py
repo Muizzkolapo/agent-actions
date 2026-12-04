@@ -37,6 +37,7 @@ from agent_actions.storage.backends.sqlite.metadata import SQLiteMetadataMixin
 from agent_actions.storage.backends.sqlite.prompt_traces import SQLitePromptTraceMixin
 from agent_actions.storage.backends.sqlite.source_data import SQLiteSourceDataMixin
 from agent_actions.storage.backends.sqlite.target_data import SQLiteTargetDataMixin
+from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
 from agent_actions.utils import deep_json  # noqa: F401
 
 # The F401 names above are kept importable from this module, where they lived before
@@ -280,6 +281,10 @@ class SQLiteBackend(
         except ValueError:
             # Refused on write too, so it is listed under no name at all.
             return relative_path
+
+    def trace_store(self) -> "SQLiteTraceStore":
+        """This store's prompt traces behind the ``traces.TraceStore`` port."""
+        return SQLiteTraceStore(self)
 
     @property
     def backend_type(self) -> str:

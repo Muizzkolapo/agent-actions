@@ -123,8 +123,8 @@
 | `PreviewCommand` | Class | Implementation of the preview command. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `execute` | Method | Execute the preview command. | - |
 | `preview` | Function | Preview data stored in the SQLite storage backend. | - |
-| `traces.py` | Module | `agac traces`: prints an action's prompt traces (prompt, context, response) as plain text or JSON, through a read-only store; the store keeps that text compressed. | `cli`, `storage` |
-| `traces` | Function | Print the prompt traces of an action. | - |
+| `traces.py` | Module | `agac traces`: prints prompt traces (prompt, context, response) as plain text, one line each (`--list`, with a count of empty and unanswered calls) or JSON, through a read-only store; the store keeps that text compressed. Filters (`-A`, `--record` by id or source_guid, `--vendor`, `--model`, `--run-mode`, `--run` all or one run, answer and prompt length bounds, `--grep`/`--grep-in`, `--empty`, `--unanswered`) become a `traces.TraceQuery` read through `SQLiteBackend.trace_store()`. `-A` is optional when another filter is given. `--count` prints the number of matches. No match exits 0 (message on stderr, `[]` with `--json`); a store that cannot be read exits 1; a contradiction, a blank value or an unknown run exits 2. | `cli`, `storage`, `traces` |
+| `traces` | Function | Print the prompt traces a query selects. | - |
 | `mcp.py` | Module | `agac mcp`: finds the project root (`--project` or the current directory) and serves it over MCP on standard input and output. `--allow-real-runs` permits real runs, retries and exports; `--timeout` bounds one tool call. Prints its one notice on standard error. | `tooling.mcp`, `utils.project_root` |
 | `records.py` | Module | `agac records`: prints an action's stored records as JSON through a read-only store (each with `_action` and `_file`; `--source-guid`, `--file`, `--field` narrow them), or with `--snapshots` the input each failed or exhausted record was processed with; the store keeps these payloads compressed. | `cli`, `storage` |
 | `records` | Function | Print the records an action stored. | - |
@@ -198,6 +198,7 @@
 | `models` | outbound | Uses ActionSchema for inspect and schema display |
 | `errors` | outbound | Catches and formats AgentActionsError for CLI output |
 | `storage` | outbound | Reads the SQLite backend for the preview, traces, records, dispositions and expect report commands; `retry --filter` writes dispositions and target rows through it |
+| `traces` | outbound | `agac traces` builds a `TraceQuery` and reads through `read_traces` |
 | `llm` | outbound | Invokes Cleaner for clean command and batch CLI |
 | `tooling` | outbound | Generates docs and tracks run results |
 | `connections` | outbound | `run` writes the declared `outputs:` tables when a run ends and `export` writes them again, through `connections.export.write_outputs`; `retry` writes them after a repair |

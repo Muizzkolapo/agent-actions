@@ -7,6 +7,8 @@ from typing import Any
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.storage.backends.sqlite.codec import SQLitePayloadCodecMixin
 from agent_actions.storage.backends.sqlite.common import logger
+from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
+from agent_actions.traces.query import TraceQuery
 
 
 class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
@@ -232,23 +234,17 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         action_name: str,
         record_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Retrieve prompt traces for an action, optionally filtered by record."""
+        """Retrieve prompt traces for an action, optionally filtered by record id."""
         action_name = self._validate_identifier(action_name, "action_name")
-
-        query = f"SELECT {self._TRACE_SELECT_LIST} FROM prompt_trace WHERE action_name = ?"  # nosec B608  # the fixed _TRACE_SELECT_LIST
-        params: list[Any] = [action_name]
-
         if record_id is not None:
             record_id = self._validate_identifier(record_id, "record_id")
-            query += " AND record_id = ?"
-            params.append(record_id)
-
-        query += " ORDER BY id"
-
-        with self._lock:
-            cursor = self.connection.cursor()
-            cursor.execute(query, params)
-            return [self._decompress_trace_row(row) for row in cursor.fetchall()]
+        query = TraceQuery(action=action_name, record=record_id)
+        # The store also matches a source_guid; this reader keeps to the record id.
+        return [
+            trace
+            for trace in SQLiteTraceStore(self).traces(query)
+            if record_id is None or trace["record_id"] == record_id
+        ]
 
     def get_prompt_trace_summary(
         self,

@@ -154,8 +154,8 @@ def test_records_and_preview_given_no_workflow_name_every_way_to_give_one(projec
     assert "Error: Missing option '-w' / '--workflow' / '-a'." in result.stderr
 
 
-def test_traces_given_no_action_names_the_option_it_lacks(project):
+def test_traces_given_no_action_or_filter_names_the_option_it_lacks(project):
     result = run_agac(project, "traces", "-w", WORKFLOW)
 
     assert result.returncode == 2
-    assert "Error: Missing option '-A' / '--action'." in result.stderr
+    assert "Error: Give -A/--action, or a filter such as --vendor or --empty" in result.stderr
