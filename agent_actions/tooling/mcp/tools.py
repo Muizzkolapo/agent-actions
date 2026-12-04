@@ -217,6 +217,8 @@ def _fitted_diff(output: str) -> str:
         report = json.loads(output)
     except ValueError:
         return output
+    if isinstance(report, dict) and isinstance(report.get("metrics"), list):
+        return _fitted_stats(report, output)
     pairs = report.get("pairs") if isinstance(report, dict) else None
     if not isinstance(pairs, list):
         return output
@@ -227,6 +229,22 @@ def _fitted_diff(output: str) -> str:
         f"{len(pairs)} pairs in all; the first {len(kept)} are shown. Set 'stat' for the "
         "summary alone, or narrow with 'record', 'vendor', 'model' or 'grep'.\n"
         + json.dumps({**report, "pairs": kept}, indent=1, ensure_ascii=False)
+    )
+
+
+def _fitted_stats(report: dict[str, Any], output: str) -> str:
+    """A metric table that fits a reply: the details go first, then the lowest rows."""
+    metrics = [
+        {key: value for key, value in metric.items() if key != "detail"}
+        for metric in report["metrics"]
+    ]
+    kept = metrics
+    while kept and len(json.dumps({**report, "metrics": kept}, indent=1)) > MAX_OUTPUT_CHARS - 400:
+        kept = kept[: len(kept) * 3 // 4]
+    return (
+        f"{len(metrics)} metrics in all, ranked; the first {len(kept)} are shown, without "
+        "their details. Run agac traces --stats --json on the shell for the whole report.\n"
+        + json.dumps({**report, "metrics": kept}, indent=1, ensure_ascii=False)
     )
 
 
@@ -538,6 +556,11 @@ TOOLS: tuple[Tool, ...] = (
                 "'current' or 'previous'. The filters narrow the pairs",
             },
             "stat": {**BOOLEAN, "description": "With 'diff': only the summary"},
+            "stats": {
+                **BOOLEAN,
+                "description": "With 'diff': the metric table instead, each metric with a "
+                "paired test of whether it moved by more than chance",
+            },
             "all": {**BOOLEAN, "description": "With 'diff': the unchanged pairs too"},
             "diff_context": {
                 **BOOLEAN,
@@ -574,6 +597,7 @@ TOOLS: tuple[Tool, ...] = (
             *_switch("runs", args.get("runs")),
             *(["--diff", *args["diff"]] if args.get("diff") else []),
             *_switch("stat", args.get("stat")),
+            *_switch("stats", args.get("stats")),
             *_switch("all", args.get("all")),
             *_switch("diff-context", args.get("diff_context")),
             "--json",

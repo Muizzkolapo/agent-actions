@@ -11,6 +11,7 @@ import click
 
 from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, compare, summarize
 from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
+from agent_actions.traces.report import BOOLEAN, LABEL, ComparisonReport, Metric
 from agent_actions.traces.saved_run import SavedRunError, load_run
 from agent_actions.traces.store import RunInfo, TraceStore, read_traces, resolve_run
 
@@ -183,6 +184,36 @@ def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) 
     return json.dumps(document, indent=2, ensure_ascii=False, default=str)
 
 
+def print_stats(report: ComparisonReport) -> None:
+    """Print the metric table; * marks a change unlikely to be chance."""
+    click.echo(f"--- A: {_name(report.a)}")
+    click.echo(f"+++ B: {_name(report.b)}")
+    click.echo(
+        f"  {report.pairs} pairs; p-values corrected ({report.correction}); "
+        f"* = significant at {report.alpha}"
+    )
+    if report.note:
+        click.echo(f"  {report.note}")
+    if report.metrics:
+        header = ("metric", "kind", "pairs", "changed", "A", "B", "effect", "95% interval")
+        rows: list[tuple[str, ...]] = [(*header, "p", "corrected", "")]
+        rows += [_stats_row(metric) for metric in report.metrics]
+        widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+        right = {2, 3, 4, 5, 6, 8, 9}
+        click.echo()
+        for row in rows:
+            cells = [
+                cell.rjust(width) if i in right else cell.ljust(width)
+                for i, (cell, width) in enumerate(zip(row, widths, strict=True))
+            ]
+            click.echo(("  " + "  ".join(cells)).rstrip())
+    for metric in report.metrics:
+        if metric.note:
+            click.echo(f"  not tested: {metric.name} ({metric.note})")
+    for item in report.skipped:
+        click.echo(f"  not measured: {item['name']} ({item['reason']})")
+
+
 def changed(pairs: list[Pair]) -> bool:
     return any(pair.status in (CHANGED, ONLY_A, ONLY_B) for pair in pairs)
 
@@ -228,3 +259,42 @@ def _field_line(change: Any) -> str:
     if change.lines:
         return f"  {change.path}: changed"
     return f"  {change.path}: {_value(change.old)} -> {_value(change.new)}"
+
+
+def _name(side: dict[str, str | None]) -> str:
+    name = side.get("name") or "-"
+    return f"{name} ({side['label']})" if side.get("label") else name
+
+
+def _stats_row(metric: Metric) -> tuple[str, ...]:
+    def value(number: Any) -> str:
+        if metric.kind == LABEL:
+            text = str(number)
+            return text if len(text) <= 16 else text[:15] + "..."
+        if metric.kind == BOOLEAN:
+            return f"{number * 100:.1f}%"
+        return f"{number:.4g}"
+
+    def change(number: float) -> str:
+        if metric.kind == BOOLEAN:
+            return f"{number * 100:+.1f} pts"
+        if metric.kind == LABEL:
+            return f"{number:.2f}"
+        return f"{number:+.4g}"
+
+    interval = "-"
+    if metric.interval is not None:
+        interval = f"[{change(metric.interval[0])}, {change(metric.interval[1])}]"
+    return (
+        metric.name,
+        metric.kind,
+        str(metric.pairs),
+        f"{metric.changed * 100:.0f}%",
+        value(metric.a),
+        value(metric.b),
+        change(metric.effect),
+        interval,
+        "-" if metric.p is None else f"{metric.p:.3g}",
+        "-" if metric.p_corrected is None else f"{metric.p_corrected:.3g}",
+        "*" if metric.significant else "",
+    )

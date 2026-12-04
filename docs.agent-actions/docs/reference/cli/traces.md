@@ -39,6 +39,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--runs` | List the runs that wrote traces, newest first: the run id, its label, the number of traces and the time of the first one. `-A` narrows the list to one action. Takes `--json`. |
 | `--diff A B` | Compare two runs of the action that `-A` names. See [Compare Two Runs](#compare-two-runs). |
 | `--stat` | With `--diff`: print only the summary. |
+| `--stats` | With `--diff`: test whether each metric moved by more than chance, and print the metric table. See [Is the Change Real?](#is-the-change-real). |
 | `--all` | With `--diff`: print the unchanged pairs too. |
 | `--diff-context` | With `--diff`: compare the context of each prompt too. |
 | `--exit-code` | With `--diff`: exit 1 when a pair changed, as `git diff --exit-code` does. |
@@ -120,6 +121,53 @@ agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current
 The file is versioned JSON (`schema_version`), read as gzip by its first bytes whatever its name. A file of another version is refused, with its version named.
 
 `--diff` exits 0 when it ran, whether or not a pair changed. `--exit-code` makes a change exit 1, and a diff that could not run (a side with no traces, a store that cannot be read) exit 2, so a CI step can tell them apart. Use it for a step that must not change, such as a tool action. A model rarely gives the same answer twice, so a gate on a model's answers needs a statistic, not `--exit-code`.
+
+## Is the Change Real?
+
+`--diff` shows what changed, record by record. `--stats` answers the next question: across all the records, did the change move a field or the answer by more than chance?
+
+```bash
+agac traces -w my_workflow -A classify_issue --diff baseline current --stats
+```
+
+```text
+--- A: run_my_workflow_1a2b3c4d (baseline)
++++ B: current
+  60 pairs; p-values corrected (benjamini-hochberg); * = significant at 0.05
+
+  metric              kind     pairs  changed      A      B     effect  95% interval                   p  corrected
+  answer.length       number      60     100%  227.2  271.7     +44.45  [+26.57, +62]             0.0001    0.00035  *
+  field.urgent        boolean     60      38%  10.0%  38.3%  +28.3 pts  [+15.0 pts, +41.7 pts]  0.000488    0.00114  *
+  field.severity      label       60      63%   high   high       0.15  -                          0.222      0.389
+  answer.empty        boolean     60       0%   0.0%   0.0%   +0.0 pts  [+0.0 pts, +0.0 pts]           1          1
+  not measured: field.tags (holds lists or objects, which have no automatic metric)
+```
+
+Each metric gets one value for each pair of records, from the pairs that `--diff` makes. The metrics are:
+
+| Metric | Kind | Effect | Test |
+|--------|------|--------|------|
+| `answer.empty` | boolean | change in the rate of answers with no words, no response, or no text from the provider | exact McNemar test on the pairs that flipped |
+| `answer.parse_error` | boolean | change in the rate of answers that the model wrote but agac could not read as JSON | exact McNemar test |
+| `answer.length` | number | mean change in the stored length | paired sign-flip permutation test |
+| `field.<name>`, true or false | boolean | change in the rate of true | exact McNemar test |
+| `field.<name>`, a number | number | mean change, B minus A; a NaN, infinite or too large value leaves its pair out, and a field whose values overflow when compared is not measured | paired sign-flip permutation test |
+| `field.<name>`, at most 10 distinct short values | label | distance between the shares of each value, 0 to 1; no interval | paired permutation test |
+| `field.<name>`, other text | text | mean change in length; `--json` adds the median similarity | paired sign-flip permutation test |
+
+A field that holds lists or objects, or values of more than one type, is listed as not measured, and so are the fields of an answer that is a list of several objects.
+
+How to read the table:
+
+- `changed` is the share of pairs whose value differs. `A` and `B` are the rate, the mean, or the most common value in each run.
+- The effect and its 95% interval come first. A significant but tiny change is shown as tiny. A label has no interval: its distance is never below 0, so an interval would leave out 0 even for a chance change. Read its p-value.
+- One table tests many metrics, so the p-values are corrected (Benjamini-Hochberg). A metric is marked `*` only when its corrected p-value is below 0.05. The tested metrics are ranked by it.
+- Under 20 pairs, the table shows the effects with no interval and no test, and says that the sample is too small. A field with a value on both sides in fewer than 20 pairs is not tested either, and a `not tested` line under the table says so.
+- The tests use 10,000 seeded resamples, so the same two runs always give the same numbers. Each metric has its own seed: a new metric leaves the raw p-value and the interval of the others as they were, but the corrected p-values depend on how many metrics there are.
+
+A test says that a change is unlikely to be chance. It does not say that the change is better: your `expect:` rules and a person decide that. A sandbox run answers at random, so its statistics test the connections, not the prompt.
+
+`--stats --json` prints the report as versioned JSON (`schema_version`), for a script. `--stats` takes the filters, which keep the pairs whose record matches on either side, and no `--stat`, `--all`, `--diff-context` or `--exit-code`.
 
 ## Exit Codes
 
