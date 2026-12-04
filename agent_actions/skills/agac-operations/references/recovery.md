@@ -60,7 +60,7 @@ Do not run the expensive action again. Add a tool action that rebuilds the field
 
 ## 3 Before you run again
 
-1. Find the cause on a few records first: `agac records -w <workflow> -A <action>` and `agac traces -w <workflow> -A <action>`.
+1. Find the cause on a few records first. `agac traces -w <workflow> -A <action> --empty --list` lists the empty answers, and `--unanswered --list` lists the calls that got no response. Read one of those records in full with `agac traces -w <workflow> -A <action> --record <record_id>`, and its output with `agac records -w <workflow> -A <action>`.
 2. Fix the cause in the config or the tool, not only the symptom.
 3. Check the wiring of the fix offline: `agac run -w <workflow> -u tools --sandbox --rerun <action>`. It calls no model (section 5).
 4. Run the fix on a small sample (`record_limit: N` on the first action, or a small staging file in a test project).
