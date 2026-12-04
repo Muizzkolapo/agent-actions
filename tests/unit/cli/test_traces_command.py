@@ -375,3 +375,33 @@ def test_with_exit_code_a_diff_that_cannot_run_exits_2(two_runs):
 
     assert result.exit_code == 2
     assert "The diff could not run" in result.output
+
+
+def test_previous_joins_a_collect_pass_to_the_run_it_finished(project):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+
+    def write(record_id, run_id, answer, attempt=0):
+        backend.write_prompt_trace(
+            "judge",
+            record_id,
+            f"Judge it. ({run_id})",
+            response_text=json.dumps({"v": answer}),
+            source_guid="g1",
+            run_id=run_id,
+            attempt=attempt,
+        )
+
+    write("t1", "run_wf_00000001", None)  # run 1 submits a batch
+    write("t1", "run_wf_00000002", "first", attempt=1)  # its collect pass repairs it
+    write("t2", "run_wf_00000003", "second")  # run 2 answers again
+    write("t2", "run_wf_00000004", "second", attempt=1)  # and its collect pass
+    backend.close()
+
+    report = json.loads(_traces("-A", "judge", "--diff", "previous", "current", "--json").stdout)
+
+    assert report["a"]["name"] == "run_wf_00000001"
+    (pair,) = report["pairs"]
+    assert (pair["a"]["run_id"], pair["b"]["run_id"]) == ("run_wf_00000002", "run_wf_00000004")
+    assert [(f["old"], f["new"]) for f in pair["answer_fields"]] == [("first", "second")]

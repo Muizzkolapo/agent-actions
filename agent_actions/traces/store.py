@@ -23,6 +23,8 @@ class RunInfo:
     first_at: str | None = None
     last_at: str | None = None
     label: str | None = None
+    # Traces at attempt 0: a run with none only finished another run's work (a collect pass).
+    prepared: int | None = None
 
     def name(self) -> str:
         """The run id, with its label when it has one."""

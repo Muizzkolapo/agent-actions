@@ -48,13 +48,15 @@ class SQLiteTraceStore:
             where += " AND action_name = ?"
             params.append(as_written(action))
         sql = (
-            "SELECT run_id, COUNT(*), MIN(created_at), MAX(created_at) "  # nosec B608
-            f"FROM prompt_trace {where} GROUP BY run_id ORDER BY MAX(id) DESC"
+            "SELECT run_id, COUNT(*), MIN(created_at), MAX(created_at), "  # nosec B608
+            f"SUM(attempt = 0) FROM prompt_trace {where} GROUP BY run_id ORDER BY MAX(id) DESC"
         )
         with self._backend._lock:
             rows = self._backend.connection.execute(sql, params).fetchall()
         labels = self._backend.run_labels()
-        return [RunInfo(row[0], row[1], row[2], row[3], labels.get(row[0])) for row in rows]
+        return [
+            RunInfo(row[0], row[1], row[2], row[3], labels.get(row[0]), row[4]) for row in rows
+        ]
 
     def traces(self, query: TraceQuery) -> Iterator[dict[str, Any]]:
         clauses, params = self._filters(query)

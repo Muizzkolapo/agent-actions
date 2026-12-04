@@ -12,7 +12,7 @@ import click
 from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, compare, summarize
 from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
 from agent_actions.traces.saved_run import SavedRunError, load_run
-from agent_actions.traces.store import TraceStore, read_traces, resolve_run
+from agent_actions.traces.store import RunInfo, TraceStore, read_traces, resolve_run
 
 
 @dataclass(frozen=True)
@@ -43,12 +43,19 @@ def read_side(store: TraceStore, action: str, spec: str) -> Side:
         return Side(CURRENT_RUN, None, list(read_traces(store, query)))
     runs = store.runs(action)
     if spec == PREVIOUS_RUN:
-        if len(runs) < 2:
+        group = _previous_runs(runs)
+        if not group:
+            prepared = sum(1 for run in runs if run.prepared != 0)
             raise click.UsageError(
                 f"'previous' is the run before the newest run of '{action}', and the store "
-                f"holds {len(runs)} run(s) of it. Name the runs, or give a saved run file"
+                f"holds {prepared} run(s) of it. Name the runs, or give a saved run file"
             )
-        info = runs[1]
+        traces = [
+            trace
+            for run in reversed(group)
+            for trace in read_traces(store, replace(query, run=run.run_id))
+        ]
+        return Side(group[-1].run_id, group[-1].label, traces)
     else:
         resolved = resolve_run(store, spec)
         if resolved.note:
@@ -58,6 +65,18 @@ def read_side(store: TraceStore, action: str, spec: str) -> Side:
             return Side(spec, spec, list(read_traces(store, replace(query, run=spec))))
         info = next(run for run in store.runs(None) if run.run_id == resolved.run_id)
     return Side(info.run_id, info.label, list(read_traces(store, replace(query, run=info.run_id))))
+
+
+def _previous_runs(runs: list[RunInfo]) -> list[RunInfo]:
+    """The runs of the run before the newest, newest first; empty when there is none.
+
+    A run that prepared no record of the action (no attempt 0, as a --wait collect pass
+    that wrote only repair rounds) finished the run before it, so it joins that run.
+    """
+    starts = [index for index, run in enumerate(runs) if run.prepared != 0]
+    if len(starts) < 2:
+        return []
+    return runs[starts[0] + 1 : starts[1] + 1]
 
 
 def narrow(pairs: list[Pair], query: TraceQuery) -> list[Pair]:

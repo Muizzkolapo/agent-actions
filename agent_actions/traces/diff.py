@@ -86,7 +86,8 @@ def last_attempts(traces: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     newest: dict[str, dict[str, Any]] = {}
     for trace in traces:
-        record = str(trace.get("record_id"))
+        # A row kept as history is renamed <record_id>~<run_id>; it is the same record.
+        record = str(trace.get("record_id")).split("~", 1)[0]
         held = newest.get(record)
         if held is None or (trace.get("attempt") or 0) >= (held.get("attempt") or 0):
             newest[record] = trace
