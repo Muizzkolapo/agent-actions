@@ -43,7 +43,7 @@ The assistant loads this skill when a request is about:
 
 **Scale limits.** The context window, memory, disk and rate limits, and how to split an input that is too large.
 
-**Reading what happened.** Which command answers each question about a run, among them the trace filters that find empty answers, calls with no response, and answers that hold a phrase.
+**Reading what happened.** Which command answers each question about a run, among them the trace filters that find empty answers, calls with no response, and answers that hold a phrase, and how to read an earlier run by its label.
 
 **The MCP server.** Which MCP tool replaces each command, and how the server differs from the shell.
 
