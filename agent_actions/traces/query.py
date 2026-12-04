@@ -46,6 +46,11 @@ def _decoded(text: str) -> Any:
         return text
 
 
+def as_written(identifier: str) -> str:
+    """An action name or record id as ``write_prompt_trace`` stores it."""
+    return identifier.strip().replace("\\", "/")
+
+
 def searchable_text(text: str | None) -> str:
     """The words a reader sees in a stored field: JSON is decoded, its keys dropped."""
     if not text:
@@ -147,11 +152,14 @@ class TraceQuery:
             text = str(value or "")
             return text.lower() == given.strip().lower() if any_case else text == given.strip()
 
+        # An action name and a record id as the writer stores them, as the store matches.
+        action = None if self.action is None else as_written(self.action)
         if not (
-            same(self.action, trace.get("action_name"))
+            same(action, trace.get("action_name"))
             and (
                 self.record is None
-                or self.record.strip() in (trace.get("record_id"), trace.get("source_guid"))
+                or as_written(self.record) == trace.get("record_id")
+                or self.record.strip() == trace.get("source_guid")
             )
             and same(self.vendor, trace.get("model_vendor"), any_case=True)
             and same(self.model, trace.get("model_name"), any_case=True)

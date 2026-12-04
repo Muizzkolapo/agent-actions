@@ -67,6 +67,7 @@ class Summary:
     pairs: int
     prompt_changed: int
     answer_changed: int
+    model_changed: int
     unchanged: int
     only_a: int
     only_b: int
@@ -120,6 +121,7 @@ def summarize(pairs: list[Pair]) -> Summary:
         pairs=len(both),
         prompt_changed=sum(pair.prompt_changed for pair in both),
         answer_changed=sum(pair.answer_changed for pair in both),
+        model_changed=sum(pair.model_changed for pair in both),
         unchanged=sum(pair.status == UNCHANGED for pair in both),
         only_a=sum(pair.status == ONLY_A for pair in pairs),
         only_b=sum(pair.status == ONLY_B for pair in pairs),
@@ -231,8 +233,8 @@ def _field_changes(old: dict[str, Any], new: dict[str, Any], prefix: str) -> lis
                 lines = difflib.unified_diff(
                     before.splitlines(), after.splitlines(), n=_CONTEXT_LINES, lineterm=""
                 )
-                # The two header lines name no file here; the hunks are the diff.
-                body = tuple(line for line in lines if not line.startswith(("---", "+++")))
+                # The first two lines are the header; a content line can start with --- too.
+                body = tuple(lines)[2:]
                 changes.append(FieldChange(path, "changed", before, after, body))
             else:
                 changes.append(FieldChange(path, "changed", before, after))

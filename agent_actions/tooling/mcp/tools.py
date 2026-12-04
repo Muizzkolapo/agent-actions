@@ -202,9 +202,32 @@ def _newest_traces(output: str, args: dict[str, Any]) -> str:
 
     A diff (one object) and the run list (newest first) are left whole.
     """
-    if args.get("diff") or args.get("runs"):
+    if args.get("runs"):
         return output
+    if args.get("diff"):
+        return _fitted_diff(output)
     return _some_records(output, args, newest=True, narrow=_TRACE_NARROWING)
+
+
+def _fitted_diff(output: str) -> str:
+    """A diff that fits a reply: whole pairs are left out, so the JSON stays valid."""
+    if len(output) <= MAX_OUTPUT_CHARS:
+        return output
+    try:
+        report = json.loads(output)
+    except ValueError:
+        return output
+    pairs = report.get("pairs") if isinstance(report, dict) else None
+    if not isinstance(pairs, list):
+        return output
+    kept = list(pairs)
+    while kept and len(json.dumps({**report, "pairs": kept}, indent=1)) > MAX_OUTPUT_CHARS - 400:
+        kept = kept[: len(kept) * 3 // 4]
+    return (
+        f"{len(pairs)} pairs in all; the first {len(kept)} are shown. Set 'stat' for the "
+        "summary alone, or narrow with 'record', 'vendor', 'model' or 'grep'.\n"
+        + json.dumps({**report, "pairs": kept}, indent=1, ensure_ascii=False)
+    )
 
 
 _RECORD_NARROWING = "'action', 'source_guid', 'record' or 'field'"
@@ -718,6 +741,13 @@ def refuse_a_file_outside_the_project(tool: Tool, args: dict[str, Any], context:
             )
     if args.get("user_code") is not None and _inside(root, args["user_code"]) is None:
         raise ToolRefused(f"{tool.name}: 'user_code' must be a folder of the project")
+    for side in args.get("diff") or []:
+        # agac reads a side that names a file as a saved run; a path could reach any file.
+        if "/" in side or "\\" in side or side.startswith(("~", ".")) or (root / side).exists():
+            raise ToolRefused(
+                f"{tool.name}: each 'diff' side is a run id, a label, 'current' or "
+                "'previous', not a file"
+            )
 
 
 def _inside(root: Path, value: str) -> Path | None:

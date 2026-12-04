@@ -87,7 +87,8 @@ def print_text(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: boo
     click.echo(f"+++ B: {b.title()}")
     click.echo(
         f"  {summary.pairs} pairs: {summary.prompt_changed} prompt changed, "
-        f"{summary.answer_changed} answer changed, {summary.unchanged} unchanged, "
+        f"{summary.answer_changed} answer changed, {summary.model_changed} model changed, "
+        f"{summary.unchanged} unchanged, "
         f"{summary.only_a} only in A, {summary.only_b} only in B"
     )
     if summary.models_a == summary.models_b:
@@ -123,7 +124,10 @@ def print_text(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: boo
                 click.echo(line)
 
 
-def as_json(a: Side, b: Side, pairs: list[Pair]) -> str:
+def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) -> str:
+    """The diff as one JSON object: the pairs that changed (all with ``show_all``), or
+    only the summary with ``stat``."""
+
     def side(trace: dict[str, Any] | None) -> dict[str, Any] | None:
         if trace is None:
             return None
@@ -133,27 +137,30 @@ def as_json(a: Side, b: Side, pairs: list[Pair]) -> str:
             "model": _model(trace),
         }
 
-    document = {
+    document: dict[str, Any] = {
         "a": {"name": a.name, "label": a.label},
         "b": {"name": b.name, "label": b.label},
         "summary": asdict(summarize(pairs)),
-        "pairs": [
-            {
-                "source": pair.source,
-                "status": pair.status,
-                "by_position": pair.by_position,
-                "a": side(pair.a),
-                "b": side(pair.b),
-                "prompt_changed": pair.prompt_changed,
-                "answer_changed": pair.answer_changed,
-                "prompt_diff": list(pair.prompt),
-                "context_diff": list(pair.context),
-                "answer_diff": list(pair.answer),
-                "answer_fields": [asdict(change) for change in pair.fields],
-            }
-            for pair in pairs
-        ],
     }
+    if stat:
+        return json.dumps(document, indent=2, ensure_ascii=False, default=str)
+    document["pairs"] = [
+        {
+            "source": pair.source,
+            "status": pair.status,
+            "by_position": pair.by_position,
+            "a": side(pair.a),
+            "b": side(pair.b),
+            "prompt_changed": pair.prompt_changed,
+            "answer_changed": pair.answer_changed,
+            "prompt_diff": list(pair.prompt),
+            "context_diff": list(pair.context),
+            "answer_diff": list(pair.answer),
+            "answer_fields": [asdict(change) for change in pair.fields],
+        }
+        for pair in pairs
+        if show_all or pair.status != UNCHANGED
+    ]
     return json.dumps(document, indent=2, ensure_ascii=False, default=str)
 
 

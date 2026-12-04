@@ -42,7 +42,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--all` | With `--diff`: print the unchanged pairs too. |
 | `--diff-context` | With `--diff`: compare the context of each prompt too. |
 | `--exit-code` | With `--diff`: exit 1 when a pair changed, as `git diff --exit-code` does. |
-| `--save-run PATH` | Save the traces that `--run` selects for `-A` to a file, for a later `--diff`. A path that ends in `.gz` is compressed. |
+| `--save-run PATH` | Save the traces that `--run` selects for `-A` to a file, for a later `--diff`: the current traces, or one run (not `--run all`). A path that ends in `.gz` (any case) is compressed. It takes no `--json`, `--list`, `--count` or `--runs`. |
 | `--json` | Print the traces as a JSON list |
 
 All filters must match (AND). A length is the length of the text before the store compressed it. Give one of `--list`, `--count` and `--json`, or none of them for the full text.
@@ -96,7 +96,7 @@ The command prints a summary, then each pair that changed:
 ```text
 --- A: run_my_workflow_7e20a913 (baseline)
 +++ B: current
-  40 pairs: 31 prompt changed, 12 answer changed, 9 unchanged, 0 only in A, 0 only in B
+  40 pairs: 31 prompt changed, 12 answer changed, 0 model changed, 9 unchanged, 0 only in A, 0 only in B
   model: anthropic claude-haiku-5-5 in both runs
 
 === record <target_id> (source <source_guid>) prompt changed, answer changed ===
@@ -108,7 +108,7 @@ The command prints a summary, then each pair that changed:
   answer: "The USB-C port and the HDMI port." -> "The USB-C port."
 ```
 
-`--stat` prints only the summary, and `--all` adds the unchanged pairs. The filters (`--record`, `--vendor`, `--model`, `--grep` and the others) keep the pairs whose record matches on either side. `--json` prints one object: the two sides, the summary counts, and the list of pairs, each with its status and its diffs.
+`--stat` prints only the summary, and `--all` adds the unchanged pairs. The filters (`--record`, `--vendor`, `--model`, `--grep` and the others) keep the pairs whose record matches on either side. `--json` prints one object: the two sides, the summary counts, and the list of the pairs that changed, each with its status and its diffs. `--all` adds the unchanged pairs to the list, and `--stat` leaves the list out.
 
 To keep a baseline past retention, or in a CI job that starts with an empty store, save a run to a file and compare with it later:
 
@@ -117,9 +117,9 @@ agac traces -w my_workflow -A classify_issue --run baseline --save-run baseline.
 agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current
 ```
 
-The file is versioned JSON (`schema_version`). A file of another version is refused, with its version named.
+The file is versioned JSON (`schema_version`), read as gzip by its first bytes whatever its name. A file of another version is refused, with its version named.
 
-`--diff` exits 0 when it ran, whether or not a pair changed. `--exit-code` makes a change exit 1. Use it for a step that must not change, such as a tool action. A model rarely gives the same answer twice, so a gate on a model's answers needs a statistic, not `--exit-code`.
+`--diff` exits 0 when it ran, whether or not a pair changed. `--exit-code` makes a change exit 1, and a diff that could not run (a side with no traces, a store that cannot be read) exit 2, so a CI step can tell them apart. Use it for a step that must not change, such as a tool action. A model rarely gives the same answer twice, so a gate on a model's answers needs a statistic, not `--exit-code`.
 
 ## Exit Codes
 
@@ -129,7 +129,7 @@ The file is versioned JSON (`schema_version`). A file of another version is refu
 | 1 | The command could not read the traces. For example, the workflow has no store, or the store cannot be read. |
 | 2 | A usage error: an option is missing or blank, two options contradict each other, or `--run` names no run |
 
-With `--diff --exit-code`, exit code 1 also means that a pair changed.
+With `--diff --exit-code`, exit code 1 means that a pair changed, and a diff that could not run exits 2.
 
 To stop a script when it finds bad answers, use `--count`. Exit code 1 then means that the check itself failed:
 
@@ -224,6 +224,8 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | `'previous' is the run before the newest run of '<action>', ...` | The store holds fewer than two runs of the action. Name the runs, or give a saved run file. |
 | `<side> holds no traces of '<action>': the run did not answer it. ...` | The run did not answer the action, so it has nothing to compare. Answer it again with `agac run --rerun <action>`. Exit code 1. |
 | `<path> is a saved run of schema_version <n>; ...` | The file was saved by another version of agac. |
+| `--save-run saves one run: ...` | `--save-run` with `--run all`. A saved file is one side of a diff, which keeps one answer for each record. |
+| `--save-run writes a file; ...` | `--save-run` with `--json`, `--list`, `--count` or `--runs`. |
 | `<option> needs a value` | An option such as `-A`, `--record` or `--vendor` was given a blank value. |
 | `--min-length <n> is above --max-length <m>` | The two bounds leave no length. The same is true for the prompt bounds. |
 | `--grep-in needs --grep` | `--grep-in` was given without `--grep`. |

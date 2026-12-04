@@ -1,6 +1,8 @@
 """Print prompt traces as plain text, one line each, or JSON."""
 
 import json
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -136,6 +138,47 @@ def _diff(
     if side_a.name == side_b.name:
         raise click.UsageError(f"--diff needs two different runs; both name {side_a.name}")
     return trace_diff.diff(side_a, side_b, action, query, context=context), side_a, side_b
+
+
+def _check_save_run_options(
+    save_path: str | None, action: str | None, run: str, printing: bool
+) -> None:
+    if save_path is None:
+        return
+    if action is None:
+        raise click.UsageError("--save-run saves one action's traces: give -A")
+    if printing:
+        raise click.UsageError(
+            "--save-run writes a file; it takes no --json, --list, --count or --runs"
+        )
+    if run.strip() == ALL_RUNS:
+        # A saved file is one side of a later diff, which keeps one answer per record.
+        raise click.UsageError(
+            "--save-run saves one run: give --run <run or label>, or leave the current "
+            "traces, not --run all"
+        )
+
+
+class _CompareFailed(click.ClickException):
+    """With --exit-code, 1 means a pair changed, so a diff that could not run exits 2."""
+
+    exit_code = 2
+
+
+@contextmanager
+def _read_errors(exit_code: bool) -> Iterator[None]:
+    """An unknown run is a usage error. With --exit-code, any other failure exits 2."""
+    try:
+        yield
+    except UnknownRunError as e:
+        raise click.UsageError(str(e)) from None
+    except click.UsageError:
+        raise
+    except Exception as e:
+        if not exit_code:
+            raise
+        message = e.format_message() if isinstance(e, click.ClickException) else str(e)
+        raise _CompareFailed(f"The diff could not run: {message}") from None
 
 
 def _no_match(query: TraceQuery, db_path: Path) -> str:
@@ -280,8 +323,7 @@ def traces(
         save_path,
         as_list or as_count or as_runs,
     )
-    if save_path is not None and (action is None or as_json):
-        raise click.UsageError("--save-run saves one action's traces: give -A, and no --json")
+    _check_save_run_options(save_path, action, run, as_json or as_list or as_count or as_runs)
     query = TraceQuery(
         action=action,
         record=record_id,
@@ -312,11 +354,12 @@ def traces(
         workflow_name, workflow, auto_create=False, project_root=project_root
     )
     db_path = sandbox.store_file(paths.io_dir, workflow_name)
+    failure = _CompareFailed if exit_code else click.ClickException
     if not db_path.exists():
-        raise click.ClickException(f"No store for workflow '{workflow_name}' at {db_path}")
+        raise failure(f"No store for workflow '{workflow_name}' at {db_path}")
 
     backend = SQLiteBackend.create_readonly(db_path)
-    try:
+    with closing(backend), _read_errors(exit_code):
         store = backend.trace_store()
         if diff_sides is not None:
             assert action is not None
@@ -346,14 +389,10 @@ def traces(
                 if save_path
                 else None
             )
-    except UnknownRunError as e:
-        raise click.UsageError(str(e)) from None
-    finally:
-        backend.close()
 
     if diff_sides is not None:
         if as_json:
-            click.echo(trace_diff.as_json(side_a, side_b, pairs))
+            click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
         else:
             trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
         if exit_code and trace_diff.changed(pairs):

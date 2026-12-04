@@ -13,7 +13,7 @@ from agent_actions.storage.backend import (
     DISPOSITION_FAILED,
     DISPOSITION_UNPROCESSED,
 )
-from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery
+from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery, as_written
 from agent_actions.traces.store import RunInfo
 
 if TYPE_CHECKING:
@@ -24,11 +24,6 @@ logger = logging.getLogger(__name__)
 _BATCH = 256
 # Records the store still tracks as not answered, keyed by source_guid.
 _OPEN = (DISPOSITION_FAILED, DISPOSITION_EXHAUSTED, DISPOSITION_DEFERRED, DISPOSITION_UNPROCESSED)
-
-
-def _as_written(identifier: str) -> str:
-    """An action name or record id as ``write_prompt_trace`` stores it."""
-    return identifier.strip().replace("\\", "/")
 
 
 class SQLiteTraceStore:
@@ -51,7 +46,7 @@ class SQLiteTraceStore:
         params: list[Any] = []
         if action is not None:
             where += " AND action_name = ?"
-            params.append(_as_written(action))
+            params.append(as_written(action))
         sql = (
             "SELECT run_id, COUNT(*), MIN(created_at), MAX(created_at) "  # nosec B608
             f"FROM prompt_trace {where} GROUP BY run_id ORDER BY MAX(id) DESC"
@@ -90,7 +85,7 @@ class SQLiteTraceStore:
         unprocessed) or when they are in the action's newest run, so a failed call or a
         batch still out shows, and a record a later run replaced does not.
         """
-        names = [_as_written(action)] if action is not None else self._actions([], [])
+        names = [as_written(action)] if action is not None else self._actions([], [])
         found: set[int] = set()
         for name in names:
             found |= self._current_ids_of(name)
@@ -169,11 +164,11 @@ class SQLiteTraceStore:
         params: list[Any] = []
         if query.action is not None:
             clauses.append("action_name = ?")
-            params.append(_as_written(query.action))
+            params.append(as_written(query.action))
         if query.record is not None:
             # source_guid is stored as given; record_id as the writer normalized it.
             clauses.append("(record_id = ? OR source_guid = ?)")
-            params += [_as_written(query.record), query.record.strip()]
+            params += [as_written(query.record), query.record.strip()]
         if query.vendor is not None:
             clauses.append("LOWER(model_vendor) = LOWER(?)")
             params.append(query.vendor.strip())

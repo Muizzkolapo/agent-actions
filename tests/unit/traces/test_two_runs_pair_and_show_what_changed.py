@@ -192,3 +192,42 @@ def test_a_file_that_is_not_a_saved_run_is_refused(tmp_path, content):
 
     with pytest.raises(SavedRunError, match="is not a saved run"):
         load_run(path)
+
+
+def test_a_long_field_keeps_a_removed_line_that_starts_with_dashes():
+    old = {"text": "intro line that is long enough\n---\n-- a note\nbody of the answer goes here"}
+    new = {"text": "intro line that is long enough\nbody of the answer goes here"}
+
+    (pair,) = compare([_t("a1", "g1", answer=old)], [_t("b1", "g1", answer=new)])
+
+    (change,) = pair.fields
+    assert "----" in change.lines and "--- a note" in change.lines
+
+
+def test_a_model_only_change_is_counted():
+    (pair,) = compare([_t("a1", "g1")], [_t("b1", "g1", model="gpt-6.2-sol")])
+
+    summary = summarize([pair])
+
+    assert (summary.model_changed, summary.unchanged) == (1, 0)
+
+
+def test_gzip_is_chosen_by_any_case_and_read_by_its_bytes(tmp_path):
+    traces = [_t("a1", "g1", answer={"a": "one"})]
+    upper = tmp_path / "run.JSON.GZ"
+    save_run(upper, SavedRun("summarize", "r", None, traces))
+    renamed = tmp_path / "run.json"
+    renamed.write_bytes(upper.read_bytes())
+
+    assert upper.read_bytes()[:2] == b"\x1f\x8b"
+    assert load_run(renamed).traces[0]["record_id"] == "a1"
+
+
+def test_the_python_filters_match_a_record_and_an_action_as_the_writer_stores_them():
+    from agent_actions.traces.query import TraceQuery
+
+    trace = {"action_name": "a/b", "record_id": "docs/a.md", "source_guid": "g1"}
+
+    assert TraceQuery(record="docs\\a.md", run="all").matches(trace)
+    assert TraceQuery(action=" a\\b ", run="all").matches(trace)
+    assert not TraceQuery(record="docs\\b.md", run="all").matches(trace)

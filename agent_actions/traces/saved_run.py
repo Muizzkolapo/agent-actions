@@ -53,14 +53,15 @@ def save_run(path: Path, run: SavedRun) -> int:
         "traces": [{name: trace.get(name) for name in FIELDS} for trace in run.traces],
     }
     data = json.dumps(document, ensure_ascii=False, indent=1).encode("utf-8")
-    path.write_bytes(gzip.compress(data) if path.suffix == ".gz" else data)
+    path.write_bytes(gzip.compress(data) if path.suffix.lower() == ".gz" else data)
     return len(run.traces)
 
 
 def load_run(path: Path) -> SavedRun:
     try:
         raw = path.read_bytes()
-        document = json.loads(gzip.decompress(raw) if path.suffix == ".gz" else raw)
+        # By its magic bytes, so a gzip file is read whatever its name.
+        document = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     except (OSError, ValueError, EOFError) as e:
         raise SavedRunError(f"{path} is not a saved run: {e}") from None
     if not isinstance(document, dict) or "schema_version" not in document:
