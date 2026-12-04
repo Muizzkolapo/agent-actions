@@ -184,7 +184,8 @@ class SQLiteBackend(
     # Restrictive as defense-in-depth; all SQL is parameterized.
     _VALID_IDENTIFIER_CHARS = set(string.ascii_letters + string.digits + "_-./ ")
 
-    # A name people read for a run (`agac run --label`). Not unique: the newest run wins.
+    # A name people read for a run (`agac run --label`). Not unique: each pass of a
+    # `--wait` run carries it, and a label names every run that carries it.
     RUN_LABEL_TABLE_SQL = """
         CREATE TABLE IF NOT EXISTS run_label (
             run_id TEXT PRIMARY KEY,

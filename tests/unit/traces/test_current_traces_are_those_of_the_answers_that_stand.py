@@ -25,7 +25,7 @@ def backend(tmp_path):
     b.close()
 
 
-def _trace(b, record_id, guid, run_id, response="answer", attempt=0, action=ACTION):
+def _trace(b, record_id, guid, run_id, response="answer", attempt=0, action=ACTION, vendor=None):
     b.write_prompt_trace(
         action,
         record_id,
@@ -34,6 +34,7 @@ def _trace(b, record_id, guid, run_id, response="answer", attempt=0, action=ACTI
         attempt=attempt,
         source_guid=guid,
         run_id=run_id,
+        model_vendor=vendor,
     )
 
 
@@ -162,3 +163,73 @@ def test_a_later_repair_round_of_the_same_preparation_is_not_renamed(backend):
     _trace(backend, "t1", "g1", RUN_B, attempt=1)
 
     assert [t["record_id"] for t in backend.get_prompt_traces(ACTION)] == ["t1", "t1"]
+
+
+def test_a_failed_rename_still_writes_the_new_trace(backend):
+    # A row already holds the name the rename would give, as after a restored backup.
+    _trace(backend, "t1-copy", "g1", RUN_A)
+    backend.connection.execute(
+        "UPDATE prompt_trace SET record_id = ? WHERE record_id = 't1-copy'", (f"t1~{RUN_A}",)
+    )
+    _trace(backend, "t1", "g1", RUN_A)
+
+    _trace(backend, "t1", "g1", RUN_B, response=None)
+
+    assert [(t["record_id"], t["run_id"]) for t in backend.get_prompt_traces(ACTION)] == [
+        (f"t1~{RUN_A}", RUN_A),
+        ("t1", RUN_B),
+    ]
+
+
+def test_a_preview_page_ends_on_each_record_s_last_attempt(backend):
+    _trace(backend, "t1", "g1", RUN_A, response=None)
+    _trace(backend, "t1", "g1", RUN_A, attempt=1)
+    _stored(backend, ("g1", "t1", None))
+
+    page = backend.preview_prompt_traces(ACTION)
+
+    assert [t["attempt"] for t in page["records"]] == [0, 1]
+
+
+def test_the_summary_counts_only_the_current_traces(backend):
+    backend.write_prompt_trace(ACTION, "t1", "x" * 2000, source_guid="g1", run_id=RUN_A)
+    backend.write_prompt_trace(ACTION, "t1", "y" * 500, source_guid="g1", run_id=RUN_B)
+    _stored(backend, ("g1", "t1", None))
+
+    summary = backend.get_prompt_trace_summary(ACTION)
+
+    assert summary["trace_count"] == 1
+    assert summary["avg_prompt_length"] == 500
+    assert summary["compiled_prompt"] == "y" * 500
+
+
+def test_an_unreadable_output_file_counts_as_not_stored(backend, monkeypatch, caplog):
+    from agent_actions.errors.processing import SerializationError
+
+    _trace(backend, "t1", "g1", RUN_A)
+    _trace(backend, "t2", "g2", RUN_B)
+    _stored(backend, ("g1", "t1", None))
+
+    def unreadable(action, path):
+        raise SerializationError("bad row")
+
+    monkeypatch.setattr(backend, "_read_target_raw", unreadable)
+
+    assert _current(backend) == [("t2", 0, RUN_B)]
+    assert "Cannot read judge/f.json" in caplog.text
+
+
+def test_current_is_worked_out_only_for_actions_with_a_matching_row(backend, monkeypatch):
+    _trace(backend, "t1", "g1", RUN_A)
+    _trace(backend, "t9", "g9", RUN_A, action="other", vendor="anthropic")
+    store = backend.trace_store()
+    worked_out = []
+    real = store._work_out_current_ids
+    monkeypatch.setattr(
+        store, "_work_out_current_ids", lambda action: worked_out.append(action) or real(action)
+    )
+
+    list(store.traces(TraceQuery(vendor="anthropic")))
+    list(store.traces(TraceQuery(vendor="anthropic")))
+
+    assert worked_out == ["other"]

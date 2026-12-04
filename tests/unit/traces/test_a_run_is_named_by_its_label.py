@@ -54,14 +54,17 @@ def test_a_label_reads_as_its_run(backend):
     assert [t["run_id"] for t in found] == [OLD]
 
 
-def test_a_label_of_two_runs_picks_the_newest_and_says_so(backend):
+def test_a_label_names_every_run_that_carries_it(backend):
+    # Each pass of `agac run --label try --wait` is a run with the label.
     backend.begin_run(OLD, "try")
     backend.begin_run(NEW, "try")
 
     resolved = resolve_run(backend.trace_store(), "try")
+    found = list(read_traces(backend.trace_store(), TraceQuery(action="summarize", run="try")))
 
-    assert resolved.run_id == NEW
-    assert resolved.note == f"--run try names 2 runs; using the newest, {NEW}. The others: {OLD}"
+    assert resolved.run_ids == (NEW, OLD)
+    assert resolved.note == f"--run try names 2 runs; reading all of them: {NEW}, {OLD}"
+    assert [t["run_id"] for t in found] == [OLD, NEW]
 
 
 def test_an_unknown_run_lists_the_runs_by_name(backend):

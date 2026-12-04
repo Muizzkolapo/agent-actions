@@ -335,11 +335,17 @@ def traces(
             resolved = resolve_run(store, query.run)
             if resolved.note:
                 click.echo(resolved.note, err=True)
-            query = replace(query, run=resolved.run_id)
+            if len(resolved.run_ids) == 1:
+                query = replace(query, run=resolved.run_id)
         if diff_sides is None:
             found = list(read_traces(store, query))
-            labels = backend.run_labels() if as_list else {}
-            saved_label = backend.run_labels().get(query.run) if save_path else None
+            run_labels = backend.run_labels()
+            labels = run_labels if as_list else {}
+            saved_label = (
+                run_labels.get(query.run, query.run if query.run in run_labels.values() else None)
+                if save_path
+                else None
+            )
     except UnknownRunError as e:
         raise click.UsageError(str(e)) from None
     finally:

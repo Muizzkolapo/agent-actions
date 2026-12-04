@@ -79,14 +79,7 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                     )
                 )
                 if attempt == 0:
-                    # A new preparation of this record id. Another run's rows of it are
-                    # history: renamed, they keep their place and no response reaches them.
-                    cursor.execute(
-                        "UPDATE prompt_trace SET record_id = record_id || '~' || "
-                        "COALESCE(run_id, '') WHERE action_name = ? AND record_id = ? "
-                        "AND run_id IS NOT ?",
-                        (action_name, record_id, run_id),
-                    )
+                    self._keep_other_runs_as_history(cursor, action_name, record_id, run_id)
                 cursor.execute(
                     """
                     INSERT OR REPLACE INTO prompt_trace
@@ -134,6 +127,29 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                         "workflow_name": self.workflow_name,
                     },
                 )
+
+    def _keep_other_runs_as_history(
+        self, cursor: sqlite3.Cursor, action_name: str, record_id: str, run_id: str | None
+    ) -> None:
+        """Rename another run's rows of a record id that a new preparation reuses.
+
+        Renamed, they stay as history and no response reaches them. A rename that fails
+        is logged and the new row is still written, over the older run's row of its key.
+        """
+        try:
+            cursor.execute(
+                "UPDATE prompt_trace SET record_id = record_id || '~' || COALESCE(run_id, '') "
+                "WHERE action_name = ? AND record_id = ? AND run_id IS NOT ?",
+                (action_name, record_id, run_id),
+            )
+        except sqlite3.Error as e:
+            logger.warning(
+                "Could not keep the earlier traces of %s record %s as history: %s",
+                action_name,
+                record_id,
+                e,
+                extra={"workflow_name": self.workflow_name},
+            )
 
     def update_prompt_trace_response(
         self,
@@ -259,25 +275,31 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         self,
         action_name: str,
     ) -> dict[str, Any] | None:
-        """The action's newest trace, with aggregate stats over every trace it keeps."""
+        """The action's newest trace, with aggregate stats over its current traces."""
         action_name = self._validate_identifier(action_name, "action_name")
 
+        current = SQLiteTraceStore(self).current_ids(action_name)
+        if not current:
+            return None
         with self._lock:
             cursor = self.connection.cursor()
             cursor.execute(
-                """
-                SELECT COUNT(*) as trace_count,
-                       AVG(prompt_length) as avg_prompt_length,
-                       AVG(context_length) as avg_context_length,
-                       AVG(response_length) as avg_response_length
-                FROM prompt_trace
-                WHERE action_name = ?
-                """,
+                "SELECT id, prompt_length, context_length, response_length FROM prompt_trace "
+                "WHERE action_name = ?",
                 (action_name,),
             )
-            row = cursor.fetchone()
-            if row is None or not row["trace_count"]:
-                return None
+            kept = [r for r in cursor.fetchall() if r["id"] in current]
+
+            def average(column: str) -> float | None:
+                values = [r[column] for r in kept if r[column] is not None]
+                return sum(values) / len(values) if values else None
+
+            row = {
+                "trace_count": len(kept),
+                "avg_prompt_length": average("prompt_length"),
+                "avg_context_length": average("context_length"),
+                "avg_response_length": average("response_length"),
+            }
             cursor.execute(
                 "SELECT compiled_prompt, model_name, model_vendor FROM prompt_trace"
                 " WHERE action_name = ? ORDER BY id DESC LIMIT 1",
@@ -303,7 +325,11 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         limit: int = 10,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Paginated access to the action's current traces, newest first."""
+        """Paginated access to the action's current traces, newest page first.
+
+        Within a page the rows come oldest first, so a reader keyed by ``record_id`` (the
+        VS Code extension) ends on a record's last attempt.
+        """
         action_name = self._validate_identifier(action_name, "action_name")
         limit = min(max(1, limit), 1000)
         offset = max(0, offset)
@@ -317,7 +343,7 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                 cursor = self.connection.cursor()
                 cursor.execute(
                     f"SELECT {self._TRACE_SELECT_LIST} FROM prompt_trace"  # nosec B608  # only ? placeholders
-                    f" WHERE id IN ({placeholders}) ORDER BY id DESC",
+                    f" WHERE id IN ({placeholders}) ORDER BY id",
                     page,
                 )
                 records = [self._decompress_trace_row(row) for row in cursor.fetchall()]

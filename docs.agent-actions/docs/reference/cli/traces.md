@@ -61,7 +61,7 @@ A run that answers an action again keeps the traces of the earlier run, so the s
 
 `--run all` shows every trace that the store keeps. `--run <run>` shows the traces of one run. Each line of `--list` ends with the run id and its label.
 
-A label is a name that you give a run: `agac run --label baseline` (or `agac retry --label`). It need not be unique. When a label names several runs, `--run` takes the newest and says so on stderr. `--runs` lists the runs with their labels.
+A label is a name that you give a run: `agac run --label baseline` (or `agac retry --label`). It need not be unique. A label names every run that carries it, and `--run <label>` reads all of them, with a note on stderr when there are several. Under `agac run --wait`, each pass is a run with the label, so a batch's submit pass and its collect passes are read together. Give each command its own label to keep two commands apart. `--runs` lists the runs with their labels.
 
 ## Compare Two Runs
 
@@ -217,7 +217,7 @@ In a batch run, each repair round writes the prompt that the round sent. The las
 | `No prompt traces for action '<action>' with <filters> in <path>` | No trace matches the filters. The message names each filter that you gave. Exit code 0. |
 | `--run <run> matches no run with traces. Runs with traces, newest first: ...` | No run with traces has this id or ends with these characters. The message lists the runs (at most 10). |
 | `--run <run> names more than one run: ...` | More than one run ends with these characters. The message lists them. Give more of the run id. |
-| `--run <label> names <n> runs; using the newest, <run id>. ...` | A note on stderr, not an error: more than one run has this label. |
+| `--run <label> names <n> runs; reading all of them: ...` | A note on stderr, not an error: more than one run has this label, and the command reads them all. |
 | `--runs lists runs; ...` | `--runs` takes `-A` and `--json` only. |
 | `--diff compares one action with itself: give -A` | `--diff` without `-A`. |
 | `--diff needs two different runs; ...` | The two sides name the same run. |
