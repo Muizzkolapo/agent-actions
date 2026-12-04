@@ -260,3 +260,105 @@ def test_retry_all_writes_the_tables_once_after_its_last_pass(project):
     output = " ".join((result.stdout + result.stderr).split())
     assert "Pass 2" in output, output[-3000:]
     assert output.count("rows to published") == 1, output[-3000:]
+
+
+def _misspell_the_connection(project: Path) -> str:
+    config = (project / CONFIG).read_text(encoding="utf-8")
+    written = "    connection: warehouse\n    table: published"
+    assert written in config
+    (project / CONFIG).write_text(
+        config.replace(written, "    connection: warehose\n    table: published"),
+        encoding="utf-8",
+    )
+    return config
+
+
+def test_a_misspelled_output_refuses_a_fresh_run_before_it_clears_the_store(project):
+    _agac(project, "run")
+    _sql(project, "DELETE FROM published")
+    config = _misspell_the_connection(project)
+
+    refused = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    output = " ".join((refused.stdout + refused.stderr).split())
+    assert refused.returncode != 0
+    assert "No connection named 'warehose'" in output, output
+    assert "--fresh: cleared" not in output, output
+
+    (project / CONFIG).write_text(config, encoding="utf-8")
+    assert "Wrote 2 rows to published" in _agac(project, "export")
+
+
+def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
+    tools = project / TOOLS
+    text = tools.read_text(encoding="utf-8")
+    tools.write_text(
+        text.replace(
+            READ_SPEC,
+            READ_SPEC + '    if source["topic"] == "photosynthesis":\n'
+            '        raise ValueError("refused on purpose")\n',
+        ),
+        encoding="utf-8",
+    )
+    assert run_agac(project, "run", "-a", WORKFLOW).returncode != 0
+    _misspell_the_connection(project)
+
+    refused = run_agac(project, "retry", "-a", WORKFLOW)
+    output = " ".join((refused.stdout + refused.stderr).split())
+    assert refused.returncode != 0
+    assert "No connection named 'warehose'" in output, output
+    assert "Cleared" not in output, output
+    assert not list((project / IO / "store").rglob("*manifest*")), output
+
+
+def test_a_run_answering_a_sample_does_not_write_its_outputs(project):
+    output = _agac(project, "run", "--record-limit", "1")
+
+    assert "Outputs not written: this run answered a sample (--record-limit)" in output, output
+    assert f"agac export -w {WORKFLOW}" in output, output
+    tables = {name for (name,) in _sql(project, "SELECT name FROM sqlite_master")}
+    assert "published" not in tables and "flagged" not in tables
+
+
+def test_refresh_input_says_so_when_the_workflow_reads_no_database(tmp_path: Path):
+    project = tmp_path / WORKFLOW
+    shutil.copytree(EXAMPLE, project)
+
+    output = _agac(project, "run", "--refresh-input")
+
+    assert "reads no database" in output and "nothing is refreshed" in output, output
+
+
+def test_a_retry_with_nothing_to_retry_ends_cleanly_though_an_output_cannot_be_written(project):
+    _agac(project, "run")
+    _misspell_the_connection(project)
+
+    result = run_agac(project, "retry", "-a", WORKFLOW)
+    output = " ".join((result.stdout + result.stderr).split())
+
+    assert result.returncode == 0, output
+    assert "Nothing to retry" in output, output
+
+
+def test_a_retry_of_a_sampled_run_does_not_write_its_outputs(project):
+    tools = project / TOOLS
+    text = tools.read_text(encoding="utf-8")
+    tools.write_text(
+        "from pathlib import Path\n"
+        + text.replace(
+            READ_SPEC,
+            READ_SPEC
+            + '    if source["topic"] == "photosynthesis" and '
+            + 'Path(__file__).with_name("fail").exists():\n'
+            + '        raise ValueError("refused on purpose")\n',
+        ),
+        encoding="utf-8",
+    )
+    (tools.parent / "fail").touch()
+    assert run_agac(project, "run", "-a", WORKFLOW, "--record-limit", "2").returncode != 0
+    (tools.parent / "fail").unlink()
+
+    output = _agac(project, "retry")
+
+    assert "Outputs not written" in output and "answered a sample" in output, output
+    tables = {name for (name,) in _sql(project, "SELECT name FROM sqlite_master")}
+    assert "published" not in tables, output

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from agent_actions.config.defaults import ApiDefaults
 from agent_actions.errors import ConfigurationError, FileSystemError
@@ -25,6 +25,7 @@ from agent_actions.input.loaders.database_source import (
     snapshot_fingerprint,
     snapshot_needs_reading,
     snapshot_query,
+    take_shared_snapshot,
 )
 from agent_actions.utils import deep_json
 from agent_actions.utils.atomic_write import atomic_json_write
@@ -67,6 +68,23 @@ class DataSourceConfig(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _refuse_a_setting_of_another_type(self) -> DataSourceConfig:
+        """Refuse a setting this type ignores, as a forgotten ``type: database`` would."""
+        database_only = {"sql", "connection", "files"}
+        if self.type == DataSourceType.DATABASE:
+            misplaced = sorted(self.model_fields_set - database_only - {"type"})
+            belongs = "a local, staging or api source"
+        else:
+            misplaced = sorted(self.model_fields_set & database_only)
+            belongs = "type: database"
+        if misplaced:
+            raise ValueError(
+                f"a data_source of type {self.type.value} does not use "
+                f"{', '.join(misplaced)}, which belong to {belongs}"
+            )
+        return self
 
 
 logger = logging.getLogger(__name__)
@@ -318,7 +336,8 @@ def _resolve_database(
 
     A snapshot is kept per action, query, file count and connection settings (a
     ``${NAME}`` setting by its value, a credential by its name), so changing any
-    of them reads again. ``agac run --refresh-input`` reads it again too. A change
+    of them reads again. ``agac run --refresh-input`` reads it again too. Start
+    actions reading the same query share one read's rows. A change
     that would replace the snapshot while *has_open_batch* says the action's batch
     is open is refused: the batch answers the rows it was sent.
     """
@@ -330,13 +349,12 @@ def _resolve_database(
                 "operation": "resolve_database_data_source",
             },
         )
-    refuse_a_statement_that_writes(config.sql)
-
     from agent_actions.connections import connection_settings, open_connection
     from agent_actions.connections.settings import settings_as_resolved
 
     root = project_root or find_project_root(str(agent_folder)) or agent_folder.resolve().parent
     settings = settings_as_resolved(connection_settings(config.connection, root))
+    refuse_a_statement_that_writes(config.sql, settings.get("type"))
     fingerprint = snapshot_fingerprint(config.connection, config.sql, settings, config.files)
     snapshot_dir = snapshot_directory(agent_folder, agent_name, fingerprint)
     if not snapshot_needs_reading(snapshot_dir):
@@ -354,10 +372,17 @@ def _resolve_database(
             "batch is collected, or run with --fresh --abandon-in-flight to discard the batch",
             context={"action": agent_name, "connection": config.connection},
         )
+    if take_shared_snapshot(snapshot_dir):
+        return DataSourceResolutionResult(directories=[snapshot_dir])
 
     with open_connection(config.connection, root, read_only=True) as connector:
         snapshot_query(connector, config.sql, snapshot_dir, config.files)
     return DataSourceResolutionResult(directories=[snapshot_dir])
+
+
+def is_database_data_source(data_source: Any) -> bool:
+    """Whether *data_source* reads a database query, the only kind --refresh-input reads again."""
+    return bool(data_source) and _parse_data_source(data_source).type == DataSourceType.DATABASE
 
 
 def is_api_data_source(data_source: Any) -> bool:
