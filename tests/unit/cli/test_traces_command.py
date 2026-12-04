@@ -327,6 +327,12 @@ def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
         (["-A", "judge", "--diff", "a", "b", "--stats", "--stat"], "it takes no --stat"),
         (["-A", "judge", "--diff", "a", "b", "--stats", "--exit-code"], "--exit-code"),
         (["-A", "judge", "--diff", "a", "b", "--stats", "--diff-context"], "--diff-context"),
+        (["-A", "judge", "--diff", "a", "b", "--margin", "0.03"], "--margin judges the metric"),
+        (["-A", "judge", "--diff", "a", "b", "--fail-on", "worse"], "--fail-on judges the"),
+        (
+            ["-A", "judge", "--diff", "a", "b", "--stats", "--fail-on", "inferior"],
+            "needs --margin",
+        ),
     ],
 )
 def test_diff_options_that_contradict_each_other_are_usage_errors(two_runs, args, message):
@@ -454,10 +460,11 @@ def test_stats_prints_the_metric_table_with_the_moved_field_flagged(scored_runs)
     assert lines[:3] == [
         "--- A: run_wf_00000001",
         "+++ B: current",
-        "  25 pairs; p-values corrected (benjamini-hochberg); * = significant at 0.05",
+        "  25 pairs; p-values corrected (benjamini-hochberg); a change is named when its "
+        "corrected p-value is below 0.05",
     ]
     (score,) = [line for line in lines if line.lstrip().startswith("field.score")]
-    assert score.split()[-1] == "*"
+    assert score.split()[-1] == "up"
     assert "+1" in score.split()
 
 
@@ -470,3 +477,60 @@ def test_stats_json_is_the_versioned_report(scored_runs):
     metrics = {metric["name"]: metric for metric in report["metrics"]}
     assert metrics["field.score"]["significant"] is True
     assert metrics["field.kind"]["significant"] is False
+
+
+def _scored_with_empty_answers(project, empty_in_b):
+    store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store" / f"{WORKFLOW}.db"
+    backend = SQLiteBackend(str(store), workflow_name=WORKFLOW)
+    backend.initialize()
+    for run_id in ("run_wf_00000001", "run_wf_00000002"):
+        for n in range(25):
+            empty = run_id.endswith("2") and n < empty_in_b
+            backend.write_prompt_trace(
+                "judge",
+                f"t{n}-{run_id}",
+                "Score the page.",
+                response_text=json.dumps([{}] if empty else {"score": n % 4}),
+                source_guid=f"g{n}",
+                run_id=run_id,
+            )
+    backend.close()
+
+
+@pytest.mark.parametrize(
+    ("empty_in_b", "gate", "code"),
+    [
+        (0, ["--fail-on", "worse"], 0),
+        (12, ["--fail-on", "worse"], 1),
+        (0, ["--fail-on", "inferior", "--margin", "0.05"], 0),
+        (12, ["--fail-on", "inferior", "--margin", "0.05"], 1),
+    ],
+)
+def test_fail_on_exits_1_only_when_a_metric_fails(project, empty_in_b, gate, code):
+    _scored_with_empty_answers(project, empty_in_b)
+
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats", *gate)
+
+    assert result.exit_code == code, result.output
+    if code:
+        assert "answer.empty" in result.stderr.splitlines()[-1]
+
+
+def test_fail_on_with_too_few_pairs_exits_2(two_runs):
+    result = _traces(
+        "-A", "judge", "--diff", "baseline", "00000002", "--stats", "--fail-on", "worse"
+    )
+
+    assert result.exit_code == 2
+    assert "--fail-on cannot judge 1 pairs: a test needs at least 20" in result.stderr
+
+
+def test_a_margin_adds_a_verdict_to_each_rate_with_a_direction(project):
+    _scored_with_empty_answers(project, 12)
+
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats", "--margin", "0.05")
+
+    lines = result.stdout.splitlines()
+    assert "  margin 0.05: a rate may move this far the bad way" in lines
+    (empty,) = [line for line in lines if line.lstrip().startswith("answer.empty")]
+    assert empty.split()[-2:] == ["worse", "inferior"]

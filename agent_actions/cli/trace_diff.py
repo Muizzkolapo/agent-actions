@@ -11,7 +11,13 @@ import click
 
 from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, compare, summarize
 from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
-from agent_actions.traces.report import BOOLEAN, LABEL, ComparisonReport, Metric
+from agent_actions.traces.report import (
+    BOOLEAN,
+    INCONCLUSIVE,
+    LABEL,
+    ComparisonReport,
+    Metric,
+)
 from agent_actions.traces.saved_run import SavedRunError, load_run
 from agent_actions.traces.store import RunInfo, TraceStore, read_traces, resolve_run
 
@@ -185,19 +191,26 @@ def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) 
 
 
 def print_stats(report: ComparisonReport) -> None:
-    """Print the metric table; * marks a change unlikely to be chance."""
+    """Print the metric table; the change column names a change unlikely to be chance."""
     click.echo(f"--- A: {_name(report.a)}")
     click.echo(f"+++ B: {_name(report.b)}")
     click.echo(
-        f"  {report.pairs} pairs; p-values corrected ({report.correction}); "
-        f"* = significant at {report.alpha}"
+        f"  {report.pairs} pairs; p-values corrected ({report.correction}); a change is "
+        f"named when its corrected p-value is below {report.alpha}"
     )
+    if report.margin is not None:
+        click.echo(f"  margin {report.margin:g}: a rate may move this far the bad way")
     if report.note:
         click.echo(f"  {report.note}")
     if report.metrics:
         header = ("metric", "kind", "pairs", "changed", "A", "B", "effect", "95% interval")
-        rows: list[tuple[str, ...]] = [(*header, "p", "corrected", "")]
+        rows: list[tuple[str, ...]] = [(*header, "p", "corrected", "change")]
         rows += [_stats_row(metric) for metric in report.metrics]
+        if report.margin is not None:
+            verdicts = [metric.verdict or "" for metric in report.metrics]
+            rows = [
+                (*row, verdict) for row, verdict in zip(rows, ["verdict", *verdicts], strict=True)
+            ]
         widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
         right = {2, 3, 4, 5, 6, 8, 9}
         click.echo()
@@ -210,6 +223,11 @@ def print_stats(report: ComparisonReport) -> None:
     for metric in report.metrics:
         if metric.note:
             click.echo(f"  not tested: {metric.name} ({metric.note})")
+        if metric.verdict == INCONCLUSIVE and metric.pairs_to_decide:
+            click.echo(
+                f"  inconclusive: {metric.name}; about {metric.pairs_to_decide} pairs would "
+                "decide it at the spread seen"
+            )
     for item in report.skipped:
         click.echo(f"  not measured: {item['name']} ({item['reason']})")
 
@@ -296,5 +314,5 @@ def _stats_row(metric: Metric) -> tuple[str, ...]:
         interval,
         "-" if metric.p is None else f"{metric.p:.3g}",
         "-" if metric.p_corrected is None else f"{metric.p_corrected:.3g}",
-        "*" if metric.significant else "",
+        metric.change or "",
     )

@@ -557,6 +557,10 @@ def test_a_trace_diff_can_ask_for_the_metric_table():
     argv = _argv("traces", workflow="wf", action="a", diff=["previous", "current"], stats=True)
 
     assert argv[-5:] == ["--diff", "previous", "current", "--stats", "--json"]
+    with_margin = _argv(
+        "traces", workflow="wf", action="a", diff=["x", "y"], stats=True, margin=0.03
+    )
+    assert with_margin[-3:] == ["--stats", "--margin=0.03", "--json"]
 
 
 @pytest.mark.parametrize("given", [["one"], ["a", "b", "c"]])

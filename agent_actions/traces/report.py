@@ -37,6 +37,17 @@ LABEL = "label"
 NUMBER = "number"
 TEXT = "text"
 
+# Which way is good. A metric with no direction is reported as up or down, never fails.
+HIGHER_IS_BETTER = "higher_is_better"
+LOWER_IS_BETTER = "lower_is_better"
+NO_DIRECTION = "none"
+DIRECTIONS = {"answer.empty": LOWER_IS_BETTER, "answer.parse_error": LOWER_IS_BETTER}
+
+# Non-inferiority: is a change in the bad direction smaller than the margin?
+NON_INFERIOR = "non-inferior"
+INFERIOR = "inferior"
+INCONCLUSIVE = "inconclusive"
+
 
 @dataclass(frozen=True)
 class Metric:
@@ -44,7 +55,9 @@ class Metric:
 
     ``a`` and ``b`` summarize each run: a rate for a boolean, a mean for a number or a
     text length, the most common value for a label. ``note`` says why a metric of enough
-    pairs in all has no test: too few pairs hold a value on both sides.
+    pairs in all has no test: too few pairs hold a value on both sides. ``change`` names a
+    significant change: better or worse with a direction, else up or down. ``verdict`` is
+    the non-inferiority verdict against the report's margin, for a rate with a direction.
     """
 
     name: str
@@ -62,6 +75,10 @@ class Metric:
     significant: bool = False
     detail: dict[str, Any] = field(default_factory=dict)
     note: str | None = None
+    direction: str = NO_DIRECTION
+    change: str | None = None
+    verdict: str | None = None
+    pairs_to_decide: int | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +95,7 @@ class ComparisonReport:
     correction: str = CORRECTION
     resamples: int = stats.RESAMPLES
     seed: int = stats.SEED
+    margin: float | None = None
     note: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -103,8 +121,13 @@ def build_report(
     a: tuple[str, str | None],
     b: tuple[str, str | None],
     pairs: list[Pair],
+    margin: float | None = None,
 ) -> ComparisonReport:
-    """The metrics of the pairs found in both runs, tested, corrected and ranked."""
+    """The metrics of the pairs found in both runs, tested, corrected and ranked.
+
+    ``margin`` (in points of a rate: 0.03 is 3 points) gives each rate with a direction a
+    non-inferiority verdict.
+    """
     both = [(_side(pair.a), _side(pair.b)) for pair in pairs if pair.a and pair.b]
     metrics: list[Metric] = []
     skipped: list[dict[str, str]] = []
@@ -152,7 +175,10 @@ def build_report(
             else metric
             for metric in metrics
         ]
-    metrics = _corrected(metrics)
+    metrics = [
+        _judged(replace(metric, direction=DIRECTIONS.get(metric.name, NO_DIRECTION)), margin)
+        for metric in _corrected(metrics)
+    ]
     note = None
     if len(both) < MIN_PAIRS:
         note = (
@@ -167,6 +193,7 @@ def build_report(
         metrics=metrics,
         skipped=skipped,
         note=note,
+        margin=margin,
     )
 
 
@@ -359,6 +386,35 @@ def _finite(metric: Metric) -> bool:
 
 def _most_common(values: list[str]) -> str:
     return max(sorted(set(values)), key=values.count)
+
+
+def _judged(metric: Metric, margin: float | None) -> Metric:
+    """Name a significant change, and give a rate with a direction its verdict."""
+    up = metric.effect > 0
+    change = None
+    if metric.significant:
+        if metric.direction == NO_DIRECTION:
+            change = "up" if up else "down"
+        else:
+            change = "better" if up == (metric.direction == HIGHER_IS_BETTER) else "worse"
+    if (
+        margin is None
+        or metric.direction == NO_DIRECTION
+        or metric.kind != BOOLEAN
+        or metric.interval is None
+    ):
+        return replace(metric, change=change)
+    # Turn the effect so that a positive change is good, then compare it with -margin.
+    sign = 1 if metric.direction == HIGHER_IS_BETTER else -1
+    low, high = sorted((sign * metric.interval[0], sign * metric.interval[1]))
+    if low > -margin:
+        return replace(metric, change=change, verdict=NON_INFERIOR)
+    if high < -margin:
+        return replace(metric, change=change, verdict=INFERIOR)
+    # The interval narrows with the square root of the pairs: about this many decide it.
+    gap = abs(sign * metric.effect + margin)
+    needed = math.ceil(metric.pairs * ((high - low) / 2 / gap) ** 2) if gap else None
+    return replace(metric, change=change, verdict=INCONCLUSIVE, pairs_to_decide=needed)
 
 
 def _corrected(metrics: list[Metric]) -> list[Metric]:

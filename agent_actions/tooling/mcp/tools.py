@@ -561,6 +561,12 @@ TOOLS: tuple[Tool, ...] = (
                 "description": "With 'diff': the metric table instead, each metric with a "
                 "paired test of whether it moved by more than chance",
             },
+            "margin": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "With 'stats': how far a rate with a direction may move the bad "
+                "way, in points (0.03 = 3 points); adds a non-inferiority verdict",
+            },
             "all": {**BOOLEAN, "description": "With 'diff': the unchanged pairs too"},
             "diff_context": {
                 **BOOLEAN,
@@ -598,6 +604,7 @@ TOOLS: tuple[Tool, ...] = (
             *(["--diff", *args["diff"]] if args.get("diff") else []),
             *_switch("stat", args.get("stat")),
             *_switch("stats", args.get("stats")),
+            *_flag("margin", args.get("margin")),
             *_switch("all", args.get("all")),
             *_switch("diff-context", args.get("diff_context")),
             "--json",

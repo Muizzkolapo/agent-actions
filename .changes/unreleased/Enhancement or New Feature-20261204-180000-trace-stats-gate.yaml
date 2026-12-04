@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "`agac traces --diff <a> <b> --stats` names each significant change: `better` or `worse` for a metric with a direction, `up` or `down` for one without. `answer.empty` and `answer.parse_error` are lower-is-better. `--margin <points>` gives each rate with a direction a non-inferiority verdict (`non-inferior`, `inferior`, or `inconclusive` with about how many pairs would decide it), so a model swap can show that it is no worse, not only that it is not significantly different. `--fail-on inferior` (with `--margin`) or `--fail-on worse` makes the table a CI gate: it exits 1 on a failing metric, named on stderr, and 2 when there are fewer than 20 pairs to judge. The MCP `traces` tool takes `margin`."
+time: 2026-12-04T18:00:00Z
