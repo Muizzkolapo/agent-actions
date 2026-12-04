@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
-from agent_actions.traces.query import ALL_RUNS, TraceQuery
-from agent_actions.traces.store import UnknownRunError
+from agent_actions.errors.processing import SerializationError
+from agent_actions.storage.backend import (
+    DISPOSITION_DEFERRED,
+    DISPOSITION_EXHAUSTED,
+    DISPOSITION_FAILED,
+    DISPOSITION_UNPROCESSED,
+)
+from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery
+from agent_actions.traces.store import RunInfo
 
 if TYPE_CHECKING:
     from agent_actions.storage.backends.sqlite.prompt_traces import SQLitePromptTraceMixin
 
+logger = logging.getLogger(__name__)
+
 _BATCH = 256
-_RUNS_LISTED = 10
+# Records the store still tracks as not answered, keyed by source_guid.
+_OPEN = (DISPOSITION_FAILED, DISPOSITION_EXHAUSTED, DISPOSITION_DEFERRED, DISPOSITION_UNPROCESSED)
 
 
 def _as_written(identifier: str) -> str:
@@ -32,28 +43,126 @@ class SQLiteTraceStore:
 
     def __init__(self, backend: SQLitePromptTraceMixin) -> None:
         self._backend = backend
+        # Each action's current ids, worked out once for the life of this store.
+        self._current: dict[str, set[int]] = {}
 
-    def runs(self, action: str | None) -> list[str]:
-        where, params = ("WHERE action_name = ?", [_as_written(action)]) if action else ("", [])
+    def runs(self, action: str | None) -> list[RunInfo]:
+        where = "WHERE run_id IS NOT NULL"
+        params: list[Any] = []
+        if action is not None:
+            where += " AND action_name = ?"
+            params.append(_as_written(action))
         sql = (
-            f"SELECT run_id FROM prompt_trace {where} "  # nosec B608  # only a fixed clause
-            "GROUP BY run_id ORDER BY MAX(id) DESC"
+            "SELECT run_id, COUNT(*), MIN(created_at), MAX(created_at) "  # nosec B608
+            f"FROM prompt_trace {where} GROUP BY run_id ORDER BY MAX(id) DESC"
         )
         with self._backend._lock:
             rows = self._backend.connection.execute(sql, params).fetchall()
-        return [row[0] for row in rows if row[0] is not None]
+        labels = self._backend.run_labels()
+        return [RunInfo(row[0], row[1], row[2], row[3], labels.get(row[0])) for row in rows]
 
     def traces(self, query: TraceQuery) -> Iterator[dict[str, Any]]:
         clauses, params = self._filters(query)
-        if query.run != ALL_RUNS:
+        run = query.run.strip()
+        current = None
+        if run == CURRENT_RUN:
+            # Only the actions with a row the other filters keep: the work is per action.
+            current = set()
+            for name in self._actions(clauses, params):
+                current |= self._current_ids_of(name)
+        elif run != ALL_RUNS:
             clauses.append("run_id = ?")
-            params.append(self._resolve_run(query.run.strip()))
+            params.append(run)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = (
-            f"SELECT {self._backend._TRACE_SELECT_LIST} FROM prompt_trace "  # nosec B608
+            f"SELECT id, {self._backend._TRACE_SELECT_LIST} FROM prompt_trace "  # nosec B608
             f"{where} ORDER BY id"
         )
-        return self._stream(sql, params)
+        return self._stream(sql, params, current)
+
+    def current_ids(self, action: str | None) -> set[int]:
+        """The ids of the current traces, for one action or for all.
+
+        A trace is current when it drew an answer that stands: its ``record_id`` is the
+        ``target_id`` (or ``parent_target_id``) of a record stored now, every attempt
+        included. A record with no stored row keeps the traces of its newest preparation
+        when the store still tracks it as open (failed, exhausted, deferred or
+        unprocessed) or when they are in the action's newest run, so a failed call or a
+        batch still out shows, and a record a later run replaced does not.
+        """
+        names = [_as_written(action)] if action is not None else self._actions([], [])
+        found: set[int] = set()
+        for name in names:
+            found |= self._current_ids_of(name)
+        return found
+
+    def _actions(self, clauses: list[str], params: list[Any]) -> list[str]:
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT DISTINCT action_name FROM prompt_trace {where}"  # nosec B608
+        with self._backend._lock:
+            rows = self._backend.connection.execute(sql, params).fetchall()
+        return [row[0] for row in rows]
+
+    def _current_ids_of(self, action: str) -> set[int]:
+        if action not in self._current:
+            self._current[action] = self._work_out_current_ids(action)
+        return self._current[action]
+
+    def _work_out_current_ids(self, action: str) -> set[int]:
+        backend = self._backend
+        stored: set[str] = set()
+        # A delta row keeps the whole envelope, so the raw rows hold every identity.
+        for path in backend.list_target_files(action):
+            try:
+                target_rows = backend._read_target_raw(action, path)
+            except SerializationError as e:
+                logger.warning(
+                    "Cannot read %s/%s, so its records count as not stored in the current "
+                    "traces: %s",
+                    action,
+                    path,
+                    e,
+                )
+                continue
+            for row in target_rows:
+                stored.update(
+                    value
+                    for value in (row.get("target_id"), row.get("parent_target_id"))
+                    if isinstance(value, str) and value
+                )
+        open_guids = {
+            row["record_id"]
+            for row in backend.get_disposition(action, snapshots=False)
+            if row.get("disposition") in _OPEN
+        }
+        with backend._lock:
+            rows = backend.connection.execute(
+                "SELECT id, record_id, source_guid, run_id FROM prompt_trace "
+                "WHERE action_name = ? ORDER BY id",
+                [action],
+            ).fetchall()
+        if not rows:
+            return set()
+        newest_run = rows[-1][3]
+        current: set[int] = set()
+        answered: set[str] = set()
+        newest_preparation: dict[str, str] = {}
+        for trace_id, record_id, guid, _run in rows:
+            key = guid or record_id
+            if record_id in stored:
+                current.add(trace_id)
+                answered.add(key)
+            else:
+                newest_preparation[key] = record_id
+        for trace_id, record_id, guid, run_id in rows:
+            key = guid or record_id
+            if (
+                key not in answered
+                and newest_preparation.get(key) == record_id
+                and (key in open_guids or run_id == newest_run)
+            ):
+                current.add(trace_id)
+        return current
 
     def _filters(self, query: TraceQuery) -> tuple[list[str], list[Any]]:
         clauses: list[str] = []
@@ -86,28 +195,19 @@ class SQLiteTraceStore:
                 params.append(high)
         return clauses, params
 
-    def _resolve_run(self, run: str) -> str:
-        """A run id, or the one run whose id ends with ``run``.
-
-        Runs belong to the whole workflow, so an action filter never makes a run unknown.
-        """
-        runs = self.runs(None)
-        if run in runs:
-            return run
-        matches = [known for known in runs if known.endswith(run)]
-        if len(matches) == 1:
-            return matches[0]
-        if matches:
-            raise UnknownRunError(run, matches[:_RUNS_LISTED], ambiguous=True)
-        raise UnknownRunError(run, runs[:_RUNS_LISTED])
-
-    def _stream(self, sql: str, params: list[Any]) -> Iterator[dict[str, Any]]:
+    def _stream(
+        self, sql: str, params: list[Any], keep: set[int] | None
+    ) -> Iterator[dict[str, Any]]:
         backend = self._backend
         with backend._lock:
             cursor = backend.connection.cursor()
             cursor.execute(sql, params)
             batch = cursor.fetchmany(_BATCH)
         while batch:
-            yield from (backend._decompress_trace_row(row) for row in batch)
+            for row in batch:
+                trace = dict(row)
+                if keep is None or trace.pop("id") in keep:
+                    trace.pop("id", None)
+                    yield backend._decompress_trace_row(trace)
             with backend._lock:
                 batch = cursor.fetchmany(_BATCH)

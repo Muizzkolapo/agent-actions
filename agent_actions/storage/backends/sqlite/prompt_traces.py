@@ -8,7 +8,7 @@ from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.storage.backends.sqlite.codec import SQLitePayloadCodecMixin
 from agent_actions.storage.backends.sqlite.common import logger
 from agent_actions.storage.backends.sqlite.trace_store import SQLiteTraceStore
-from agent_actions.traces.query import TraceQuery
+from agent_actions.traces.query import ALL_RUNS, TraceQuery
 
 
 class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
@@ -78,6 +78,8 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                         strict=True,
                     )
                 )
+                if attempt == 0:
+                    self._keep_other_runs_as_history(cursor, action_name, record_id, run_id)
                 cursor.execute(
                     """
                     INSERT OR REPLACE INTO prompt_trace
@@ -125,6 +127,29 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
                         "workflow_name": self.workflow_name,
                     },
                 )
+
+    def _keep_other_runs_as_history(
+        self, cursor: sqlite3.Cursor, action_name: str, record_id: str, run_id: str | None
+    ) -> None:
+        """Rename another run's rows of a record id that a new preparation reuses.
+
+        Renamed, they stay as history and no response reaches them. A rename that fails
+        is logged and the new row is still written, over the older run's row of its key.
+        """
+        try:
+            cursor.execute(
+                "UPDATE prompt_trace SET record_id = record_id || '~' || COALESCE(run_id, '') "
+                "WHERE action_name = ? AND record_id = ? AND run_id IS NOT ?",
+                (action_name, record_id, run_id),
+            )
+        except sqlite3.Error as e:
+            logger.warning(
+                "Could not keep the earlier traces of %s record %s as history: %s",
+                action_name,
+                record_id,
+                e,
+                extra={"workflow_name": self.workflow_name},
+            )
 
     def update_prompt_trace_response(
         self,
@@ -238,7 +263,7 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         action_name = self._validate_identifier(action_name, "action_name")
         if record_id is not None:
             record_id = self._validate_identifier(record_id, "record_id")
-        query = TraceQuery(action=action_name, record=record_id)
+        query = TraceQuery(action=action_name, record=record_id, run=ALL_RUNS)
         # The store also matches a source_guid; this reader keeps to the record id.
         return [
             trace
@@ -250,34 +275,44 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         self,
         action_name: str,
     ) -> dict[str, Any] | None:
-        """Return a representative trace for an action with aggregate stats."""
+        """The action's newest trace, with aggregate stats over its current traces."""
         action_name = self._validate_identifier(action_name, "action_name")
 
+        current = SQLiteTraceStore(self).current_ids(action_name)
+        if not current:
+            return None
         with self._lock:
             cursor = self.connection.cursor()
             cursor.execute(
-                """
-                SELECT compiled_prompt, model_name, model_vendor,
-                       COUNT(*) as trace_count,
-                       AVG(prompt_length) as avg_prompt_length,
-                       AVG(context_length) as avg_context_length,
-                       AVG(response_length) as avg_response_length
-                FROM prompt_trace
-                WHERE action_name = ?
-                GROUP BY action_name
-                """,
+                "SELECT id, prompt_length, context_length, response_length FROM prompt_trace "
+                "WHERE action_name = ?",
                 (action_name,),
             )
-            row = cursor.fetchone()
-            if row is None:
-                return None
-            compiled_prompt = self.decompress_trace_text(row["compiled_prompt"])
+            kept = [r for r in cursor.fetchall() if r["id"] in current]
+
+            def average(column: str) -> float | None:
+                values = [r[column] for r in kept if r[column] is not None]
+                return sum(values) / len(values) if values else None
+
+            row = {
+                "trace_count": len(kept),
+                "avg_prompt_length": average("prompt_length"),
+                "avg_context_length": average("context_length"),
+                "avg_response_length": average("response_length"),
+            }
+            cursor.execute(
+                "SELECT compiled_prompt, model_name, model_vendor FROM prompt_trace"
+                " WHERE action_name = ? ORDER BY id DESC LIMIT 1",
+                (action_name,),
+            )
+            newest = cursor.fetchone()
+            compiled_prompt = self.decompress_trace_text(newest["compiled_prompt"])
 
         return {
             "action_name": action_name,
             "compiled_prompt": compiled_prompt,
-            "model_name": row["model_name"],
-            "model_vendor": row["model_vendor"],
+            "model_name": newest["model_name"],
+            "model_vendor": newest["model_vendor"],
             "trace_count": row["trace_count"],
             "avg_prompt_length": row["avg_prompt_length"],
             "avg_context_length": row["avg_context_length"],
@@ -290,26 +325,29 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
         limit: int = 10,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Paginated access to per-record traces."""
+        """Paginated access to the action's current traces, newest page first.
+
+        Within a page the rows come oldest first, so a reader keyed by ``record_id`` (the
+        VS Code extension) ends on a record's last attempt.
+        """
         action_name = self._validate_identifier(action_name, "action_name")
         limit = min(max(1, limit), 1000)
         offset = max(0, offset)
 
-        with self._lock:
-            cursor = self.connection.cursor()
-
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM prompt_trace WHERE action_name = ?",
-                (action_name,),
-            )
-            total_count = cursor.fetchone()["count"]
-
-            cursor.execute(
-                f"SELECT {self._TRACE_SELECT_LIST} FROM prompt_trace"  # nosec B608  # the fixed _TRACE_SELECT_LIST
-                " WHERE action_name = ? ORDER BY id LIMIT ? OFFSET ?",
-                (action_name, limit, offset),
-            )
-            records = [self._decompress_trace_row(row) for row in cursor.fetchall()]
+        current = sorted(SQLiteTraceStore(self).current_ids(action_name), reverse=True)
+        page = current[offset : offset + limit]
+        records: list[dict[str, Any]] = []
+        if page:
+            placeholders = ",".join("?" for _ in page)
+            with self._lock:
+                cursor = self.connection.cursor()
+                cursor.execute(
+                    f"SELECT {self._TRACE_SELECT_LIST} FROM prompt_trace"  # nosec B608  # only ? placeholders
+                    f" WHERE id IN ({placeholders}) ORDER BY id",
+                    page,
+                )
+                records = [self._decompress_trace_row(row) for row in cursor.fetchall()]
+        total_count = len(current)
 
         return {
             "records": records,
@@ -318,6 +356,18 @@ class SQLitePromptTraceMixin(SQLitePayloadCodecMixin):
             "limit": limit,
             "offset": offset,
         }
+
+    def run_labels(self) -> dict[str, str]:
+        with self._lock:
+            try:
+                rows = self.connection.execute("SELECT run_id, label FROM run_label").fetchall()
+            except sqlite3.OperationalError as e:
+                if "no such table" not in str(e):
+                    raise
+                # A store written before run labels, opened read-only: no table, no labels.
+                logger.debug("No run_label table in %s: no run has a label", self.db_path)
+                return {}
+        return {row[0]: row[1] for row in rows}
 
     def clear_prompt_traces(
         self,

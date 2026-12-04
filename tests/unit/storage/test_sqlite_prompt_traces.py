@@ -185,7 +185,9 @@ class TestPreview:
         page1 = backend.preview_prompt_traces("act", limit=10, offset=0)
         assert page1["total_count"] == 25
         assert len(page1["records"]) == 10
-        assert page1["records"][0]["record_id"] == "rec-000"
+        assert [r["record_id"] for r in page1["records"]] == [
+            f"rec-{i:03d}" for i in range(15, 25)
+        ]
 
         page3 = backend.preview_prompt_traces("act", limit=10, offset=20)
         assert len(page3["records"]) == 5

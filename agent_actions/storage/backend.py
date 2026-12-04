@@ -1033,6 +1033,16 @@ class StorageBackend(ABC):
         """Delete traces for an action, or all if action_name is None."""
         return 0
 
+    def begin_run(self, run_id: str, label: str | None = None) -> None:  # noqa: B027
+        """Ready the store for a run's traces, and give the run a label people read.
+
+        No-op for backends without trace history.
+        """
+
+    def run_labels(self) -> dict[str, str]:
+        """Every run's label, by run id."""
+        return {}
+
     def clear_batch_state(self, action_name: str) -> None:
         """Delete all batch state (registry, recovery, context, input) for an action."""
         from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager

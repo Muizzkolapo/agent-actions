@@ -206,7 +206,12 @@ class RunTracker:
             return 0
 
     def start_workflow_run(
-        self, *, workflow_id: str, workflow_name: str, actions_total: int
+        self,
+        *,
+        workflow_id: str,
+        workflow_name: str,
+        actions_total: int,
+        label: str | None = None,
     ) -> str:
         """Start tracking a new workflow run with action-level metrics."""
         self.artefact_dir.mkdir(parents=True, exist_ok=True)
@@ -250,6 +255,8 @@ class RunTracker:
                     "error_message": None,
                     "actions": {},
                 }
+                if label is not None:
+                    run_record["label"] = label
 
                 runs_data["executions"].insert(0, run_record)
                 runs_data["executions"] = runs_data["executions"][:100]

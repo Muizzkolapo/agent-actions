@@ -345,12 +345,12 @@ def test_a_repair_of_an_action_that_never_completed_records_what_its_last_run_st
     assert _edit_warnings(records) == [_stopped_and_edited(PROMPT_EDIT)]
 
 
-def test_an_edited_stopped_action_and_its_readers_keep_their_prompt_traces_until_a_rerun(
+def test_an_edited_stopped_action_and_its_readers_keep_their_prompt_traces_through_a_rerun(
     tmp_path, backend
 ):
     """The answers stand, so the traces of the prompts that made them stand with them.
-    ``--rerun`` asks every record again, and a trace of the run it replaces shows a
-    prompt whose answer no longer stands."""
+    ``--rerun`` asks every record again and keeps the traces of the run it replaces as
+    history; the readers show the current ones."""
     state, _ = _process(tmp_path, backend)
     state.update_status("grade", ActionStatus.COMPLETED)
     for action in ORDER:
@@ -367,7 +367,10 @@ def test_an_edited_stopped_action_and_its_readers_keep_their_prompt_traces_until
 
     _next_run_resets(tmp_path, backend, edited, rerun="define")
 
-    assert [backend.get_prompt_traces(action) for action in ORDER] == [[], []]
+    assert [[t["source_guid"] for t in backend.get_prompt_traces(a)] for a in ORDER] == [
+        ["r1"],
+        ["r1"],
+    ]
 
 
 def test_an_edited_stopped_action_that_keeps_answers_is_marked_as_kept(tmp_path, backend):

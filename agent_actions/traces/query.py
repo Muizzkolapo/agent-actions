@@ -8,6 +8,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 ALL_RUNS = "all"
+# The traces of the answers that stand, and of the records still open.
+CURRENT_RUN = "current"
+# In a diff: the run before the newest run of the action.
+PREVIOUS_RUN = "previous"
+# Words --run and --diff read as themselves, so no run can be labelled with one.
+RESERVED_RUN_NAMES = (CURRENT_RUN, ALL_RUNS, PREVIOUS_RUN)
 
 # Where --grep looks: the option word, then the trace field it names.
 GREP_FIELDS: dict[str, str] = {
@@ -61,8 +67,8 @@ def answer_state(trace: dict[str, Any]) -> str:
 class TraceQuery:
     """The traces to read. ``None`` means "any"; every given filter must hold.
 
-    ``run`` is ``all`` or one run id (or a suffix that names one run). ``answer`` is
-    ``None``, ``empty`` or ``unanswered``.
+    ``run`` is ``current``, ``all`` or one run id (or a suffix that names one run).
+    ``answer`` is ``None``, ``empty`` or ``unanswered``.
     """
 
     action: str | None = None
@@ -70,7 +76,7 @@ class TraceQuery:
     vendor: str | None = None
     model: str | None = None
     run_mode: str | None = None
-    run: str = ALL_RUNS
+    run: str = CURRENT_RUN
     min_length: int | None = None
     max_length: int | None = None
     min_prompt_length: int | None = None
@@ -92,7 +98,7 @@ class TraceQuery:
             if text is not None and not text.strip():
                 found.append(f"{option} needs a value")
         if not self.run.strip():
-            found.append("--run needs a run id or 'all'")
+            found.append("--run needs a run id, 'current' or 'all'")
         for low, high, name in (
             (self.min_length, self.max_length, "length"),
             (self.min_prompt_length, self.max_prompt_length, "prompt-length"),
@@ -129,7 +135,7 @@ class TraceQuery:
                     self.answer,
                 )
             )
-            or self.run != ALL_RUNS
+            or self.run != CURRENT_RUN
         )
 
     def matches_content(self, trace: dict[str, Any]) -> bool:
@@ -164,6 +170,6 @@ class TraceQuery:
             parts.extend(f"--grep-in {name}" for name in self.grep_in)
         if self.answer is not None:
             parts.append(f"--{self.answer}")
-        if self.run != ALL_RUNS:
+        if self.run != CURRENT_RUN:
             parts.append(f"--run {self.run}")
         return " ".join(parts)

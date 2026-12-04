@@ -141,3 +141,30 @@ def enter_project() -> Path:
 
 def _format_project_root_display(project_root: Path) -> str:
     return "." if Path.cwd() == project_root else str(project_root)
+
+
+def _a_label(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
+    from agent_actions.traces.query import RESERVED_RUN_NAMES
+
+    if value is None:
+        return None
+    if not value.strip():
+        raise click.BadParameter("needs a name, not a blank", ctx=ctx, param=param)
+    if value.strip() in RESERVED_RUN_NAMES:
+        raise click.BadParameter(
+            f"'{value.strip()}' is a word --run reads as itself; choose another name",
+            ctx=ctx,
+            param=param,
+        )
+    return value.strip()
+
+
+def label_option():
+    """``--label``: a name people read for each run the command starts."""
+    return click.option(
+        "--label",
+        default=None,
+        callback=_a_label,
+        help="A name for the run, read by agac traces --run and --runs in place of its id. "
+        "Each pass of --wait carries it, and --run reads every run with the label",
+    )
