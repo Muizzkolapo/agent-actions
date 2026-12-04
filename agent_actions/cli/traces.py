@@ -34,6 +34,7 @@ from agent_actions.traces.store import (
     RunInfo,
     TraceStore,
     UnknownRunError,
+    count_traces,
     read_traces,
     resolve_run,
 )
@@ -407,10 +408,10 @@ def traces(
         if diff_sides is None:
             if action is not None:
                 _check_action(store, action, db_path)
-            stream = read_traces(store, query)
             if as_count:
-                click.echo(sum(1 for _ in stream))
+                click.echo(count_traces(store, query))
                 return
+            stream = read_traces(store, query)
             if as_list:
                 if not _print_list(stream, backend.run_labels()):
                     click.echo(_no_match(query, db_path), err=True)
