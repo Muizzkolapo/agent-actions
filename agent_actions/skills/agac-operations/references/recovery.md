@@ -64,7 +64,7 @@ Do not run the expensive action again. Add a tool action that rebuilds the field
 2. Fix the cause in the config or the tool, not only the symptom.
 3. Check the wiring of the fix offline: `agac run -w <workflow> -u tools --sandbox --rerun <action>`. It calls no model (section 5).
 4. Run the fix on a small sample (`record_limit: N` on the first action, or a small staging file in a test project). Give the run a label (`--label <name>`), so that `agac traces --run <name>` reads its traces later.
-5. Run `scripts/run_health.py` after the rerun. Compare the bad share with the earlier run.
+5. Run `scripts/run_health.py` after the rerun. Compare the bad share with the earlier run, and read what changed record by record: `agac traces -w <workflow> -A <action> --diff <label> current --stat`, then without `--stat` for the pairs.
 
 ## 4 Stops in the middle of a run
 
