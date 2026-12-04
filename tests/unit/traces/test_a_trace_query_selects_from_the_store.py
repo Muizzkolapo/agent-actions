@@ -14,7 +14,7 @@ from agent_actions.traces.query import (
     answer_state,
     searchable_text,
 )
-from agent_actions.traces.store import TEXT_SEARCH, UnknownRunError, read_traces
+from agent_actions.traces.store import TEXT_SEARCH, UnknownRunError, count_traces, read_traces
 
 ACTION = "summarize"
 OLD_RUN = "run-1a2b3c4d"
@@ -266,3 +266,53 @@ def test_the_described_filters_quote_a_value_with_spaces():
     query = TraceQuery(action="a", grep="refund now", run="my label")
 
     assert query.describe() == "--grep 'refund now' --run 'my label'"
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {},
+        {"run": "current"},
+        {"run": NEW_RUN},
+        {"action": None, "vendor": "OpenAI"},
+        {"min_prompt_length": 100},
+        {"answer": EMPTY},
+        {"answer": UNANSWERED},
+        {"answer": UNANSWERED, "run": "current"},
+        {"grep": "REFUND", "grep_in": ("response",)},
+        {"grep": "page of g2", "grep_in": ("prompt",)},
+        {"grep": "nothing like this"},
+        {"grep": "repaired", "answer": EMPTY},
+    ],
+)
+def test_count_agrees_with_the_traces_it_counts(store, filters):
+    query = TraceQuery(**{"action": ACTION, "run": ALL_RUNS, **filters})
+
+    assert count_traces(store, query) == len(list(read_traces(store, query)))
+
+
+def test_count_reads_only_the_text_its_filters_need(store, monkeypatch):
+    backend = store._backend
+    inflated = []
+    monkeypatch.setattr(backend, "decompress_trace_text", lambda value: inflated.append(value))
+
+    for query in (
+        TraceQuery(action=ACTION, run=ALL_RUNS),
+        TraceQuery(action=ACTION),
+        TraceQuery(action=ACTION, run=ALL_RUNS, answer=UNANSWERED),
+    ):
+        count_traces(store, query)
+    assert inflated == []
+
+    count_traces(store, TraceQuery(action=ACTION, run=ALL_RUNS, answer=EMPTY))
+    assert len(inflated) == len(EVERY)  # the response column of each trace, nothing else
+
+
+def test_a_store_that_cannot_count_is_counted_through_its_traces():
+    class Plain:
+        capabilities = frozenset()
+
+        def traces(self, query):
+            return iter([{"response_text": None}, {"response_text": "[]"}])
+
+    assert count_traces(Plain(), TraceQuery(answer=EMPTY, run=ALL_RUNS)) == 1

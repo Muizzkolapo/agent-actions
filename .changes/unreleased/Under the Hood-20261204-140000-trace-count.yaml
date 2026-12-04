@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "`agac traces --count` counts in SQL and decompresses only the text that its filters read: none for the metadata filters and `--unanswered`, the response for `--empty`, and the `--grep-in` fields for `--grep`. On a store of 20,000 large traces, `--vendor openai --count` takes 0.06 s in place of 2.7 s, and `--empty --count` takes 0.3 s in place of 3.0 s. The count is the same as before."
+time: 2026-12-04T14:00:00Z

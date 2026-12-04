@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from agent_actions.errors.processing import SerializationError
@@ -13,8 +14,15 @@ from agent_actions.storage.backend import (
     DISPOSITION_FAILED,
     DISPOSITION_UNPROCESSED,
 )
-from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery, as_written
-from agent_actions.traces.store import RunInfo
+from agent_actions.traces.query import (
+    ALL_RUNS,
+    CURRENT_RUN,
+    GREP_FIELDS,
+    UNANSWERED,
+    TraceQuery,
+    as_written,
+)
+from agent_actions.traces.store import COUNT, RunInfo
 
 if TYPE_CHECKING:
     from agent_actions.storage.backends.sqlite.prompt_traces import SQLitePromptTraceMixin
@@ -31,10 +39,10 @@ class SQLiteTraceStore:
 
     The text is stored zlib-compressed, so SQL cannot search it: this adapter has no
     ``TEXT_SEARCH``, and the port applies ``--grep`` and the answer filters after
-    decompression.
+    decompression. ``count`` applies them itself, to the columns they read.
     """
 
-    capabilities: frozenset[str] = frozenset()
+    capabilities: frozenset[str] = frozenset({COUNT})
 
     def __init__(self, backend: SQLitePromptTraceMixin) -> None:
         self._backend = backend
@@ -59,7 +67,48 @@ class SQLiteTraceStore:
         ]
 
     def traces(self, query: TraceQuery) -> Iterator[dict[str, Any]]:
+        where, params, current = self._where(query)
+        sql = (
+            f"SELECT id, {self._backend._TRACE_SELECT_LIST} FROM prompt_trace "  # nosec B608
+            f"{where} ORDER BY id"
+        )
+        return self._stream(sql, params, current)
+
+    def count(self, query: TraceQuery) -> int:
+        """Count with SQL, decompressing only the text that ``grep`` or ``answer`` reads."""
+        if query.answer == UNANSWERED and query.grep is None:
+            # No response recorded is a NULL column: SQL can see it without the text.
+            query = replace(query, answer=None)
+            where, params, current = self._where(query, ["response_text IS NULL"])
+        else:
+            where, params, current = self._where(query)
+        columns = [
+            column
+            for name, column in GREP_FIELDS.items()
+            if (query.grep is not None and name in query.grep_in)
+            or (query.answer is not None and column == "response_text")
+        ]
+        backend = self._backend
+        if not columns:
+            if current is None:
+                sql = f"SELECT COUNT(*) FROM prompt_trace {where}"  # nosec B608
+                with backend._lock:
+                    return int(backend.connection.execute(sql, params).fetchone()[0])
+            sql = f"SELECT id FROM prompt_trace {where}"  # nosec B608
+            with backend._lock:
+                rows = backend.connection.execute(sql, params).fetchall()
+            return sum(1 for row in rows if row[0] in current)
+        sql = f"SELECT id, {', '.join(columns)} FROM prompt_trace {where} ORDER BY id"  # nosec B608
+        return sum(
+            1 for trace in self._stream(sql, params, current) if query.matches_content(trace)
+        )
+
+    def _where(
+        self, query: TraceQuery, extra: list[str] | None = None
+    ) -> tuple[str, list[Any], set[int] | None]:
+        """The WHERE clause and its parameters, and the ids to keep for ``current``."""
         clauses, params = self._filters(query)
+        clauses += extra or []
         run = query.run.strip()
         current = None
         if run == CURRENT_RUN:
@@ -71,11 +120,7 @@ class SQLiteTraceStore:
             clauses.append("run_id = ?")
             params.append(run)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = (
-            f"SELECT id, {self._backend._TRACE_SELECT_LIST} FROM prompt_trace "  # nosec B608
-            f"{where} ORDER BY id"
-        )
-        return self._stream(sql, params, current)
+        return where, params, current
 
     def actions(self) -> list[str]:
         return sorted(self._actions([], []))

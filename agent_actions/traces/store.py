@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from itertools import chain
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from agent_actions.traces.query import ALL_RUNS, CURRENT_RUN, TraceQuery
 
 # An optional capability: the adapter applies ``--grep`` and the answer filters itself.
 TEXT_SEARCH = "text_search"
+# An optional capability: the adapter counts a query's traces itself (``CountingStore``).
+COUNT = "count"
 _RUNS_LISTED = 10
 
 
@@ -78,6 +80,13 @@ class TraceStore(Protocol):
         ...
 
 
+class CountingStore(TraceStore, Protocol):
+    def count(self, query: TraceQuery) -> int:
+        """How many traces ``traces(query)`` would give after every filter, ``grep`` and
+        ``answer`` included, reading no text that those filters do not need."""
+        ...
+
+
 def resolve_run(store: TraceStore, run: str) -> ResolvedRun:
     """The runs a person named: an id, a label, or the last characters of an id.
 
@@ -118,3 +127,14 @@ def read_traces(store: TraceStore, query: TraceQuery) -> Iterator[dict[str, Any]
     if (query.grep is None and query.answer is None) or TEXT_SEARCH in store.capabilities:
         return found
     return (trace for trace in found if query.matches_content(trace))
+
+
+def count_traces(store: TraceStore, query: TraceQuery) -> int:
+    """How many traces a query selects: what ``read_traces`` would give, counted."""
+    if COUNT not in store.capabilities:
+        return sum(1 for _ in read_traces(store, query))
+    counter = cast(CountingStore, store)
+    if query.run.strip() in (CURRENT_RUN, ALL_RUNS):
+        return counter.count(query)
+    run_ids = resolve_run(store, query.run).run_ids
+    return sum(counter.count(replace(query, run=r)) for r in run_ids)
