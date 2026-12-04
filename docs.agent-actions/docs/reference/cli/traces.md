@@ -40,6 +40,8 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 | `--diff A B` | Compare two runs of the action that `-A` names. See [Compare Two Runs](#compare-two-runs). |
 | `--stat` | With `--diff`: print only the summary. |
 | `--stats` | With `--diff`: test whether each metric moved by more than chance, and print the metric table. See [Is the Change Real?](#is-the-change-real). |
+| `--margin SIZE` | With `--stats`: how far a rate with a direction may move the bad way, in points (`0.03` = 3 points). Adds a non-inferiority verdict. |
+| `--fail-on [inferior\|worse]` | With `--stats`: exit 1 when a metric fails, 2 when there are too few pairs to judge. See [Directions, Margins and a CI Gate](#directions-margins-and-a-ci-gate). |
 | `--all` | With `--diff`: print the unchanged pairs too. |
 | `--diff-context` | With `--diff`: compare the context of each prompt too. |
 | `--exit-code` | With `--diff`: exit 1 when a pair changed, as `git diff --exit-code` does. |
@@ -133,11 +135,11 @@ agac traces -w my_workflow -A classify_issue --diff baseline current --stats
 ```text
 --- A: run_my_workflow_1a2b3c4d (baseline)
 +++ B: current
-  60 pairs; p-values corrected (benjamini-hochberg); * = significant at 0.05
+  60 pairs; p-values corrected (benjamini-hochberg); a change is named when its corrected p-value is below 0.05
 
-  metric              kind     pairs  changed      A      B     effect  95% interval                   p  corrected
-  answer.length       number      60     100%  227.2  271.7     +44.45  [+26.57, +62]             0.0001    0.00035  *
-  field.urgent        boolean     60      38%  10.0%  38.3%  +28.3 pts  [+15.0 pts, +41.7 pts]  0.000488    0.00114  *
+  metric              kind     pairs  changed      A      B     effect  95% interval                   p  corrected  change
+  answer.length       number      60     100%  227.2  271.7     +44.45  [+26.57, +62]             0.0001    0.00035  up
+  field.urgent        boolean     60      38%  10.0%  38.3%  +28.3 pts  [+15.0 pts, +41.7 pts]  0.000488    0.00114  up
   field.severity      label       60      63%   high   high       0.15  -                          0.222      0.389
   answer.empty        boolean     60       0%   0.0%   0.0%   +0.0 pts  [+0.0 pts, +0.0 pts]           1          1
   not measured: field.tags (holds lists or objects, which have no automatic metric)
@@ -161,13 +163,36 @@ How to read the table:
 
 - `changed` is the share of pairs whose value differs. `A` and `B` are the rate, the mean, or the most common value in each run.
 - The effect and its 95% interval come first. A significant but tiny change is shown as tiny. A label has no interval: its distance is never below 0, so an interval would leave out 0 even for a chance change. Read its p-value.
-- One table tests many metrics, so the p-values are corrected (Benjamini-Hochberg). A metric is marked `*` only when its corrected p-value is below 0.05. The tested metrics are ranked by it.
+- One table tests many metrics, so the p-values are corrected (Benjamini-Hochberg). The `change` column names a change only when its corrected p-value is below 0.05: `better` or `worse` for a metric with a direction, `up` or `down` for one without. The tested metrics are ranked by the corrected p-value.
 - Under 20 pairs, the table shows the effects with no interval and no test, and says that the sample is too small. A field with a value on both sides in fewer than 20 pairs is not tested either, and a `not tested` line under the table says so.
 - The tests use 10,000 seeded resamples, so the same two runs always give the same numbers. Each metric has its own seed: a new metric leaves the raw p-value and the interval of the others as they were, but the corrected p-values depend on how many metrics there are.
 
 A test says that a change is unlikely to be chance. It does not say that the change is better: your `expect:` rules and a person decide that. A sandbox run answers at random, so its statistics test the connections, not the prompt.
 
 `--stats --json` prints the report as versioned JSON (`schema_version`), for a script. `--stats` takes the filters, which keep the pairs whose record matches on either side, and no `--stat`, `--all`, `--diff-context` or `--exit-code`.
+
+### Directions, Margins and a CI Gate
+
+A metric has a direction: `higher_is_better`, `lower_is_better` or `none`. `answer.empty` and `answer.parse_error` are lower-is-better. The other metrics have no direction for now, so they are reported as `up` or `down` and never fail a gate.
+
+"Not significant" does not mean "no worse". `--margin <size>` asks the question that a model swap needs: did each rate with a direction move the bad way by less than the margin? The margin is in points of the rate: `0.03` is 3 points. Each such rate gets one verdict:
+
+| Verdict | Rule |
+|---------|------|
+| `non-inferior` | The whole 95% interval is on the good side of the margin. |
+| `inferior` | The whole 95% interval is past the margin, the bad way. |
+| `inconclusive` | The interval crosses the margin. A line under the table gives about how many pairs would decide it, at the spread seen. |
+
+`--fail-on` turns the table into a CI gate:
+
+```bash
+agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current --stats --margin 0.03 --fail-on inferior
+```
+
+- `--fail-on inferior` exits 1 when a rate is `inferior`. It needs `--margin`. An `inconclusive` rate does not fail it.
+- `--fail-on worse` exits 1 when a metric with a direction is significantly worse after the correction. It needs no margin.
+- The failing metrics are named on stderr. The table, or the JSON with `--json`, is printed first.
+- With fewer than 20 pairs, `--fail-on` exits 2: it cannot judge, and a gate that judged nothing must not pass.
 
 ## Exit Codes
 
@@ -177,7 +202,7 @@ A test says that a change is unlikely to be chance. It does not say that the cha
 | 1 | The command could not read the traces. For example, the workflow has no store, or the store cannot be read. |
 | 2 | A usage error: an option is missing or blank, two options contradict each other, `--run` names no run, or `-A` names no action with traces in the store |
 
-With `--diff --exit-code`, exit code 1 means that a pair changed, and a diff that could not run exits 2.
+With `--diff --exit-code`, exit code 1 means that a pair changed, and a diff that could not run exits 2. With `--stats --fail-on`, exit code 1 means that a metric failed the gate, and too few pairs to judge exits 2.
 
 To stop a script when it finds bad answers, use `--count`. A nonzero exit code then means that the check itself failed: 1 for a store that cannot be read, 2 for a usage error such as a misspelled action:
 

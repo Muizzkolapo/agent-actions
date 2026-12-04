@@ -29,7 +29,7 @@ from agent_actions.traces.query import (
     answer_state,
     as_written,
 )
-from agent_actions.traces.report import build_report
+from agent_actions.traces.report import INFERIOR, MIN_PAIRS, ComparisonReport, build_report
 from agent_actions.traces.saved_run import SavedRun, save_run
 from agent_actions.traces.store import (
     RunInfo,
@@ -153,9 +153,18 @@ def _check_stats_options(
     show_all: bool,
     diff_context: bool,
     exit_code: bool,
+    margin: float | None,
+    fail_on: str | None,
 ) -> None:
     if not stats:
+        for given, flag in ((margin is not None, "--margin"), (fail_on, "--fail-on")):
+            if given:
+                raise click.UsageError(f"{flag} judges the metric table: give --stats")
         return
+    if fail_on == _INFERIOR_GATE and margin is None:
+        raise click.UsageError(
+            "--fail-on inferior needs --margin: how far a rate may move the bad way"
+        )
     if sides is None:
         raise click.UsageError("--stats tests the change between two runs: give --diff A B")
     if stat or show_all or diff_context or exit_code:
@@ -175,6 +184,10 @@ def _diff(
     return trace_diff.diff(side_a, side_b, action, query, context=context), side_a, side_b
 
 
+_INFERIOR_GATE = "inferior"
+_WORSE_GATE = "worse"
+
+
 def _print_diff(
     action: str,
     side_a: trace_diff.Side,
@@ -185,19 +198,39 @@ def _print_diff(
     stat: bool,
     show_all: bool,
     as_json: bool,
+    margin: float | None,
+    fail_on: str | None,
 ) -> None:
     if stats:
         report = build_report(
-            action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs
+            action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, margin
         )
         if as_json:
             click.echo(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
         else:
             trace_diff.print_stats(report)
+        if fail_on:
+            _gate(report, fail_on)
     elif as_json:
         click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
     else:
         trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
+
+
+def _gate(report: ComparisonReport, fail_on: str) -> None:
+    """Exit 1 when a metric fails the gate, and 2 when too few pairs let none be judged."""
+    if report.pairs < MIN_PAIRS:
+        raise _CompareFailed(
+            f"--fail-on cannot judge {report.pairs} pairs: a test needs at least {MIN_PAIRS}"
+        )
+    failing = [
+        metric.name
+        for metric in report.metrics
+        if (metric.verdict == INFERIOR if fail_on == _INFERIOR_GATE else metric.change == "worse")
+    ]
+    if failing:
+        click.echo(f"--fail-on {fail_on}: {', '.join(failing)}", err=True)
+        raise SystemExit(1)
 
 
 def _check_save_run_options(
@@ -330,6 +363,20 @@ def _no_match(query: TraceQuery, db_path: Path) -> str:
     is_flag=True,
     help="With --diff: test whether each metric moved by more than chance, and print the table",
 )
+@click.option(
+    "--margin",
+    type=click.FloatRange(min=0, min_open=True),
+    default=None,
+    help="With --stats: how far a rate with a direction may move the bad way, in points "
+    "(0.03 = 3 points); gives each such rate a non-inferiority verdict",
+)
+@click.option(
+    "--fail-on",
+    type=click.Choice([_INFERIOR_GATE, _WORSE_GATE]),
+    default=None,
+    help="With --stats: exit 1 when a metric is inferior (needs --margin) or significantly "
+    "worse; exit 2 when there are too few pairs to judge",
+)
 @click.option("--all", "show_all", is_flag=True, help="With --diff: print the unchanged pairs too")
 @click.option(
     "--diff-context", is_flag=True, help="With --diff: compare the context of each prompt too"
@@ -369,6 +416,8 @@ def traces(
     diff_sides: tuple[str, str] | None,
     stat: bool,
     stats: bool,
+    margin: float | None,
+    fail_on: str | None,
     show_all: bool,
     diff_context: bool,
     exit_code: bool,
@@ -399,7 +448,9 @@ def traces(
         save_path,
         as_list or as_count or as_runs,
     )
-    _check_stats_options(stats, diff_sides, stat, show_all, diff_context, exit_code)
+    _check_stats_options(
+        stats, diff_sides, stat, show_all, diff_context, exit_code, margin, fail_on
+    )
     _check_save_run_options(save_path, action, run, as_json or as_list or as_count or as_runs)
     query = TraceQuery(
         action=action,
@@ -487,6 +538,8 @@ def traces(
             stat=stat,
             show_all=show_all,
             as_json=as_json,
+            margin=margin,
+            fail_on=fail_on,
         )
         if exit_code and trace_diff.changed(pairs):
             raise SystemExit(1)

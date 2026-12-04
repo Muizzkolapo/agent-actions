@@ -170,12 +170,13 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | What did an earlier run prompt and answer? | `agac traces -w <workflow> -A <action> --run <run id or label> --list` |
 | What changed after I edited the prompt? | `agac traces -w <workflow> -A <action> --diff previous current` |
 | Did the change move a field by more than chance? | `agac traces -w <workflow> -A <action> --diff previous current --stats` |
+| Gate CI on empty or unreadable answers after a model swap | `agac traces -w <workflow> -A <action> --diff baseline.json.gz current --stats --margin 0.03 --fail-on inferior` |
 | How do I keep a baseline past retention or for CI? | `agac traces -w <workflow> -A <action> --run <label> --save-run baseline.json.gz` |
 | What did the run cost in tokens? | `agac usage -w <workflow>` |
 
 `agac traces` shows the current traces by default: those of the answers that stand now. A rerun keeps the traces of the run it replaces until retention removes them, so `--run all` shows the history and `--run <run id or label>` shows one run. Before you change a prompt, give the run a label (`agac run --label <name>`), so that you can find it again by name. A label cannot be `current`, `all` or `previous`.
 
-`--diff <a> <b>` compares two runs of one action, record by record: the prompt and the answer of each pair that changed. A side is a run id, a label, `current`, `previous` (the run before the newest), or a file that `--save-run` wrote. `--stat` prints only the summary. `--exit-code` exits 1 on a change; use it only for a step that must not change, since a model rarely answers the same twice. `--stats` tests each field and the answer length, empty rate and parse-error rate with a paired test, corrected for the number of metrics; it needs at least 20 pairs for a test.
+`--diff <a> <b>` compares two runs of one action, record by record: the prompt and the answer of each pair that changed. A side is a run id, a label, `current`, `previous` (the run before the newest), or a file that `--save-run` wrote. `--stat` prints only the summary. `--exit-code` exits 1 on a change; use it only for a step that must not change, since a model rarely answers the same twice. `--stats` tests each field and the answer length, empty rate and parse-error rate with a paired test, corrected for the number of metrics; it needs at least 20 pairs for a test. `--margin <points>` gives each rate with a direction (today `answer.empty` and `answer.parse_error`) a non-inferiority verdict, and `--fail-on inferior|worse` exits 1 on a failing metric and 2 when there are too few pairs to judge.
 
 The filters of `agac traces` combine with AND, and `-A` is optional when you give another filter. No match is a result, not an error: the command exits 0 and prints the message on stderr. An `-A` that names no action with traces is an error (exit code 2), and the message lists the actions that have traces. To gate a script on bad answers, use `--count`, so that a nonzero exit code means only that the check itself failed.
 
@@ -194,7 +195,7 @@ When you reach agac through its MCP server (`agac mcp`), you have tools, not a s
 | `agac status --json` | `workflow_status` |
 | `agac dispositions --json`, `--quarantined`, `--record` | `dispositions` (`quarantined`, `record`) |
 | `agac records`, `--snapshots` | `records` (`failed_inputs`) |
-| `agac traces` (also `--empty`, `--unanswered`, `--grep`, `--vendor`, `--model`, `--run`, `--runs`, `--diff`) | `traces` (the same filters, `runs`, and `diff` with `stat`, `stats`, `all`, `diff_context`; `action` is optional when another filter is given; no `--save-run`, since the server writes no files) |
+| `agac traces` (also `--empty`, `--unanswered`, `--grep`, `--vendor`, `--model`, `--run`, `--runs`, `--diff`) | `traces` (the same filters, `runs`, and `diff` with `stat`, `stats`, `margin`, `all`, `diff_context`; `action` is optional when another filter is given; no `--save-run`, since the server writes no files) |
 | `agac usage` | `usage` |
 | `agac expect report` | `expect_report` |
 | `agac schema` | `workflow_schema` |

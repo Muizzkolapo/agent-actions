@@ -5,8 +5,13 @@ import json
 from agent_actions.traces.diff import compare
 from agent_actions.traces.report import (
     BOOLEAN,
+    INCONCLUSIVE,
+    INFERIOR,
     LABEL,
+    LOWER_IS_BETTER,
     MIN_PAIRS,
+    NO_DIRECTION,
+    NON_INFERIOR,
     NUMBER,
     SCHEMA_VERSION,
     TEXT,
@@ -180,3 +185,44 @@ def test_a_field_on_too_few_pairs_says_why_it_has_no_test():
     new = _metric(_report(a, b), "field.new")
 
     assert (new.p, new.note) == (None, "15 pairs hold a value on both sides; a test needs 20")
+
+
+def _with_empty(count, empty_in_b):
+    a, b = _runs(count)
+    for trace in b[:empty_in_b]:
+        trace["response_text"] = json.dumps([{}])
+    return a, b
+
+
+def test_a_significant_change_is_better_or_worse_with_a_direction_else_up_or_down():
+    report = _report(*_with_empty(40, 12))
+
+    empty = _metric(report, "answer.empty")
+    assert (empty.direction, empty.change) == (LOWER_IS_BETTER, "worse")
+    score = _metric(report, "field.score")
+    assert (score.direction, score.change) == (NO_DIRECTION, "up")
+    assert _metric(report, "field.label").change is None
+
+
+def test_a_margin_judges_each_rate_with_a_direction():
+    def verdict(empty_in_b):
+        a, b = _with_empty(40, empty_in_b)
+        report = build_report("t", ("a", None), ("b", None), compare(a, b), margin=0.05)
+        return _metric(report, "answer.empty")
+
+    assert verdict(0).verdict == NON_INFERIOR
+    assert verdict(16).verdict == INFERIOR
+    unsure = verdict(3)
+    assert unsure.verdict == INCONCLUSIVE and unsure.pairs_to_decide > 40
+    # An effect exactly at the margin: no number of pairs decides it.
+    assert verdict(2).pairs_to_decide is None
+    assert _metric(_report(*_with_empty(40, 3)), "answer.empty").verdict is None
+
+
+def test_a_margin_gives_no_verdict_to_a_metric_with_no_direction_or_no_rate():
+    a, b = _runs(30)
+    report = build_report("t", ("a", None), ("b", None), compare(a, b), margin=0.05)
+
+    assert _metric(report, "field.urgent").verdict is None
+    assert _metric(report, "answer.length").verdict is None
+    assert report.as_dict()["margin"] == 0.05
