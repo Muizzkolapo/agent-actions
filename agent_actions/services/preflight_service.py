@@ -29,6 +29,7 @@ from agent_actions.output.response.expander_validation import is_file_granularit
 from agent_actions.prompt.aliases import header_names
 from agent_actions.prompt.formatter import PromptFormatter
 from agent_actions.traces.metric_names import metric_name
+from agent_actions.traces.user_metrics import registered as registered_metrics
 from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
@@ -684,7 +685,8 @@ class PreflightService:
             raise self._refusal(
                 "\n".join(problems),
                 hint="Name a field of the action's schema, answer.empty, answer.parse_error, "
-                "answer.length, rule.all or rule.<id>.",
+                "answer.length, rule.all, rule.<id>, or metric.<name> for a @compare_metric "
+                "in the workflow's tools.",
                 actions=offenders,
             )
 
@@ -705,7 +707,8 @@ class PreflightService:
         ``open`` holds the prefixes it cannot list ahead of a run: fields with no schema,
         rules it cannot resolve.
         """
-        names = {"answer.empty", "answer.parse_error", "answer.length"}
+        # Loading the workflow imported the tools, so their @compare_metric are registered.
+        names = {"answer.empty", "answer.parse_error", "answer.length", *registered_metrics()}
         open_prefixes: set[str] = set()
         schema = config.get("schema")
         fields = schema.get("fields") if isinstance(schema, dict) else None

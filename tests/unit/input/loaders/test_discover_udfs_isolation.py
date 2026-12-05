@@ -271,3 +271,20 @@ def test_a_skipped_file_leaves_nothing_it_registered_before_failing(tmp_path):
     assert "half_loaded" not in UDF_REGISTRY
     assert "boom at import" in skipped[0].context["error"]
     assert not any(name.endswith("half_udf") for name in sys.modules)
+
+
+def test_a_file_that_only_defines_a_compare_metric_is_imported(tmp_path, monkeypatch):
+    from agent_actions.traces import user_metrics
+
+    monkeypatch.setattr(user_metrics, "_REGISTRY", {})
+    (tmp_path / "answer_metrics.py").write_text(
+        "from agent_actions import compare_metric\n"
+        "\n"
+        '@compare_metric(kind="number", description="Words in the answer")\n'
+        "def words(record):\n"
+        "    return 1\n"
+    )
+
+    discover_udfs(tmp_path)
+
+    assert "metric.words" in user_metrics.registered()

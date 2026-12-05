@@ -229,7 +229,7 @@ actions:
 | Key | Meaning |
 |-----|---------|
 | `exclude` | Fields or metric names to leave out. The table lists each one as not measured. |
-| `metrics` | For each named metric, a `direction` (`higher_is_better`, `lower_is_better` or `none`), a `margin`, and for a field a `kind` (`boolean`, `label`, `number` or `text`). `score` and `field.score` name the same metric, and their settings merge. A label takes no direction: its shares have no better or worse way to move. |
+| `metrics` | For each named metric (a field, `answer.*`, `rule.*`, or `metric.<name>` for [a metric of your own](#metrics-of-your-own)), a `direction` (`higher_is_better`, `lower_is_better` or `none`), a `margin`, and for a field a `kind` (`boolean`, `label`, `number` or `text`). `score` and `field.score` name the same metric, and their settings merge. A label takes no direction: its shares have no better or worse way to move. |
 | `margin` | The margin of each rate with a direction, in points. A number's margin is in its own unit, so it is set on the metric. |
 | `fail_on` | `inferior` or `worse`: make `--stats` a gate. The `--fail-on` flag wins. |
 | `alpha` | The corrected p-value below which a change counts (default 0.05). |
@@ -239,6 +239,34 @@ actions:
 The `--margin` and `--fail-on` flags win over the block. A field's kind comes from its schema when the schema declares one: `boolean` is boolean, `integer` and `number` are number, and a field with `enum` is a label. A plain `string` is a label or text from its values, as before. A `kind` in `compare:` wins over both, and a field whose values do not fit its kind is listed as not measured.
 
 Preflight refuses a name that is a metric of no action that carries it, and lists the metrics the action has. It also refuses a direction on a field that is a label by its schema (`enum`) or its `kind`; a label found from its values reports its direction as ignored. A field is known from the action's schema, and a rule from its `expect:` block. A `compare:` edit is not an edit of the action: it runs nothing again. When the workflow config cannot be loaded, `--stats` says so on stderr and uses the defaults.
+
+### Metrics of Your Own
+
+A decorated function in the workflow's tools adds a metric. agac pairs the records and runs the statistics; the function only scores one record:
+
+```python
+from agent_actions import compare_metric
+
+
+@compare_metric(kind="number", description="Citations in the reply", direction="higher_is_better")
+def citations(record):
+    return record["answer"]["reply"].count("[")
+```
+
+Name it in the action's `compare:` block as `metric.<name>`. It runs only for the actions that name it, so a function written for one action's fields never sees another's:
+
+```yaml
+    compare:
+      metrics:
+        - name: metric.citations
+          margin: 0.5             # optional, as for any metric
+```
+
+- The function gets `{"answer": ..., "context": ...}`: the parsed answer, with no `expect` verdict, and the context block the trace stored (the observed fields that the prompt did not print, with `context_block: auto`). It returns one value of its `kind`: `boolean`, `label`, `number` or `text`.
+- It must be pure: it calls no model, so it costs nothing and gives the same value every time. A score that needs a model is an `llm_judge` rule, and its kept verdict is compared as `rule.<id>`.
+- `description` is required: the table and the report show it. `direction` defaults to `none`; a `compare:` entry can change it.
+- A pair where the function raises, or returns no value, is left out. The report counts the errors and names the first one. A metric that raised on every pair is listed as not measured, with that error.
+- agac imports a tools file that uses `@compare_metric`, as it does for `@udf_tool` and `@expectation_check`. Preflight knows the registered metrics, and refuses a `metric.<name>` that no tools file defines.
 
 ## Exit Codes
 

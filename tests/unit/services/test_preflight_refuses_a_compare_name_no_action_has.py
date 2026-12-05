@@ -87,3 +87,15 @@ def test_a_direction_on_a_label_is_refused(tmp_path):
         tmp_path,
         {"judge": _action({"metrics": [{"name": "severity", "direction": "none"}]}, enum)},
     )
+
+
+def test_a_registered_compare_metric_passes_and_an_unknown_one_does_not(tmp_path, monkeypatch):
+    from agent_actions.traces import user_metrics
+
+    monkeypatch.setattr(user_metrics, "_REGISTRY", {})
+    user_metrics.compare_metric(kind="number", description="Words")(lambda record: 1)
+    known = next(iter(user_metrics.registered()))
+
+    _check(tmp_path, {"judge": _action({"metrics": [{"name": known}]})})
+    with pytest.raises(PreFlightValidationError, match="names 'metric.nope'"):
+        _check(tmp_path, {"judge": _action({"metrics": [{"name": "metric.nope"}]})})

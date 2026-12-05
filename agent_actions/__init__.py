@@ -13,6 +13,7 @@ from agent_actions.__version__ import __version__  # noqa: E402
 
 if TYPE_CHECKING:
     from agent_actions.expectations.registry import expectation_check
+    from agent_actions.traces.user_metrics import compare_metric
     from agent_actions.utils.udf_management.registry import FileUDFResult, udf_tool
 
 __all__ = [
@@ -20,12 +21,14 @@ __all__ = [
     "udf_tool",
     "FileUDFResult",
     "expectation_check",
+    "compare_metric",
 ]
 
 # Resolved on first access so importing the package does not load the expectation
 # checks (and the LLM judge behind them) until something asks for them.
 _LAZY_EXPORTS = {
     "expectation_check": "agent_actions.expectations.registry",
+    "compare_metric": "agent_actions.traces.user_metrics",
     "udf_tool": "agent_actions.utils.udf_management.registry",
     "FileUDFResult": "agent_actions.utils.udf_management.registry",
 }

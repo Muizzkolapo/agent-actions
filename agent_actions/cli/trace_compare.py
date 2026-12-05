@@ -22,6 +22,7 @@ from agent_actions.traces.report import (
     CompareSettings,
     MetricSettings,
 )
+from agent_actions.traces.user_metrics import PREFIX, UserMetric, registered
 
 logger = logging.getLogger(__name__)
 
@@ -71,8 +72,24 @@ def compare_settings(
         min_pairs=block.get("min_pairs") or MIN_PAIRS,
         correction=block.get("correction") or CORRECTION,
         kinds=schema_kinds(config.get("schema")),
+        user_metrics=_user_metrics(action, block),
     )
     return settings, block.get("fail_on")
+
+
+def _user_metrics(action: str, block: dict[str, Any]) -> dict[str, UserMetric]:
+    """The @compare_metric metrics the block names; loading the workflow imported them."""
+    defined = registered()
+    named = [metric_name(str(entry.get("name", ""))) for entry in block.get("metrics") or []]
+    wanted = [name for name in named if name.startswith(PREFIX)]
+    for name in wanted:
+        if name not in defined:
+            click.echo(
+                f"compare: of '{action}' names {name}, and no @compare_metric in its tools "
+                "defines it: it is left out",
+                err=True,
+            )
+    return {name: defined[name] for name in wanted if name in defined}
 
 
 @contextmanager

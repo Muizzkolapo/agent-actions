@@ -16,7 +16,7 @@ from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf, u
 logger = logging.getLogger(__name__)
 
 # Decorators that register user tool code via import side effect.
-_TOOL_DECORATORS = frozenset({"udf_tool", "expectation_check"})
+_TOOL_DECORATORS = frozenset({"udf_tool", "expectation_check", "compare_metric"})
 
 
 def _mentions_tool_decorator_bytes(py_file: Path) -> bool:
@@ -97,7 +97,7 @@ def discover_udfs(
     """Discover and register all UDFs in the user code directory; returns the project's tools.
 
     Only files that declare a tool-registering decorator (``udf_tool``,
-    or ``expectation_check``) are imported; other
+    ``expectation_check`` or ``compare_metric``) are imported; other
     ``.py`` files under the tree (helper scripts, notes) are skipped so a
     broken non-UDF file cannot block discovery.
 
