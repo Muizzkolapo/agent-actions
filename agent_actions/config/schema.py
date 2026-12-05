@@ -23,6 +23,7 @@ from agent_actions.input.context.normalizer import (
     hand_written_optional_error,
     split_optional_observe,
 )
+from agent_actions.traces.metric_names import metric_name
 
 # Measured: a transposition or a dropped letter scores 0.667 and above, a
 # spelling belonging to no field 0.600 and below. Distinct names still collide,
@@ -567,7 +568,7 @@ class CompareConfig(BaseModel):
 
     @model_validator(mode="after")
     def _each_metric_once(self) -> "CompareConfig":
-        names = [metric.name for metric in self.metrics]
+        names = [metric_name(metric.name) for metric in self.metrics]
         repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
             raise ValueError(f"compare.metrics names {', '.join(repeated)} more than once")

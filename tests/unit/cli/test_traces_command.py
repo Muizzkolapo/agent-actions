@@ -603,3 +603,39 @@ def test_a_workflow_config_that_does_not_load_leaves_the_defaults(scored_runs):
 
     assert result.exit_code == 0, result.output
     assert "so the compare: block of 'judge' is not read: the defaults apply" in result.stderr
+
+
+def test_an_inferior_gate_that_judges_no_metric_exits_2(project, monkeypatch):
+    from agent_actions.cli import trace_compare
+
+    _scored_with_empty_answers(project, 0)
+    # A margin on a metric with no direction gives no verdict.
+    _Inspector.configs = {
+        "judge": {"compare": {"fail_on": "inferior", "metrics": [{"name": "score", "margin": 1}]}}
+    }
+    monkeypatch.setattr(trace_compare, "WorkflowInspector", _Inspector)
+
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    assert result.exit_code == 2, result.output
+    assert "--fail-on inferior judged no metric" in result.stderr
+
+
+def test_the_loaders_warnings_stay_out_of_the_stats_output(project, monkeypatch, caplog):
+    import logging
+
+    from agent_actions.cli import trace_compare
+
+    class _Noisy(_Inspector):
+        def load(self):
+            logging.getLogger("agent_actions.udf").warning("Skipping UDF discovery")
+            return {}
+
+    _scored_with_empty_answers(project, 0)
+    monkeypatch.setattr(trace_compare, "WorkflowInspector", _Noisy)
+
+    with caplog.at_level(logging.WARNING):
+        result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    assert result.exit_code == 0, result.output
+    assert "Skipping UDF discovery" not in caplog.text + result.stderr

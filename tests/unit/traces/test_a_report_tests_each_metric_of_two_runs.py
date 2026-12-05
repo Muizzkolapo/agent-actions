@@ -325,7 +325,7 @@ def _settled(a, b, **settings):
 
 
 def test_compare_settings_exclude_metrics_and_fields():
-    from agent_actions.traces.report import metric_name
+    from agent_actions.traces.metric_names import metric_name
 
     report = _settled(*_runs(), exclude=frozenset({metric_name("why"), "answer.length"}))
 
@@ -384,3 +384,16 @@ def test_a_schema_enum_of_numbers_is_a_label():
     stars = _metric(_settled(a, b, kinds={"stars": LABEL}), "field.stars")
 
     assert (stars.kind, stars.detail["a"]) == (LABEL, {"1": 9, "2": 8, "3": 8})
+
+
+def test_a_direction_on_a_label_is_ignored_and_said_so():
+    from agent_actions.traces.report import LOWER_IS_BETTER, MetricSettings
+
+    a = [_trace(n, {"severity": "high"}) for n in range(30)]
+    b = [_trace(n, {"severity": "low" if n < 15 else "high"}) for n in range(30)]
+
+    report = _settled(a, b, metrics={"field.severity": MetricSettings(direction=LOWER_IS_BETTER)})
+
+    severity = _metric(report, "field.severity")
+    assert (severity.direction, severity.change) == (NO_DIRECTION, "up")
+    assert severity.detail["direction_ignored"] is True

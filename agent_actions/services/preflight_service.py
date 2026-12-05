@@ -28,7 +28,7 @@ from agent_actions.output.response.dispatch_injection import schema_dispatch_fun
 from agent_actions.output.response.expander_validation import is_file_granularity
 from agent_actions.prompt.aliases import header_names
 from agent_actions.prompt.formatter import PromptFormatter
-from agent_actions.traces.report import metric_name
+from agent_actions.traces.metric_names import metric_name
 from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
@@ -648,8 +648,19 @@ class PreflightService:
                 continue
             known_by[name] = self._compare_metric_names(name, config)
             entries = [e for e in block.get("metrics") or [] if isinstance(e, dict)]
+            labels = self._label_fields(config)
             for entry in entries:
                 carriers.setdefault(("metrics", str(entry.get("name", ""))), []).append(name)
+                full = metric_name(str(entry.get("name", "")))
+                is_label = entry.get("kind") == "label" or (
+                    entry.get("kind") is None and full in labels
+                )
+                if is_label and entry.get("direction") not in (None, "none"):
+                    problems.append(
+                        f"Action '{name}': compare.metrics gives the label '{entry['name']}' a "
+                        "direction, and a label's shares have no better or worse way to move"
+                    )
+                    offenders.append(name)
                 if entry.get("kind") and not metric_name(str(entry["name"])).startswith("field."):
                     problems.append(
                         f"Action '{name}': compare.metrics gives '{entry['name']}' a kind, and "
@@ -677,9 +688,23 @@ class PreflightService:
                 actions=offenders,
             )
 
+    @staticmethod
+    def _label_fields(config: dict[str, Any]) -> set[str]:
+        """The fields the schema makes labels: those with an enum."""
+        schema = config.get("schema")
+        fields = schema.get("fields") if isinstance(schema, dict) else None
+        return {
+            f"field.{entry.get('id') or entry.get('name')}"
+            for entry in fields or []
+            if isinstance(entry, dict) and "enum" in entry
+        }
+
     def _compare_metric_names(self, name: str, config: dict[str, Any]) -> dict[str, set[str]]:
-        """The metrics ``agac traces --stats`` can give the action, and the prefixes it
-        cannot list ahead of a run (fields with no schema, rules it cannot resolve)."""
+        """The metrics ``agac traces --stats`` can give the action.
+
+        ``open`` holds the prefixes it cannot list ahead of a run: fields with no schema,
+        rules it cannot resolve.
+        """
         names = {"answer.empty", "answer.parse_error", "answer.length"}
         open_prefixes: set[str] = set()
         schema = config.get("schema")

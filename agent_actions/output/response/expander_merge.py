@@ -8,6 +8,7 @@ from typing import Any
 from agent_actions.errors import ConfigurationError
 from agent_actions.input.context.normalizer import split_optional_observe
 from agent_actions.output.response.config_fields import get_default
+from agent_actions.traces.metric_names import metric_name
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +338,9 @@ def merge_compare(base: Any, override: Any) -> dict[str, Any] | None:
     entries = list((base or {}).get("metrics") or []) + list((override or {}).get("metrics") or [])
     for entry in entries:
         if isinstance(entry, dict) and entry.get("name"):
-            metrics[entry["name"]] = {**metrics.get(entry["name"], {}), **copy.deepcopy(entry)}
+            # score and field.score are one metric, so their settings merge.
+            key = metric_name(str(entry["name"]))
+            metrics[key] = {**metrics.get(key, {}), **copy.deepcopy(entry), "name": key}
     if metrics:
         merged["metrics"] = list(metrics.values())
     return merged

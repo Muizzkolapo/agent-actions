@@ -31,7 +31,8 @@ def test_a_full_block_is_accepted():
         ({"margin": 0}, "greater than 0"),
         ({"fail_on": "better"}, "'inferior' or 'worse'"),
         ({"correction": "bonferroni"}, "'benjamini-hochberg' or 'holm'"),
-        ({"metrics": [{"name": "x"}, {"name": "x"}]}, "names x more than once"),
+        ({"metrics": [{"name": "x"}, {"name": "x"}]}, "names field.x more than once"),
+        ({"metrics": [{"name": "x"}, {"name": "field.x"}]}, "names field.x more than once"),
         ({"metrics": [{"name": "x", "test": "t"}]}, "Extra inputs are not permitted"),
     ],
 )
@@ -46,7 +47,7 @@ def test_an_actions_block_merges_over_the_workflows_and_its_metrics_by_name():
         "exclude": ["notes"],
         "metrics": [{"name": "score", "direction": "higher_is_better", "margin": 1.0}],
     }
-    action = {"alpha": 0.01, "metrics": [{"name": "score", "margin": 0.5}, {"name": "tone"}]}
+    action = {"alpha": 0.01, "metrics": [{"name": "field.score", "margin": 0.5}, {"name": "tone"}]}
 
     merged = merge_compare(workflow, action)
 
@@ -55,8 +56,8 @@ def test_an_actions_block_merges_over_the_workflows_and_its_metrics_by_name():
         "exclude": ["notes"],
         "alpha": 0.01,
         "metrics": [
-            {"name": "score", "direction": "higher_is_better", "margin": 0.5},
-            {"name": "tone"},
+            {"name": "field.score", "direction": "higher_is_better", "margin": 0.5},
+            {"name": "field.tone"},
         ],
     }
     assert merge_compare(None, None) is None

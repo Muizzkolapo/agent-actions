@@ -72,3 +72,18 @@ def test_a_rule_of_the_actions_expect_block_passes_and_an_unknown_rule_does_not(
     action["compare"] = {"metrics": [{"name": "rule.missing"}]}
     with pytest.raises(PreFlightValidationError, match="names 'rule.missing'"):
         _check(tmp_path, {"judge": action})
+
+
+def test_a_direction_on_a_label_is_refused(tmp_path):
+    enum = {"name": "s", "fields": [{"id": "severity", "type": "string", "enum": ["low", "high"]}]}
+    directed = {"metrics": [{"name": "severity", "direction": "lower_is_better"}]}
+
+    with pytest.raises(PreFlightValidationError, match="gives the label 'severity' a direction"):
+        _check(tmp_path, {"judge": _action(directed, enum)})
+    declared = {"metrics": [{"name": "score", "kind": "label", "direction": "higher_is_better"}]}
+    with pytest.raises(PreFlightValidationError, match="gives the label 'score' a direction"):
+        _check(tmp_path, {"judge": _action(declared)})
+    _check(
+        tmp_path,
+        {"judge": _action({"metrics": [{"name": "severity", "direction": "none"}]}, enum)},
+    )

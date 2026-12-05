@@ -238,6 +238,11 @@ def _gate(report: ComparisonReport, fail_on: str) -> None:
             f"--fail-on cannot judge {report.pairs} pairs: a test needs at least "
             f"{report.min_pairs}"
         )
+    if fail_on == _INFERIOR_GATE and not any(metric.verdict for metric in report.metrics):
+        raise _CompareFailed(
+            "--fail-on inferior judged no metric: give a margin to a metric with a direction "
+            "that has an interval (a label has none)"
+        )
     failing = [
         metric.name
         for metric in report.metrics

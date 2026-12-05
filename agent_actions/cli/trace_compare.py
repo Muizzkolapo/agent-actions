@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import click
 
 from agent_actions.services.workflow_inspector import WorkflowInspector
+from agent_actions.traces.metric_names import metric_name
 from agent_actions.traces.report import (
     ALPHA,
     BOOLEAN,
@@ -18,7 +21,6 @@ from agent_actions.traces.report import (
     NUMBER,
     CompareSettings,
     MetricSettings,
-    metric_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,7 +38,8 @@ def compare_settings(
     loaded, is compared with the defaults, and stderr says so.
     """
     try:
-        configs = WorkflowInspector(workflow, project_root=project_root).load()
+        with _quiet_logging():
+            configs = WorkflowInspector(workflow, project_root=project_root).load()
     except Exception as e:
         logger.debug("Workflow %s did not load for --stats", workflow, exc_info=True)
         click.echo(
@@ -70,6 +73,17 @@ def compare_settings(
         kinds=schema_kinds(config.get("schema")),
     )
     return settings, block.get("fail_on")
+
+
+@contextmanager
+def _quiet_logging() -> Iterator[None]:
+    """Keep the loader's own warnings, such as UDF discovery, out of the --stats output."""
+    before = logging.root.manager.disable
+    logging.disable(logging.WARNING)
+    try:
+        yield
+    finally:
+        logging.disable(before)
 
 
 def schema_kinds(schema: Any) -> dict[str, str]:

@@ -54,13 +54,6 @@ INCONCLUSIVE = "inconclusive"
 
 
 CORRECTIONS = (CORRECTION, "holm")
-METRIC_PREFIXES = ("answer.", RULES, "field.")
-
-
-def metric_name(name: str) -> str:
-    """The full name of a metric as a person writes it: a bare field name is ``field.<name>``."""
-    name = name.strip()
-    return name if name.startswith(METRIC_PREFIXES) else f"field.{name}"
 
 
 @dataclass(frozen=True)
@@ -76,7 +69,7 @@ class MetricSettings:
 class CompareSettings:
     """How a comparison runs: the ``compare:`` block and the schema's field kinds, as data.
 
-    ``metrics`` and ``exclude`` are keyed by full metric name (see ``metric_name``);
+    ``metrics`` and ``exclude`` are keyed by full metric name (see ``metric_names.metric_name``);
     ``kinds`` maps a field to the kind its schema declares.
     """
 
@@ -240,7 +233,12 @@ def build_report(
     judged = []
     for metric in _corrected(metrics, settings.alpha, settings.correction):
         own = settings.metrics.get(metric.name) or MetricSettings()
-        metric = replace(metric, direction=own.direction or _direction(metric.name))
+        direction = own.direction or _direction(metric.name)
+        if metric.kind == LABEL and direction != NO_DIRECTION:
+            # A label's distance is never below 0: it has no good or bad way to move.
+            metric = replace(metric, detail={**metric.detail, "direction_ignored": True})
+            direction = NO_DIRECTION
+        metric = replace(metric, direction=direction)
         # The default margin is in points of a rate; a number takes one of its own.
         default = settings.margin if metric.kind == BOOLEAN else None
         judged.append(_judged(metric, own.margin if own.margin is not None else default))

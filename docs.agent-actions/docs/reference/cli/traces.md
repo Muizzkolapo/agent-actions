@@ -196,7 +196,7 @@ agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current --s
 - `--fail-on inferior` exits 1 when a rate is `inferior`. It needs `--margin`. An `inconclusive` rate does not fail it.
 - `--fail-on worse` exits 1 when a metric with a direction is significantly worse after the correction. It needs no margin.
 - The failing metrics are named on stderr. The table, or the JSON with `--json`, is printed first.
-- With fewer than 20 pairs, `--fail-on` exits 2: it cannot judge, and a gate that judged nothing must not pass.
+- With fewer than 20 pairs, `--fail-on` exits 2: it cannot judge, and a gate that judged nothing must not pass. `--fail-on inferior` also exits 2 when no metric got a verdict, for example when the only margin is on a label or on a metric with no direction.
 
 ### The compare: Block
 
@@ -229,7 +229,7 @@ actions:
 | Key | Meaning |
 |-----|---------|
 | `exclude` | Fields or metric names to leave out. The table lists each one as not measured. |
-| `metrics` | For each named metric, a `direction` (`higher_is_better`, `lower_is_better` or `none`), a `margin`, and for a field a `kind` (`boolean`, `label`, `number` or `text`). |
+| `metrics` | For each named metric, a `direction` (`higher_is_better`, `lower_is_better` or `none`), a `margin`, and for a field a `kind` (`boolean`, `label`, `number` or `text`). `score` and `field.score` name the same metric, and their settings merge. A label takes no direction: its shares have no better or worse way to move. |
 | `margin` | The margin of each rate with a direction, in points. A number's margin is in its own unit, so it is set on the metric. |
 | `fail_on` | `inferior` or `worse`: make `--stats` a gate. The `--fail-on` flag wins. |
 | `alpha` | The corrected p-value below which a change counts (default 0.05). |
@@ -238,7 +238,7 @@ actions:
 
 The `--margin` and `--fail-on` flags win over the block. A field's kind comes from its schema when the schema declares one: `boolean` is boolean, `integer` and `number` are number, and a field with `enum` is a label. A plain `string` is a label or text from its values, as before. A `kind` in `compare:` wins over both, and a field whose values do not fit its kind is listed as not measured.
 
-Preflight refuses a name that is a metric of no action that carries it, and lists the metrics the action has. A field is known from the action's schema, and a rule from its `expect:` block. A `compare:` edit is not an edit of the action: it runs nothing again. When the workflow config cannot be loaded, `--stats` says so on stderr and uses the defaults.
+Preflight refuses a name that is a metric of no action that carries it, and lists the metrics the action has. It also refuses a direction on a field that is a label by its schema (`enum`) or its `kind`; a label found from its values reports its direction as ignored. A field is known from the action's schema, and a rule from its `expect:` block. A `compare:` edit is not an edit of the action: it runs nothing again. When the workflow config cannot be loaded, `--stats` says so on stderr and uses the defaults.
 
 ## Exit Codes
 
