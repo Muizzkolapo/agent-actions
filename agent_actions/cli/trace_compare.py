@@ -1,0 +1,104 @@
+"""`agac traces --stats`: an action's ``compare:`` block and schema, as the engine's settings."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import click
+
+from agent_actions.services.workflow_inspector import WorkflowInspector
+from agent_actions.traces.metric_names import metric_name
+from agent_actions.traces.report import (
+    ALPHA,
+    BOOLEAN,
+    CORRECTION,
+    LABEL,
+    MIN_PAIRS,
+    NUMBER,
+    CompareSettings,
+    MetricSettings,
+)
+
+logger = logging.getLogger(__name__)
+
+# A schema type and the kind of metric it gives; a plain string is left to its values.
+_SCHEMA_KINDS = {"boolean": BOOLEAN, "integer": NUMBER, "number": NUMBER}
+
+
+def compare_settings(
+    workflow: str, action: str, project_root: Path | None
+) -> tuple[CompareSettings, str | None]:
+    """The settings of ``action`` and the ``fail_on`` its block sets.
+
+    An action that is no longer in the workflow, or a workflow config that cannot be
+    loaded, is compared with the defaults, and stderr says so.
+    """
+    try:
+        with _quiet_logging():
+            configs = WorkflowInspector(workflow, project_root=project_root).load()
+    except Exception as e:
+        logger.debug("Workflow %s did not load for --stats", workflow, exc_info=True)
+        click.echo(
+            f"The workflow config cannot be loaded ({e}), so the compare: block of "
+            f"'{action}' is not read: the defaults apply",
+            err=True,
+        )
+        return CompareSettings(), None
+    config = configs.get(action)
+    if config is None:
+        click.echo(
+            f"'{action}' is not in workflow '{workflow}' now: it is compared with the defaults",
+            err=True,
+        )
+        return CompareSettings(), None
+    block: dict[str, Any] = config.get("compare") or {}
+    settings = CompareSettings(
+        exclude=frozenset(metric_name(name) for name in block.get("exclude") or []),
+        metrics={
+            metric_name(entry["name"]): MetricSettings(
+                direction=entry.get("direction"),
+                margin=entry.get("margin"),
+                kind=entry.get("kind"),
+            )
+            for entry in block.get("metrics") or []
+        },
+        margin=block.get("margin"),
+        alpha=block.get("alpha") or ALPHA,
+        min_pairs=block.get("min_pairs") or MIN_PAIRS,
+        correction=block.get("correction") or CORRECTION,
+        kinds=schema_kinds(config.get("schema")),
+    )
+    return settings, block.get("fail_on")
+
+
+@contextmanager
+def _quiet_logging() -> Iterator[None]:
+    """Keep the loader's own warnings, such as UDF discovery, out of the --stats output."""
+    before = logging.root.manager.disable
+    logging.disable(logging.WARNING)
+    try:
+        yield
+    finally:
+        logging.disable(before)
+
+
+def schema_kinds(schema: Any) -> dict[str, str]:
+    """The kind each schema field declares: boolean, number, or label for an enum."""
+    fields = schema.get("fields") if isinstance(schema, dict) else None
+    kinds: dict[str, str] = {}
+    for entry in fields or []:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("id") or entry.get("name")
+        declared = entry.get("type")
+        if isinstance(declared, list):
+            declared = next((t for t in declared if t != "null"), None)
+        if "enum" in entry:
+            kinds[str(name)] = LABEL
+        elif isinstance(declared, str) and declared in _SCHEMA_KINDS:
+            kinds[str(name)] = _SCHEMA_KINDS[declared]
+    return kinds

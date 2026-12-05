@@ -275,7 +275,7 @@ class TestTheIncludeDefaultsAreRefusedInFull:
         assert message == (
             f"Include 'pair' in {WF}: defaults: Value error, unknown defaults key 'record_limt' "
             "— did you mean 'record_limit'?; valid defaults keys are api_key, base_url, "
-            "batch_max_workers, chunk_config, chunk_overlap, chunk_size, context_block, "
+            "batch_max_workers, chunk_config, chunk_overlap, chunk_size, compare, context_block, "
             "context_scope, context_window, data_source, enable_prompt_caching, expect, "
             "file_limit, "
             "frequency_penalty, "

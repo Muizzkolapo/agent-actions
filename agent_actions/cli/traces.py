@@ -16,6 +16,7 @@ from agent_actions.cli.cli_decorators import (
     sandbox_option,
     workflow_option,
 )
+from agent_actions.cli.trace_compare import compare_settings
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
@@ -29,7 +30,7 @@ from agent_actions.traces.query import (
     answer_state,
     as_written,
 )
-from agent_actions.traces.report import INFERIOR, MIN_PAIRS, ComparisonReport, build_report
+from agent_actions.traces.report import INFERIOR, ComparisonReport, build_report
 from agent_actions.traces.saved_run import SavedRun, save_run
 from agent_actions.traces.store import (
     RunInfo,
@@ -161,10 +162,6 @@ def _check_stats_options(
             if given:
                 raise click.UsageError(f"{flag} judges the metric table: give --stats")
         return
-    if fail_on == _INFERIOR_GATE and margin is None:
-        raise click.UsageError(
-            "--fail-on inferior needs --margin: how far a rate may move the bad way"
-        )
     if sides is None:
         raise click.UsageError("--stats tests the change between two runs: give --diff A B")
     if stat or show_all or diff_context or exit_code:
@@ -200,10 +197,27 @@ def _print_diff(
     as_json: bool,
     margin: float | None,
     fail_on: str | None,
+    workflow: str,
+    project_root: Path | None,
 ) -> None:
     if stats:
+        settings, configured_gate = compare_settings(workflow, action, project_root)
+        # A flag wins over the action's compare: block.
+        if margin is not None:
+            settings = replace(settings, margin=margin)
+        fail_on = fail_on or configured_gate
+        margins = [own.margin for own in settings.metrics.values() if own.margin is not None]
+        if fail_on == _INFERIOR_GATE and settings.margin is None and not margins:
+            raise click.UsageError(
+                "--fail-on inferior needs a margin: --margin, or margin: in the action's "
+                "compare: block"
+            )
         report = build_report(
-            action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, margin
+            action,
+            (side_a.name, side_a.label),
+            (side_b.name, side_b.label),
+            pairs,
+            settings=settings,
         )
         if as_json:
             click.echo(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
@@ -219,9 +233,15 @@ def _print_diff(
 
 def _gate(report: ComparisonReport, fail_on: str) -> None:
     """Exit 1 when a metric fails the gate, and 2 when too few pairs let none be judged."""
-    if report.pairs < MIN_PAIRS:
+    if report.pairs < report.min_pairs:
         raise _CompareFailed(
-            f"--fail-on cannot judge {report.pairs} pairs: a test needs at least {MIN_PAIRS}"
+            f"--fail-on cannot judge {report.pairs} pairs: a test needs at least "
+            f"{report.min_pairs}"
+        )
+    if fail_on == _INFERIOR_GATE and not any(metric.verdict for metric in report.metrics):
+        raise _CompareFailed(
+            "--fail-on inferior judged no metric: give a margin to a metric with a direction "
+            "that has an interval (a label has none)"
         )
     failing = [
         metric.name
@@ -540,6 +560,8 @@ def traces(
             as_json=as_json,
             margin=margin,
             fail_on=fail_on,
+            workflow=workflow_name,
+            project_root=project_root,
         )
         if exit_code and trace_diff.changed(pairs):
             raise SystemExit(1)

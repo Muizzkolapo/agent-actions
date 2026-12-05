@@ -20,6 +20,7 @@ from agent_actions.errors import (
     enrich_exception_context,
 )
 from agent_actions.errors.preflight import PreFlightValidationError
+from agent_actions.expectations.service import create_expectation_service_from_config
 from agent_actions.input.context.normalizer import observe_entry_reference
 from agent_actions.llm.providers.tools.builtin import ROUTE, builtin_tool, runs_udf
 from agent_actions.models.action_schema import FieldSource
@@ -27,6 +28,7 @@ from agent_actions.output.response.dispatch_injection import schema_dispatch_fun
 from agent_actions.output.response.expander_validation import is_file_granularity
 from agent_actions.prompt.aliases import header_names
 from agent_actions.prompt.formatter import PromptFormatter
+from agent_actions.traces.metric_names import metric_name
 from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
@@ -288,6 +290,7 @@ class PreflightService:
         self._check_udfs_are_loaded()
         self._check_tool_args()
         self._check_terminal_readers()
+        self._check_compare_names()
         self._check_builtin_tools()
         self._check_schema_dispatches()
 
@@ -628,6 +631,109 @@ class PreflightService:
                 hint="Nothing may run after a terminal action.",
                 actions=readers,
             )
+
+    def _check_compare_names(self) -> None:
+        """Refuse a compare: name that is a metric of no action carrying it.
+
+        A name from ``defaults:`` reaches every action, so it need fit only one of them;
+        a typo fits none. A field is known only from a schema that lists fields.
+        """
+        carriers: dict[tuple[str, str], list[str]] = {}
+        known_by: dict[str, dict[str, set[str]]] = {}
+        problems: list[str] = []
+        offenders: list[str] = []
+        for name, config in self.action_configs.items():
+            block = config.get("compare")
+            if not isinstance(block, dict):
+                continue
+            known_by[name] = self._compare_metric_names(name, config)
+            entries = [e for e in block.get("metrics") or [] if isinstance(e, dict)]
+            labels = self._label_fields(config)
+            for entry in entries:
+                carriers.setdefault(("metrics", str(entry.get("name", ""))), []).append(name)
+                full = metric_name(str(entry.get("name", "")))
+                is_label = entry.get("kind") == "label" or (
+                    entry.get("kind") is None and full in labels
+                )
+                if is_label and entry.get("direction") not in (None, "none"):
+                    problems.append(
+                        f"Action '{name}': compare.metrics gives the label '{entry['name']}' a "
+                        "direction, and a label's shares have no better or worse way to move"
+                    )
+                    offenders.append(name)
+                if entry.get("kind") and not metric_name(str(entry["name"])).startswith("field."):
+                    problems.append(
+                        f"Action '{name}': compare.metrics gives '{entry['name']}' a kind, and "
+                        "only a field takes one"
+                    )
+                    offenders.append(name)
+            for item in block.get("exclude") or []:
+                carriers.setdefault(("exclude", str(item)), []).append(name)
+        for (where, written), actions in carriers.items():
+            full = metric_name(written)
+            prefix = full.split(".", 1)[0] + "."
+            if any(prefix in known_by[a]["open"] or full in known_by[a]["names"] for a in actions):
+                continue
+            listed = ", ".join(sorted(known_by[actions[0]]["names"]))
+            problems.append(
+                f"compare.{where} names '{written}', which is no metric of "
+                f"{', '.join(repr(a) for a in actions)}. The metrics of '{actions[0]}': {listed}"
+            )
+            offenders += actions
+        if problems:
+            raise self._refusal(
+                "\n".join(problems),
+                hint="Name a field of the action's schema, answer.empty, answer.parse_error, "
+                "answer.length, rule.all or rule.<id>.",
+                actions=offenders,
+            )
+
+    @staticmethod
+    def _label_fields(config: dict[str, Any]) -> set[str]:
+        """The fields the schema makes labels: those with an enum."""
+        schema = config.get("schema")
+        fields = schema.get("fields") if isinstance(schema, dict) else None
+        return {
+            f"field.{entry.get('id') or entry.get('name')}"
+            for entry in fields or []
+            if isinstance(entry, dict) and "enum" in entry
+        }
+
+    def _compare_metric_names(self, name: str, config: dict[str, Any]) -> dict[str, set[str]]:
+        """The metrics ``agac traces --stats`` can give the action.
+
+        ``open`` holds the prefixes it cannot list ahead of a run: fields with no schema,
+        rules it cannot resolve.
+        """
+        names = {"answer.empty", "answer.parse_error", "answer.length"}
+        open_prefixes: set[str] = set()
+        schema = config.get("schema")
+        fields = schema.get("fields") if isinstance(schema, dict) else None
+        if isinstance(fields, list) and fields:
+            names |= {
+                f"field.{entry.get('id') or entry.get('name')}"
+                for entry in fields
+                if isinstance(entry, dict)
+            }
+        else:
+            open_prefixes.add("field.")
+        if config.get("expect"):
+            try:
+                service = create_expectation_service_from_config(
+                    config.get("expect"),
+                    action_name=name,
+                    agent_config=config,
+                    project_root=self.project_root,
+                )
+            except Exception:
+                logger.debug("Rules of %s not resolved for compare:", name, exc_info=True)
+                service = None
+            if service is None:
+                open_prefixes.add("rule.")
+            else:
+                names.add("rule.all")
+                names |= {f"rule.{rule.resolved_id}" for rule in service.suite.expectations}
+        return {"names": names, "open": open_prefixes}
 
     def _check_builtin_tools(self) -> None:
         """Refuse a built-in tool the run cannot run: one per file, or a router that does not

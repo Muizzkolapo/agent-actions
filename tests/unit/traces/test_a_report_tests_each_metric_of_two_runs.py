@@ -314,3 +314,86 @@ def test_an_answer_that_holds_only_its_verdict_is_empty():
     b[0]["response_text"] = json.dumps({"expect": _verdict(False)})
 
     assert _metric(_report(a, b), "answer.empty").b == 1 / 30
+
+
+def _settled(a, b, **settings):
+    from agent_actions.traces.report import CompareSettings
+
+    return build_report(
+        "t", ("a", None), ("b", None), compare(a, b), settings=CompareSettings(**settings)
+    )
+
+
+def test_compare_settings_exclude_metrics_and_fields():
+    from agent_actions.traces.metric_names import metric_name
+
+    report = _settled(*_runs(), exclude=frozenset({metric_name("why"), "answer.length"}))
+
+    names = {metric.name for metric in report.metrics}
+    assert not names & {"field.why", "answer.length"}
+    assert {"name": "field.why", "reason": "left out by compare.exclude"} in report.skipped
+    assert {"name": "answer.length", "reason": "left out by compare.exclude"} in report.skipped
+
+
+def test_a_metric_takes_a_direction_and_a_margin_in_its_own_unit():
+    from agent_actions.traces.report import HIGHER_IS_BETTER, MetricSettings
+
+    report = _settled(
+        *_runs(),
+        metrics={"field.score": MetricSettings(direction=HIGHER_IS_BETTER, margin=0.5)},
+    )
+
+    score = _metric(report, "field.score")
+    assert (score.direction, score.change, score.verdict) == (
+        HIGHER_IS_BETTER,
+        "better",
+        NON_INFERIOR,
+    )
+
+
+def test_a_declared_kind_wins_over_the_values():
+    from agent_actions.traces.report import MetricSettings
+
+    report = _settled(
+        *_runs(),
+        kinds={"why": LABEL, "label": TEXT},
+        metrics={"field.urgent": MetricSettings(kind=NUMBER)},
+    )
+
+    assert _metric(report, "field.why").kind == LABEL
+    assert _metric(report, "field.label").kind == TEXT
+    assert {
+        "name": "field.urgent",
+        "reason": "declared number, but holds values that are not",
+    } in (report.skipped)
+
+
+def test_alpha_min_pairs_and_the_correction_are_settings():
+    report = _settled(*_runs(25), alpha=0.001, min_pairs=30, correction="holm")
+
+    assert (report.alpha, report.min_pairs, report.correction) == (0.001, 30, "holm")
+    assert report.note.startswith("25 pairs: too few for a test (at least 30)")
+    loose = _settled(*_runs(), alpha=0.5, correction="holm")
+    assert _metric(loose, "field.score").significant
+
+
+def test_a_schema_enum_of_numbers_is_a_label():
+    a = [_trace(n, {"stars": n % 3 + 1}) for n in range(25)]
+    b = [_trace(n, {"stars": n % 3 + 1}) for n in range(25)]
+
+    stars = _metric(_settled(a, b, kinds={"stars": LABEL}), "field.stars")
+
+    assert (stars.kind, stars.detail["a"]) == (LABEL, {"1": 9, "2": 8, "3": 8})
+
+
+def test_a_direction_on_a_label_is_ignored_and_said_so():
+    from agent_actions.traces.report import LOWER_IS_BETTER, MetricSettings
+
+    a = [_trace(n, {"severity": "high"}) for n in range(30)]
+    b = [_trace(n, {"severity": "low" if n < 15 else "high"}) for n in range(30)]
+
+    report = _settled(a, b, metrics={"field.severity": MetricSettings(direction=LOWER_IS_BETTER)})
+
+    severity = _metric(report, "field.severity")
+    assert (severity.direction, severity.change) == (NO_DIRECTION, "up")
+    assert severity.detail["direction_ignored"] is True

@@ -109,6 +109,18 @@ def benjamini_hochberg(p_values: Sequence[float]) -> list[float]:
     return corrected
 
 
+def holm(p_values: Sequence[float]) -> list[float]:
+    """The p-values corrected for many comparisons (family-wise error), same order."""
+    m = len(p_values)
+    order = sorted(range(m), key=lambda i: p_values[i])
+    corrected = [0.0] * m
+    running = 0.0
+    for rank, index in enumerate(order):
+        running = max(running, min(1.0, p_values[index] * (m - rank)))
+        corrected[index] = running
+    return corrected
+
+
 def _blocks(row_cells: int) -> list[int]:
     size = max(1, min(RESAMPLES, _BLOCK_CELLS // max(row_cells, 1)))
     blocks = [size] * (RESAMPLES // size)

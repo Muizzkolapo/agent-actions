@@ -223,6 +223,11 @@ def print_stats(report: ComparisonReport) -> None:
     for metric in report.metrics:
         if metric.note:
             click.echo(f"  not tested: {metric.name} ({metric.note})")
+        if metric.detail.get("direction_ignored"):
+            click.echo(
+                f"  direction ignored: {metric.name}; a label's shares have no better or "
+                "worse way to move"
+            )
         if metric.detail.get("definition_changed"):
             click.echo(
                 f"  changed rule: {metric.name}; its definition differs between the runs, so "

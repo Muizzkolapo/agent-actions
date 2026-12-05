@@ -8,6 +8,7 @@ from typing import Any
 from agent_actions.errors import ConfigurationError
 from agent_actions.input.context.normalizer import split_optional_observe
 from agent_actions.output.response.config_fields import get_default
+from agent_actions.traces.metric_names import metric_name
 
 logger = logging.getLogger(__name__)
 
@@ -321,3 +322,25 @@ def merge_vendor_params(base: Any, override: Any) -> dict[str, Any] | None:
     if base is None and override is None:
         return None
     return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+
+
+def merge_compare(base: Any, override: Any) -> dict[str, Any] | None:
+    """*override*'s ``compare:`` over *base*'s, key by key; ``metrics`` merge by name.
+
+    An action names a metric to change it, so the workflow's other metric settings stay.
+    """
+    base = base if isinstance(base, dict) else None
+    override = override if isinstance(override, dict) else None
+    if base is None and override is None:
+        return None
+    merged = {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+    metrics: dict[str, dict[str, Any]] = {}
+    entries = list((base or {}).get("metrics") or []) + list((override or {}).get("metrics") or [])
+    for entry in entries:
+        if isinstance(entry, dict) and entry.get("name"):
+            # score and field.score are one metric, so their settings merge.
+            key = metric_name(str(entry["name"]))
+            metrics[key] = {**metrics.get(key, {}), **copy.deepcopy(entry), "name": key}
+    if metrics:
+        merged["metrics"] = list(metrics.values())
+    return merged
