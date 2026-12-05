@@ -22,7 +22,7 @@ from agent_actions.traces.report import (
     CompareSettings,
     MetricSettings,
 )
-from agent_actions.traces.user_metrics import PREFIX, UserMetric, registered
+from agent_actions.traces.user_metrics import PREFIX, UserMetric, defined_under, tool_folders
 
 logger = logging.getLogger(__name__)
 
@@ -72,14 +72,22 @@ def compare_settings(
         min_pairs=block.get("min_pairs") or MIN_PAIRS,
         correction=block.get("correction") or CORRECTION,
         kinds=schema_kinds(config.get("schema")),
-        user_metrics=_user_metrics(action, block),
+        user_metrics=_user_metrics(
+            action, block, tool_folders(config.get("tool_path"), project_root)
+        ),
     )
     return settings, block.get("fail_on")
 
 
-def _user_metrics(action: str, block: dict[str, Any]) -> dict[str, UserMetric]:
-    """The @compare_metric metrics the block names; loading the workflow imported them."""
-    defined = registered()
+def _user_metrics(
+    action: str, block: dict[str, Any], folders: list[Path]
+) -> dict[str, UserMetric]:
+    """The @compare_metric metrics the block names, from the action's own tools only.
+
+    Loading the workflow imported them; a metric of another workflow's tools is not this
+    action's, though the process holds it.
+    """
+    defined = defined_under(folders)
     named = [metric_name(str(entry.get("name", ""))) for entry in block.get("metrics") or []]
     wanted = [name for name in named if name.startswith(PREFIX)]
     for name in wanted:

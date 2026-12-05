@@ -6,6 +6,7 @@ paired test, and a place in a ``ComparisonReport``, the versioned JSON every ren
 
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import logging
@@ -160,7 +161,16 @@ class _Side:
     overall_pass: bool | None = None
     # What a @compare_metric function gets: the parsed answer (no verdict) and context.
     answer: Any = None
-    context: Any = None
+    # The stored context as text: parsed only for a @compare_metric that reads it.
+    context_text: str | None = None
+
+    def context(self) -> Any:
+        if not self.context_text:
+            return None
+        try:
+            return json.loads(self.context_text)
+        except (ValueError, RecursionError):
+            return self.context_text
 
 
 def build_report(
@@ -287,7 +297,7 @@ def _side(trace: dict[str, Any] | None) -> _Side:
         try:
             value = json.loads(text)
             decoded = True
-        except ValueError:
+        except (ValueError, RecursionError):
             logger.debug(
                 "Answer of %s is not JSON; it counts as a parse error", trace.get("record_id")
             )
@@ -313,11 +323,6 @@ def _side(trace: dict[str, Any] | None) -> _Side:
             if isinstance(outcome, dict) and "id" in outcome
         }
     length = trace.get("response_length")
-    context_text = trace.get("llm_context")
-    try:
-        context = json.loads(context_text) if context_text else None
-    except ValueError:
-        context = context_text
     return _Side(
         # A verdict is metadata: an answer that holds nothing else is empty.
         empty=(bool(unread) and not wrote)
@@ -330,7 +335,7 @@ def _side(trace: dict[str, Any] | None) -> _Side:
         rules=rules,
         overall_pass=overall_pass,
         answer=fields if readable else value,
-        context=context,
+        context_text=trace.get("llm_context"),
     )
 
 
@@ -462,7 +467,8 @@ def _user_metric(
     for left, right in both:
         try:
             scored = tuple(
-                user.measure({"answer": side.answer, "context": side.context})
+                # Its own copy, so a function that changes its record changes no other's.
+                user.measure(copy.deepcopy({"answer": side.answer, "context": side.context()}))
                 for side in (left, right)
             )
         except Exception as e:

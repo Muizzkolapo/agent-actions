@@ -138,3 +138,60 @@ def test_the_same_function_twice_is_harmless_and_another_under_its_name_raises()
 
     with pytest.raises(ValueError, match="compare_metric 'words' is defined twice"):
         user_metrics.compare_metric(kind="number", description="Other", name="words")(other)
+
+
+def test_a_label_takes_no_direction_and_a_name_is_one_word():
+    with pytest.raises(ValueError, match="kind label takes no direction"):
+        user_metrics.compare_metric(kind="label", description="T", direction="higher_is_better")
+    for name in ("metric.cites", "two words", ""):
+        with pytest.raises(ValueError, match="must be a word"):
+            user_metrics.compare_metric(kind="number", description="X", name=name)
+
+
+def test_two_functions_on_different_lines_under_one_name_are_refused():
+    user_metrics.compare_metric(kind="number", description="A", name="score")(lambda r: 1)
+
+    with pytest.raises(user_metrics.DuplicateMetricError, match="'score' is defined twice"):
+        user_metrics.compare_metric(kind="number", description="B", name="score")(lambda r: 2)
+
+
+def test_a_metric_is_its_tools_folders_and_a_broken_file_takes_its_metrics_back(tmp_path):
+    @user_metrics.compare_metric(kind="number", description="Here")
+    def here(record):
+        return 1
+
+    from pathlib import Path
+
+    assert "metric.here" in user_metrics.defined_under([Path(__file__).parent])
+    assert user_metrics.defined_under([tmp_path]) == {}
+    user_metrics.forget_file(Path(__file__))
+    assert user_metrics.registered() == {}
+
+
+def test_a_metric_that_changes_its_record_changes_no_other_metrics_record():
+    @user_metrics.compare_metric(kind="number", description="Takes the reply")
+    def takes(record):
+        return len(record["answer"].pop("reply"))
+
+    @user_metrics.compare_metric(kind="number", description="Reads the reply")
+    def reads(record):
+        return len(record["answer"]["reply"])
+
+    report = _report(*_runs(), "metric.takes", "metric.reads")
+
+    assert _metric(report, "metric.reads").effect == _metric(report, "metric.takes").effect
+
+
+def test_a_deeply_nested_context_does_not_stop_the_report():
+    deep = "[" * 5000 + "]" * 5000
+    a, b = _runs()
+    for trace in a + b:
+        trace["llm_context"] = deep
+
+    @user_metrics.compare_metric(kind="boolean", description="Context is text")
+    def is_text(record):
+        return isinstance(record["context"], str)
+
+    report = _report(a, b, "metric.is_text")
+
+    assert _metric(report, "metric.is_text").a == 1.0

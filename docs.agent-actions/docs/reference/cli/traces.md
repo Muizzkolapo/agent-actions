@@ -264,9 +264,11 @@ Name it in the action's `compare:` block as `metric.<name>`. It runs only for th
 
 - The function gets `{"answer": ..., "context": ...}`: the parsed answer, with no `expect` verdict, and the context block the trace stored (the observed fields that the prompt did not print, with `context_block: auto`). It returns one value of its `kind`: `boolean`, `label`, `number` or `text`.
 - It must be pure: it calls no model, so it costs nothing and gives the same value every time. A score that needs a model is an `llm_judge` rule, and its kept verdict is compared as `rule.<id>`.
-- `description` is required: the table and the report show it. `direction` defaults to `none`; a `compare:` entry can change it.
+- `description` is required: the table and the report show it. `direction` defaults to `none`; a `compare:` entry can change it. A `label` metric takes no direction. `name=` (the function's name by default) is one word of letters, digits, `_` and `-`, without the `metric.` prefix.
+- Each call gets its own copy of the record, so a function that changes its record changes no other metric's.
 - A pair where the function raises, or returns no value, is left out. The report counts the errors and names the first one. A metric that raised on every pair is listed as not measured, with that error.
-- agac imports a tools file that uses `@compare_metric`, as it does for `@udf_tool` and `@expectation_check`. Preflight knows the registered metrics, and refuses a `metric.<name>` that no tools file defines.
+- agac imports a tools file that uses `@compare_metric`, as it does for `@udf_tool` and `@expectation_check`. An action knows only the metrics of the files under its own `tool_path`. Preflight refuses a `metric.<name>` that no file there defines.
+- Two functions that claim one name stop discovery, as two tools of one name do. A file that fails to import takes back the metrics it registered.
 
 ## Exit Codes
 
