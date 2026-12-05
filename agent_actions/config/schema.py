@@ -507,6 +507,73 @@ class ExpectConfig(BaseModel):
         return self
 
 
+class CompareMetricConfig(BaseModel):
+    """How ``agac traces --stats`` reads one metric: a field, ``answer.*`` or ``rule.*``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        min_length=1,
+        description="The metric: a field of the action's answer (answer, or field.answer), "
+        "answer.empty, answer.parse_error, answer.length, rule.all or rule.<id>",
+    )
+    direction: Literal["higher_is_better", "lower_is_better", "none"] | None = Field(
+        default=None, description="Which way is good; none reports up or down and never fails"
+    )
+    margin: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="How far the metric may move the bad way: points of a rate (0.03 = 3 "
+        "points), or the field's own unit for a number",
+    )
+    kind: Literal["boolean", "label", "number", "text"] | None = Field(
+        default=None, description="The kind of a field, in place of the one its schema gives"
+    )
+
+
+class CompareConfig(BaseModel):
+    """How ``agac traces --diff --stats`` compares two runs of the action.
+
+    It changes no run: an edit of it runs nothing again.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    exclude: list[str] = Field(
+        default_factory=list, description="Fields (or metric names) to leave out of the table"
+    )
+    metrics: list[CompareMetricConfig] = Field(
+        default_factory=list, description="A direction, margin or kind for named metrics"
+    )
+    margin: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="The margin of each rate with a direction, in points (0.03 = 3 points)",
+    )
+    fail_on: Literal["inferior", "worse"] | None = Field(
+        default=None, description="Make --stats a gate; the --fail-on flag wins"
+    )
+    alpha: float | None = Field(
+        default=None, gt=0, lt=1, description="The corrected p-value below which a change counts"
+    )
+    min_pairs: int | None = Field(
+        default=None, ge=2, description="The fewest pairs a metric needs for a test (20)"
+    )
+    correction: Literal["benjamini-hochberg", "holm"] | None = Field(
+        default=None, description="How the p-values are corrected for the number of metrics"
+    )
+
+    @model_validator(mode="after")
+    def _each_metric_once(self) -> "CompareConfig":
+        names = [metric.name for metric in self.metrics]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise ValueError(f"compare.metrics names {', '.join(repeated)} more than once")
+        return self
+
+
 class ActionConfig(_RetryValidators):
     """Configuration for a workflow action."""
 
@@ -556,6 +623,10 @@ class ActionConfig(_RetryValidators):
     )
     expect: ExpectConfig | None = Field(
         default=None, description="Output expectations and their enforcement policy"
+    )
+    compare: CompareConfig | None = Field(
+        default=None,
+        description="How agac traces --diff --stats compares two runs of this action",
     )
     retry: RetryConfig | None = Field(
         default=None, description="Retry configuration for transport-layer failures"
@@ -848,6 +919,11 @@ class DefaultsConfig(_RetryValidators):
         default=None,
         description="Default output expectations and enforcement policy; an action's own "
         "expect: block merges over this key by key",
+    )
+    compare: CompareConfig | None = Field(
+        default=None,
+        description="Default comparison settings; an action's own compare: block merges over "
+        "this key by key, and its metrics by name",
     )
 
     # --- Expander-consumed keys ---

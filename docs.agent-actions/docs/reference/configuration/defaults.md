@@ -61,6 +61,7 @@ The examples on this page omit the lines that are not the subject of the example
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `vendor_params` | object | Other request parameters of the vendor SDK. An action's `vendor_params` merge over these key by key. See [Vendor parameters](./index.md#vendor-parameters) |
+| `compare` | object | How `agac traces --diff --stats` compares two runs. An action's `compare:` merges over this key by key, and its `metrics` by name. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `record_concurrency` | integer | The number of records of an online LLM action that are sent at the same time (1-32). If unset, the value is 1. Tool, hitl and batch actions ignore this field. See [Record concurrency](./index.md#record-concurrency) |
 | `batch_max_workers` | integer | The number of records that an Ollama action in `run_mode: batch` sends at the same time (1-32). If unset, the `OLLAMA_BATCH_MAX_WORKERS` environment variable gives the value, or else the value is 1. No other action reads this field. See [Ollama batch](../execution/run-modes.md#ollama-batch) |
 | `request_timeout` | number | The number of seconds that one LLM request may take (greater than 0). If a request takes longer, that attempt fails and `retry` retries it. If unset, each provider SDK keeps its own timeout. See [Request timeout](./index.md#request-timeout) |

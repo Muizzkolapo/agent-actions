@@ -32,6 +32,7 @@ from .expander_merge import (
     inherited_context_scope,
     initialize_optional_fields,
     layered_defaults,
+    merge_compare,
     merge_expect,
     merge_vendor_params,
     observe_judge_context_refs,
@@ -296,6 +297,11 @@ class ActionExpander:
         if agent.get("terminal"):
             # A sink stores no output for a workflow-wide rule to judge.
             agent["expect"] = None
+
+        # Read only by agac traces --stats: not part of any edit hash, so it runs nothing again.
+        compare = merge_compare(defaults.get("compare"), action.get("compare"))
+        if compare is not None:
+            agent["compare"] = compare
 
         # Left out when unset, so a project's default_agent_config value still applies.
         vendor_params = merge_vendor_params(

@@ -177,7 +177,7 @@ A test says that a change is unlikely to be chance. It does not say that the cha
 
 ### Directions, Margins and a CI Gate
 
-A metric has a direction: `higher_is_better`, `lower_is_better` or `none`. `answer.empty` and `answer.parse_error` are lower-is-better, and `rule.all` and each `rule.<id>` are higher-is-better. The other metrics have no direction for now, so they are reported as `up` or `down` and never fail a gate.
+A metric has a direction: `higher_is_better`, `lower_is_better` or `none`. `answer.empty` and `answer.parse_error` are lower-is-better, and `rule.all` and each `rule.<id>` are higher-is-better. The other metrics have no direction until [the compare: block](#the-compare-block) gives them one: they are reported as `up` or `down` and never fail a gate.
 
 "Not significant" does not mean "no worse". `--margin <size>` asks the question that a model swap needs: did each rate with a direction move the bad way by less than the margin? The margin is in points of the rate: `0.03` is 3 points. Each such rate gets one verdict:
 
@@ -197,6 +197,48 @@ agac traces -w my_workflow -A classify_issue --diff baseline.json.gz current --s
 - `--fail-on worse` exits 1 when a metric with a direction is significantly worse after the correction. It needs no margin.
 - The failing metrics are named on stderr. The table, or the JSON with `--json`, is printed first.
 - With fewer than 20 pairs, `--fail-on` exits 2: it cannot judge, and a gate that judged nothing must not pass.
+
+### The compare: Block
+
+An action's `compare:` block sets how `--stats` compares two runs of it, so a CI gate needs no flags. A `compare:` block in `defaults:` applies to every action. An action's block merges over it key by key, and its `metrics` merge by name.
+
+```yaml
+defaults:
+  compare:
+    margin: 0.03                  # every rate with a direction: 3 points
+    fail_on: inferior
+
+actions:
+  - name: triage
+    schema: triage
+    compare:
+      exclude: [debug_notes]      # a field, or a metric such as answer.length
+      metrics:
+        - name: score             # a field of the schema: score, or field.score
+          direction: higher_is_better
+          margin: 0.5             # in the field's own unit
+        - name: rule.clear
+          direction: none         # a warn rule: report it, never fail on it
+        - name: summary
+          kind: text              # in place of the kind that its schema or values give
+      alpha: 0.01
+      min_pairs: 30
+      correction: holm            # or benjamini-hochberg (the default)
+```
+
+| Key | Meaning |
+|-----|---------|
+| `exclude` | Fields or metric names to leave out. The table lists each one as not measured. |
+| `metrics` | For each named metric, a `direction` (`higher_is_better`, `lower_is_better` or `none`), a `margin`, and for a field a `kind` (`boolean`, `label`, `number` or `text`). |
+| `margin` | The margin of each rate with a direction, in points. A number's margin is in its own unit, so it is set on the metric. |
+| `fail_on` | `inferior` or `worse`: make `--stats` a gate. The `--fail-on` flag wins. |
+| `alpha` | The corrected p-value below which a change counts (default 0.05). |
+| `min_pairs` | The fewest pairs a metric needs for a test (default 20). `--fail-on` exits 2 below it. |
+| `correction` | `benjamini-hochberg` (the default, false discovery rate) or `holm` (family-wise error, stricter). |
+
+The `--margin` and `--fail-on` flags win over the block. A field's kind comes from its schema when the schema declares one: `boolean` is boolean, `integer` and `number` are number, and a field with `enum` is a label. A plain `string` is a label or text from its values, as before. A `kind` in `compare:` wins over both, and a field whose values do not fit its kind is listed as not measured.
+
+Preflight refuses a name that is a metric of no action that carries it, and lists the metrics the action has. A field is known from the action's schema, and a rule from its `expect:` block. A `compare:` edit is not an edit of the action: it runs nothing again. When the workflow config cannot be loaded, `--stats` says so on stderr and uses the defaults.
 
 ## Exit Codes
 

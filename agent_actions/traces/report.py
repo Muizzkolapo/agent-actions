@@ -53,6 +53,46 @@ INFERIOR = "inferior"
 INCONCLUSIVE = "inconclusive"
 
 
+CORRECTIONS = (CORRECTION, "holm")
+METRIC_PREFIXES = ("answer.", RULES, "field.")
+
+
+def metric_name(name: str) -> str:
+    """The full name of a metric as a person writes it: a bare field name is ``field.<name>``."""
+    name = name.strip()
+    return name if name.startswith(METRIC_PREFIXES) else f"field.{name}"
+
+
+@dataclass(frozen=True)
+class MetricSettings:
+    """What a ``compare:`` entry sets for one metric; ``None`` keeps the default."""
+
+    direction: str | None = None
+    margin: float | None = None
+    kind: str | None = None
+
+
+@dataclass(frozen=True)
+class CompareSettings:
+    """How a comparison runs: the ``compare:`` block and the schema's field kinds, as data.
+
+    ``metrics`` and ``exclude`` are keyed by full metric name (see ``metric_name``);
+    ``kinds`` maps a field to the kind its schema declares.
+    """
+
+    exclude: frozenset[str] = frozenset()
+    metrics: dict[str, MetricSettings] = field(default_factory=dict)
+    margin: float | None = None
+    alpha: float = ALPHA
+    min_pairs: int = MIN_PAIRS
+    correction: str = CORRECTION
+    kinds: dict[str, str] = field(default_factory=dict)
+
+    def kind_of(self, field_name: str) -> str | None:
+        own = self.metrics.get(f"field.{field_name}")
+        return (own.kind if own else None) or self.kinds.get(field_name)
+
+
 @dataclass(frozen=True)
 class Metric:
     """One row of the table.
@@ -130,18 +170,23 @@ def build_report(
     b: tuple[str, str | None],
     pairs: list[Pair],
     margin: float | None = None,
+    settings: CompareSettings | None = None,
 ) -> ComparisonReport:
     """The metrics of the pairs found in both runs, tested, corrected and ranked.
 
     ``margin`` (in points of a rate: 0.03 is 3 points) gives each rate with a direction a
-    non-inferiority verdict.
+    non-inferiority verdict; given, it wins over ``settings.margin``.
     """
+    settings = settings or CompareSettings()
+    if margin is not None:
+        settings = replace(settings, margin=margin)
+    least = settings.min_pairs
     both = [(_side(pair.a), _side(pair.b)) for pair in pairs if pair.a and pair.b]
     metrics: list[Metric] = []
     skipped: list[dict[str, str]] = []
     if both:
         metrics.append(
-            _boolean("answer.empty", "Answers with no words, or no response", both, _empty)
+            _boolean("answer.empty", "Answers with no words, or no response", both, _empty, least)
         )
         metrics.append(
             _boolean(
@@ -149,6 +194,7 @@ def build_report(
                 "Answers the model wrote that could not be read as JSON",
                 both,
                 _broken,
+                least,
             )
         )
         metrics.append(
@@ -156,11 +202,15 @@ def build_report(
                 "answer.length",
                 "Answer length in characters",
                 [(left.length, right.length) for left, right in both],
+                least,
             )
         )
-        metrics.extend(_rule_metrics(both))
+        metrics.extend(_rule_metrics(both, least))
         for name in _field_names(both):
-            metric, reason = _field_metric(name, both)
+            if f"field.{name}" in settings.exclude:
+                skipped.append({"name": f"field.{name}", "reason": "left out by compare.exclude"})
+                continue
+            metric, reason = _field_metric(name, both, settings)
             if metric is not None:
                 metrics.append(metric)
             else:
@@ -174,24 +224,30 @@ def build_report(
                     "have no automatic metric",
                 }
             )
-    if len(both) >= MIN_PAIRS:
+    left_out = [metric.name for metric in metrics if metric.name in settings.exclude]
+    metrics = [metric for metric in metrics if metric.name not in settings.exclude]
+    skipped += [{"name": name, "reason": "left out by compare.exclude"} for name in left_out]
+    if len(both) >= least:
         metrics = [
             replace(
                 metric,
-                note=f"{metric.pairs} pairs hold a value on both sides; a test needs {MIN_PAIRS}",
+                note=f"{metric.pairs} pairs hold a value on both sides; a test needs {least}",
             )
-            if metric.pairs < MIN_PAIRS
+            if metric.pairs < least
             else metric
             for metric in metrics
         ]
-    metrics = [
-        _judged(replace(metric, direction=_direction(metric.name)), margin)
-        for metric in _corrected(metrics)
-    ]
+    judged = []
+    for metric in _corrected(metrics, settings.alpha, settings.correction):
+        own = settings.metrics.get(metric.name) or MetricSettings()
+        metric = replace(metric, direction=own.direction or _direction(metric.name))
+        # The default margin is in points of a rate; a number takes one of its own.
+        default = settings.margin if metric.kind == BOOLEAN else None
+        judged.append(_judged(metric, own.margin if own.margin is not None else default))
     note = None
-    if len(both) < MIN_PAIRS:
+    if len(both) < least:
         note = (
-            f"{len(both)} pairs: too few for a test (at least {MIN_PAIRS}). "
+            f"{len(both)} pairs: too few for a test (at least {least}). "
             "The effects are shown without intervals or p-values"
         )
     return ComparisonReport(
@@ -199,10 +255,13 @@ def build_report(
         a={"name": a[0], "label": a[1]},
         b={"name": b[0], "label": b[1]},
         pairs=len(both),
-        metrics=metrics,
+        metrics=judged,
         skipped=skipped,
+        min_pairs=least,
+        alpha=settings.alpha,
+        correction=settings.correction,
         note=note,
-        margin=margin,
+        margin=settings.margin,
     )
 
 
@@ -261,7 +320,7 @@ def _direction(name: str) -> str:
     return DIRECTIONS.get(name, NO_DIRECTION)
 
 
-def _rule_metrics(both: list[tuple[_Side, _Side]]) -> list[Metric]:
+def _rule_metrics(both: list[tuple[_Side, _Side]], least: int) -> list[Metric]:
     """``rule.all`` (every error rule passed) and one pass rate for each expect: rule.
 
     A pair counts for a rule when both answers checked it; a rule skipped on either side
@@ -277,6 +336,7 @@ def _rule_metrics(both: list[tuple[_Side, _Side]]) -> list[Metric]:
                 "Records that passed every error rule",
                 [(left.overall_pass, right.overall_pass) for left, right in verdicts],
                 bool,
+                least,
             )
         )
     ids: dict[str, None] = {}
@@ -297,6 +357,7 @@ def _rule_metrics(both: list[tuple[_Side, _Side]]) -> list[Metric]:
             f"Rule {rule} ({first.get('type', '?')}, {first.get('severity', '?')})",
             [(bool(left["passed"]), bool(right["passed"])) for left, right in checked],
             bool,
+            least,
         )
         hashes = {outcome.get("definition_hash") for pair in checked for outcome in pair} - {None}
         if len(hashes) > 1:
@@ -325,7 +386,9 @@ def _field_names(both: list[tuple[_Side, _Side]]) -> list[str]:
     return list(names)
 
 
-def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | None, str]:
+def _field_metric(
+    name: str, both: list[tuple[_Side, _Side]], settings: CompareSettings
+) -> tuple[Metric | None, str]:
     values = [
         (left.fields[name], right.fields[name])
         for left, right in both
@@ -335,22 +398,50 @@ def _field_metric(name: str, both: list[tuple[_Side, _Side]]) -> tuple[Metric | 
         return None, "no pair has a value on both sides"
     seen = [value for pair in values for value in pair]
     description = f"Field {name}"
-    metric_name = f"field.{name}"
-    if all(isinstance(value, bool) for value in seen):
-        return _boolean(metric_name, description, values, bool), ""
-    if all(isinstance(value, int | float) and not isinstance(value, bool) for value in seen):
-        metric = _number(metric_name, description, values)
+    full = f"field.{name}"
+    least = settings.min_pairs
+    declared = settings.kind_of(name)
+    kind = declared or _inferred_kind(seen)
+    if kind is None:
+        if any(isinstance(value, dict | list) for value in seen):
+            return None, "holds lists or objects, which have no automatic metric"
+        return None, "holds values of more than one type"
+    if not all(_fits(value, kind) for value in seen):
+        return None, f"declared {kind}, but holds values that are not"
+    if kind == BOOLEAN:
+        return _boolean(full, description, values, bool, least), ""
+    if kind == NUMBER:
+        metric = _number(full, description, values, least)
         if not _finite(metric):
             return None, "its values are too large to compare"
         return metric, ""
+    if kind == LABEL:
+        # An enum of numbers is a label too; its values are coded as text.
+        labels = [(str(left), str(right)) for left, right in values]
+        return _label(full, description, labels, least), ""
+    return _text(full, description, values, least), ""
+
+
+def _inferred_kind(seen: list[Any]) -> str | None:
+    """The kind the values show, where no schema or compare: entry declares one."""
+    if all(isinstance(value, bool) for value in seen):
+        return BOOLEAN
+    if all(_fits(value, NUMBER) for value in seen):
+        return NUMBER
     if all(isinstance(value, str) for value in seen):
         short = all(len(value) <= LABEL_LENGTH and "\n" not in value for value in seen)
-        if short and len(set(seen)) <= LABEL_LIMIT:
-            return _label(metric_name, description, values), ""
-        return _text(metric_name, description, values), ""
-    if any(isinstance(value, dict | list) for value in seen):
-        return None, "holds lists or objects, which have no automatic metric"
-    return None, "holds values of more than one type"
+        return LABEL if short and len(set(seen)) <= LABEL_LIMIT else TEXT
+    return None
+
+
+def _fits(value: Any, kind: str) -> bool:
+    if kind == BOOLEAN:
+        return isinstance(value, bool)
+    if kind == NUMBER:
+        return isinstance(value, int | float) and not isinstance(value, bool)
+    if kind == LABEL:
+        return isinstance(value, str | int | float | bool)
+    return isinstance(value, str)
 
 
 def _measurable(value: Any) -> bool:
@@ -366,12 +457,18 @@ def _measurable(value: Any) -> bool:
 
 
 def _boolean(
-    name: str, description: str, pairs: list[tuple[Any, Any]], value: Callable[[Any], bool]
+    name: str,
+    description: str,
+    pairs: list[tuple[Any, Any]],
+    value: Callable[[Any], bool],
+    least: int,
 ) -> Metric:
     a = np.array([value(left) for left, _ in pairs], dtype=float)
     b = np.array([value(right) for _, right in pairs], dtype=float)
     p = stats.mcnemar(a.astype(bool).tolist(), b.astype(bool).tolist())
-    interval = _interval(len(a), lambda rows: b[rows].mean(axis=1) - a[rows].mean(axis=1), name)
+    interval = _interval(
+        len(a), lambda rows: b[rows].mean(axis=1) - a[rows].mean(axis=1), name, least
+    )
     return Metric(
         name=name,
         kind=BOOLEAN,
@@ -387,13 +484,13 @@ def _boolean(
     )
 
 
-def _number(name: str, description: str, pairs: list[tuple[float, float]]) -> Metric:
+def _number(name: str, description: str, pairs: list[tuple[float, float]], least: int) -> Metric:
     a = np.array([left for left, _ in pairs], dtype=float)
     b = np.array([right for _, right in pairs], dtype=float)
     # Values near the float limit overflow to inf here; the caller skips such a metric.
     with np.errstate(over="ignore", invalid="ignore"):
         differences = b - a
-        interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name)
+        interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name, least)
         return Metric(
             name=name,
             kind=NUMBER,
@@ -410,14 +507,14 @@ def _number(name: str, description: str, pairs: list[tuple[float, float]]) -> Me
         )
 
 
-def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
+def _label(name: str, description: str, pairs: list[tuple[str, str]], least: int) -> Metric:
     labels = sorted({value for pair in pairs for value in pair})
     code = {label: index for index, label in enumerate(labels)}
     a = np.array([code[left] for left, _ in pairs])
     b = np.array([code[right] for _, right in pairs])
     # No interval: the distance is never below 0, so a bootstrap interval would leave out
     # 0 even for a chance change. The permutation test alone says whether it is real.
-    tested = len(a) >= MIN_PAIRS
+    tested = len(a) >= least
     return Metric(
         name=name,
         kind=LABEL,
@@ -436,8 +533,8 @@ def _label(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
     )
 
 
-def _text(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
-    metric = _number(name, description, [(len(left), len(right)) for left, right in pairs])
+def _text(name: str, description: str, pairs: list[tuple[str, str]], least: int) -> Metric:
+    metric = _number(name, description, [(len(left), len(right)) for left, right in pairs], least)
     similarity = [
         1.0 if left == right else difflib.SequenceMatcher(None, left, right).ratio()
         for left, right in pairs
@@ -452,9 +549,9 @@ def _text(name: str, description: str, pairs: list[tuple[str, str]]) -> Metric:
 
 
 def _interval(
-    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str
+    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str, least: int
 ) -> tuple[float, float] | None:
-    if n < MIN_PAIRS:
+    if n < least:
         return None
     return stats.bootstrap(n, statistic, stats.generator(name))
 
@@ -469,7 +566,7 @@ def _most_common(values: list[str]) -> str:
 
 
 def _judged(metric: Metric, margin: float | None) -> Metric:
-    """Name a significant change, and give a rate with a direction its verdict."""
+    """Name a significant change, and give a metric with a direction and a margin its verdict."""
     up = metric.effect > 0
     change = None
     if metric.significant:
@@ -477,12 +574,7 @@ def _judged(metric: Metric, margin: float | None) -> Metric:
             change = "up" if up else "down"
         else:
             change = "better" if up == (metric.direction == HIGHER_IS_BETTER) else "worse"
-    if (
-        margin is None
-        or metric.direction == NO_DIRECTION
-        or metric.kind != BOOLEAN
-        or metric.interval is None
-    ):
+    if margin is None or metric.direction == NO_DIRECTION or metric.interval is None:
         return replace(metric, change=change)
     # Turn the effect so that a positive change is good, then compare it with -margin.
     sign = 1 if metric.direction == HIGHER_IS_BETTER else -1
@@ -497,16 +589,19 @@ def _judged(metric: Metric, margin: float | None) -> Metric:
     return replace(metric, change=change, verdict=INCONCLUSIVE, pairs_to_decide=needed)
 
 
-def _corrected(metrics: list[Metric]) -> list[Metric]:
+def _corrected(metrics: list[Metric], alpha: float, correction: str) -> list[Metric]:
     """Correct the p-values for the number of metrics, then rank them.
 
     The tested metrics come first, by corrected p-value, then the untested in their order.
     """
     tested = [metric for metric in metrics if metric.p is not None]
-    corrected = stats.benjamini_hochberg([metric.p for metric in tested if metric.p is not None])
+    p_values = [metric.p for metric in tested if metric.p is not None]
+    corrected = (
+        stats.holm(p_values) if correction == "holm" else stats.benjamini_hochberg(p_values)
+    )
     ranked = sorted(
         (
-            replace(metric, p_corrected=value, significant=value < ALPHA)
+            replace(metric, p_corrected=value, significant=value < alpha)
             for metric, value in zip(tested, corrected, strict=True)
         ),
         key=lambda metric: (metric.p_corrected, metric.name),

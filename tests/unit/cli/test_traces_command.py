@@ -330,8 +330,8 @@ def test_a_run_that_did_not_answer_the_action_is_named(two_runs):
         (["-A", "judge", "--diff", "a", "b", "--margin", "0.03"], "--margin judges the metric"),
         (["-A", "judge", "--diff", "a", "b", "--fail-on", "worse"], "--fail-on judges the"),
         (
-            ["-A", "judge", "--diff", "a", "b", "--stats", "--fail-on", "inferior"],
-            "needs --margin",
+            ["-A", "judge", "--diff", "baseline", "00000002", "--stats", "--fail-on", "inferior"],
+            "--fail-on inferior needs a margin",
         ),
     ],
 )
@@ -561,3 +561,45 @@ def test_a_changed_rule_is_named_under_the_table(project):
         "  changed rule: rule.short; its definition differs between the runs, so the two "
         "pass rates check different things"
     ) in result.stdout.splitlines()
+
+
+class _Inspector:
+    """A workflow whose judge action carries a compare: block and a schema."""
+
+    configs: dict = {}
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def load(self):
+        return self.configs
+
+
+def test_the_actions_compare_block_sets_the_gate_and_a_flag_wins(project, monkeypatch):
+    from agent_actions.cli import trace_compare
+
+    _scored_with_empty_answers(project, 12)
+    _Inspector.configs = {
+        "judge": {
+            "schema": {"fields": [{"id": "score", "type": "integer"}]},
+            "compare": {"margin": 0.05, "fail_on": "inferior"},
+        }
+    }
+    monkeypatch.setattr(trace_compare, "WorkflowInspector", _Inspector)
+    stats = ("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    gated = _traces(*stats)
+    assert gated.exit_code == 1, gated.output
+    assert "--fail-on inferior: answer.empty" in gated.stderr
+    report = json.loads(_traces(*stats, "--json", "--margin", "0.9").stdout)
+    assert report["margin"] == 0.9
+    metrics = {metric["name"]: metric for metric in report["metrics"]}
+    assert metrics["answer.empty"]["verdict"] == "non-inferior"
+    assert metrics["field.score"]["kind"] == "number"
+
+
+def test_a_workflow_config_that_does_not_load_leaves_the_defaults(scored_runs):
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
+
+    assert result.exit_code == 0, result.output
+    assert "so the compare: block of 'judge' is not read: the defaults apply" in result.stderr

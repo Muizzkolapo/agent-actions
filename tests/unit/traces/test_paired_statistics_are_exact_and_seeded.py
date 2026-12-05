@@ -81,3 +81,10 @@ def test_mcnemar_is_fast_and_exact_enough_for_a_large_run():
 
     assert balanced == pytest.approx(1.0)
     assert lopsided == pytest.approx(2 / 2**40)
+
+
+def test_holm_corrects_in_the_order_given_and_never_lowers_a_later_value():
+    corrected = stats.holm([0.01, 0.04, 0.03, 0.2])
+
+    # 0.03 x 3 = 0.09, and 0.04 x 2 = 0.08 rises to it: a later value never falls.
+    assert corrected == pytest.approx([0.04, 0.09, 0.09, 0.2])
