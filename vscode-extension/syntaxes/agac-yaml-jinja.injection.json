@@ -30,6 +30,7 @@
     },
     "inner": {
       "patterns": [
+        { "begin": "\\{", "end": "\\}", "name": "meta.brace.curly.jinja", "patterns": [{ "include": "#inner" }] },
         {
           "match": "\\b(from|import|set|endset|if|elif|else|endif|for|endfor|in|macro|endmacro|call|endcall|with|endwith|block|endblock|extends|include|filter|endfilter|raw|endraw|do|not|and|or|is|as|recursive)\\b",
           "name": "keyword.control.jinja"

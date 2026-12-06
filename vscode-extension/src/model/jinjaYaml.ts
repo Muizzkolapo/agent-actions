@@ -11,10 +11,11 @@ import * as path from 'node:path';
 
 export const JINJA_YAML_LANGUAGE = 'agac-yaml';
 
-const WORKFLOW_FOLDERS = new Set(['agent_config', 'agent_workflow']);
+/** The workflow files agac renders, as globs. `isWorkflowYamlPath` matches the same files. */
+export const WORKFLOW_CONFIG_GLOBS = ['**/agent_config/**/*.yml', '**/agent_config/**/*.yaml'];
+
 const YAML_EXTENSIONS = new Set(['.yml', '.yaml']);
 
-/** A YAML file anywhere under an `agent_config/` or `agent_workflow/` folder. */
 export function isWorkflowYamlPath(fsPath: string): boolean {
     // Split on both separators: `path` only knows the host's, and URIs carry either.
     const parts = fsPath.split(/[\\/]/);
@@ -22,17 +23,18 @@ export function isWorkflowYamlPath(fsPath: string): boolean {
     if (!YAML_EXTENSIONS.has(path.extname(fileName).toLowerCase())) {
         return false;
     }
-    return parts.some((folder) => WORKFLOW_FOLDERS.has(folder));
+    return parts.includes('agent_config');
 }
 
 /**
- * Statement and comment tags only. `{{ ... }}` alone is left out: quoted, it is
- * valid YAML, and workflow files use it inside prompt strings.
+ * Statement and comment tags, and an unquoted `{{ ... }}` value or list item.
+ * A quoted `{{ ... }}` is valid YAML, and workflow files use it inside prompt strings.
  */
 export function usesJinjaTags(text: string): boolean {
-    return /\{%|\{#/.test(text);
+    return /\{%|\{#|(^\s*|:\s+|-\s+)\{\{/m.test(text);
 }
 
-export function shouldUseJinjaYaml(languageId: string, fsPath: string, text: string): boolean {
-    return languageId === 'yaml' && isWorkflowYamlPath(fsPath) && usesJinjaTags(text);
+/** `getText` runs only for a yaml workflow file, so other documents are not copied. */
+export function shouldUseJinjaYaml(languageId: string, fsPath: string, getText: () => string): boolean {
+    return languageId === 'yaml' && isWorkflowYamlPath(fsPath) && usesJinjaTags(getText());
 }

@@ -25,7 +25,7 @@ Action folders in the file explorer show colored badges with execution order num
 Workflow progress displayed in the status bar. Shows the currently running action name during execution.
 
 ### YAML + Jinja Workflows
-A workflow file that uses Jinja tags (`{% ... %}` or `{# ... #}`) opens as **YAML + Jinja** rather than YAML, so the YAML extension does not report the tags as syntax errors. Jinja is highlighted in place, the rest as YAML, and the language server checks the workflow as agac renders it. To use plain YAML for a file, pick it from the language selector in the status bar.
+A workflow file under `agent_config/` that uses Jinja tags (`{% ... %}` or `{# ... #}`) or an unquoted `{{ ... }}` value opens as **YAML + Jinja** rather than YAML, so the YAML extension does not report the tags as syntax errors. Jinja is highlighted in place, the rest as YAML, and the language server checks the workflow as agac renders it. To use plain YAML for a file, pick it from the language selector in the status bar.
 
 ### Prompt Block Syntax
 Syntax highlighting for `{prompt}...{end_prompt}` blocks in Markdown files.

@@ -18,7 +18,7 @@ export function registerJinjaYamlLanguage(context: vscode.ExtensionContext): voi
         if (document.uri.scheme !== 'file' || switched.has(key)) {
             return;
         }
-        if (!shouldUseJinjaYaml(document.languageId, document.uri.fsPath, document.getText())) {
+        if (!shouldUseJinjaYaml(document.languageId, document.uri.fsPath, () => document.getText())) {
             return;
         }
         switched.add(key);
