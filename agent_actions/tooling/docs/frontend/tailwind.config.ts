@@ -1,4 +1,6 @@
 import type { Config } from 'tailwindcss'
+import tailwindcssAnimate from 'tailwindcss-animate'
+import typography from '@tailwindcss/typography'
 
 // Graphite design tokens live in app/globals.css. Names here map 1:1 onto them,
 // except where a shadcn/ui name already covers the same token:
@@ -177,6 +179,6 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate'), require('@tailwindcss/typography')],
+  plugins: [tailwindcssAnimate, typography],
 }
 export default config

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useCallback, useEffect } from "react"
+import React, { useState, useCallback } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import rehypeRaw from "rehype-raw"
@@ -10,14 +10,10 @@ import { Badge } from "@/components/ui/badge"
 import {
   METADATA_KEYS,
   classifyRecord,
-  humanizeKey,
   isInlineArray,
-  isLongFormField,
-  isShortValue,
   isSourceQuoteField,
   getValueType,
   formatValue,
-  type ClassifiedField,
 } from "@/lib/data-card-utils"
 import type { PromptTrace } from "@/lib/catalog-client"
 
@@ -429,7 +425,7 @@ function ArrayItemNode({
   )
 }
 
-// ── Section state persistence ──────────────────────────────────────────────
+// ── Section state ──────────────────────────────────────────────────────────
 
 const DEFAULT_SECTION_STATE = {
   promptTrace: false,
@@ -439,29 +435,16 @@ const DEFAULT_SECTION_STATE = {
   metadata: false,
 }
 
-let _cachedNodeKey: string | null = null
-let _cachedState: typeof DEFAULT_SECTION_STATE | null = null
-
 function useSectionState(nodeKey: string) {
-  const [state, setState] = useState(() => {
-    if (_cachedNodeKey === nodeKey && _cachedState) return _cachedState
-    return { ...DEFAULT_SECTION_STATE }
-  })
-
-  useEffect(() => {
-    if (_cachedNodeKey !== nodeKey) {
-      _cachedNodeKey = nodeKey
-      _cachedState = { ...DEFAULT_SECTION_STATE }
-      setState({ ...DEFAULT_SECTION_STATE })
-    }
-  }, [nodeKey])
+  const [state, setState] = useState(() => ({ ...DEFAULT_SECTION_STATE }))
+  const [prevNodeKey, setPrevNodeKey] = useState(nodeKey)
+  if (prevNodeKey !== nodeKey) {
+    setPrevNodeKey(nodeKey)
+    setState({ ...DEFAULT_SECTION_STATE })
+  }
 
   const toggle = useCallback((key: keyof typeof DEFAULT_SECTION_STATE) => {
-    setState((prev) => {
-      const next = { ...prev, [key]: !prev[key] }
-      _cachedState = next
-      return next
-    })
+    setState((prev) => ({ ...prev, [key]: !prev[key] }))
   }, [])
 
   return { state, toggle }
@@ -550,7 +533,7 @@ export function DataCard({ record, index, fontSize, defaultOpen = true, actionIn
     }
   }
 
-  // Derive a stable node key for section state persistence
+  // Sections reset when the card shows another node
   const nodeKey =
     typeof record._file === "string"
       ? record._file

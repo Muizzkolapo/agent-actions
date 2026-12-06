@@ -583,11 +583,13 @@ function tokenizePythonLine(
 function SourceCode({ code }: { code: string }) {
   const lines = useMemo(() => {
     let tripleState: false | '"""' | "'''" = false
-    return code.split("\n").map((line) => {
+    const tokenized = []
+    for (const line of code.split("\n")) {
       const result = tokenizePythonLine(line, tripleState)
       tripleState = result.inTriple
-      return result.tokens
-    })
+      tokenized.push(result.tokens)
+    }
+    return tokenized
   }, [code])
 
   return (

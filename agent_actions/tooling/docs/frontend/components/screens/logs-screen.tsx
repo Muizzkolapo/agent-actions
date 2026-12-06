@@ -252,6 +252,7 @@ export function LogsScreen({ intent }: { intent?: LogsIntent | null }) {
     const id = decodeURIComponent(match[1])
     const target = events.find((e) => e.id === id)
     if (!target) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the permalinked event once events load
     if (target.diagnostic) setDiagnostics(true)
     setExpandedId(id)
     setCursorId(id)

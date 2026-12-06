@@ -30,6 +30,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches the catalog on mount
     load()
   }, [load])
 

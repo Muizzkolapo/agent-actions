@@ -42,6 +42,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Check for changelog entry
         run: |
@@ -54,13 +56,19 @@ jobs:
           fi
 
       - name: Check for signed commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git log origin/main..HEAD --format="%H %s" | while read hash subject; do
+          hashes=$(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+          missing=0
+          for hash in $hashes; do
             if ! git log -1 --format="%B" "$hash" | grep -q "Signed-off-by:"; then
               echo "::error::Commit $hash is missing Signed-off-by. Use 'git commit --signoff'."
-              exit 1
+              missing=1
             fi
           done
+          exit $missing
 
   test-shard:
     # The suite runs as 6 jobs at once, each on all the runner's cores. A shard

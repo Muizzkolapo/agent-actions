@@ -205,6 +205,7 @@ function DAGContent({
 
     setNodes(transformed.nodes)
     setEdges(transformed.edges)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the trace when the workflow changes
     setTracedKey(null)
 
     setTimeout(() => {
@@ -217,6 +218,7 @@ function DAGContent({
 
   // Moving to another action from the details panel traces that action too.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the selection from the details panel
     if (selectedKey) setTracedKey(selectedKey)
   }, [selectedKey])
 
