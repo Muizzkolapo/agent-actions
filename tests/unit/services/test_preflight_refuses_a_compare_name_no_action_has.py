@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from agent_actions.errors.preflight import PreFlightValidationError
@@ -87,3 +89,35 @@ def test_a_direction_on_a_label_is_refused(tmp_path):
         tmp_path,
         {"judge": _action({"metrics": [{"name": "severity", "direction": "none"}]}, enum)},
     )
+
+
+def test_a_registered_compare_metric_passes_and_an_unknown_one_does_not(tmp_path, monkeypatch):
+    from agent_actions.traces import user_metrics
+
+    monkeypatch.setattr(user_metrics, "_REGISTRY", {})
+    user_metrics.compare_metric(kind="number", description="Words")(lambda record: 1)
+    known = next(iter(user_metrics.registered()))
+
+    here = [str(Path(__file__).parent)]
+    _check(tmp_path, {"judge": {**_action({"metrics": [{"name": known}]}), "tool_path": here}})
+    with pytest.raises(PreFlightValidationError, match="names 'metric.nope'"):
+        _check(
+            tmp_path,
+            {"judge": {**_action({"metrics": [{"name": "metric.nope"}]}), "tool_path": here}},
+        )
+    # A metric of another workflow's tools is not this action's.
+    elsewhere = {**_action({"metrics": [{"name": known}]}), "tool_path": [str(tmp_path)]}
+    with pytest.raises(PreFlightValidationError, match=f"names '{known}'"):
+        _check(tmp_path, {"judge": elsewhere})
+
+
+def test_a_direction_on_a_label_metric_of_the_tools_is_refused(tmp_path, monkeypatch):
+    from agent_actions.traces import user_metrics
+
+    monkeypatch.setattr(user_metrics, "_REGISTRY", {})
+    user_metrics.compare_metric(kind="label", description="Tier", name="tier")(lambda r: "a")
+    directed = {"metrics": [{"name": "metric.tier", "direction": "higher_is_better"}]}
+    action = {**_action(directed), "tool_path": [str(Path(__file__).parent)]}
+
+    with pytest.raises(PreFlightValidationError, match="gives the label 'metric.tier'"):
+        _check(tmp_path, {"judge": action})

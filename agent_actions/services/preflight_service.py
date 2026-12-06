@@ -29,6 +29,7 @@ from agent_actions.output.response.expander_validation import is_file_granularit
 from agent_actions.prompt.aliases import header_names
 from agent_actions.prompt.formatter import PromptFormatter
 from agent_actions.traces.metric_names import metric_name
+from agent_actions.traces.user_metrics import defined_under, tool_folders
 from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
@@ -684,20 +685,26 @@ class PreflightService:
             raise self._refusal(
                 "\n".join(problems),
                 hint="Name a field of the action's schema, answer.empty, answer.parse_error, "
-                "answer.length, rule.all or rule.<id>.",
+                "answer.length, rule.all, rule.<id>, or metric.<name> for a @compare_metric "
+                "in the workflow's tools.",
                 actions=offenders,
             )
 
-    @staticmethod
-    def _label_fields(config: dict[str, Any]) -> set[str]:
-        """The fields the schema makes labels: those with an enum."""
+    def _own_metrics(self, config: dict[str, Any]) -> dict[str, Any]:
+        """The @compare_metric metrics of the action's own tools."""
+        return defined_under(tool_folders(config.get("tool_path"), self.project_root))
+
+    def _label_fields(self, config: dict[str, Any]) -> set[str]:
+        """The labels of the action: fields with an enum, and label metrics of its tools."""
         schema = config.get("schema")
         fields = schema.get("fields") if isinstance(schema, dict) else None
-        return {
+        labels = {
             f"field.{entry.get('id') or entry.get('name')}"
             for entry in fields or []
             if isinstance(entry, dict) and "enum" in entry
         }
+        own = self._own_metrics(config)
+        return labels | {name for name, metric in own.items() if metric.kind == "label"}
 
     def _compare_metric_names(self, name: str, config: dict[str, Any]) -> dict[str, set[str]]:
         """The metrics ``agac traces --stats`` can give the action.
@@ -705,7 +712,10 @@ class PreflightService:
         ``open`` holds the prefixes it cannot list ahead of a run: fields with no schema,
         rules it cannot resolve.
         """
-        names = {"answer.empty", "answer.parse_error", "answer.length"}
+        # Loading the workflow imported the tools, so their @compare_metric are registered;
+        # only those of the action's own tools are its metrics.
+        own = self._own_metrics(config)
+        names = {"answer.empty", "answer.parse_error", "answer.length", *own}
         open_prefixes: set[str] = set()
         schema = config.get("schema")
         fields = schema.get("fields") if isinstance(schema, dict) else None

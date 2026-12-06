@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-METRIC_PREFIXES = ("answer.", "rule.", "field.")
+METRIC_PREFIXES = ("answer.", "rule.", "field.", "metric.")
 
 
 def metric_name(name: str) -> str:

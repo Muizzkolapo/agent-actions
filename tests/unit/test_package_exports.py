@@ -16,6 +16,10 @@ def test_public_names_are_the_defining_modules_objects():
     assert agent_actions.expectation_check is expectation_registry.expectation_check
     assert udf_tool is udf_registry.udf_tool
     assert FileUDFResult is udf_registry.FileUDFResult
+    from agent_actions import compare_metric
+    from agent_actions.traces import user_metrics
+
+    assert compare_metric is user_metrics.compare_metric
 
 
 def test_every_name_in_all_resolves():

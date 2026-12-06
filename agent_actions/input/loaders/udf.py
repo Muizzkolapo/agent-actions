@@ -10,13 +10,15 @@ from typing import Any
 from agent_actions.errors import DuplicateFunctionError, UDFLoadError, ValidationError
 from agent_actions.guards.guard_parser import GuardParser, GuardType
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY
+from agent_actions.traces.user_metrics import DuplicateMetricError
+from agent_actions.traces.user_metrics import forget_file as forget_metrics_of
 from agent_actions.utils.file_utils import read_python_source
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf, user_udfs
 
 logger = logging.getLogger(__name__)
 
 # Decorators that register user tool code via import side effect.
-_TOOL_DECORATORS = frozenset({"udf_tool", "expectation_check"})
+_TOOL_DECORATORS = frozenset({"udf_tool", "expectation_check", "compare_metric"})
 
 
 def _mentions_tool_decorator_bytes(py_file: Path) -> bool:
@@ -97,7 +99,7 @@ def discover_udfs(
     """Discover and register all UDFs in the user code directory; returns the project's tools.
 
     Only files that declare a tool-registering decorator (``udf_tool``,
-    or ``expectation_check``) are imported; other
+    ``expectation_check`` or ``compare_metric``) are imported; other
     ``.py`` files under the tree (helper scripts, notes) are skipped so a
     broken non-UDF file cannot block discovery.
 
@@ -163,7 +165,7 @@ def discover_udfs(
                 sys.modules[f"agent_actions._udfs.{module_name}"] = module
                 spec.loader.exec_module(module)
 
-        except DuplicateFunctionError:
+        except (DuplicateFunctionError, DuplicateMetricError):
             raise
         except Exception as e:
             error_context = {"error_type": type(e).__name__}
@@ -183,6 +185,7 @@ def _forget_a_broken_file(py_file: Path, module_name: str) -> None:
     sys.modules.pop(f"agent_actions._udfs.{module_name}", None)
     for name in [n for n, meta in UDF_REGISTRY.items() if meta.get("file") == str(py_file)]:
         del UDF_REGISTRY[name]
+    forget_metrics_of(py_file)
 
 
 def guard_udf_name(guard: Any) -> str | None:

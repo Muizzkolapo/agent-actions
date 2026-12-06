@@ -6,6 +6,7 @@ paired test, and a place in a ``ComparisonReport``, the versioned JSON every ren
 
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import logging
@@ -20,6 +21,7 @@ import numpy as np
 from agent_actions.traces import statistics as stats
 from agent_actions.traces.diff import Pair
 from agent_actions.traces.query import ANSWERED, answer_state
+from agent_actions.traces.user_metrics import UserMetric
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,8 @@ class CompareSettings:
     min_pairs: int = MIN_PAIRS
     correction: str = CORRECTION
     kinds: dict[str, str] = field(default_factory=dict)
+    # The @compare_metric metrics the action names, by full name (metric.<name>).
+    user_metrics: dict[str, UserMetric] = field(default_factory=dict)
 
     def kind_of(self, field_name: str) -> str | None:
         own = self.metrics.get(f"field.{field_name}")
@@ -155,6 +159,18 @@ class _Side:
     # every error rule passed; empty and None when the answer carries no verdict.
     rules: dict[str, dict[str, Any]] = field(default_factory=dict)
     overall_pass: bool | None = None
+    # What a @compare_metric function gets: the parsed answer (no verdict) and context.
+    answer: Any = None
+    # The stored context as text: parsed only for a @compare_metric that reads it.
+    context_text: str | None = None
+
+    def context(self) -> Any:
+        if not self.context_text:
+            return None
+        try:
+            return json.loads(self.context_text)
+        except (ValueError, RecursionError):
+            return self.context_text
 
 
 def build_report(
@@ -208,6 +224,14 @@ def build_report(
                 metrics.append(metric)
             else:
                 skipped.append({"name": f"field.{name}", "reason": reason})
+        for full, user in settings.user_metrics.items():
+            if full in settings.exclude:
+                continue
+            metric, reason = _user_metric(full, user, both, least)
+            if metric is not None:
+                metrics.append(metric)
+            else:
+                skipped.append({"name": full, "reason": reason})
         several = sum(side.several for pair in both for side in pair)
         if several:
             skipped.append(
@@ -233,7 +257,8 @@ def build_report(
     judged = []
     for metric in _corrected(metrics, settings.alpha, settings.correction):
         own = settings.metrics.get(metric.name) or MetricSettings()
-        direction = own.direction or _direction(metric.name)
+        defined = settings.user_metrics.get(metric.name)
+        direction = own.direction or (defined.direction if defined else _direction(metric.name))
         if metric.kind == LABEL and direction != NO_DIRECTION:
             # A label's distance is never below 0: it has no good or bad way to move.
             metric = replace(metric, detail={**metric.detail, "direction_ignored": True})
@@ -272,7 +297,7 @@ def _side(trace: dict[str, Any] | None) -> _Side:
         try:
             value = json.loads(text)
             decoded = True
-        except ValueError:
+        except (ValueError, RecursionError):
             logger.debug(
                 "Answer of %s is not JSON; it counts as a parse error", trace.get("record_id")
             )
@@ -309,6 +334,8 @@ def _side(trace: dict[str, Any] | None) -> _Side:
         several=isinstance(value, list) and sum(isinstance(i, dict) for i in value) > 1,
         rules=rules,
         overall_pass=overall_pass,
+        answer=fields if readable else value,
+        context_text=trace.get("llm_context"),
     )
 
 
@@ -406,6 +433,12 @@ def _field_metric(
         return None, "holds values of more than one type"
     if not all(_fits(value, kind) for value in seen):
         return None, f"declared {kind}, but holds values that are not"
+    return _of_kind(full, description, values, kind, least)
+
+
+def _of_kind(
+    full: str, description: str, values: list[tuple[Any, Any]], kind: str, least: int
+) -> tuple[Metric | None, str]:
     if kind == BOOLEAN:
         return _boolean(full, description, values, bool, least), ""
     if kind == NUMBER:
@@ -418,6 +451,43 @@ def _field_metric(
         labels = [(str(left), str(right)) for left, right in values]
         return _label(full, description, labels, least), ""
     return _text(full, description, values, least), ""
+
+
+def _user_metric(
+    full: str, user: UserMetric, both: list[tuple[_Side, _Side]], least: int
+) -> tuple[Metric | None, str]:
+    """A @compare_metric metric: its function scores each side of each pair.
+
+    A pair where the function raises, or returns no value, is left out; the count of
+    errors is in ``detail`` and the first one names what went wrong.
+    """
+    values: list[tuple[Any, Any]] = []
+    errors = 0
+    first_error = ""
+    for left, right in both:
+        try:
+            scored = tuple(
+                # Its own copy, so a function that changes its record changes no other's.
+                user.measure(copy.deepcopy({"answer": side.answer, "context": side.context()}))
+                for side in (left, right)
+            )
+        except Exception as e:
+            errors += 1
+            first_error = first_error or f"{type(e).__name__}: {e}"
+            continue
+        if all(_measurable(value) for value in scored):
+            values.append((scored[0], scored[1]))
+    if not values:
+        if errors:
+            return None, f"it raised in {errors} pairs, first: {first_error}"
+        return None, "it returned no value in any pair"
+    if not all(_fits(value, user.kind) for pair in values for value in pair):
+        return None, f"it is a {user.kind} metric, but returned values that are not"
+    metric, reason = _of_kind(full, user.description, values, user.kind, least)
+    if metric is not None and errors:
+        detail = {**metric.detail, "errors": errors, "first_error": first_error}
+        metric = replace(metric, detail=detail)
+    return metric, reason
 
 
 def _inferred_kind(seen: list[Any]) -> str | None:

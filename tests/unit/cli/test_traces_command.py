@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -579,12 +580,13 @@ def test_the_actions_compare_block_sets_the_gate_and_a_flag_wins(project, monkey
     from agent_actions.cli import trace_compare
 
     _scored_with_empty_answers(project, 12)
-    _Inspector.configs = {
+    configs = {
         "judge": {
             "schema": {"fields": [{"id": "score", "type": "integer"}]},
             "compare": {"margin": 0.05, "fail_on": "inferior"},
         }
     }
+    monkeypatch.setattr(_Inspector, "configs", configs)
     monkeypatch.setattr(trace_compare, "WorkflowInspector", _Inspector)
     stats = ("-A", "judge", "--diff", "previous", "current", "--stats")
 
@@ -610,9 +612,10 @@ def test_an_inferior_gate_that_judges_no_metric_exits_2(project, monkeypatch):
 
     _scored_with_empty_answers(project, 0)
     # A margin on a metric with no direction gives no verdict.
-    _Inspector.configs = {
+    configs = {
         "judge": {"compare": {"fail_on": "inferior", "metrics": [{"name": "score", "margin": 1}]}}
     }
+    monkeypatch.setattr(_Inspector, "configs", configs)
     monkeypatch.setattr(trace_compare, "WorkflowInspector", _Inspector)
 
     result = _traces("-A", "judge", "--diff", "previous", "current", "--stats")
@@ -639,3 +642,31 @@ def test_the_loaders_warnings_stay_out_of_the_stats_output(project, monkeypatch,
 
     assert result.exit_code == 0, result.output
     assert "Skipping UDF discovery" not in caplog.text + result.stderr
+
+
+def test_the_compare_block_turns_on_a_registered_metric_and_names_a_missing_one(
+    project, monkeypatch
+):
+    from agent_actions.cli import trace_compare
+    from agent_actions.traces import user_metrics
+
+    monkeypatch.setattr(user_metrics, "_REGISTRY", {})
+    user_metrics.compare_metric(kind="number", description="Score doubled")(
+        lambda record: (record["answer"] or {}).get("score", 0) * 2
+    )
+    defined = next(iter(user_metrics.registered()))
+    _scored_with_empty_answers(project, 0)
+    configs = {
+        "judge": {
+            "tool_path": [str(Path(__file__).parent)],
+            "compare": {"metrics": [{"name": defined}, {"name": "metric.missing"}]},
+        }
+    }
+    monkeypatch.setattr(_Inspector, "configs", configs)
+    monkeypatch.setattr(trace_compare, "WorkflowInspector", _Inspector)
+
+    result = _traces("-A", "judge", "--diff", "previous", "current", "--stats", "--json")
+
+    names = {metric["name"] for metric in json.loads(result.stdout)["metrics"]}
+    assert defined in names
+    assert "names metric.missing, and no @compare_metric in its tools defines it" in result.stderr
