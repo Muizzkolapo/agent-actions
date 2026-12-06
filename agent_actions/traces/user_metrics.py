@@ -9,6 +9,7 @@ value every time.
 from __future__ import annotations
 
 import inspect
+import os
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -38,6 +39,13 @@ class UserMetric:
     # The resolved file that defines it, so a tools path selects it and a broken file
     # can take it back.
     file: str = ""
+    # The file's modification time when it registered: a long-running server keeps the
+    # first import of a tool file.
+    mtime_ns: int = 0
+
+    def edited(self) -> bool:
+        """Whether the file changed on disk after this metric was registered from it."""
+        return bool(self.file) and _mtime_ns(self.file) != self.mtime_ns
 
 
 _REGISTRY: dict[str, UserMetric] = {}
@@ -90,11 +98,18 @@ def compare_metric(
                 f"compare_metric '{metric}' is defined twice: {held.source} and {source}"
             )
         _REGISTRY[metric] = UserMetric(
-            metric, kind, description.strip(), direction, fn, source, file
+            metric, kind, description.strip(), direction, fn, source, file, _mtime_ns(file)
         )
         return fn
 
     return decorate
+
+
+def _mtime_ns(file: str) -> int:
+    try:
+        return os.stat(file).st_mtime_ns if file else 0
+    except OSError:
+        return 0
 
 
 def registered() -> dict[str, UserMetric]:

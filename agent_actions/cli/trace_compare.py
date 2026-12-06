@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager, nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -40,30 +41,33 @@ _SCHEMA_KINDS = {"boolean": BOOLEAN, "integer": NUMBER, "number": NUMBER}
 
 
 def compare_settings(
-    workflow: str, action: str, project_root: Path | None
+    workflow: str,
+    action: str,
+    project_root: Path | None,
+    *,
+    notes: list[str] | None = None,
 ) -> tuple[CompareSettings, str | None]:
     """The settings of ``action`` and the ``fail_on`` its block sets.
 
     An action that is no longer in the workflow, or a workflow config that cannot be
-    loaded, is compared with the defaults, and stderr says so.
+    loaded, is compared with the defaults, and stderr says so. With *notes*, each such
+    message is added to it instead, and the loader's logging is left as it is: a server
+    thread must not change the process-wide logging level.
     """
+    say = _teller(notes)
     try:
-        with _quiet_logging():
+        with _quiet_logging() if notes is None else nullcontext():
             configs = WorkflowInspector(workflow, project_root=project_root).load()
     except Exception as e:
         logger.debug("Workflow %s did not load for --stats", workflow, exc_info=True)
-        click.echo(
+        say(
             f"The workflow config cannot be loaded ({e}), so the compare: block of "
-            f"'{action}' is not read: the defaults apply",
-            err=True,
+            f"'{action}' is not read: the defaults apply"
         )
         return CompareSettings(), None
     config = configs.get(action)
     if config is None:
-        click.echo(
-            f"'{action}' is not in workflow '{workflow}' now: it is compared with the defaults",
-            err=True,
-        )
+        say(f"'{action}' is not in workflow '{workflow}' now: it is compared with the defaults")
         return CompareSettings(), None
     block: dict[str, Any] = config.get("compare") or {}
     settings = CompareSettings(
@@ -82,14 +86,19 @@ def compare_settings(
         correction=block.get("correction") or CORRECTION,
         kinds=schema_kinds(config.get("schema")),
         user_metrics=_user_metrics(
-            action, block, tool_folders(config.get("tool_path"), project_root)
+            action, block, tool_folders(config.get("tool_path"), project_root), say
         ),
     )
     return settings, block.get("fail_on")
 
 
+def _teller(notes: list[str] | None) -> Callable[[str], None]:
+    """Where a message about the settings goes: stderr, or *notes* when given."""
+    return notes.append if notes is not None else lambda message: click.echo(message, err=True)
+
+
 def _user_metrics(
-    action: str, block: dict[str, Any], folders: list[Path]
+    action: str, block: dict[str, Any], folders: list[Path], say: Callable[[str], None]
 ) -> dict[str, UserMetric]:
     """The @compare_metric metrics the block names, from the action's own tools only.
 
@@ -101,11 +110,16 @@ def _user_metrics(
     wanted = [name for name in named if name.startswith(PREFIX)]
     for name in wanted:
         if name not in defined:
-            click.echo(
+            say(
                 f"compare: of '{action}' names {name}, and no @compare_metric in its tools "
-                "defines it: it is left out",
-                err=True,
+                "defines it: it is left out"
             )
+    edited = sorted({metric.file for metric in defined.values() if metric.edited()})
+    if edited:
+        say(
+            f"{', '.join(edited)} changed after agac loaded it, so its metrics are the old "
+            "code: restart agac docs to use the new one"
+        )
     return {name: defined[name] for name in wanted if name in defined}
 
 
@@ -143,6 +157,7 @@ def compare_runs(
 ) -> ComparisonReport:
     """The ``--diff a b --stats`` report of an action, as the dashboard's Compare runs shows it.
 
+    The report's ``note`` also says why the action's ``compare:`` block was not applied.
     Raises ``click.ClickException`` with the reason a person can act on: no store, an
     unknown run, a side with no traces.
     """
@@ -166,7 +181,11 @@ def compare_runs(
         if side_a.name == side_b.name:
             raise click.ClickException(f"Compare two different runs; both name {side_a.name}")
         pairs = trace_diff.diff(side_a, side_b, action, TraceQuery(action=action), context=False)
-    settings, _gate = compare_settings(workflow, action, project_root)
-    return build_report(
+    notes: list[str] = []
+    settings, _gate = compare_settings(workflow, action, project_root, notes=notes)
+    report = build_report(
         action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, settings=settings
     )
+    if not notes:
+        return report
+    return replace(report, note=". ".join(filter(None, [report.note, *notes])))

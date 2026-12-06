@@ -244,7 +244,7 @@ agac docs --port 3000
 agac docs --output ./custom-artefact
 ```
 
-**Compare runs.** The Runs screen has a **Compare runs** button. Pick a workflow, an action and two runs (a run id, `current` or `previous`), then compare. The server reads the workflow's store and shows the same metric table as [`agac traces --diff A B --stats`](./traces.md#is-the-change-real): each metric with its effect, its 95% interval drawn around zero, its corrected p-value, and its change (`better`, `worse`, `up` or `down`) and margin verdict. The action's `compare:` block applies. The comparison is computed by the `agac docs` server, so a copy of the site served some other way shows a note in place of the table. A run is only ever read from the store, never from a file.
+**Compare runs.** The Runs screen has a **Compare runs** button. Pick a workflow, an action and two runs (a run id, `current` or `previous`), then compare. The server reads the workflow's store and shows the same metric table as [`agac traces --diff A B --stats`](./traces.md#is-the-change-real): each metric with its effect, its 95% interval drawn around zero, its corrected p-value, and its change (`better`, `worse`, `up` or `down`) and margin verdict. The action's `compare:` block applies; when it cannot, the note above the table says why. The server keeps the tool files it imported, so restart `agac docs` after you edit a `@compare_metric` (the note names an edited file). The comparison is computed by the `agac docs` server, so a copy of the site served some other way shows a note in place of the table. A run is only ever read from the store, never from a file.
 
 ### docs test
 

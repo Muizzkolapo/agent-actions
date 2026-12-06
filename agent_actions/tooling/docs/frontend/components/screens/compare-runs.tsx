@@ -80,7 +80,7 @@ export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void 
       const response = await fetch(`/api/compare?${query}`)
       const body = response.headers.get("content-type")?.includes("json") ? await response.json() : null
       if (!body) {
-        setState({ kind: "error", message: "Comparing runs needs the agac docs server: run agac docs serve." })
+        setState({ kind: "error", message: "Comparing runs needs the agac docs server: run agac docs." })
       } else if (!response.ok) {
         setState({ kind: "error", message: body.error ?? `The comparison failed (${response.status}).` })
       } else {
@@ -110,7 +110,7 @@ export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void 
       <Card>
         <div className="flex flex-wrap items-end gap-3 px-[17px] py-3.5">
           <Picker label="Workflow">
-            <select className={SELECT} value={wf} onChange={(e) => { setWf(e.target.value); setState({ kind: "idle" }) }}>
+            <select className={SELECT} value={wf} onChange={(e) => { setWf(e.target.value); setA("previous"); setB("current"); setState({ kind: "idle" }) }}>
               {workflows.map((w) => <option key={w} value={w}>{w}</option>)}
             </select>
           </Picker>
@@ -264,12 +264,16 @@ function value(m: Metric, v: number | string | null): string {
   if (v == null) return "–"
   if (m.kind === "label") return String(v)
   if (m.kind === "boolean") return `${(Number(v) * 100).toFixed(1)}%`
-  return Number(v).toPrecision(4).replace(/\.?0+$/, "")
+  return short(Number(v))
 }
 
 function effect(m: Metric, v: number): string {
   if (m.kind === "boolean") return `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)} pts`
   if (m.kind === "label") return v.toFixed(2)
-  const text = v.toPrecision(4).replace(/\.?0+$/, "")
-  return `${v >= 0 ? "+" : ""}${text}`
+  return `${v >= 0 ? "+" : ""}${short(v)}`
+}
+
+/** Four significant digits, without zeros after the point: 1000 stays 1000, 0.5000 is 0.5. */
+function short(v: number): string {
+  return String(Number(v.toPrecision(4)))
 }

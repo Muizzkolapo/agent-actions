@@ -1,6 +1,7 @@
 """The docs server answers the Compare runs view with the same report as ``--stats --json``."""
 
 import json
+import logging
 import threading
 import urllib.error
 import urllib.parse
@@ -50,10 +51,11 @@ def server(tmp_path):
     httpd.server_close()
 
 
-def _get(base, **params):
+def _get(base, headers=None, **params):
     url = f"{base}{COMPARE_PATH}?{urllib.parse.urlencode(params)}"
+    request = urllib.request.Request(url, headers=headers or {})
     try:
-        with urllib.request.urlopen(url) as response:
+        with urllib.request.urlopen(request) as response:
             return response.status, json.loads(response.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read())
@@ -66,6 +68,34 @@ def test_two_runs_of_an_action_come_back_as_the_report(server):
     assert (report["schema_version"], report["pairs"]) == (1, 25)
     score = next(metric for metric in report["metrics"] if metric["name"] == "field.score")
     assert (score["effect"], score["significant"]) == (1.0, True)
+
+
+def test_the_report_says_why_the_compare_block_was_not_applied(server):
+    status, report = _get(server, workflow=WORKFLOW, action="judge", a="00000001", b="current")
+
+    assert status == 200
+    assert "'judge'" in report["note"] and "the defaults" in report["note"]
+
+
+def test_a_comparison_leaves_the_server_logging_as_it_was(server):
+    before = logging.root.manager.disable
+
+    _get(server, workflow=WORKFLOW, action="judge", a="00000001", b="current")
+
+    assert logging.root.manager.disable == before
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Host": "evil.example:80"}, {"Origin": "http://evil.example"}],
+)
+def test_a_request_from_another_site_is_refused(server, headers):
+    status, body = _get(
+        server, headers=headers, workflow=WORKFLOW, action="judge", a="00000001", b="current"
+    )
+
+    assert status == 403
+    assert "not from this server" in body["error"]
 
 
 @pytest.mark.parametrize(

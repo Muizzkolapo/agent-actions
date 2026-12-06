@@ -44,8 +44,7 @@ COMPARE_PATH = "/api/compare"
 
 
 class DocsRequestHandler(SimpleHTTPRequestHandler):
-    """HTTP handler that serves static site files, project artefact data, and the
-    comparison of two runs (``COMPARE_PATH``)."""
+    """Serve the static site, artefact data and the run comparison (``COMPARE_PATH``)."""
 
     def __init__(
         self,
@@ -65,6 +64,9 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         if url.path != COMPARE_PATH:
             super().do_GET()
+            return
+        if not self._from_this_server():
+            self._send_json(403, {"error": "Cannot compare: the request is not from this server"})
             return
         query = urllib.parse.parse_qs(url.query)
         given = {
@@ -89,6 +91,19 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
             self._send_json(500, {"error": f"The comparison failed: {e}"})
             return
         self._send_json(200, report.as_dict())
+
+    def _from_this_server(self) -> bool:
+        """Whether the request names this server as its host, and any origin is this server.
+
+        A web page can send a request to 127.0.0.1, and with DNS rebinding read the answer;
+        its Host or Origin then names another site.
+        """
+        port = getattr(self.server, "server_port", None)
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host", "").lower() in hosts and (
+            origin is None or origin.lower() in {f"http://{host}" for host in hosts}
+        )
 
     def _send_json(self, status: int, document: dict) -> None:
         body = json.dumps(document, ensure_ascii=False).encode("utf-8")
