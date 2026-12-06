@@ -9,6 +9,7 @@ export function ThemeToggle() {
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the theme is known only after hydration
   useEffect(() => setMounted(true), [])
   if (!mounted) {
     return <div className="h-7 w-7 shrink-0 animate-pulse rounded-control bg-surface-2" />

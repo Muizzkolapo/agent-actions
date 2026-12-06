@@ -10,14 +10,10 @@ import { Badge } from "@/components/ui/badge"
 import {
   METADATA_KEYS,
   classifyRecord,
-  humanizeKey,
   isInlineArray,
-  isLongFormField,
-  isShortValue,
   isSourceQuoteField,
   getValueType,
   formatValue,
-  type ClassifiedField,
 } from "@/lib/data-card-utils"
 import type { PromptTrace } from "@/lib/catalog-client"
 
@@ -452,6 +448,7 @@ function useSectionState(nodeKey: string) {
     if (_cachedNodeKey !== nodeKey) {
       _cachedNodeKey = nodeKey
       _cachedState = { ...DEFAULT_SECTION_STATE }
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets sections when the node changes
       setState({ ...DEFAULT_SECTION_STATE })
     }
   }, [nodeKey])
