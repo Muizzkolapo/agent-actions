@@ -17,6 +17,7 @@ import cohere
 from cohere.core import api_error as cohere_errors
 
 from agent_actions.errors import ConfigurationError, NetworkError, RateLimitError, VendorAPIError
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.client_base import BaseClient
 from agent_actions.llm.providers.error_wrapper import (
     TRANSPORT_ERRORS,
@@ -68,14 +69,7 @@ def _answer_text(response: Any) -> str | None:
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     """Cohere API client for JSON and non-JSON LLM invocations."""
 
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": False,
-        "supports_tools": True,
-        "supports_vision": False,
-        "required_fields": ["model_name"],
-        "optional_fields": ["api_key", "temperature", "max_tokens"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.COHERE
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(cohere.ClientV2.chat),
         reserved=ALWAYS_RESERVED | {"request_options"},

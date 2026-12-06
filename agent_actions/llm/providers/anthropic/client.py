@@ -18,6 +18,7 @@ import anthropic
 from anthropic.lib import streaming
 from anthropic.types import Message, RawMessageStreamEvent
 
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
     PROMPT_CACHING_BETA_HEADER,
     message_params,
@@ -148,14 +149,7 @@ def _sends_interleaved_thinking(vendor_params: Mapping[str, Any]) -> bool:
 class AnthropicClient(BaseClient):
     """Anthropic Claude API client for JSON and non-JSON LLM invocations."""
 
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": True,
-        "supports_tools": True,
-        "supports_vision": True,
-        "required_fields": ["model_name"],
-        "optional_fields": ["api_key", "temperature", "max_tokens"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.ANTHROPIC
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(anthropic.resources.messages.Messages.create),
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),

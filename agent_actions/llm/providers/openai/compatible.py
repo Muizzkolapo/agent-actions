@@ -34,6 +34,7 @@ from agent_actions.llm.config.runtime_profiles import (
     RUNTIME_PROFILES,
     RuntimeProfile,
 )
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.generation_params import connect_limited_timeout
 from agent_actions.llm.providers.openai.client import OpenAIClient
 from agent_actions.logging.filters import register_secret
@@ -70,16 +71,10 @@ class RuntimeProfileClient(OpenAIClient):
 
 
 def _client_for(vendor: str, profile: RuntimeProfile) -> type[RuntimeProfileClient]:
-    capabilities = {
-        **OpenAIClient.CAPABILITIES,
-        "supports_batch": profile.supports_batch,
-        "supports_tools": profile.supports_tools,
-        "supports_vision": False,
-    }
     return type(
         f"{vendor.title()}Client",
         (RuntimeProfileClient,),
-        {"PROFILE": profile, "VENDOR": vendor, "CAPABILITIES": capabilities},
+        {"PROFILE": profile, "VENDOR": vendor, "CAPABILITIES": capabilities.PROFILES[vendor]},
     )
 
 
@@ -98,13 +93,7 @@ def __getattr__(name: str) -> type[RuntimeProfileClient]:
 
 # ── Declared endpoints ────────────────────────────────────────────────
 
-ENDPOINT_CAPABILITIES: dict[str, Any] = {
-    **OpenAIClient.CAPABILITIES,
-    "supports_batch": False,
-    "supports_tools": False,
-    "supports_vision": False,
-    "optional_fields": ["temperature", "max_tokens"],
-}
+ENDPOINT_CAPABILITIES: dict[str, Any] = capabilities.ENDPOINT
 
 # The SDK drops a default header whose value is this sentinel.
 _OMIT = Omit()

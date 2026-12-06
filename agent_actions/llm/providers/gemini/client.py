@@ -20,6 +20,7 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from agent_actions.errors import NetworkError, RateLimitError, VendorAPIError
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.client_base import BaseClient
 from agent_actions.llm.providers.error_wrapper import (
     TRANSPORT_ERRORS,
@@ -116,14 +117,7 @@ def _timeout_options(agent_config: dict[str, Any]) -> dict[str, Any]:
 class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     """Google Gemini API client for JSON and non-JSON LLM invocations."""
 
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": True,
-        "supports_tools": True,
-        "supports_vision": True,
-        "required_fields": ["model_name"],
-        "optional_fields": ["api_key", "temperature", "max_tokens"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.GEMINI
     # Gemini takes its generation settings in GenerateContentConfig, so these are its fields.
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=frozenset(types.GenerateContentConfig.model_fields),

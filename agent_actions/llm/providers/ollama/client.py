@@ -21,6 +21,7 @@ from ollama import Client, ResponseError
 
 from agent_actions.config.defaults import OllamaCloudDefaults
 from agent_actions.errors import ConfigurationError
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.client_base import BaseClient, warn_schema_without_json_mode
 from agent_actions.llm.providers.error_wrapper import (
     TRANSPORT_ERRORS,
@@ -291,14 +292,7 @@ class OllamaLocalClient(BaseClient):
     """Ollama local daemon client — no auth, API-enforced structured output."""
 
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = _VENDOR_PARAMS
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": True,
-        "supports_tools": True,
-        "supports_vision": True,
-        "required_fields": ["model_name"],
-        "optional_fields": ["base_url", "temperature", "max_tokens"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.OLLAMA_LOCAL
 
     @classmethod
     def invoke(
@@ -371,14 +365,7 @@ class OllamaCloudClient(BaseClient):
     """Ollama Cloud client — Bearer auth, prompt-injected schema."""
 
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = _VENDOR_PARAMS
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": True,
-        "supports_tools": True,
-        "supports_vision": True,
-        "required_fields": ["model_name"],
-        "optional_fields": ["base_url", "temperature", "max_tokens", "api_key"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.OLLAMA_CLOUD
 
     @staticmethod
     def call_json(

@@ -1,11 +1,13 @@
 """Print prompt traces as plain text, one line each, or JSON."""
 
+from __future__ import annotations
+
 import json
 from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 
@@ -16,7 +18,6 @@ from agent_actions.cli.cli_decorators import (
     sandbox_option,
     workflow_option,
 )
-from agent_actions.cli.trace_compare import compare_settings
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
@@ -30,7 +31,6 @@ from agent_actions.traces.query import (
     answer_state,
     as_written,
 )
-from agent_actions.traces.report import INFERIOR, ComparisonReport, build_report
 from agent_actions.traces.saved_run import SavedRun, save_run
 from agent_actions.traces.store import (
     RunInfo,
@@ -40,6 +40,9 @@ from agent_actions.traces.store import (
     read_traces,
     resolve_run,
 )
+
+if TYPE_CHECKING:
+    from agent_actions.traces.report import ComparisonReport
 
 _SECTIONS = (
     ("PROMPT", "compiled_prompt"),
@@ -201,6 +204,10 @@ def _print_diff(
     project_root: Path | None,
 ) -> None:
     if stats:
+        # The --stats stack (workflow loader, preflight, numpy) is loaded only for --stats.
+        from agent_actions.cli.trace_compare import compare_settings
+        from agent_actions.traces.report import build_report
+
         settings, configured_gate = compare_settings(workflow, action, project_root)
         # A flag wins over the action's compare: block.
         if margin is not None:
@@ -232,6 +239,8 @@ def _print_diff(
 
 
 def _gate(report: ComparisonReport, fail_on: str) -> None:
+    from agent_actions.traces.report import INFERIOR
+
     """Exit 1 when a metric fails the gate, and 2 when too few pairs let none be judged."""
     if report.pairs < report.min_pairs:
         raise _CompareFailed(
