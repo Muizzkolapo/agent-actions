@@ -5,7 +5,7 @@
 
 import * as vscode from 'vscode';
 
-import { JINJA_YAML_LANGUAGE, shouldUseJinjaYaml } from './model/jinjaYaml';
+import { JINJA_YAML_LANGUAGE, shouldUseJinjaYaml, shouldUseYamlAgain } from './model/jinjaYaml';
 import { logger } from './utils/logger';
 
 export function registerJinjaYamlLanguage(context: vscode.ExtensionContext): void {
@@ -28,6 +28,17 @@ export function registerJinjaYamlLanguage(context: vscode.ExtensionContext): voi
         });
     };
 
+    const revertIfPlain = (document: vscode.TextDocument): void => {
+        const key = document.uri.toString();
+        if (!switched.has(key) || !shouldUseYamlAgain(document.languageId, document.uri.fsPath, () => document.getText())) {
+            return;
+        }
+        switched.delete(key);
+        vscode.languages.setTextDocumentLanguage(document, 'yaml').then(undefined, (err: unknown) => {
+            logger.warn(`Could not set yaml on ${document.uri.fsPath}: ${String(err)}`);
+        });
+    };
+
     // A language change closes the document and opens it again at once, so only forget
     // a file once no document for it is left open.
     const forgetIfClosed = (document: vscode.TextDocument): void => {
@@ -42,7 +53,10 @@ export function registerJinjaYamlLanguage(context: vscode.ExtensionContext): voi
     vscode.workspace.textDocuments.forEach(consider);
     context.subscriptions.push(
         vscode.workspace.onDidOpenTextDocument(consider),
-        vscode.workspace.onDidSaveTextDocument(consider),
+        vscode.workspace.onDidSaveTextDocument((document) => {
+            revertIfPlain(document);
+            consider(document);
+        }),
         vscode.workspace.onDidCloseTextDocument(forgetIfClosed)
     );
 }

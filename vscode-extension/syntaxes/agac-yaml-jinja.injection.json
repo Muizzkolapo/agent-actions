@@ -22,7 +22,7 @@
     },
     "expression": {
       "begin": "\\{\\{-?",
-      "end": "-?\\}\\}",
+      "end": "-?\\}\\}|$",
       "beginCaptures": { "0": { "name": "punctuation.definition.tag.begin.jinja" } },
       "endCaptures": { "0": { "name": "punctuation.definition.tag.end.jinja" } },
       "name": "meta.embedded.expression.jinja",
@@ -30,7 +30,7 @@
     },
     "inner": {
       "patterns": [
-        { "begin": "\\{", "end": "\\}", "name": "meta.brace.curly.jinja", "patterns": [{ "include": "#inner" }] },
+        { "begin": "\\{", "end": "\\}|$", "name": "meta.brace.curly.jinja", "patterns": [{ "include": "#inner" }] },
         {
           "match": "\\b(from|import|set|endset|if|elif|else|endif|for|endfor|in|macro|endmacro|call|endcall|with|endwith|block|endblock|extends|include|filter|endfilter|raw|endraw|do|not|and|or|is|as|recursive)\\b",
           "name": "keyword.control.jinja"
