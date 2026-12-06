@@ -1,5 +1,8 @@
 """The paired tests give known values and the same numbers on every run."""
 
+import itertools
+import time
+
 import numpy as np
 import pytest
 
@@ -49,14 +52,79 @@ def test_the_distance_between_label_shares_runs_from_0_to_1():
 
 
 def test_a_bootstrap_interval_of_a_constant_change_is_that_change():
-    differences = np.full(25, 2.0)
+    assert stats.bootstrap_mean(np.full(25, 2.0), stats.generator("m")) == (2.0, 2.0)
 
-    assert stats.bootstrap(
-        25, lambda rows: differences[rows].mean(axis=1), stats.generator("m")
-    ) == (
-        2.0,
-        2.0,
+
+def _exact_sign_flip(differences):
+    """The p-value over all 2^m sign patterns of the non-zero differences."""
+    nonzero = differences[differences != 0]
+    signs = np.array(list(itertools.product([-1.0, 1.0], repeat=len(nonzero))))
+    totals = np.abs(signs @ nonzero)
+    return float((totals >= abs(differences.sum()) * (1 - 1e-9)).mean())
+
+
+@pytest.mark.parametrize(
+    "differences",
+    [
+        [3.0, 1.0, 1.0, 2.0, -1.0, 0.0, 0.0, 2.0, 1.0, -2.0, 1.0, 3.0, 0.0, 1.0],
+        [1.0, -1.0, 1.0, 1.0, 0.5, 0.5, -0.5, 1.0, 0.0, 2.5, 1.0, 1.0],
+    ],
+)
+def test_a_sign_flip_p_value_is_the_exact_one_within_sampling_error(differences):
+    values = np.array(differences)
+
+    # 10,000 resamples: one standard error of a p-value is at most 0.005.
+    assert stats.sign_flip(values, stats.generator("m")) == pytest.approx(
+        _exact_sign_flip(values), abs=0.02
     )
+
+
+def _exact_label_permutation(a, b):
+    """The p-value over all 2^m swaps of the pairs whose labels differ."""
+    moved = np.flatnonzero(a != b)
+    observed = stats.distribution_distance(a[None, :], b[None, :])[0]
+    hits = 0
+    swaps = list(itertools.product([False, True], repeat=len(moved)))
+    for swap in swaps:
+        left, right = a.copy(), b.copy()
+        chosen = moved[list(swap)]
+        left[chosen], right[chosen] = b[chosen], a[chosen]
+        hits += stats.distribution_distance(left[None, :], right[None, :])[0] >= observed * (
+            1 - 1e-9
+        )
+    return hits / len(swaps)
+
+
+def test_a_label_permutation_p_value_is_the_exact_one_within_sampling_error():
+    a = np.array([0, 0, 0, 1, 1, 2, 2, 0, 1, 2, 0, 0, 1, 2, 0, 1, 1, 0, 2, 2])
+    b = np.array([1, 1, 2, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 0, 0, 2, 1, 1, 2, 1])
+
+    assert stats.label_permutation(a, b, stats.generator("m")) == pytest.approx(
+        _exact_label_permutation(a, b), abs=0.02
+    )
+
+
+def test_a_bootstrap_interval_matches_resampling_pair_by_pair():
+    values = np.random.default_rng(7).integers(-3, 6, size=200).astype(float)
+    picks = np.random.default_rng(8).integers(0, 200, size=(20_000, 200))
+    expected = np.percentile(values[picks].mean(axis=1), [2.5, 97.5])
+
+    low, high = stats.bootstrap_mean(values, stats.generator("m"))
+
+    assert (low, high) == pytest.approx(tuple(expected), abs=0.05)
+
+
+def test_large_runs_take_little_time():
+    rng = np.random.default_rng(3)
+    a = rng.integers(0, 5, size=20_000)
+    b = np.where(rng.random(20_000) < 0.2, rng.integers(0, 5, size=20_000), a)
+    started = time.perf_counter()
+
+    stats.sign_flip((b - a).astype(float), stats.generator("n"))
+    stats.label_permutation(a, b, stats.generator("l"))
+    stats.bootstrap_mean((b - a).astype(float), stats.generator("i"))
+
+    assert time.perf_counter() - started < 5
 
 
 def test_benjamini_hochberg_corrects_in_the_order_given():

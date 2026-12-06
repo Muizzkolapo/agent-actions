@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -43,31 +43,49 @@ def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> float:
 
 
 def sign_flip(differences: np.ndarray, rng: np.random.Generator) -> float:
-    """Paired permutation test of the mean difference: each pair's sign flips at random."""
+    """Paired permutation test of the mean difference: each pair's sign flips at random.
+
+    A zero difference flips to itself, and pairs of the same size flip as a binomial
+    count, so each resample costs one draw per distinct size, not one per pair.
+    """
     n = len(differences)
     observed = abs(differences.mean())
     if observed == 0:
         return 1.0
+    sizes, counts = np.unique(np.abs(differences[differences != 0]), return_counts=True)
     hits = 0
-    for size in _blocks(n):
-        signs = rng.choice(np.array([-1.0, 1.0]), size=(size, n))
-        hits += int((np.abs(signs @ differences) / n >= observed * _TIE).sum())
+    for size in _blocks(len(sizes)):
+        heads = rng.binomial(counts, 0.5, size=(size, len(sizes)))
+        totals = (2 * heads - counts) @ sizes
+        hits += int((np.abs(totals) / n >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
 def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) -> float:
     """Paired permutation test of the distance between two label distributions.
 
-    Each pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1.
+    Each pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1. A
+    pair of one label swaps to itself, and the pairs of one two labels swap as a binomial
+    count, so each resample costs one draw per such couple, not one per pair.
     """
     observed = distribution_distance(a[None, :], b[None, :])[0]
     if observed == 0:
         return 1.0
+    k = int(max(a.max(), b.max())) + 1
+    moved = a != b
+    couples, counts = np.unique(
+        np.minimum(a[moved], b[moved]) * k + np.maximum(a[moved], b[moved]), return_counts=True
+    )
+    # Each couple (i, j) moves the count difference by +1 at i and -1 at j, or back.
+    shifts = np.zeros((len(couples), k))
+    shifts[np.arange(len(couples)), couples // k] = 1
+    shifts[np.arange(len(couples)), couples % k] = -1
     hits = 0
-    for size in _blocks(len(a) * (int(max(a.max(), b.max())) + 1)):
-        swap = rng.random((size, len(a))) < 0.5
-        left, right = np.where(swap, b, a), np.where(swap, a, b)
-        hits += int((distribution_distance(left, right) >= observed * _TIE).sum())
+    for size in _blocks(len(couples) * k):
+        heads = rng.binomial(counts, 0.5, size=(size, len(couples)))
+        gaps = (2 * heads - counts) @ shifts
+        distance = np.abs(gaps).sum(axis=1) / (2 * len(a))
+        hits += int((distance >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
@@ -84,15 +102,20 @@ def distribution_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return distance
 
 
-def bootstrap(
-    n: int, statistic: Callable[[np.ndarray], np.ndarray], rng: np.random.Generator
-) -> tuple[float, float]:
-    """The 95% percentile interval of ``statistic`` over pairs resampled with replacement.
+def bootstrap_mean(values: np.ndarray, rng: np.random.Generator) -> tuple[float, float]:
+    """The 95% percentile interval of the mean of ``values`` resampled with replacement.
 
-    ``statistic`` takes a block of index rows and returns one value for each row.
+    A resample draws how often each distinct value appears (a multinomial), which is the
+    same draw as picking ``n`` values one by one, at a cost of one count per distinct
+    value, not one pick per pair.
     """
-    values = np.concatenate([statistic(rng.integers(0, n, size=(size, n))) for size in _blocks(n)])
-    low, high = np.percentile(values, [2.5, 97.5])
+    n = len(values)
+    distinct, counts = np.unique(values, return_counts=True)
+    shares = counts / n
+    means = np.concatenate(
+        [rng.multinomial(n, shares, size=size) @ distinct / n for size in _blocks(len(distinct))]
+    )
+    low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
 
 

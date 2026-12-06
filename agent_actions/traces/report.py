@@ -534,9 +534,7 @@ def _boolean(
     a = np.array([value(left) for left, _ in pairs], dtype=float)
     b = np.array([value(right) for _, right in pairs], dtype=float)
     p = stats.mcnemar(a.astype(bool).tolist(), b.astype(bool).tolist())
-    interval = _interval(
-        len(a), lambda rows: b[rows].mean(axis=1) - a[rows].mean(axis=1), name, least
-    )
+    interval = _interval(b - a, name, least)
     return Metric(
         name=name,
         kind=BOOLEAN,
@@ -558,7 +556,7 @@ def _number(name: str, description: str, pairs: list[tuple[float, float]], least
     # Values near the float limit overflow to inf here; the caller skips such a metric.
     with np.errstate(over="ignore", invalid="ignore"):
         differences = b - a
-        interval = _interval(len(a), lambda rows: differences[rows].mean(axis=1), name, least)
+        interval = _interval(differences, name, least)
         return Metric(
             name=name,
             kind=NUMBER,
@@ -616,12 +614,11 @@ def _text(name: str, description: str, pairs: list[tuple[str, str]], least: int)
     )
 
 
-def _interval(
-    n: int, statistic: Callable[[np.ndarray], np.ndarray], name: str, least: int
-) -> tuple[float, float] | None:
-    if n < least:
+def _interval(differences: np.ndarray, name: str, least: int) -> tuple[float, float] | None:
+    """The bootstrap interval of the mean change, B - A, of each pair."""
+    if len(differences) < least:
         return None
-    return stats.bootstrap(n, statistic, stats.generator(name))
+    return stats.bootstrap_mean(differences, stats.generator(name))
 
 
 def _finite(metric: Metric) -> bool:
