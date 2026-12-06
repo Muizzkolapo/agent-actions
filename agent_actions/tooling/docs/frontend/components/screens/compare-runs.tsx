@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { BackButton, Card, CardHeader, EmptyState, PageTitle, StatusBadge, type Tone } from "@/components/graphite"
 import type { Run } from "@/lib/mock-data"
 
@@ -44,7 +44,16 @@ type State =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "report"; report: ComparisonReport }
+  | { kind: "report"; report: ComparisonReport; workflow: string }
+
+/** The records behind one metric, from `/api/compare/records`. */
+interface ChangedRecords {
+  metric: string
+  kind: Metric["kind"]
+  pairs: number
+  changed: number
+  records: { source: string; a: unknown; b: unknown }[]
+}
 
 const CHANGE_TONE: Record<string, Tone> = { better: "passed", worse: "failed", up: "running", down: "running" }
 const CHANGE_TEXT: Record<string, string> = {
@@ -84,7 +93,7 @@ export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void 
       } else if (!response.ok) {
         setState({ kind: "error", message: body.error ?? `The comparison failed (${response.status}).` })
       } else {
-        setState({ kind: "report", report: body as ComparisonReport })
+        setState({ kind: "report", report: body as ComparisonReport, workflow: wf })
       }
     } catch {
       setState({ kind: "error", message: "The docs server did not answer." })
@@ -147,7 +156,7 @@ export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void 
           <p className="px-[17px] py-3.5 text-[12.5px] text-danger-t" role="alert">{state.message}</p>
         </Card>
       )}
-      {state.kind === "report" && <ReportTable report={state.report} />}
+      {state.kind === "report" && <ReportTable report={state.report} workflow={state.workflow} />}
     </div>
   )
 }
@@ -161,7 +170,8 @@ function Picker({ label, children }: { label: string; children: React.ReactNode 
   )
 }
 
-function ReportTable({ report }: { report: ComparisonReport }) {
+function ReportTable({ report, workflow }: { report: ComparisonReport; workflow: string }) {
+  const [open, setOpen] = useState<string | null>(null)
   const title = (side: { name: string; label: string | null }) =>
     side.label ? `${side.name} (${side.label})` : side.name
   const notes = report.metrics.flatMap((m) => [
@@ -201,12 +211,19 @@ function ReportTable({ report }: { report: ComparisonReport }) {
             <span>Change</span>
           </div>
           {report.metrics.map((m) => (
-            <div
-              key={m.name}
-              className={`grid ${columns} items-center gap-2.5 border-t border-border-soft px-[17px] py-2 text-[12px]`}
+            <div key={m.name} className="border-t border-border-soft">
+            <button
+              type="button"
+              aria-expanded={open === m.name}
+              title="Show the records whose value changed"
+              onClick={() => setOpen(open === m.name ? null : m.name)}
+              className={`grid w-full ${columns} items-center gap-2.5 px-[17px] py-2 text-left text-[12px] hover:bg-hover`}
             >
               <span className="min-w-0">
-                <span className="block truncate font-mono text-accent-bright">{m.name}</span>
+                <span className="block truncate font-mono text-accent-bright">
+                  <span aria-hidden className="mr-1 inline-block w-2 text-muted-foreground">{open === m.name ? "▾" : "▸"}</span>
+                  {m.name}
+                </span>
                 <span className="block truncate text-[10.5px] text-muted-foreground">{m.description}</span>
               </span>
               <span className="text-muted-foreground">{m.kind}</span>
@@ -223,6 +240,8 @@ function ReportTable({ report }: { report: ComparisonReport }) {
                 {m.change && <StatusBadge tone={CHANGE_TONE[m.change]} label={m.change} />}
                 {m.verdict && <StatusBadge tone={VERDICT_TONE[m.verdict]} label={m.verdict} />}
               </span>
+            </button>
+            {open === m.name && <RecordsPanel report={report} workflow={workflow} metric={m} />}
             </div>
           ))}
         </div>
@@ -235,6 +254,84 @@ function ReportTable({ report }: { report: ComparisonReport }) {
       )}
     </Card>
   )
+}
+
+/** The records whose value of one metric moved between the two runs of the report. */
+function RecordsPanel({ report, workflow, metric }: { report: ComparisonReport; workflow: string; metric: Metric }) {
+  const [state, setState] = useState<
+    { kind: "loading" } | { kind: "error"; message: string } | { kind: "records"; records: ChangedRecords }
+  >({ kind: "loading" })
+
+  useEffect(() => {
+    const query = new URLSearchParams({
+      workflow,
+      action: report.action,
+      a: report.a.name,
+      b: report.b.name,
+      metric: metric.name,
+    })
+    let live = true
+    fetch(`/api/compare/records?${query}`)
+      .then(async (response) => {
+        const body = response.headers.get("content-type")?.includes("json") ? await response.json() : null
+        if (!live) return
+        if (!body) setState({ kind: "error", message: "The docs server did not answer." })
+        else if (!response.ok) setState({ kind: "error", message: body.error ?? `The records failed (${response.status}).` })
+        else setState({ kind: "records", records: body as ChangedRecords })
+      })
+      .catch(() => live && setState({ kind: "error", message: "The docs server did not answer." }))
+    return () => {
+      live = false
+    }
+  }, [report, workflow, metric.name])
+
+  if (state.kind === "loading") {
+    return <p className="bg-hover px-[17px] py-2.5 text-[11.5px] text-muted-foreground">Reading the records…</p>
+  }
+  if (state.kind === "error") {
+    return <p className="bg-hover px-[17px] py-2.5 text-[11.5px] text-danger-t" role="alert">{state.message}</p>
+  }
+  const { records } = state
+  const number = records.kind === "number"
+  const grid = number
+    ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_90px]"
+    : "grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)]"
+  return (
+    <div className="bg-hover px-[17px] pb-3 pt-2 text-[12px]">
+      <p className="pb-2 text-[11.5px] text-muted-foreground">
+        {records.changed} of {records.pairs} pairs changed
+        {records.records.length < records.changed ? `; the first ${records.records.length} are listed` : ""}
+        {number && records.changed > 0 ? ", the largest change first" : ""}.
+      </p>
+      {records.records.length > 0 && (
+        <div className="rounded-control border border-border-soft bg-surface">
+          <div className={`grid ${grid} gap-2.5 px-3 py-1.5 text-[11px] font-medium text-muted-foreground`}>
+            <span>Record</span>
+            <span>A: {report.a.name}</span>
+            <span>B: {report.b.name}</span>
+            {number && <span className="text-right">Change</span>}
+          </div>
+          <div className="max-h-[320px] overflow-y-auto">
+            {records.records.map((r, i) => (
+              <div key={`${r.source}-${i}`} className={`grid ${grid} gap-2.5 border-t border-border-soft px-3 py-1.5`}>
+                <span className="truncate font-mono" title={r.source}>{r.source}</span>
+                <span className="truncate font-mono" title={shown(records.kind, r.a)}>{shown(records.kind, r.a)}</span>
+                <span className="truncate font-mono" title={shown(records.kind, r.b)}>{shown(records.kind, r.b)}</span>
+                {number && <span className="text-right font-mono">{effect(metric, Number(r.b) - Number(r.a))}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function shown(kind: Metric["kind"], v: unknown): string {
+  if (v == null) return "–"
+  if (kind === "boolean") return v ? "yes" : "no"
+  if (kind === "number") return short(Number(v))
+  return typeof v === "string" ? v : JSON.stringify(v)
 }
 
 /** The effect as a dot and its 95% interval as a bar, around a zero line. */

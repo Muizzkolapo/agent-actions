@@ -675,3 +675,124 @@ def _corrected(metrics: list[Metric], alpha: float, correction: str) -> list[Met
         key=lambda metric: (metric.p_corrected, metric.name),
     )
     return ranked + [metric for metric in metrics if metric.p is None]
+
+
+# The changed records of one metric that a renderer lists; the largest changes come first.
+CHANGED_LIMIT = 200
+
+
+class UnknownMetricError(ValueError):
+    """The report of these runs has no metric of that name."""
+
+
+@dataclass(frozen=True)
+class ChangedRecord:
+    source: str
+    a: Any
+    b: Any
+
+
+@dataclass(frozen=True)
+class ChangedRecords:
+    """The records whose value of one metric differs between the runs.
+
+    ``pairs`` and ``changed`` count the pairs as the report's metric does; ``records``
+    holds the first ``CHANGED_LIMIT`` changed ones, the largest number change first.
+    """
+
+    metric: str
+    kind: str
+    pairs: int
+    changed: int
+    records: list[ChangedRecord]
+
+    def as_dict(self) -> dict[str, Any]:
+        document: dict[str, Any] = json.loads(json.dumps(asdict(self), allow_nan=False))
+        return document
+
+
+def changed_records(
+    pairs: list[Pair],
+    name: str,
+    settings: CompareSettings | None = None,
+    limit: int = CHANGED_LIMIT,
+) -> ChangedRecords:
+    """The records behind one row of ``build_report``: each pair whose value of ``name`` moved.
+
+    Raises ``UnknownMetricError`` for a name the report of these pairs has no metric for.
+    """
+    settings = settings or CompareSettings()
+    if name in settings.exclude:
+        raise UnknownMetricError(f"{name} is left out by compare.exclude")
+    found = [pair for pair in pairs if pair.a and pair.b]
+    both = [(_side(pair.a), _side(pair.b)) for pair in found]
+    values, kind = _metric_values(name, both, settings)
+    same = (lambda a, b: str(a) == str(b)) if kind == LABEL else (lambda a, b: a == b)
+    moved = [(index, a, b) for index, a, b in values if not same(a, b)]
+    if kind == NUMBER:
+        moved.sort(key=lambda entry: -abs(float(entry[2]) - float(entry[1])))
+    return ChangedRecords(
+        metric=name,
+        kind=kind,
+        pairs=len(values),
+        changed=len(moved),
+        records=[ChangedRecord(found[index].source, a, b) for index, a, b in moved[:limit]],
+    )
+
+
+def _metric_values(
+    name: str, both: list[tuple[_Side, _Side]], settings: CompareSettings
+) -> tuple[list[tuple[int, Any, Any]], str]:
+    """Each pair's value of the metric ``name`` (pair index, A, B), and the metric's kind."""
+    indexed = list(enumerate(both))
+    if name == "answer.empty":
+        return [(i, left.empty, right.empty) for i, (left, right) in indexed], BOOLEAN
+    if name == "answer.parse_error":
+        return [(i, left.parse_error, right.parse_error) for i, (left, right) in indexed], BOOLEAN
+    if name == "answer.length":
+        return [(i, left.length, right.length) for i, (left, right) in indexed], NUMBER
+    verdicts = [
+        (i, left, right)
+        for i, (left, right) in indexed
+        if left.overall_pass is not None and right.overall_pass is not None
+    ]
+    if name == f"{RULES}all" and verdicts:
+        return [(i, left.overall_pass, right.overall_pass) for i, left, right in verdicts], BOOLEAN
+    if name.startswith(RULES):
+        rule = name[len(RULES) :]
+        checked = [
+            (i, bool(left.rules[rule]["passed"]), bool(right.rules[rule]["passed"]))
+            for i, left, right in verdicts
+            if _checked(left.rules.get(rule)) and _checked(right.rules.get(rule))
+        ]
+        if checked:
+            return checked, BOOLEAN
+    if name.startswith("field."):
+        field_name = name[len("field.") :]
+        values = [
+            (i, left.fields[field_name], right.fields[field_name])
+            for i, (left, right) in indexed
+            if _measurable(left.fields.get(field_name))
+            and _measurable(right.fields.get(field_name))
+        ]
+        seen = [value for _, a, b in values for value in (a, b)]
+        kind = settings.kind_of(field_name) or _inferred_kind(seen)
+        if values and kind is not None and all(_fits(value, kind) for value in seen):
+            return values, kind
+    user = settings.user_metrics.get(name)
+    if user is not None:
+        scored: list[tuple[int, Any, Any]] = []
+        for i, (left, right) in indexed:
+            try:
+                a, b = (
+                    user.measure(copy.deepcopy({"answer": side.answer, "context": side.context()}))
+                    for side in (left, right)
+                )
+            except Exception:
+                logger.debug("Metric %s raised on pair %d", name, i, exc_info=True)
+                continue
+            if _measurable(a) and _measurable(b):
+                scored.append((i, a, b))
+        if scored and all(_fits(value, user.kind) for _, a, b in scored for value in (a, b)):
+            return scored, user.kind
+    raise UnknownMetricError(f"The comparison has no metric {name}")

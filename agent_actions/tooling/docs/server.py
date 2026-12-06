@@ -41,6 +41,8 @@ class DocsServer(ThreadingHTTPServer):
 # a run side is read from the store and never as a saved run file on disk.
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+ -]{0,199}")
 COMPARE_PATH = "/api/compare"
+# The records behind one metric of the comparison (adds ``metric`` to its parameters).
+RECORDS_PATH = "/api/compare/records"
 
 
 class DocsRequestHandler(SimpleHTTPRequestHandler):
@@ -62,27 +64,29 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urllib.parse.urlsplit(self.path)
-        if url.path != COMPARE_PATH:
+        if url.path not in (COMPARE_PATH, RECORDS_PATH):
             super().do_GET()
             return
         if not self._from_this_server():
             self._send_json(403, {"error": "Cannot compare: the request is not from this server"})
             return
+        records = url.path == RECORDS_PATH
         query = urllib.parse.parse_qs(url.query)
-        given = {
-            key: (query.get(key) or [""])[0].strip() for key in ("workflow", "action", "a", "b")
-        }
+        keys = ("workflow", "action", "a", "b") + (("metric",) if records else ())
+        given = {key: (query.get(key) or [""])[0].strip() for key in keys}
         bad = [key for key, value in given.items() if not _NAME.fullmatch(value) or ".." in value]
         if bad or self.project_root is None:
             reason = f"give a name for {', '.join(bad)}" if bad else "no project to read"
             self._send_json(400, {"error": f"Cannot compare: {reason}"})
             return
-        from agent_actions.cli.trace_compare import compare_runs
+        from agent_actions.cli.trace_compare import changed_records_of, compare_runs
 
+        sides = (given["workflow"], given["action"], given["a"], given["b"])
         try:
-            report = compare_runs(
-                given["workflow"], given["action"], given["a"], given["b"], self.project_root
-            )
+            if records:
+                document = changed_records_of(*sides, given["metric"], self.project_root).as_dict()
+            else:
+                document = compare_runs(*sides, self.project_root).as_dict()
         except click.ClickException as e:
             self._send_json(400, {"error": e.format_message()})
             return
@@ -90,7 +94,7 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
             logger.warning("Comparison of %s failed", given, exc_info=True)
             self._send_json(500, {"error": f"The comparison failed: {e}"})
             return
-        self._send_json(200, report.as_dict())
+        self._send_json(200, document)
 
     def _from_this_server(self) -> bool:
         """Whether the request names this server as its host, and any origin is this server.
