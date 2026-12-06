@@ -36,6 +36,8 @@ import { QueryResultsPanel } from './views/queryResultsPanel';
 
 // Commands
 import { registerCommands } from './commands/index';
+import { registerJinjaYamlLanguage } from './jinjaYamlLanguage';
+import { JINJA_YAML_LANGUAGE, WORKFLOW_CONFIG_GLOBS } from './model/jinjaYaml';
 
 let client: LanguageClient | undefined;
 let workflowModelRef: WorkflowModel | undefined;
@@ -60,6 +62,14 @@ const DEBOUNCE_MS = 300;
 const ACTIVATION_TIMEOUT_MS = 10_000;
 const MAX_RESTART_COUNT = 3;
 const MODULE_ARGS = ['-m', 'agent_actions.tooling.lsp.server', '--stdio'];
+
+/** A workflow file is `yaml`, or YAML + Jinja once it uses Jinja tags. */
+function workflowYamlSelector(pattern: string): { scheme: string; language: string; pattern: string }[] {
+    return [
+        { scheme: 'file', language: 'yaml', pattern },
+        { scheme: 'file', language: JINJA_YAML_LANGUAGE, pattern },
+    ];
+}
 
 // File watchers for LSP synchronization — created once in activate(), reused across restarts
 let lspFileWatchers: vscode.FileSystemWatcher[];
@@ -120,8 +130,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 
     const clientOptions: LanguageClientOptions = {
         documentSelector: [
-            { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yml' },
-            { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yaml' },
+            ...WORKFLOW_CONFIG_GLOBS.flatMap(workflowYamlSelector),
             { scheme: 'file', language: 'yaml', pattern: '**/agent_workflow/**/*.yml' },
             { scheme: 'file', language: 'markdown', pattern: '**/prompt_store/**/*.md' },
         ],
@@ -218,6 +227,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ];
     context.subscriptions.push(...lspFileWatchers);
 
+    registerJinjaYamlLanguage(context);
+
     // ── Interpreter change listener (debounced) ──
     try {
         const pythonApi = await PythonExtension.api();
@@ -256,8 +267,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // CodeLens
     const codeLensProvider = new WorkflowCodeLensProvider(workflowModel);
     const codeLensSelector: vscode.DocumentSelector = [
-        { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yml' },
-        { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yaml' },
+        ...WORKFLOW_CONFIG_GLOBS.flatMap(workflowYamlSelector),
     ];
     context.subscriptions.push(
         codeLensProvider,

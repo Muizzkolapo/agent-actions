@@ -1,0 +1,4 @@
+{
+  "scopeName": "source.agac-yaml",
+  "patterns": [{ "include": "source.yaml" }]
+}

@@ -351,6 +351,16 @@
       ]
     },
     "keybindings": [],
+    "languages": [
+      {
+        "id": "agac-yaml",
+        "aliases": [
+          "YAML + Jinja (Agent Actions)",
+          "agac-yaml"
+        ],
+        "configuration": "./language-configuration-agac-yaml.json"
+      }
+    ],
     "grammars": [
       {
         "scopeName": "markdown.prompt-blocks.injection",
@@ -361,6 +371,18 @@
         "embeddedLanguages": {
           "meta.embedded.block.prompt": "markdown"
         }
+      },
+      {
+        "language": "agac-yaml",
+        "scopeName": "source.agac-yaml",
+        "path": "./syntaxes/agac-yaml.tmLanguage.json"
+      },
+      {
+        "scopeName": "jinja.injection.agac-yaml",
+        "path": "./syntaxes/agac-yaml-jinja.injection.json",
+        "injectTo": [
+          "source.agac-yaml"
+        ]
       }
     ]
   },
