@@ -17,6 +17,7 @@ from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.errors import AgentActionsError
 from agent_actions.services.workflow_inspector import WorkflowInspector
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.traces.diff import Pair
 from agent_actions.traces.metric_names import metric_name
 from agent_actions.traces.query import TraceQuery
 from agent_actions.traces.report import (
@@ -26,10 +27,13 @@ from agent_actions.traces.report import (
     LABEL,
     MIN_PAIRS,
     NUMBER,
+    ChangedRecords,
     CompareSettings,
     ComparisonReport,
     MetricSettings,
+    UnknownMetricError,
     build_report,
+    changed_records,
 )
 from agent_actions.traces.store import UnknownRunError
 from agent_actions.traces.user_metrics import PREFIX, UserMetric, defined_under, tool_folders
@@ -161,6 +165,36 @@ def compare_runs(
     Raises ``click.ClickException`` with the reason a person can act on: no store, an
     unknown run, a side with no traces.
     """
+    side_a, side_b, pairs = _paired_runs(workflow, action, a, b, project_root)
+    notes: list[str] = []
+    settings, _gate = compare_settings(workflow, action, project_root, notes=notes)
+    report = build_report(
+        action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, settings=settings
+    )
+    if not notes:
+        return report
+    return replace(report, note=". ".join(filter(None, [report.note, *notes])))
+
+
+def changed_records_of(
+    workflow: str, action: str, a: str, b: str, metric: str, project_root: Path
+) -> ChangedRecords:
+    """The records whose value of one metric of ``compare_runs`` moved, for its click-through.
+
+    Raises ``click.ClickException`` as ``compare_runs`` does, and for an unknown metric.
+    """
+    _side_a, _side_b, pairs = _paired_runs(workflow, action, a, b, project_root)
+    settings, _gate = compare_settings(workflow, action, project_root, notes=[])
+    try:
+        return changed_records(pairs, metric_name(metric), settings)
+    except UnknownMetricError as e:
+        raise click.ClickException(str(e)) from None
+
+
+def _paired_runs(
+    workflow: str, action: str, a: str, b: str, project_root: Path
+) -> tuple[trace_diff.Side, trace_diff.Side, list[Pair]]:
+    """The two runs of an action, read from the store only (never a file), and their pairs."""
     try:
         paths = ProjectPathsFactory.create_project_paths(
             workflow, workflow, auto_create=False, project_root=project_root
@@ -181,11 +215,4 @@ def compare_runs(
         if side_a.name == side_b.name:
             raise click.ClickException(f"Compare two different runs; both name {side_a.name}")
         pairs = trace_diff.diff(side_a, side_b, action, TraceQuery(action=action), context=False)
-    notes: list[str] = []
-    settings, _gate = compare_settings(workflow, action, project_root, notes=notes)
-    report = build_report(
-        action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, settings=settings
-    )
-    if not notes:
-        return report
-    return replace(report, note=". ".join(filter(None, [report.note, *notes])))
+    return side_a, side_b, pairs

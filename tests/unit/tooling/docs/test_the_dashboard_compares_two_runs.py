@@ -11,7 +11,12 @@ from functools import partial
 import pytest
 
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
-from agent_actions.tooling.docs.server import COMPARE_PATH, DocsRequestHandler, DocsServer
+from agent_actions.tooling.docs.server import (
+    COMPARE_PATH,
+    RECORDS_PATH,
+    DocsRequestHandler,
+    DocsServer,
+)
 
 WORKFLOW = "wf"
 
@@ -51,8 +56,8 @@ def server(tmp_path):
     httpd.server_close()
 
 
-def _get(base, headers=None, **params):
-    url = f"{base}{COMPARE_PATH}?{urllib.parse.urlencode(params)}"
+def _get(base, headers=None, path=COMPARE_PATH, **params):
+    url = f"{base}{path}?{urllib.parse.urlencode(params)}"
     request = urllib.request.Request(url, headers=headers or {})
     try:
         with urllib.request.urlopen(request) as response:
@@ -136,3 +141,62 @@ def test_every_other_path_is_still_a_static_file(server):
         urllib.request.urlopen(f"{server}/no-such-page.html")
 
     assert missing.value.code == 404
+
+
+def test_a_metric_opens_on_the_records_whose_value_moved(server):
+    status, body = _get(
+        server,
+        path=RECORDS_PATH,
+        workflow=WORKFLOW,
+        action="judge",
+        a="00000001",
+        b="current",
+        metric="field.score",
+    )
+
+    assert status == 200
+    assert (body["metric"], body["kind"], body["pairs"], body["changed"]) == (
+        "field.score",
+        "number",
+        25,
+        25,
+    )
+    assert body["records"][0] == {"source": "g0", "a": 0, "b": 1}
+
+
+@pytest.mark.parametrize(
+    ("metric", "status", "message"),
+    [
+        ("field.nothing", 400, "has no metric field.nothing"),
+        ("", 400, "give a name for metric"),
+        ("../x", 400, "give a name for metric"),
+    ],
+)
+def test_records_of_a_metric_that_cannot_be_listed_say_why(server, metric, status, message):
+    code, body = _get(
+        server,
+        path=RECORDS_PATH,
+        workflow=WORKFLOW,
+        action="judge",
+        a="00000001",
+        b="current",
+        metric=metric,
+    )
+
+    assert code == status
+    assert message in body["error"]
+
+
+def test_records_from_another_site_are_refused(server):
+    status, _body = _get(
+        server,
+        headers={"Origin": "http://evil.example"},
+        path=RECORDS_PATH,
+        workflow=WORKFLOW,
+        action="judge",
+        a="00000001",
+        b="current",
+        metric="field.score",
+    )
+
+    assert status == 403
