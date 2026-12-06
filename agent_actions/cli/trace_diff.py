@@ -32,9 +32,12 @@ class Side:
         return f"{self.name} ({self.label})" if self.label else self.name
 
 
-def read_side(store: TraceStore, action: str, spec: str) -> Side:
-    """A side of the diff: a saved file, ``current``, ``previous``, or a run in the store."""
-    if spec not in (CURRENT_RUN, PREVIOUS_RUN) and Path(spec).is_file():
+def read_side(store: TraceStore, action: str, spec: str, *, files: bool = True) -> Side:
+    """A side of the diff: a saved file, ``current``, ``previous``, or a run in the store.
+
+    With ``files=False`` a side is only ever a run, so a name never reads a file on disk.
+    """
+    if files and spec not in (CURRENT_RUN, PREVIOUS_RUN) and Path(spec).is_file():
         try:
             saved = load_run(Path(spec))
         except SavedRunError as e:

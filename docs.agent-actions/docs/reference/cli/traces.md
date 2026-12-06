@@ -173,7 +173,7 @@ How to read the table:
 
 A test says that a change is unlikely to be chance. It does not say that the change is better: your `expect:` rules and a person decide that. A sandbox run answers at random, so its statistics test the connections, not the prompt.
 
-`--stats --json` prints the report as versioned JSON (`schema_version`), for a script. `--stats` takes the filters, which keep the pairs whose record matches on either side, and no `--stat`, `--all`, `--diff-context` or `--exit-code`.
+`--stats --json` prints the report as versioned JSON (`schema_version`), for a script. The **Compare runs** view of [`agac docs`](./utilities.md#docs) shows the same report. `--stats` takes the filters, which keep the pairs whose record matches on either side, and no `--stat`, `--all`, `--diff-context` or `--exit-code`.
 
 ### Directions, Margins and a CI Gate
 

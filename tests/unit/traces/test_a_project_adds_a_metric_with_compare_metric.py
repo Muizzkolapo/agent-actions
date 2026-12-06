@@ -1,6 +1,7 @@
 """A project adds a metric to ``--stats`` with ``@compare_metric``; agac pairs and tests it."""
 
 import json
+import os
 
 import pytest
 
@@ -195,3 +196,19 @@ def test_a_deeply_nested_context_does_not_stop_the_report():
     report = _report(a, b, "metric.is_text")
 
     assert _metric(report, "metric.is_text").a == 1.0
+
+
+def test_a_metric_knows_its_file_changed_after_it_registered(tmp_path):
+    tool = tmp_path / "metrics.py"
+    tool.write_text(
+        "from agent_actions.traces.user_metrics import compare_metric\n"
+        "@compare_metric(kind='number', description='Words.')\n"
+        "def words(record):\n    return 1\n"
+    )
+    exec(compile(tool.read_text(), str(tool), "exec"), {})
+    metric = user_metrics.registered()["metric.words"]
+    assert not metric.edited()
+
+    os.utime(tool, ns=(metric.mtime_ns + 10**9, metric.mtime_ns + 10**9))
+
+    assert metric.edited()
