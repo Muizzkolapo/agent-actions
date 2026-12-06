@@ -1,0 +1,48 @@
+{
+  "scopeName": "jinja.injection.agac-yaml",
+  "injectionSelector": "L:source.agac-yaml",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#statement" },
+    { "include": "#expression" }
+  ],
+  "repository": {
+    "comment": {
+      "begin": "\\{#",
+      "end": "#\\}",
+      "name": "comment.block.jinja"
+    },
+    "statement": {
+      "begin": "\\{%[-+]?",
+      "end": "[-+]?%\\}",
+      "beginCaptures": { "0": { "name": "punctuation.definition.tag.begin.jinja" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.tag.end.jinja" } },
+      "name": "meta.embedded.statement.jinja",
+      "patterns": [{ "include": "#inner" }]
+    },
+    "expression": {
+      "begin": "\\{\\{-?",
+      "end": "-?\\}\\}",
+      "beginCaptures": { "0": { "name": "punctuation.definition.tag.begin.jinja" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.tag.end.jinja" } },
+      "name": "meta.embedded.expression.jinja",
+      "patterns": [{ "include": "#inner" }]
+    },
+    "inner": {
+      "patterns": [
+        {
+          "match": "\\b(from|import|set|endset|if|elif|else|endif|for|endfor|in|macro|endmacro|call|endcall|with|endwith|block|endblock|extends|include|filter|endfilter|raw|endraw|do|not|and|or|is|as|recursive)\\b",
+          "name": "keyword.control.jinja"
+        },
+        { "match": "\\b(true|false|none|True|False|None)\\b", "name": "constant.language.jinja" },
+        { "match": "\\b\\d+(\\.\\d+)?\\b", "name": "constant.numeric.jinja" },
+        { "begin": "'", "end": "'", "name": "string.quoted.single.jinja", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.jinja" }] },
+        { "begin": "\"", "end": "\"", "name": "string.quoted.double.jinja", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.jinja" }] },
+        { "match": "\\|\\s*([A-Za-z_]\\w*)", "captures": { "1": { "name": "support.function.filter.jinja" } } },
+        { "match": "([A-Za-z_]\\w*)\\s*(?=\\()", "captures": { "1": { "name": "entity.name.function.jinja" } } },
+        { "match": "==|!=|<=|>=|[-+*/%<>=~|]", "name": "keyword.operator.jinja" },
+        { "match": "[A-Za-z_]\\w*", "name": "variable.other.jinja" }
+      ]
+    }
+  }
+}

@@ -36,6 +36,8 @@ import { QueryResultsPanel } from './views/queryResultsPanel';
 
 // Commands
 import { registerCommands } from './commands/index';
+import { registerJinjaYamlLanguage } from './jinjaYamlLanguage';
+import { JINJA_YAML_LANGUAGE } from './model/jinjaYaml';
 
 let client: LanguageClient | undefined;
 let workflowModelRef: WorkflowModel | undefined;
@@ -57,6 +59,14 @@ let disposed = false;
 // Debounce for Python interpreter change events
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 const DEBOUNCE_MS = 300;
+
+/** A workflow file is `yaml`, or YAML + Jinja once it uses Jinja tags. */
+function workflowYamlSelector(pattern: string): { scheme: string; language: string; pattern: string }[] {
+    return [
+        { scheme: 'file', language: 'yaml', pattern },
+        { scheme: 'file', language: JINJA_YAML_LANGUAGE, pattern },
+    ];
+}
 const ACTIVATION_TIMEOUT_MS = 10_000;
 const MAX_RESTART_COUNT = 3;
 const MODULE_ARGS = ['-m', 'agent_actions.tooling.lsp.server', '--stdio'];
@@ -120,9 +130,9 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 
     const clientOptions: LanguageClientOptions = {
         documentSelector: [
-            { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yml' },
-            { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yaml' },
-            { scheme: 'file', language: 'yaml', pattern: '**/agent_workflow/**/*.yml' },
+            ...workflowYamlSelector('**/agent_config/**/*.yml'),
+            ...workflowYamlSelector('**/agent_config/**/*.yaml'),
+            ...workflowYamlSelector('**/agent_workflow/**/*.yml'),
             { scheme: 'file', language: 'markdown', pattern: '**/prompt_store/**/*.md' },
         ],
         synchronize: { fileEvents: lspFileWatchers },
@@ -218,6 +228,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ];
     context.subscriptions.push(...lspFileWatchers);
 
+    registerJinjaYamlLanguage(context);
+
     // ── Interpreter change listener (debounced) ──
     try {
         const pythonApi = await PythonExtension.api();
@@ -256,8 +268,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // CodeLens
     const codeLensProvider = new WorkflowCodeLensProvider(workflowModel);
     const codeLensSelector: vscode.DocumentSelector = [
-        { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yml' },
-        { scheme: 'file', language: 'yaml', pattern: '**/agent_config/**/*.yaml' },
+        ...workflowYamlSelector('**/agent_config/**/*.yml'),
+        ...workflowYamlSelector('**/agent_config/**/*.yaml'),
     ];
     context.subscriptions.push(
         codeLensProvider,
