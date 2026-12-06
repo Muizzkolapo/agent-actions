@@ -16,6 +16,7 @@ import {
   type Tone,
 } from "@/components/graphite"
 import type { Run, RunStatus } from "@/lib/mock-data"
+import { CompareRuns } from "@/components/screens/compare-runs"
 
 const RUN_TONE: Record<RunStatus, Tone> = {
   running: "running",
@@ -36,6 +37,7 @@ export function RunsScreen() {
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("all")
   const [selected, setSelected] = useState<Run | null>(null)
+  const [comparing, setComparing] = useState(false)
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: runs.length, running: 0, SUCCESS: 0, FAILED: 0, PAUSED: 0 }
@@ -52,6 +54,7 @@ export function RunsScreen() {
   }, [runs, search, status])
 
   if (selected) return <RunDetail run={selected} onBack={() => setSelected(null)} />
+  if (comparing) return <CompareRuns runs={runs} onBack={() => setComparing(false)} />
 
   const statusTabs = [
     { value: "all", label: "All", count: counts.all },
@@ -75,6 +78,13 @@ export function RunsScreen() {
           className="min-w-[220px] max-w-[420px] flex-1"
         />
         <Segmented options={statusTabs} value={status} onChange={setStatus} />
+        <button
+          onClick={() => setComparing(true)}
+          disabled={runs.length === 0}
+          className="ml-auto h-8 rounded-control border border-border bg-surface-2 px-3 text-[12px] font-medium text-foreground-2 hover:border-border-2 disabled:opacity-50"
+        >
+          Compare runs
+        </button>
       </div>
 
       <Card>

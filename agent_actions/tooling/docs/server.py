@@ -1,6 +1,8 @@
 """Documentation HTTP server for agent-actions workflows."""
 
+import json
 import logging
+import re
 import sys
 import urllib.parse
 from functools import partial
@@ -35,14 +37,67 @@ class DocsServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-class DocsRequestHandler(SimpleHTTPRequestHandler):
-    """HTTP handler that serves static site files and project artefact data."""
+# A workflow, action or run as the Compare runs view sends it: a name, never a path, so
+# a run side is read from the store and never as a saved run file on disk.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+ -]{0,199}")
+COMPARE_PATH = "/api/compare"
 
-    def __init__(self, *args, docs_site_dir: Path, artefact_dir: Path, **kwargs):
+
+class DocsRequestHandler(SimpleHTTPRequestHandler):
+    """HTTP handler that serves static site files, project artefact data, and the
+    comparison of two runs (``COMPARE_PATH``)."""
+
+    def __init__(
+        self,
+        *args,
+        docs_site_dir: Path,
+        artefact_dir: Path,
+        project_root: Path | None = None,
+        **kwargs,
+    ):
         self.docs_site_dir = docs_site_dir
         self.artefact_dir = artefact_dir
+        self.project_root = project_root
         # Must set directory before calling super().__init__
         super().__init__(*args, directory=str(docs_site_dir), **kwargs)
+
+    def do_GET(self) -> None:
+        url = urllib.parse.urlsplit(self.path)
+        if url.path != COMPARE_PATH:
+            super().do_GET()
+            return
+        query = urllib.parse.parse_qs(url.query)
+        given = {
+            key: (query.get(key) or [""])[0].strip() for key in ("workflow", "action", "a", "b")
+        }
+        bad = [key for key, value in given.items() if not _NAME.fullmatch(value) or ".." in value]
+        if bad or self.project_root is None:
+            reason = f"give a name for {', '.join(bad)}" if bad else "no project to read"
+            self._send_json(400, {"error": f"Cannot compare: {reason}"})
+            return
+        from agent_actions.cli.trace_compare import compare_runs
+
+        try:
+            report = compare_runs(
+                given["workflow"], given["action"], given["a"], given["b"], self.project_root
+            )
+        except click.ClickException as e:
+            self._send_json(400, {"error": e.format_message()})
+            return
+        except Exception as e:
+            logger.warning("Comparison of %s failed", given, exc_info=True)
+            self._send_json(500, {"error": f"The comparison failed: {e}"})
+            return
+        self._send_json(200, report.as_dict())
+
+    def _send_json(self, status: int, document: dict) -> None:
+        body = json.dumps(document, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def translate_path(self, path: str) -> str:
         """Map URL path to filesystem path, guarding against path traversal."""
@@ -120,7 +175,12 @@ def serve_docs(
         return False
 
     # Create handler class with bound directories
-    handler = partial(DocsRequestHandler, docs_site_dir=docs_site_dir, artefact_dir=artefact_dir)
+    handler = partial(
+        DocsRequestHandler,
+        docs_site_dir=docs_site_dir,
+        artefact_dir=artefact_dir,
+        project_root=base,
+    )
 
     logger.info("Serving docs at http://127.0.0.1:%d", port)
     click.echo(f"\nServing docs at http://127.0.0.1:{port}")

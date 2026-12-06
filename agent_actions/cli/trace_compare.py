@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
 import click
 
+from agent_actions.cli import trace_diff
+from agent_actions.config import sandbox
+from agent_actions.config.project_paths import ProjectPathsFactory
+from agent_actions.errors import AgentActionsError
 from agent_actions.services.workflow_inspector import WorkflowInspector
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.traces.metric_names import metric_name
+from agent_actions.traces.query import TraceQuery
 from agent_actions.traces.report import (
     ALPHA,
     BOOLEAN,
@@ -20,8 +26,11 @@ from agent_actions.traces.report import (
     MIN_PAIRS,
     NUMBER,
     CompareSettings,
+    ComparisonReport,
     MetricSettings,
+    build_report,
 )
+from agent_actions.traces.store import UnknownRunError
 from agent_actions.traces.user_metrics import PREFIX, UserMetric, defined_under, tool_folders
 
 logger = logging.getLogger(__name__)
@@ -127,3 +136,37 @@ def schema_kinds(schema: Any) -> dict[str, str]:
         elif isinstance(declared, str) and declared in _SCHEMA_KINDS:
             kinds[str(name)] = _SCHEMA_KINDS[declared]
     return kinds
+
+
+def compare_runs(
+    workflow: str, action: str, a: str, b: str, project_root: Path
+) -> ComparisonReport:
+    """The ``--diff a b --stats`` report of an action, as the dashboard's Compare runs shows it.
+
+    Raises ``click.ClickException`` with the reason a person can act on: no store, an
+    unknown run, a side with no traces.
+    """
+    try:
+        paths = ProjectPathsFactory.create_project_paths(
+            workflow, workflow, auto_create=False, project_root=project_root
+        )
+    except AgentActionsError as e:
+        raise click.ClickException(str(e)) from None
+    db_path = sandbox.store_file(paths.io_dir, workflow)
+    if not db_path.exists():
+        raise click.ClickException(f"No store for workflow '{workflow}' at {db_path}")
+    backend = SQLiteBackend.create_readonly(db_path)
+    with closing(backend):
+        store = backend.trace_store()
+        try:
+            side_a = trace_diff.read_side(store, action, a, files=False)
+            side_b = trace_diff.read_side(store, action, b, files=False)
+        except UnknownRunError as e:
+            raise click.ClickException(str(e)) from None
+        if side_a.name == side_b.name:
+            raise click.ClickException(f"Compare two different runs; both name {side_a.name}")
+        pairs = trace_diff.diff(side_a, side_b, action, TraceQuery(action=action), context=False)
+    settings, _gate = compare_settings(workflow, action, project_root)
+    return build_report(
+        action, (side_a.name, side_a.label), (side_b.name, side_b.label), pairs, settings=settings
+    )
