@@ -5,21 +5,17 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 
 from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, compare, summarize
 from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
-from agent_actions.traces.report import (
-    BOOLEAN,
-    INCONCLUSIVE,
-    LABEL,
-    ComparisonReport,
-    Metric,
-)
 from agent_actions.traces.saved_run import SavedRunError, load_run
 from agent_actions.traces.store import RunInfo, TraceStore, read_traces, resolve_run
+
+if TYPE_CHECKING:
+    from agent_actions.traces.report import ComparisonReport, Metric
 
 
 @dataclass(frozen=True)
@@ -195,6 +191,8 @@ def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) 
 
 def print_stats(report: ComparisonReport) -> None:
     """Print the metric table; the change column names a change unlikely to be chance."""
+    from agent_actions.traces.report import INCONCLUSIVE
+
     click.echo(f"--- A: {_name(report.a)}")
     click.echo(f"+++ B: {_name(report.b)}")
     click.echo(
@@ -298,6 +296,8 @@ def _name(side: dict[str, str | None]) -> str:
 
 
 def _stats_row(metric: Metric) -> tuple[str, ...]:
+    from agent_actions.traces.report import BOOLEAN, LABEL
+
     def value(number: Any) -> str:
         if metric.kind == LABEL:
             text = str(number)

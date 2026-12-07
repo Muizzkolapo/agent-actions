@@ -2,6 +2,7 @@
 
 import copy
 import importlib
+import importlib.util
 from unittest.mock import patch
 
 import pytest
@@ -141,7 +142,7 @@ class TestVendorParity:
         # Force a lazy string entry.
         CLIENT_REGISTRY["groq"] = _ORIGINAL_REGISTRY["groq"]
 
-        with patch.object(importlib, "import_module", side_effect=ImportError("no module")):
+        with patch.object(importlib.util, "find_spec", return_value=None):
             result = _resolve_capabilities("groq")
 
         assert result is None

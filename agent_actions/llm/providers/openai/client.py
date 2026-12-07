@@ -23,6 +23,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.client_base import BaseClient
 from agent_actions.llm.providers.error_wrapper import (
     NoAnswer,
@@ -97,14 +98,7 @@ class OpenAIClient(BaseClient):
     # The vendor its events and errors name; a runtime profile client sets its own.
     VENDOR: ClassVar[str] = "openai"
 
-    CAPABILITIES: ClassVar[dict[str, Any]] = {
-        "supports_json_mode": True,
-        "supports_batch": True,
-        "supports_tools": True,
-        "supports_vision": True,
-        "required_fields": ["model_name"],
-        "optional_fields": ["api_key", "base_url", "temperature", "max_tokens"],
-    }
+    CAPABILITIES: ClassVar[dict[str, Any]] = capabilities.OPENAI
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(openai.resources.chat.completions.Completions.create),
         reserved=ALWAYS_RESERVED | {"stream_options"},

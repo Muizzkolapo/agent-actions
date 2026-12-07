@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "Commands start faster. Checking a workflow (`agac inspect`, `run`, `sandbox check`) no longer imports a vendor SDK to read what its client can do: the tables are plain data in `llm.providers.capabilities`. `agac inspect` on the starter template went from about 3.1 s to 1.5 s. `agac traces` imports the `--stats` code only for `--stats`: `agac traces --help` went from about 1 s to 0.25 s."
+time: 2026-12-06T20:00:00Z

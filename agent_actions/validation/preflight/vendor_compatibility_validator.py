@@ -1,10 +1,11 @@
 """Vendor compatibility validator for pre-flight validation."""
 
-import importlib
+import importlib.util
 import logging
 from typing import Any
 
 from agent_actions.llm.config.vendor import NON_LLM_VENDORS, ONLINE_ONLY_VENDORS
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.realtime.services.invocation import CLIENT_REGISTRY
 from agent_actions.output.response.config_fields import get_default
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
@@ -21,13 +22,11 @@ VALID_VENDORS = set(CLIENT_REGISTRY.keys())
 
 
 def _resolve_capabilities(vendor: str) -> dict[str, Any] | None:
-    """Resolve CAPABILITIES from the client class for *vendor*.
+    """The CAPABILITIES of *vendor*'s client, or ``None`` when unknown.
 
-    Handles lazy string entries in CLIENT_REGISTRY (e.g. gemini) by importing
-    them on demand, avoiding eager SDK imports at module level.
-
-    Returns ``None`` if the resolved class has no ``CAPABILITIES`` attribute
-    or if the provider's SDK is not installed.
+    An SDK vendor's table is read from ``providers.capabilities``, so the check imports
+    no SDK; it is ``None``, as before, when that SDK is not installed. An internal
+    client (tool, hitl, agac-provider) is a class and carries its own.
     """
     entry = CLIENT_REGISTRY.get(vendor)
     if entry is None:
@@ -35,23 +34,24 @@ def _resolve_capabilities(vendor: str) -> dict[str, Any] | None:
 
         if project_endpoint(vendor) is None:
             return None
-        from agent_actions.llm.providers.openai.compatible import ENDPOINT_CAPABILITIES
-
-        return dict(ENDPOINT_CAPABILITIES)
+        return dict(capabilities.ENDPOINT)
     if isinstance(entry, str):
-        module_path, class_name = entry.split(":", 1)
-        try:
-            cls = getattr(importlib.import_module(module_path), class_name)
-        except (ImportError, AttributeError):
+        known = capabilities.SDK_VENDORS.get(vendor)
+        if known is None or not _installed(known[1]):
             logger.debug("Skipping capabilities for '%s': SDK not available", vendor)
             return None
-        CLIENT_REGISTRY[vendor] = cls
-    else:
-        cls = entry
-    caps = getattr(cls, "CAPABILITIES", None)
+        return known[0]
+    caps = getattr(entry, "CAPABILITIES", None)
     if not caps:
         return None
     return caps  # type: ignore[no-any-return]
+
+
+def _installed(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def supports_batch(vendor: str) -> bool | None:
