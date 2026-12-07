@@ -33,6 +33,8 @@ CORRECTION = "benjamini-hochberg"
 # each a short word or phrase on one line; free text is measured by its length.
 LABEL_LIMIT = 10
 LABEL_LENGTH = 40
+# The most pairs whose text similarity a text metric's median_similarity reads.
+SIMILARITY_SAMPLE = 500
 
 BOOLEAN = "boolean"
 LABEL = "label"
@@ -601,9 +603,15 @@ def _label(name: str, description: str, pairs: list[tuple[str, str]], least: int
 
 def _text(name: str, description: str, pairs: list[tuple[str, str]], least: int) -> Metric:
     metric = _number(name, description, [(len(left), len(right)) for left, right in pairs], least)
+    # difflib is the cost of a text metric; past SIMILARITY_SAMPLE pairs the median is
+    # taken over a seeded sample, from a generator of its own so the tests' draws keep.
+    chosen = pairs
+    if len(pairs) > SIMILARITY_SAMPLE:
+        rng = stats.generator(f"{name}#similarity")
+        chosen = [pairs[i] for i in rng.choice(len(pairs), SIMILARITY_SAMPLE, replace=False)]
     similarity = [
         1.0 if left == right else difflib.SequenceMatcher(None, left, right).ratio()
-        for left, right in pairs
+        for left, right in chosen
     ]
     return replace(
         metric,
