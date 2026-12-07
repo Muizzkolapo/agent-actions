@@ -153,7 +153,7 @@ Each metric gets one value for each pair of records, from the pairs that `--diff
 | `answer.parse_error` | boolean | change in the rate of answers that the model wrote but agac could not read as JSON | exact McNemar test |
 | `answer.length` | number | mean change in the stored length | paired sign-flip permutation test |
 | `rule.all` | boolean | change in the rate of records that passed every error rule of `expect:` | exact McNemar test |
-| `rule.<id>` | boolean | change in the pass rate of one `expect:` rule; a pair where either side skipped the rule is left out | exact McNemar test |
+| `rule.<id>` | boolean | change in the pass rate of one `expect:` rule; a pair where either side skipped the rule is left out. A rule with the id `all` has no row of its own, since `rule.all` names every rule: give it another id to compare it | exact McNemar test |
 | `field.<name>`, true or false | boolean | change in the rate of true | exact McNemar test |
 | `field.<name>`, a number | number | mean change, B minus A; a NaN, infinite or too large value leaves its pair out, and a field whose values overflow when compared is not measured | paired sign-flip permutation test |
 | `field.<name>`, at most 10 distinct short values | label | distance between the shares of each value, 0 to 1; no interval | paired permutation test |

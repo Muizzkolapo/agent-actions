@@ -47,6 +47,8 @@ LOWER_IS_BETTER = "lower_is_better"
 NO_DIRECTION = "none"
 DIRECTIONS = {"answer.empty": LOWER_IS_BETTER, "answer.parse_error": LOWER_IS_BETTER}
 RULES = "rule."
+# rule.all: every error rule passed. A rule with this id has no metric of its own.
+ALL_RULES = "all"
 
 # Writers attach the record's expect: verdict to its answer under this key.
 VERDICT_KEY = "expect"
@@ -217,6 +219,14 @@ def build_report(
             )
         )
         metrics.extend(_rule_metrics(both, least))
+        if any(ALL_RULES in side.rules for pair in both for side in pair):
+            skipped.append(
+                {
+                    "name": f"rule {ALL_RULES}",
+                    "reason": f"its id is the name of {RULES}{ALL_RULES}, every rule passed: "
+                    "give the rule another id to compare it",
+                }
+            )
         for name in _field_names(both):
             if f"field.{name}" in settings.exclude:
                 skipped.append({"name": f"field.{name}", "reason": "left out by compare.exclude"})
@@ -359,7 +369,7 @@ def _rule_metrics(both: list[tuple[_Side, _Side]], least: int) -> list[Metric]:
     if verdicts:
         metrics.append(
             _boolean(
-                f"{RULES}all",
+                f"{RULES}{ALL_RULES}",
                 "Records that passed every error rule",
                 [(left.overall_pass, right.overall_pass) for left, right in verdicts],
                 bool,
@@ -370,6 +380,8 @@ def _rule_metrics(both: list[tuple[_Side, _Side]], least: int) -> list[Metric]:
     for left, right in verdicts:
         ids.update(dict.fromkeys(left.rules))
         ids.update(dict.fromkeys(right.rules))
+    # A rule named ALL_RULES would take the name of rule.all; build_report skips it.
+    ids.pop(ALL_RULES, None)
     for rule in ids:
         checked = [
             (left.rules[rule], right.rules[rule])
@@ -761,9 +773,9 @@ def _metric_values(
         for i, (left, right) in indexed
         if left.overall_pass is not None and right.overall_pass is not None
     ]
-    if name == f"{RULES}all" and verdicts:
+    if name == f"{RULES}{ALL_RULES}" and verdicts:
         return [(i, left.overall_pass, right.overall_pass) for i, left, right in verdicts], BOOLEAN
-    if name.startswith(RULES):
+    if name.startswith(RULES) and name != f"{RULES}{ALL_RULES}":
         rule = name[len(RULES) :]
         checked = [
             (i, bool(left.rules[rule]["passed"]), bool(right.rules[rule]["passed"]))
