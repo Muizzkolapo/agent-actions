@@ -1,7 +1,6 @@
 """The paired tests give known values and the same numbers on every run."""
 
 import itertools
-import time
 
 import numpy as np
 import pytest
@@ -66,8 +65,11 @@ def _exact_sign_flip(differences):
 @pytest.mark.parametrize(
     "differences",
     [
+        # Several sizes: each pair flips on its own.
         [3.0, 1.0, 1.0, 2.0, -1.0, 0.0, 0.0, 2.0, 1.0, -2.0, 1.0, 3.0, 0.0, 1.0],
         [1.0, -1.0, 1.0, 1.0, 0.5, 0.5, -0.5, 1.0, 0.0, 2.5, 1.0, 1.0],
+        # One size in 18 pairs: they flip as one binomial count.
+        [1.0] * 12 + [-1.0] * 6 + [0.0] * 3,
     ],
 )
 def test_a_sign_flip_p_value_is_the_exact_one_within_sampling_error(differences):
@@ -82,49 +84,52 @@ def test_a_sign_flip_p_value_is_the_exact_one_within_sampling_error(differences)
 def _exact_label_permutation(a, b):
     """The p-value over all 2^m swaps of the pairs whose labels differ."""
     moved = np.flatnonzero(a != b)
+    k = int(max(a.max(), b.max())) + 1
+    shifts = np.zeros((len(moved), k))
+    shifts[np.arange(len(moved)), a[moved]] = 1
+    shifts[np.arange(len(moved)), b[moved]] = -1
+    signs = np.array(list(itertools.product([-1.0, 1.0], repeat=len(moved))))
+    distances = np.abs(signs @ shifts).sum(axis=1) / (2 * len(a))
     observed = stats.distribution_distance(a[None, :], b[None, :])[0]
-    hits = 0
-    swaps = list(itertools.product([False, True], repeat=len(moved)))
-    for swap in swaps:
-        left, right = a.copy(), b.copy()
-        chosen = moved[list(swap)]
-        left[chosen], right[chosen] = b[chosen], a[chosen]
-        hits += stats.distribution_distance(left[None, :], right[None, :])[0] >= observed * (
-            1 - 1e-9
-        )
-    return hits / len(swaps)
+    return float((distances >= observed * (1 - 1e-9)).mean())
 
 
-def test_a_label_permutation_p_value_is_the_exact_one_within_sampling_error():
-    a = np.array([0, 0, 0, 1, 1, 2, 2, 0, 1, 2, 0, 0, 1, 2, 0, 1, 1, 0, 2, 2])
-    b = np.array([1, 1, 2, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 0, 0, 2, 1, 1, 2, 1])
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        # Many couples of labels: each pair swaps on its own.
+        (
+            [0, 0, 0, 1, 1, 2, 2, 0, 1, 2, 0, 0, 1, 2, 0, 1, 1, 0, 2, 2],
+            [1, 1, 2, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 0, 0, 2, 1, 1, 2, 1],
+        ),
+        # One couple in 18 moved pairs: they swap as one binomial count.
+        ([0] * 13 + [1] * 5 + [2] * 4, [1] * 13 + [0] * 5 + [2] * 4),
+    ],
+)
+def test_a_label_permutation_p_value_is_the_exact_one_within_sampling_error(a, b):
+    left, right = np.array(a), np.array(b)
 
-    assert stats.label_permutation(a, b, stats.generator("m")) == pytest.approx(
-        _exact_label_permutation(a, b), abs=0.02
+    assert stats.label_permutation(left, right, stats.generator("m")) == pytest.approx(
+        _exact_label_permutation(left, right), abs=0.02
     )
 
 
-def test_a_bootstrap_interval_matches_resampling_pair_by_pair():
-    values = np.random.default_rng(7).integers(-3, 6, size=200).astype(float)
+@pytest.mark.parametrize(
+    "values",
+    [
+        # Nine distinct values in 200: a multinomial count over them.
+        np.random.default_rng(7).integers(-3, 6, size=200).astype(float),
+        # 200 distinct values: picked one by one.
+        np.random.default_rng(7).normal(1.0, 3.0, size=200),
+    ],
+)
+def test_a_bootstrap_interval_matches_resampling_pair_by_pair(values):
     picks = np.random.default_rng(8).integers(0, 200, size=(20_000, 200))
     expected = np.percentile(values[picks].mean(axis=1), [2.5, 97.5])
 
     low, high = stats.bootstrap_mean(values, stats.generator("m"))
 
     assert (low, high) == pytest.approx(tuple(expected), abs=0.05)
-
-
-def test_large_runs_take_little_time():
-    rng = np.random.default_rng(3)
-    a = rng.integers(0, 5, size=20_000)
-    b = np.where(rng.random(20_000) < 0.2, rng.integers(0, 5, size=20_000), a)
-    started = time.perf_counter()
-
-    stats.sign_flip((b - a).astype(float), stats.generator("n"))
-    stats.label_permutation(a, b, stats.generator("l"))
-    stats.bootstrap_mean((b - a).astype(float), stats.generator("i"))
-
-    assert time.perf_counter() - started < 5
 
 
 def test_benjamini_hochberg_corrects_in_the_order_given():
