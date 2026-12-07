@@ -169,7 +169,7 @@ How to read the table:
 - The effect and its 95% interval come first. A significant but tiny change is shown as tiny. A label has no interval: its distance is never below 0, so an interval would leave out 0 even for a chance change. Read its p-value.
 - One table tests many metrics, so the p-values are corrected (Benjamini-Hochberg). The `change` column names a change only when its corrected p-value is below 0.05: `better` or `worse` for a metric with a direction, `up` or `down` for one without. The tested metrics are ranked by the corrected p-value.
 - Under 20 pairs, the table shows the effects with no interval and no test, and says that the sample is too small. A field with a value on both sides in fewer than 20 pairs is not tested either, and a `not tested` line under the table says so.
-- The tests use 10,000 seeded resamples, so the same two runs always give the same numbers. Each metric has its own seed: a new metric leaves the raw p-value and the interval of the others as they were, but the corrected p-values depend on how many metrics there are.
+- The tests use 10,000 seeded resamples, so the same two runs always give the same numbers with the same agac version. Each metric has its own seed: a new metric leaves the raw p-value and the interval of the others as they were, but the corrected p-values depend on how many metrics there are.
 
 A test says that a change is unlikely to be chance. It does not say that the change is better: your `expect:` rules and a person decide that. A sandbox run answers at random, so its statistics test the connections, not the prompt.
 

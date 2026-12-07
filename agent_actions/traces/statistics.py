@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -14,6 +14,9 @@ SEED = 0
 _BLOCK_CELLS = 2_000_000
 # A resample within this relative rounding of the observed statistic ties with it.
 _TIE = 1 - 1e-9
+# One binomial or multinomial count costs about as much as this many single picks, so a
+# test counts by distinct value only when there are at most 1/_COUNTED as many as items.
+_COUNTED = 16
 
 
 def generator(metric: str) -> np.random.Generator:
@@ -43,31 +46,63 @@ def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> float:
 
 
 def sign_flip(differences: np.ndarray, rng: np.random.Generator) -> float:
-    """Paired permutation test of the mean difference: each pair's sign flips at random."""
+    """Paired permutation test of the mean difference: each pair's sign flips at random.
+
+    A zero difference flips to itself, so only the others flip. When few sizes repeat
+    among them, the pairs of one size flip as one binomial count instead.
+    """
     n = len(differences)
     observed = abs(differences.mean())
     if observed == 0:
         return 1.0
+    nonzero = differences[differences != 0]
+    sizes, counts = np.unique(np.abs(nonzero), return_counts=True)
+    counted = len(sizes) * _COUNTED <= len(nonzero)
     hits = 0
-    for size in _blocks(n):
-        signs = rng.choice(np.array([-1.0, 1.0]), size=(size, n))
-        hits += int((np.abs(signs @ differences) / n >= observed * _TIE).sum())
+    for size in _blocks(len(sizes) if counted else len(nonzero)):
+        if counted:
+            heads = rng.binomial(counts, 0.5, size=(size, len(sizes)))
+            totals = (2 * heads - counts) @ sizes
+        else:
+            totals = 2 * (_coins(rng, size, len(nonzero)) @ nonzero) - nonzero.sum()
+        hits += int((np.abs(totals) / n >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
 def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) -> float:
     """Paired permutation test of the distance between two label distributions.
 
-    Each pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1.
+    Each pair's two labels swap at random. ``a`` and ``b`` hold label codes 0..k-1. A
+    pair of one label swaps to itself, so only the others swap. When few couples of
+    labels repeat among them, the pairs of one couple swap as one binomial count instead.
     """
     observed = distribution_distance(a[None, :], b[None, :])[0]
     if observed == 0:
         return 1.0
+    k = int(max(a.max(), b.max())) + 1
+    moved = a != b
+    couples, counts = np.unique(
+        np.minimum(a[moved], b[moved]) * k + np.maximum(a[moved], b[moved]), return_counts=True
+    )
+    moved_count = int(moved.sum())
+    counted = len(couples) * _COUNTED <= moved_count
+    # Each moved pair (or couple) shifts the count difference by +1 at one label and -1
+    # at the other, or back when it swaps.
+    if counted:
+        rows, low, high = len(couples), couples // k, couples % k
+    else:
+        rows, low, high = moved_count, a[moved], b[moved]
+    shifts = np.zeros((rows, k))
+    shifts[np.arange(rows), low] = 1
+    shifts[np.arange(rows), high] = -1
     hits = 0
-    for size in _blocks(len(a) * (int(max(a.max(), b.max())) + 1)):
-        swap = rng.random((size, len(a))) < 0.5
-        left, right = np.where(swap, b, a), np.where(swap, a, b)
-        hits += int((distribution_distance(left, right) >= observed * _TIE).sum())
+    for size in _blocks(rows * k):
+        if counted:
+            gaps = (2 * rng.binomial(counts, 0.5, size=(size, rows)) - counts) @ shifts
+        else:
+            gaps = 2 * (_coins(rng, size, rows) @ shifts) - shifts.sum(axis=0)
+        distance = np.abs(gaps).sum(axis=1) / (2 * len(a))
+        hits += int((distance >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
 
 
@@ -84,15 +119,23 @@ def distribution_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return distance
 
 
-def bootstrap(
-    n: int, statistic: Callable[[np.ndarray], np.ndarray], rng: np.random.Generator
-) -> tuple[float, float]:
-    """The 95% percentile interval of ``statistic`` over pairs resampled with replacement.
+def bootstrap_mean(values: np.ndarray, rng: np.random.Generator) -> tuple[float, float]:
+    """The 95% percentile interval of the mean of ``values`` resampled with replacement.
 
-    ``statistic`` takes a block of index rows and returns one value for each row.
+    When few values repeat, a resample draws how often each distinct value appears (a
+    multinomial), the same draw as picking ``n`` values one by one, but cheaper.
     """
-    values = np.concatenate([statistic(rng.integers(0, n, size=(size, n))) for size in _blocks(n)])
-    low, high = np.percentile(values, [2.5, 97.5])
+    n = len(values)
+    distinct, counts = np.unique(values, return_counts=True)
+    if len(distinct) * _COUNTED <= n:
+        shares = counts / n
+        blocks = [
+            rng.multinomial(n, shares, size=size) @ distinct / n for size in _blocks(len(distinct))
+        ]
+    else:
+        blocks = [values[rng.integers(0, n, size=(size, n))].mean(axis=1) for size in _blocks(n)]
+    means = np.concatenate(blocks)
+    low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
 
 
@@ -119,6 +162,12 @@ def holm(p_values: Sequence[float]) -> list[float]:
         running = max(running, min(1.0, p_values[index] * (m - rank)))
         corrected[index] = running
     return corrected
+
+
+def _coins(rng: np.random.Generator, rows: int, columns: int) -> np.ndarray:
+    """Fair 0/1 coins, one per cell: the bits of random bytes, far cheaper than a choice."""
+    packed = rng.integers(0, 256, size=(rows, -(-columns // 8)), dtype=np.uint8)
+    return np.unpackbits(packed, axis=1, count=columns).astype(float)
 
 
 def _blocks(row_cells: int) -> list[int]:
