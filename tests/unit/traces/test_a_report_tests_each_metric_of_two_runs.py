@@ -1,6 +1,10 @@
 """``--stats`` turns the pairs of two runs into a tested, corrected and ranked metric table."""
 
+import difflib
 import json
+import statistics
+
+import pytest
 
 from agent_actions.traces.diff import compare
 from agent_actions.traces.report import (
@@ -14,6 +18,7 @@ from agent_actions.traces.report import (
     NON_INFERIOR,
     NUMBER,
     SCHEMA_VERSION,
+    SIMILARITY_SAMPLE,
     TEXT,
     build_report,
 )
@@ -397,3 +402,40 @@ def test_a_direction_on_a_label_is_ignored_and_said_so():
     severity = _metric(report, "field.severity")
     assert (severity.direction, severity.change) == (NO_DIRECTION, "up")
     assert severity.detail["direction_ignored"] is True
+
+
+def _texts(count):
+    words = [f"w{n % 7}" for n in range(80)]
+    a = [_trace(n, {"why": " ".join(words[: 20 + n % 50])}) for n in range(count)]
+    b = [
+        _trace(n, {"why": " ".join(words[: 20 + n % 50] + ["more"] * (n % 9))})
+        for n in range(count)
+    ]
+    return a, b
+
+
+def test_text_similarity_is_exact_up_to_the_sample_size():
+    a, b = _texts(SIMILARITY_SAMPLE)
+    why = _metric(_report(a, b), "field.why")
+    exact = statistics.median(
+        difflib.SequenceMatcher(
+            None, json.loads(x["response_text"])["why"], json.loads(y["response_text"])["why"]
+        ).ratio()
+        for x, y in zip(a, b, strict=True)
+    )
+
+    assert why.detail["median_similarity"] == exact
+
+
+def test_text_similarity_of_a_large_run_is_a_seeded_sample_close_to_the_median():
+    a, b = _texts(3 * SIMILARITY_SAMPLE)
+    first = _metric(_report(a, b), "field.why").detail["median_similarity"]
+    exact = statistics.median(
+        difflib.SequenceMatcher(
+            None, json.loads(x["response_text"])["why"], json.loads(y["response_text"])["why"]
+        ).ratio()
+        for x, y in zip(a, b, strict=True)
+    )
+
+    assert _metric(_report(a, b), "field.why").detail["median_similarity"] == first
+    assert first == pytest.approx(exact, abs=0.02)
