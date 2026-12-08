@@ -420,6 +420,9 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
     members = {
         name for name, action in by_name.items() if loop_of(action) and "_include" in action
     }
+    from agent_actions.config.includes import actions_with_expect
+
+    checked = actions_with_expect(data, project_root)
     for pick in picks:
         settings = loop_of(pick)
         assert settings is not None
@@ -427,13 +430,11 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
         first = instance_name(pick["name"], 1)
         for path in clause_paths(settings["until"]):
             local, field = path.split(".", 1)
-            if field.split(".", 1)[0] == VERDICT_KEY:
-                _check_verdict_read(
-                    path, f"{first}__{local}", settings["until"], where, data, project_root
-                )
+            read = by_name.get(f"{first}__{local}")
+            declared = _declared_fields((read or {}).get("schema"))
+            if read is not None and _reads_verdict(field, declared, read["name"], checked):
+                _check_verdict_read(path, local, settings["until"], where, read["name"], checked)
                 continue
-            schema = by_name.get(f"{first}__{local}", {}).get("schema")
-            declared = _declared_fields(schema)
             if declared is not None and field.split(".", 1)[0] not in declared:
                 raise ConfigurationError(
                     f"{where}: 'until: {settings['until']}' reads '{path}', but the schema of "
@@ -449,19 +450,24 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
     _refuse_outside_reads(by_name, members, workflow_file)
 
 
+def _reads_verdict(
+    field: str, declared: list[str] | None, action: str, checked: set[str] | None
+) -> bool:
+    """Whether *field* of *action* is its verdict, not a schema field named like it.
+
+    A schema may declare a field named ``expect`` when the action has no ``expect`` block.
+    """
+    if field.split(".", 1)[0] != VERDICT_KEY:
+        return False
+    is_schema_field = declared is not None and VERDICT_KEY in declared
+    return not (is_schema_field and checked is not None and action not in checked)
+
+
 def _check_verdict_read(
-    path: str,
-    action: str,
-    until: str,
-    where: str,
-    data: dict[str, Any],
-    project_root: Path | None,
+    path: str, local: str, until: str, where: str, action: str, checked: set[str] | None
 ) -> None:
     """Refuse an ``until`` that reads a verdict key no verdict has, or of an unchecked action."""
-    from agent_actions.config.includes import actions_with_expect
-
-    local, _, key = path.partition(f".{VERDICT_KEY}")
-    key = key.lstrip(".").split(".", 1)[0]
+    key = path.split(".")[2] if path.count(".") >= 2 else ""
     if key not in _VERDICT_KEYS:
         raise ConfigurationError(
             f"{where}: 'until: {until}' reads '{path}'. A verdict holds "
@@ -469,7 +475,6 @@ def _check_verdict_read(
             f"'{local}.{VERDICT_KEY}.overall_pass == true'.",
             context={"until": until, "field": path},
         )
-    checked = actions_with_expect(data, project_root)
     if checked is not None and action not in checked:
         raise ConfigurationError(
             f"{where}: 'until: {until}' reads the verdict of '{local}', but '{local}' has no "

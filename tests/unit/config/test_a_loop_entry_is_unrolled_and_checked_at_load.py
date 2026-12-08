@@ -364,6 +364,32 @@ def test_until_reading_the_verdict_a_workflow_default_gives_is_accepted(tmp_path
     finish_loops(_compiled(_expanded(workflow)), WF, tmp_path)
 
 
+def test_until_reading_a_schema_field_named_expect_is_a_field_read(tmp_path):
+    data = _compiled(_expanded(_workflow(_loop(until='write.expect == "done"'))))
+    _by_name(data)["round_iter1__write"]["schema"]["fields"].append(
+        {"id": "expect", "type": "string"}
+    )
+
+    finish_loops(data, WF, tmp_path)
+
+
+def test_until_reading_the_verdict_of_a_terminal_action_is_refused(tmp_path):
+    workflow = {**_workflow(_loop(until="check.expect.overall_pass == true")), "defaults": CHECKED}
+    data = _compiled(_expanded(workflow, _branch(check={"terminal": True})))
+
+    with pytest.raises(ConfigurationError, match="'check' has no expect: block"):
+        finish_loops(data, WF, tmp_path)
+
+
+def test_until_reading_the_verdict_of_a_versioned_action_is_left_to_the_static_check(tmp_path):
+    versioned = {**CHECKED, "versions": {"range": [1, 2]}}
+    data = _compiled(_expanded(_workflow(_loop(until=ON_THE_VERDICT)), _branch(write=versioned)))
+    for name in ("round_iter1__write", "round_iter2__write", "round_iter3__write"):
+        data["actions"] = [a for a in data["actions"] if a["name"] != name]
+
+    finish_loops(data, WF, tmp_path)
+
+
 def test_until_reading_a_key_no_verdict_holds_is_refused(tmp_path):
     loop = _loop(until="write.expect.passed == true")
     data = _compiled(_expanded(_workflow(loop), _branch(write=CHECKED)))

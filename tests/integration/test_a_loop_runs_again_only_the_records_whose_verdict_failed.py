@@ -165,6 +165,7 @@ def test_the_loop_name_holds_a_passing_answer_for_every_record(project):
     assert set(held) == {row["page_id"] for row in ROWS}
     for page, answer in held.items():
         assert answer["code"] == (second.get(page) or first[page])["code"], page
+        assert answer["expect"]["overall_pass"] is True, page
     assert set(_answers(project, "publish")) == set(held)
 
 

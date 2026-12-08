@@ -116,6 +116,7 @@ actions:
 
 - Use `repair: none`, or a repair with `on_exhausted: return_last` (the default). The record then keeps its output and a failed verdict, and the next iteration runs it. With `on_exhausted: fail`, a record that fails its rules has no output, so it never runs again.
 - A loop iteration runs the full prompt again with the previous answer. An `expect` repair sends the failed rules and their hints to the model inside one action. You can use the two together: the repair makes the attempts of one iteration, and the loop starts again from the previous answer.
+- The run summary counts a record that failed its checks once for each iteration in which it failed, and the run ends with a warning for them, also when the record passes in a later iteration. To see which records did not pass at the end, read the verdict that the loop name holds: `agac records -w <workflow> -A round`.
 - To read the verdict in the prompt of the next iteration (`prior.expect.outcomes`), observe the full key `prior.expect`. See [Where results land](../validation/expectations.md#where-results-land).
 
 ## What the Load Makes of It {/* #loop-expansion */}
