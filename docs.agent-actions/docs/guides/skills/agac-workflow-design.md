@@ -38,9 +38,9 @@ The assistant loads this skill when a request is about:
 
 **Three decision tables:** the kind of each step (LLM, tool, file tool, check tool, MCP, HITL, sink, retrieval, seed data), the control flow (a chain, a guard that skips or filters, a router and a join, a branch, a loop, an `expect:` repair, versions), and the checks (the schema, code rules, a judge, a check tool, blind verifiers, a person, and a comparison of two runs).
 
-**Cost and scale:** count the calls of one record, choose `run_mode`, test on a few records, cache a shared prompt, and choose the model by the step.
+**Cost and scale:** count the calls of one record, then measure the cost of a few real records with `agac usage`, choose `run_mode`, cache a shared prompt, and choose the model by the step.
 
-**A pattern chooser** that maps a problem to a pattern and to the page that shows it, **anti-patterns** with what to do instead, and **a review list** to check before the first real run.
+**A pattern chooser** that maps a problem to a pattern and to the page that shows it (one workflow for many domains with `select_by` seed files among them), **anti-patterns** with what to do instead (blocking rules that known-good examples fail, judge conditions with no stated limits, a step that writes wrong items while it sees the right answer), and **a review list** to check before the first real run.
 
 **A change to a working workflow:** label the runs, change one thing, and compare the runs with `agac traces --diff --stats` before you keep the change.
 

@@ -22,7 +22,7 @@ A workflow that runs is not yet a good workflow. The YAML can be valid while one
 ## Rules
 
 1. **Design on paper first.** Write down what one record is, what the workflow must produce for it, and how you will know that the output is good. Write the YAML only after that.
-2. **One action, one unit of outcome.** An action makes one decision or one artifact. A prompt that asks for "classify, then summarize, then write" is three actions. Small actions are cheaper to test, to check and to run again with `--rerun`.
+2. **One action, one unit of outcome.** An action makes one decision or one artifact. A prompt that asks for "classify, then summarize, then write" is three actions. Small actions are cheaper to test, to check and to run again with `--rerun`. Do not split one unit of outcome before you must. An action that passes its checks needs no split. Split it when its checks keep failing and the failure does not show which part is wrong. Use the smallest model whose checks pass.
 3. **Let code decide what code can decide.** Use a tool action, a check tool or a code rule for counting, matching, joining, deduplicating, formatting and limits. Use a model only for a step that needs judgment or language.
 4. **Never let an action judge its own output.** Separate generation, judgment and formatting. A writer that also grades itself passes itself. Put the judgment in an `expect:` rule, a later action, or independent verifiers.
 5. **Give each action the least context.** Distil a large input once, then observe the distilled field. Every observed field costs tokens on every record, and a large unrelated field pulls the model off its task.
@@ -93,6 +93,7 @@ Put a check where the fault starts. Use the cheapest check that can decide.
 ## Choose cost and scale
 
 - **Count the calls of one record.** Add up the LLM actions, the versions, the judge votes and the repair rounds. Multiply by the records of a run. Then decide.
+- **Then measure.** Run 10 to 30 real records and read `agac usage -w <workflow>`: the tokens and the cost of each action. Divide by the records, then multiply by the full run. Count only the actions of the current design. The usage of a test session also holds reruns and removed actions, so its total is higher than one clean pass.
 - **`run_mode: batch`** costs less (up to half) and takes hours. Use it for large runs that can wait. Use `online` while you build and for runs that must answer now. One workflow can mix them by action.
 - **`record_limit`** on the first action, or `--record-limit N` on `agac run`, tests the design on a few records.
 - **`enable_prompt_caching: true`** (Anthropic) lowers the price when many records share a long prompt. Put the shared part first, and `{% cache_point %}` after it.
@@ -115,6 +116,7 @@ Put a check where the fault starts. Use the cheapest check that can decide.
 | Outputs must be checked without the reference | Blind verification | `agac-blind-verification` |
 | A person must approve before the output goes on | HITL as a gate | `agac-agent-skills`: `references/workflow-patterns.md` |
 | Answers must come from documents | Retrieval with citations | `agac-agent-skills`: `references/knowledge-retrieval.md` |
+| One workflow serves many domains (products, customers, regions), each with its own facts and terms | Keep the prompts and tools neutral. Put the facts of each domain in its own seed file, and let `select_by: source.<field>` choose the file for each record. A record of a new domain needs a new seed file, not a new workflow | docs: `reference/context/seed-data` |
 
 Most workflows combine three or four of these. The worked example in [references/worked-example.md](references/worked-example.md) combines distil, a router and a join, rules with repair, a check across records, and a sink.
 
@@ -128,6 +130,9 @@ Most workflows combine three or four of these. The worked example in [references
 | A model counts, sorts, deduplicates or formats | It is slow, costs money and gives a different answer each time | A tool action |
 | Quality is written into the prompt only ("make sure that…") | Nothing checks it, so nothing tells you when it fails | An `expect:` rule or a check tool |
 | A rule blocks records from the first run | A wrong rule fails good outputs | Start with `severity: warn` and calibrate (`agac-expectations`) |
+| A rule blocks records, but known-good examples of the outcome fail it too | The rule measures your taste, not quality, and it removes good outputs | Run each blocking rule on the known-good examples you have (reference samples, approved outputs). A rule that fails one of them only counts: keep it as `severity: warn` |
+| An `llm_judge` condition does not say what it does not apply to | The judge applies each condition to every item it sees, and fails good outputs. For example, it fails the items that are wrong by design, because they are not true | Name the items each condition does not apply to, in the condition. Read the judge's failure reasons on a sample before the rule blocks |
+| A step must write plausible wrong items (negative examples, decoy records, adversarial test inputs), and it observes the right answer in any field | It writes each wrong item as a contrast with the right one, so the output shows the answer. Removing the answer from the prompt words is not enough: a field that restates it has the same effect | Give the step only what a wrong item needs (the conditions, the common mistakes), and remove the answer from every field it observes. Check the result across records with a check tool |
 | A prompt or model change is kept because a few outputs look better | Chance looks like a gain on a few records | Label the runs and read `agac traces --diff A B --stats` |
 | `--fresh` after each edit | It throws away every paid output | `agac run --rerun <action>` |
 | A separate translation action for input in many languages | One more call per record, for text no step needs | Ask the distil step to write its fields in one language. Translate on its own only when a later step needs the full translated text. Keyword retrieval is tuned for English |
@@ -167,7 +172,9 @@ A workflow is never done: prompts, models and rules change. Make each change mea
 4. **A filtered record is gone for every later action.** If a later step must count or gather every record, filter late, or route instead.
 5. **The sandbox tests the wiring, not the quality.** The offline mock answers at random. Read real outputs, and compare real runs with `--stats`, before you trust a prompt.
 6. **`--stats` pairs records by their source.** A record that a file tool builds from many inputs gets a new identity when its inputs change. Compare the actions above an aggregation, on the same input.
-7. **Output tables are written only when the run completes every action.** A sandbox run and a sampled run (`--record-limit`) write no table, and a record that a guard filtered writes no row: filter the rows that must not be written before the action that `outputs:` names.
+7. **A new field is missing from the stored answers.** agac keeps the answers of an action after you edit its schema or prompt. A later action that observes the new field then fails on each record answered before the edit (`declared fields ['<field>'] not found`). Observe the new field as optional (`action.field?`), guard on a field that every stored answer has, or answer the action again with `--rerun`.
+8. **Run the repair again for the failed records only.** Some records can use up the `expect:` rounds. `agac run -w <workflow> --rerun <action> --where '<action>.expect.overall_pass == false'` answers only those records again. It runs that action and the actions that read it. The other records keep their answers. `--dry-run` counts them first.
+9. **Output tables are written only when the run completes every action.** A sandbox run and a sampled run (`--record-limit`) write no table, and a record that a guard filtered writes no row: filter the rows that must not be written before the action that `outputs:` names.
 
 ## References
 
