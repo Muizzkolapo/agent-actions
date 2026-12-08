@@ -30,7 +30,7 @@ from agent_actions.prompt.aliases import header_names
 from agent_actions.prompt.formatter import PromptFormatter
 from agent_actions.traces.metric_names import metric_name
 from agent_actions.traces.user_metrics import defined_under, tool_folders
-from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS
+from agent_actions.utils.constants import NON_PROMPT_ACTION_KINDS, VERDICT_KEY
 from agent_actions.utils.module_loader import _resolve_module_file, load_module_from_directory
 from agent_actions.utils.tools_resolver import parse_udf_call, resolve_tools_path
 from agent_actions.utils.udf_management.checks import CHECK_TOOLS, args_problem, unobserved_field
@@ -892,11 +892,21 @@ class PreflightService:
         return synthesized
 
     def _collect_action_output_fields(self) -> dict[str, set[str]]:
-        """Every non-dropped output field name per action, regardless of source."""
+        """Every non-dropped output field name per action, regardless of source.
+
+        An upstream verdict the action reads (`observe: [write.expect]`) is not a field
+        named `expect` of its own output, so it is left out: the action's own verdict
+        cannot collide with it.
+        """
         if self.schema_service is None:
             return {}
+        read_only = (FieldSource.OBSERVE, FieldSource.PASSTHROUGH)
         return {
-            name: {f.name for f in action_schema.output_fields if not f.is_dropped}
+            name: {
+                f.name
+                for f in action_schema.output_fields
+                if not f.is_dropped and not (f.name == VERDICT_KEY and f.source in read_only)
+            }
             for name, action_schema in self.schema_service.get_all_schemas().items()
         }
 

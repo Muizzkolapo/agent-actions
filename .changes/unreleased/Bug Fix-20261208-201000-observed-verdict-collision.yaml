@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An action with an `expect:` block can observe the verdict of another action (`observe: [write.expect]`). Preflight refused this with `output field 'expect' collides with the verdict key the framework attaches`, because it counted the observed verdict as a field of the action's own output. A schema field named `expect` is still refused."
+time: 2026-12-08T20:10:00Z
