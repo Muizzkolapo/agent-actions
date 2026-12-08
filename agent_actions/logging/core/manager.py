@@ -126,11 +126,6 @@ class EventManager:
         with self._fire_lock:
             return self._effective_context().get(key, default)
 
-    def clear_context(self) -> None:
-        """Clear all context values."""
-        with self._fire_lock:
-            self._context.clear()
-
     @contextmanager
     def context(self, **kwargs: Any) -> Iterator[None]:
         """Temporarily overlay context values; thread-safe and nestable."""

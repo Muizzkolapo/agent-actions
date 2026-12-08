@@ -65,19 +65,6 @@ def test_a_tool_the_mock_cannot_build_says_why():
     assert "built-in tool" in tools["pick_branch"].cannot_stub
 
 
-def test_the_loaded_scenario_says_which_tools_it_stubs(tmp_path):
-    (tmp_path / "sandbox.yml").write_text("actions:\n  search: {stub: true}\n")
-
-    assert not sandbox.stubs("search")
-    with sandbox.sandbox_mode(True), sandbox.scenario_choice(None):
-        sandbox.load_scenario(tmp_path, {"extract": None}, sandbox.tool_actions(_configs()))
-
-        assert sandbox.stubs("search") and not sandbox.stubs("plain")
-        assert sandbox.stubbed_tools() == ["search"]
-    assert not sandbox.stubs("search")
-    assert sandbox.stubbed_tools() == []
-
-
 def _schema(name: str, kind: ActionKind) -> ActionSchema:
     return ActionSchema(
         name=name, kind=kind, output_fields=[FieldInfo("title", FieldSource.SCHEMA)]

@@ -47,12 +47,7 @@ T = TypeVar("T")
 
 @retry(max_attempts=3, delay=0.5, exceptions=(IOError, OSError))
 def read_file_with_retry(file_path: str) -> str:
-    """Read a file's content with automatic retry on I/O errors.
-
-    Extracted as a module-level function so that callers that cannot
-    inherit ``BaseLoader`` (e.g. ``BatchDataLoader``) can still reuse
-    the retry-wrapped file reading logic.
-    """
+    """Read a file's content with automatic retry on I/O errors."""
     with open(file_path, encoding="utf-8") as f:
         return f.read()
 

@@ -142,9 +142,6 @@ class TestCircuitBreaker:
         result2 = gf.filter_item(FilterItemRequest(data=data, condition=condition))
         assert result2.error_category == ErrorCategory.SEMANTIC
         assert result2.error == result1.error
-
-        summary = gf.get_error_summary()
-        assert summary[condition] == 2
         gf.shutdown()
 
     def test_an_unregistered_function_call_is_classified_semantic_not_data(self):

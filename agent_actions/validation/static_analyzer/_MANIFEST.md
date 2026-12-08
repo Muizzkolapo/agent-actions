@@ -11,11 +11,8 @@
 | `OutputSchema` | Class | Represents the output schema of an agent. Forwarding and drop directives are held as `(namespace, field)` refs (`observe_refs`, `passthrough_refs`, `dropped_refs`) because the runtime pops `prompt_context[ns][field]` — a bare-name set cannot tell `a.score` from `b.score` and cancels every field of that name. `observe_fields` / `passthrough_fields` / `dropped_fields` are bare-name views over them. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `available_fields` | Method | Compute available fields: everything the action produces, plus what it forwards minus the refs it drops. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `drops_field` | Method | Whether `drop` keeps a field out of what the action forwards. Never true for a field the action produces, nor for one a sibling namespace still forwards. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `has_field` | Method | Check if field is available in output. | - |
 | `InputSchema` | Class | Represents the input schema of an agent. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `all_fields` | Method | Get all input fields (required + optional). | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `requires_field` | Method | Check if a field is required. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `accepts_field` | Method | Check if a field is accepted (required or optional). | - |
 | `InputRequirement` | Class | A field reference requirement from an agent. | - |
 | `DataFlowNode` | Class | Node in the data flow graph representing an agent. | - |
 | `DataFlowEdge` | Class | Edge representing data flow from one agent to another. | - |
@@ -49,10 +46,6 @@
 | `graph_reporting.py` | Module | Read-only views of the analyzer's data flow graph: schemas, summaries, execution order. | - |
 | `GraphReportingMixin` | Class | `WorkflowStaticAnalyzer` mixin holding the graph views; each builds the graph first if needed. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_graph` | Method | Return the data flow graph for inspection. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_agent_schema` | Method | Get the output schema for a specific agent. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_agent_input_schema` | Method | Get the input schema for a specific agent. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_action_schemas` | Method | Get input and output schemas for all actions. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `format_action_schemas` | Method | Format action schemas as a readable string. | - |
 | `guard_checks.py` | Module | Guard checks: literal type mismatches and null namespaces left by skip/filter guards. | - |
 | `GuardChecksMixin` | Class | `WorkflowStaticAnalyzer` mixin: `_check_guard_literal_type_mismatch`, `_check_guard_skipped_observe_refs`, `_check_filter_fanin_observe_hazard`, and `_extract_field_types_from_schema`, which `apply_guard_nullable_schema_fixes` also reads. | - |
 | `guard_clause_and_behavior` | Function | A guard's clause and `on_false` behavior from an expanded (`clause`, `behavior`) or raw (`condition`, `on_false`) config, or None without a clause. The guard warnings (skip-guarded observes, filter fan-in, literal-type mismatch) and `apply_guard_nullable_schema_fixes` read guards through it (1526). | - |
@@ -61,7 +54,6 @@
 | `reference_extractor.py` | Module | Extract field references from agent configurations. | - |
 | `ReferenceExtractor` | Class | Extracts field references from agent prompts, guards, and directives. A name a top-level `{% set a = b %}` binds to the bare name `b` (`prompt_aliases`, the alias header of an `as:` include) reads `b`: `a.x` and `a.items()` are reported under `b`, unless a loop variable or macro argument of that name hides it; a single-brace match that is the inside of a `{{x.y}}` tag is not reported again. A prompt call of a dict method on a namespace (`ns.items()`, `ns.keys()`) references the namespace whole (`*`), not a field named after the method; `ns.get('f', ...)` with a literal key references `f`. A bare `ns.items` is still the field `items`. A reference is reported under the name it is written with: `action.producer.field`, `action.producer.items()` and a whole `{{ action }}` (likewise `prompt`, `schema`) report the source `action`, for the type checker to refuse, never `producer.field` (1512). A version param of that name (`versions: {param: schema}`) is on the record, so a prompt reading it is not reported; single-brace text names nothing. A SQL guard's references are read from its parsed clause (`clause` once expanded, `condition` raw), location `guard`: each `namespace.field` path, leaving out the names the guard context promotes (record fields, version keys and params) but not a read through a reserved name, which is reported for the type checker to refuse unless a version param of that name is on the record; a UDF guard or an unparseable clause yields none (1516). | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `extract_from_agent` | Method | Extract all field references from an agent configuration. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_referenced_agents` | Method | Get set of all agents referenced (excluding special namespaces). | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `extract_from_workflow` | Method | Extract references from all agents in a workflow. | - |
 | `schema_checks.py` | Module | Output-schema checks: named schemas load, structures are valid, json_mode sends them. | - |
 | `SchemaChecksMixin` | Class | `WorkflowStaticAnalyzer` mixin: `_check_named_schemas_load`, `_check_schema_structures`, `_check_json_mode_schema_mismatch`. | - |

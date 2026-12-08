@@ -68,7 +68,6 @@ class GuardFilter:
 
         self.executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard_filter")
         self._semantic_error_cache: dict[str, str] = {}
-        self._error_counts: dict[str, int] = {}
         self._circuit_lock = threading.Lock()
 
     def filter_item(self, request: FilterItemRequest) -> FilterResult:
@@ -78,10 +77,6 @@ class GuardFilter:
 
         # Circuit breaker: skip eval for conditions that already failed semantically
         if request.condition in self._semantic_error_cache:
-            with self._circuit_lock:
-                self._error_counts[request.condition] = (
-                    self._error_counts.get(request.condition, 0) + 1
-                )
             return FilterResult(
                 success=False,
                 error=self._semantic_error_cache[request.condition],
@@ -123,7 +118,6 @@ class GuardFilter:
             with self._circuit_lock:
                 first_occurrence = request.condition not in self._semantic_error_cache
                 self._semantic_error_cache[request.condition] = error_msg
-                self._error_counts[request.condition] = 1
                 if first_occurrence:
                     logger.warning("Guard condition error: %s", error_msg)
                     fire_event(
@@ -204,10 +198,6 @@ class GuardFilter:
             },
         }
 
-    def get_error_summary(self) -> dict[str, int]:
-        """Return {condition: count} for semantic errors encountered."""
-        return dict(self._error_counts)
-
     def clear_cache(self):
         """Clear all caches."""
         from ..parsing.ast_nodes import _reset_type_mismatch_warnings
@@ -216,7 +206,6 @@ class GuardFilter:
         self._cached_parse.cache_clear()
         with self._circuit_lock:
             self._semantic_error_cache.clear()
-            self._error_counts.clear()
         _reset_type_mismatch_warnings()
 
     def shutdown(self):

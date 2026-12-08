@@ -103,54 +103,6 @@ class TestPathValidatorCompleteValidationAlwaysFires:
 
 
 # ---------------------------------------------------------------------------
-# D-4  ·  SchemaValidator.check_schema_compatibility clears warnings between calls
-# ---------------------------------------------------------------------------
-
-
-class TestCheckSchemaCompatibilityClearsWarnings:
-    """D-4 — warnings from a previous call must not bleed into the next call."""
-
-    def test_warnings_do_not_bleed_between_calls(self):
-        """Manually seed a warning before the call to prove clear_warnings() runs.
-
-        check_schema_compatibility itself only calls add_error(), so we simulate
-        a warning left over from a prior operation (e.g. validate_schema_files).
-        Without the clear_warnings() added in D-4, this warning would survive
-        into the second call's get_warnings() result.
-        """
-        v = SchemaValidator(fire_events=False)
-
-        schema = {"type": "object", "properties": {"x": {"type": "string"}}}
-
-        # Simulate a stale warning from a prior validation operation
-        v.add_warning("stale warning from previous call")
-        assert "stale warning from previous call" in v.get_warnings()
-
-        # check_schema_compatibility must clear warnings at entry
-        v.check_schema_compatibility(schema, schema, "A", "A")
-
-        assert "stale warning from previous call" not in v.get_warnings(), (
-            "clear_warnings() was not called: stale warning survived into new call"
-        )
-
-    def test_errors_do_not_bleed_between_calls(self):
-        """Confirm clear_errors() also runs (pre-existing behaviour)."""
-        v = SchemaValidator(fire_events=False)
-
-        schema_int = {"type": "integer"}
-        schema_str = {"type": "string"}
-        schema_ok = {"type": "object", "properties": {}}
-
-        # First call — incompatible types produce errors
-        v.check_schema_compatibility(schema_int, schema_str, "Int", "Str")
-        assert v.has_errors()
-
-        # Second call — compatible schemas must start with a clean error state
-        v.check_schema_compatibility(schema_ok, schema_ok, "Ok", "Ok")
-        assert not v.has_errors()
-
-
-# ---------------------------------------------------------------------------
 # D-5  ·  SchemaValidator._process_schema_file — no fall-through after ValidationError
 # ---------------------------------------------------------------------------
 

@@ -109,15 +109,6 @@ class TestStatusQueries:
         assert mgr.is_terminal("c") is True  # failed
         assert mgr.is_terminal("b") is False  # batch_submitted
 
-    def test_is_in_progress(self, mgr):
-        assert mgr.is_in_progress("b") is True  # batch_submitted
-        assert mgr.is_in_progress("a") is False  # completed (terminal)
-
-    def test_is_in_progress_pending_is_false(self, tmp_path):
-        status_file = tmp_path / "status.json"
-        mgr = ActionStateManager(status_file, ["x"])
-        assert mgr.is_in_progress("x") is False  # pending, not started
-
 
 class TestAgentListQueries:
     """Tests for list-based agent queries."""

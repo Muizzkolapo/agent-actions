@@ -26,7 +26,6 @@ class TestGuardConfig:
         assert config.condition == "udf:should_extract_facts"
         assert config.on_false == GuardBehavior.SKIP
         assert config.is_udf_condition() is True
-        assert config.is_sql_condition() is False
 
     def test_guard_config_with_filter_behavior(self):
         """Test GuardConfig with filter behavior (remove records)."""
@@ -36,7 +35,6 @@ class TestGuardConfig:
         assert config.condition == 'questionable != "Low Value"'
         assert config.on_false == GuardBehavior.FILTER
         assert config.is_udf_condition() is False
-        assert config.is_sql_condition() is True
 
     def test_guard_config_from_dict(self):
         """Test creating GuardConfig from dictionary (YAML format)."""

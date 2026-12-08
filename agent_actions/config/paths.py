@@ -45,10 +45,6 @@ class ProjectRootNotFoundError(PathManagerError):
     """Raised when project root cannot be located."""
 
 
-class PathManagerValidationError(PathManagerError):
-    """Raised when path validation fails."""
-
-
 class PathManager:
     """Centralized path management for agent-actions."""
 

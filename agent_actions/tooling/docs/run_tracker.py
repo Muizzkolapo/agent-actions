@@ -60,22 +60,6 @@ def retry(
 
 
 @dataclass
-class RunConfig:
-    """Configuration for recording a workflow run."""
-
-    workflow_id: str
-    workflow_name: str
-    status: str
-    started_at: str
-    ended_at: str | None = None
-    duration_seconds: float | None = None
-    actions_completed: int = 0
-    actions_total: int = 0
-    error_message: str | None = None
-    metadata: dict[str, Any] | None = None
-
-
-@dataclass
 class ActionCompleteConfig:
     """Configuration for recording action completion."""
 
@@ -95,80 +79,6 @@ class RunTracker:
         """Initialize run tracker."""
         self.artefact_dir = artefact_dir or resolve_project_root(project_root) / "artefact"
         self.runs_file = self.artefact_dir / "runs.json"
-
-    def record_run(self, *, config: RunConfig) -> str:
-        """Record a workflow execution run with atomic file locking."""
-        # Ensure directory exists
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-
-        # Create file atomically — touch is safe under concurrent access
-        self.runs_file.touch(exist_ok=True)
-
-        # Atomic read-modify-write with exclusive non-blocking lock + timeout
-        try:
-            with portalocker.Lock(
-                self.runs_file,
-                "r+",
-                timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-                flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-            ) as f:
-                runs_data = self._load_runs_data_from_file(f)
-                run_id = self._create_run_record(runs_data, config)
-                self._write_runs_data_to_file(f, runs_data)
-        except portalocker.exceptions.LockException:
-            logger.warning("Could not acquire lock on %s within timeout", self.runs_file)
-            raise
-
-        return run_id
-
-    def _load_runs_data_from_file(self, f) -> dict[str, Any]:
-        """Load runs data from file handle."""
-        try:
-            f.seek(0)
-            result: dict[str, Any] = json.load(f)
-            return result
-        except (OSError, json.JSONDecodeError):
-            # File is empty or corrupted, create new structure
-            return _empty_runs_data()
-
-    def _create_run_record(self, runs_data: dict[str, Any], config: RunConfig) -> str:
-        """Create run record and add to runs_data."""
-        run_id = f"run_{config.workflow_id}_{uuid.uuid4().hex[:8]}"
-
-        calc_duration = config.duration_seconds
-        if calc_duration is None and config.started_at and config.ended_at:
-            calc_duration = self._calculate_duration(config.started_at, config.ended_at)
-
-        run_record: dict[str, Any] = {
-            "id": run_id,
-            "workflow_id": config.workflow_id,
-            "workflow_name": config.workflow_name,
-            "status": config.status,
-            "started_at": config.started_at,
-            "ended_at": config.ended_at,
-            "duration_seconds": calc_duration or 0,
-            "actions_completed": config.actions_completed,
-            "actions_total": config.actions_total,
-        }
-
-        if config.error_message:
-            run_record["error_message"] = config.error_message
-
-        if config.metadata:
-            run_record["metadata"] = config.metadata
-
-        runs_data["executions"].insert(0, run_record)
-        runs_data["executions"] = runs_data["executions"][:100]
-
-        return run_id
-
-    def _write_runs_data_to_file(self, f, runs_data: dict[str, Any]) -> None:
-        """Write runs data to file handle."""
-        runs_data["metadata"]["generated_at"] = datetime.now(UTC).isoformat()
-        runs_data["metadata"]["total_runs"] = len(runs_data["executions"])
-        f.seek(0)
-        f.truncate()
-        json.dump(runs_data, f, indent=2)
 
     def _load_or_repair(self, f, *, context: str) -> dict[str, Any]:
         """Load runs data from a locked file handle, repairing on corruption.
