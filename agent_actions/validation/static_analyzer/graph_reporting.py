@@ -189,29 +189,3 @@ class GraphReportingMixin:
             "dependencies": sorted(node.dependencies),
             "references": self._build_agent_references(node),
         }
-
-    def get_data_flow_summary(self) -> dict[str, Any]:
-        """Get a summary of data flow in the workflow.
-
-        Returns:
-            Dict with nodes, edges, and execution order
-        """
-        if not self._built:
-            self._build_graph()
-
-        execution_order = self._get_execution_order()
-
-        return {
-            "agents": [
-                self._build_agent_info(node)
-                for name, node in self.graph.nodes.items()
-                if not self.graph.is_special_namespace(name)
-            ],
-            "execution_order": [
-                n for n in execution_order if not self.graph.is_special_namespace(n)
-            ],
-            "edges": [
-                {"from": edge.source, "to": edge.target, "fields": sorted(edge.fields_used)}
-                for edge in self.graph.edges
-            ],
-        }

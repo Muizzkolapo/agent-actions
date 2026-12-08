@@ -11,7 +11,7 @@ processing.
 | Name | Type | Description | Signals |
 |------|------|-------------|---------|
 | `base.py` | Module | Abstract loader base with retry/async helpers plus the `BaseLoader`/`IDataLoader` plumbing for derived loaders. | `config.interfaces`, `processing.error_handling` |
-| `retry` | Function | File operation retry decorator used by `BaseLoader.load_file`/`load_file_async`. | `processing.error_handling` |
+| `retry` | Function | File operation retry decorator used by `BaseLoader.load_file`. | `processing.error_handling` |
 | `BaseLoader` | Class | Generic loader with `load_file(_async)`, `process(_async)`, and `supports_filetype` contracts. | `config.interfaces`, `typing` |
 | `file_reader.py` | Module | Convenience reader for PDFs, DOCX, HTML, Excel, XML, Markdown, and other user-facing file types with rich error handling. JSON is parsed with `utils.deep_json.loads`, so a record nested past the JSON decoder's recursion limit stages. JSON is read as `utf-8-sig`, so a byte order mark is not part of the document. CSV is read with `newline=""` and `utf-8-sig`, as `TabularLoader` reads it. | `processors`, `logging` |
 | `json.py` | Module | `JsonLoader` that parses JSON strings or files via `process(content, file_path)`, returning parsed dicts/lists with structured error reporting. Parses with `utils.deep_json.loads`, so nesting depth is not limited by the JSON decoder's recursion. A leading byte order mark, read from a file or handed in a string, is dropped first, as `FileReader` drops it. | `errors`, `json` |

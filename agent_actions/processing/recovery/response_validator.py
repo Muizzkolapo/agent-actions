@@ -7,13 +7,9 @@ rejects into a failing outcome the repair prompt can act on.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
 logger = logging.getLogger(__name__)
-
-# Strategy callable: (failed_response, feedback_message) -> extra prompt text
-FeedbackStrategy = Callable[[Any, str], str]
 
 
 class SchemaValidator:

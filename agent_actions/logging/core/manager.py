@@ -88,11 +88,6 @@ class EventManager:
         """Mark the manager as initialized after handlers are registered."""
         self._initialized = True
 
-    @property
-    def is_initialized(self) -> bool:
-        """Check if the manager has been initialized with handlers."""
-        return self._initialized
-
     def register(self, handler: EventHandler) -> None:
         """Register an event handler."""
         with self._fire_lock:

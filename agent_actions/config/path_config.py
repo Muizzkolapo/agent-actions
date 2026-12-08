@@ -324,20 +324,6 @@ def get_required_by_default(project_root: Path) -> bool:
     return bool(config.get("required_by_default", False))
 
 
-def get_seed_data_paths(project_root: Path) -> list[Path]:
-    """The shared seed folders ``seed_data_paths`` lists, each one inside the project and present.
-
-    A folder that is missing, absolute, or outside the project root once symlinks
-    are followed is a configuration error, never skipped.
-    """
-    folders: list[Path] = []
-    for entry, resolved in _listed_seed_entries(project_root):
-        if not resolved.is_dir():
-            raise _missing_listed_folder(entry, project_root)
-        folders.append(resolved)
-    return folders
-
-
 def _listed_seed_entries(project_root: Path) -> Iterator[tuple[str, Path]]:
     """Each ``seed_data_paths`` entry and its resolved folder, present or not."""
     try:

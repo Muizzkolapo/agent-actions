@@ -1,6 +1,5 @@
 """Common interfaces for processors."""
 
-import asyncio
 from abc import abstractmethod
 from typing import Generic, TypeVar
 
@@ -20,10 +19,6 @@ class IDataLoader(ILoader, Generic[T]):
     def load_data(self, file_path: str) -> T:
         """Load data from the given file path."""
 
-    async def load_data_async(self, file_path: str) -> T:
-        """Async version of load_data."""
-        return await asyncio.to_thread(self.load_data, file_path)
-
 
 class ISourceDataLoader(ILoader):
     """Interface for source data loading operations."""
@@ -31,7 +26,3 @@ class ISourceDataLoader(ILoader):
     @abstractmethod
     def load_source_data(self, source_relative_path: str) -> list[dict]:
         """Load source data from the storage backend."""
-
-    async def load_source_data_async(self, source_relative_path: str) -> list[dict]:
-        """Async version of load_source_data."""
-        return await asyncio.to_thread(self.load_source_data, source_relative_path)

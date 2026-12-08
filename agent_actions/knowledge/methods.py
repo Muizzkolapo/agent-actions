@@ -193,7 +193,6 @@ METHODS: dict[str, Method] = {
     "key": Method("key", "key", key_query, _key_search),
 }
 INDEX_FOR_METHOD = {name: method.index for name, method in METHODS.items()}
-COMBINABLE = tuple(name for name in METHODS if name != "key")
 
 
 @functools.cache

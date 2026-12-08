@@ -1,9 +1,7 @@
 """Centralized path management for all agent-actions path operations."""
 
 import logging
-import os
 import shutil
-import stat
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -66,14 +64,6 @@ class PathManager:
         PathType.RENDERED_WORKFLOWS: "artefact/rendered_workflows",
         PathType.BATCH: "batch",
         PathType.SEED_DATA: "seed_data",
-    }
-
-    # Validation rules for different path types
-    VALIDATION_RULES = {
-        PathType.PROJECT_ROOT: {"must_exist": True, "must_be_readable": True},
-        PathType.AGENT_CONFIG: {"must_exist": True, "must_be_readable": True},
-        PathType.TARGET: {"must_be_writable": True},
-        PathType.SCHEMA: {"must_exist": True, "must_be_readable": True},
     }
 
     def __init__(self, config: PathConfig | None = None, project_root: Path | None = None):
@@ -186,58 +176,6 @@ class PathManager:
             logger.debug("Ensured directory exists: %s", directory)
 
         return path
-
-    def _check_permissions(
-        self, path: Path, requirements: dict[str, bool], errors: list[str]
-    ) -> None:
-        """Check path permissions and append errors if checks fail."""
-        mode = path.stat().st_mode
-
-        permission_checks = [
-            ("must_be_readable", os.R_OK, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH, "readable"),
-            ("must_be_writable", os.W_OK, stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH, "writable"),
-            (
-                "must_be_executable",
-                os.X_OK,
-                stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
-                "executable",
-            ),
-        ]
-
-        for req_key, access_mode, stat_mode, perm_name in permission_checks:
-            if requirements.get(req_key, False):
-                has_permission = os.access(path, access_mode) and bool(mode & stat_mode)
-                if not has_permission:
-                    errors.append(f"Path is not {perm_name}: {path}")
-
-    def validate_path(self, path: Path, requirements: dict[str, bool] | None = None) -> bool:
-        """Validate a path against requirements.
-
-        Raises:
-            PathManagerValidationError: If validation fails and validate_permissions is True.
-        """
-        path = Path(path).resolve()
-        requirements = requirements or {}
-        errors = []
-
-        if requirements.get("must_exist", False) and not path.exists():
-            errors.append(f"Path does not exist: {path}")
-
-        if path.exists():
-            if requirements.get("must_be_file", False) and not path.is_file():
-                errors.append(f"Path is not a file: {path}")
-            if requirements.get("must_be_directory", False) and not path.is_dir():
-                errors.append(f"Path is not a directory: {path}")
-
-            self._check_permissions(path, requirements, errors)
-
-        if errors:
-            if self.config.validate_permissions:
-                raise PathManagerValidationError("; ".join(errors))
-            logger.warning("Path validation warnings: %s", "; ".join(errors))
-            return False
-
-        return True
 
     def normalize_path(self, path: str | Path) -> Path:
         """Normalize a path to a resolved Path object."""

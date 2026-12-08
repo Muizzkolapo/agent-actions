@@ -9,9 +9,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from pydantic import ValidationError
 
-from agent_actions.config.environment import EnvironmentConfig
 from agent_actions.config.path_config import (
-    find_project_root_dir,
     load_project_config,
     resolve_project_root,
 )
@@ -200,7 +198,6 @@ class ConfigManager:
         self.execution_order: list[str] = []
         self.tool_path: list[str] | None = None
         self.template_dir = str(resolve_project_root(project_root) / "templates")
-        self.environment_config: EnvironmentConfig | None = None
 
     def _load_single_config(
         self, config_path: str, config_type: str, rendered: str | None = None
@@ -482,27 +479,6 @@ class ConfigManager:
                 ]
                 dependency_graph[agent_type] = dependencies
         self.execution_order = topological_sort(dependency_graph)
-
-    def load_environment_config(self) -> EnvironmentConfig:
-        """Load and validate environment configuration."""
-        try:
-            env_file = self._resolve_dotenv()
-            self.environment_config = EnvironmentConfig(_env_file=env_file)  # type: ignore[call-arg]
-            return self.environment_config
-        except ValidationError as e:
-            raise ConfigurationError(
-                "Invalid environment configuration",
-                context={"operation": "load_environment_config"},
-                cause=e,
-            ) from e
-
-    def _resolve_dotenv(self) -> Path | None:
-        """Return the absolute path to ``.env`` at the project root, or ``None``."""
-        root = self.project_root or find_project_root_dir()
-        if root is None:
-            return None
-        env_path = Path(root) / ".env"
-        return env_path if env_path.is_file() else None
 
     def get_all_agent_configs_as_dicts(self) -> dict[str, dict[str, Any]]:
         """Get all agent configurations as dictionaries for backward compatibility."""
