@@ -1,10 +1,15 @@
 """Authentication error formatter."""
 
+import re
 from typing import Any
+
+from agent_actions.errors import RunInProgressError
 
 from ..docs_links import PROVIDER_CONFIGURATION
 from ..user_error import UserError
 from .base import ErrorFormatter
+
+_STATUS_CODE = re.compile(r"(?<!\d)(?:401|403)(?!\d)")
 
 
 class AuthenticationErrorFormatter(ErrorFormatter):
@@ -21,6 +26,10 @@ class AuthenticationErrorFormatter(ErrorFormatter):
         if self._is_preflight_refusal(exc, root):
             return False
 
+        # A held run lock names the holder's pid, and a pid can hold "401" or "403".
+        if isinstance(exc, RunInProgressError) or isinstance(root, RunInProgressError):
+            return False
+
         message_lower = message.lower()
         auth_patterns = [
             "api key",
@@ -28,10 +37,11 @@ class AuthenticationErrorFormatter(ErrorFormatter):
             "unauthorized",
             "invalid key",
             "permission denied",
-            "401",
-            "403",
         ]
-        return any(pattern in message_lower for pattern in auth_patterns)
+        if any(pattern in message_lower for pattern in auth_patterns):
+            return True
+        # A status code on its own, not the digits of a longer number such as a pid.
+        return _STATUS_CODE.search(message) is not None
 
     def format(
         self, exc: Exception, root: Exception, message: str, context: dict[str, Any]
