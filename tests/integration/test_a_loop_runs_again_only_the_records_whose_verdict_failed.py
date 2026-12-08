@@ -1,7 +1,7 @@
 """A loop whose `until:` reads an `expect` verdict runs again only the records that failed.
 
 The branch is one action, `write`, with an `expect:` block and `repair: none`. A sandbox
-scenario breaks its rule on some records of iteration 1 only. Iteration 2 runs those
+scenario breaks its rule on three named records, in iteration 1 only. Iteration 2 runs those
 records and no other, and the loop name holds one passing answer for every record.
 """
 
@@ -95,9 +95,22 @@ SCHEMAS = {
     "code_output": "name: code_output\nfields:\n  - id: code\n    type: string\n",
 }
 
-# Seeded per record, and for iteration 1 only: every record passes in iteration 2.
+BROKEN = ("p2", "p5", "p7")
+# The rule breaks in iteration 1 for the named records and for no other, whatever the
+# seed is. A match reads the input of the action: `page` reads `source.text`, and the
+# scenario pins its `topic`, which `write` reads.
 SCENARIO = (
-    "actions:\n  round_iter1__write:\n    break_rules: {rules: [matches_regex], rate: 0.5}\n"
+    "records:\n"
+    + "".join(
+        f"  - match: {{source.text: {row['text']}}}\n"
+        f"    actions: {{page: {{pin: {{topic: topic {row['page_id']}}}}}}}\n"
+        for row in ROWS
+    )
+    + "".join(
+        f"  - match: {{page.topic: topic {page}}}\n"
+        "    actions: {round_iter1__write: {break_rules: {rules: [matches_regex], rate: 1.0}}}\n"
+        for page in BROKEN
+    )
 )
 
 
@@ -146,7 +159,7 @@ def _failed_in_iteration_1(root: Path) -> set[str]:
     first = _answers(root, "round_iter1__write")
     assert set(first) == {row["page_id"] for row in ROWS}
     failed = {page for page, answer in first.items() if not answer["expect"]["overall_pass"]}
-    assert failed and len(failed) < len(ROWS), "the scenario must break some records, not all"
+    assert failed == set(BROKEN), "the scenario breaks the named records only"
     return failed
 
 
