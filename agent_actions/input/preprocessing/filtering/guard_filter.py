@@ -45,19 +45,6 @@ class FilterResult:
 
 
 @dataclass
-class FilterMetrics:
-    """Metrics for filter operations."""
-
-    total_evaluations: int = 0
-    successful_evaluations: int = 0
-    failed_evaluations: int = 0
-    cache_hits: int = 0
-    cache_misses: int = 0
-    average_execution_time: float = 0.0
-    total_execution_time: float = 0.0
-
-
-@dataclass
 class FilterItemRequest:
     """Request parameters for filtering a single item."""
 
@@ -74,15 +61,10 @@ class GuardFilter:
         self,
         cache_size: int = 1000,
         default_timeout: float = DEFAULT_GUARD_TIMEOUT,
-        enable_metrics: bool = True,
     ):
         self.parser = WhereClauseParser()
         self.cache_size = cache_size
         self.default_timeout = default_timeout
-        self.enable_metrics = enable_metrics
-
-        if enable_metrics:
-            self.metrics = FilterMetrics()
 
         self.executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard_filter")
         self._semantic_error_cache: dict[str, str] = {}
@@ -122,17 +104,11 @@ class GuardFilter:
             matched = future.result(timeout=timeout)
             execution_time = time.time() - start_time
 
-            if self.enable_metrics:
-                self._update_metrics(True, execution_time, False)
-
             return FilterResult(success=True, matched=matched, execution_time=execution_time)
 
         except FutureTimeoutError:
             execution_time = time.time() - start_time
             error_msg = f"Guard condition evaluation took more than {timeout}s"
-
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
 
             return FilterResult(
                 success=False,
@@ -153,8 +129,6 @@ class GuardFilter:
                     fire_event(
                         GuardEvaluationErrorEvent(guard_clause=request.condition, error=error_msg)
                     )
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
             return FilterResult(
                 success=False,
                 error=error_msg,
@@ -176,9 +150,6 @@ class GuardFilter:
                     error=str(e),
                 )
             )
-
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
 
             return FilterResult(
                 success=False,
@@ -213,28 +184,6 @@ class GuardFilter:
                 "ParseResult indicates success but ast is None; expected a WhereClauseAST node"
             )
         return parse_result.ast.evaluate(data, functions)
-
-    def _update_metrics(self, success: bool, execution_time: float, cache_hit: bool):
-        """Update performance metrics."""
-        if not self.enable_metrics:
-            return
-
-        self.metrics.total_evaluations += 1
-        self.metrics.total_execution_time += execution_time
-
-        if success:
-            self.metrics.successful_evaluations += 1
-        else:
-            self.metrics.failed_evaluations += 1
-
-        if cache_hit:
-            self.metrics.cache_hits += 1
-        else:
-            self.metrics.cache_misses += 1
-
-        self.metrics.average_execution_time = (
-            self.metrics.total_execution_time / self.metrics.total_evaluations
-        )
 
     def get_cache_info(self) -> dict[str, Any]:
         """Get cache statistics."""

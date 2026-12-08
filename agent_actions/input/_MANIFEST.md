@@ -32,7 +32,7 @@ and chunking/lineage support).
 | `GuardFilter.filter_item()` | `agent_config/{workflow}.yml` | Reads | `guard.where` |
 | `GuardEvaluator.evaluate()` | `agent_config/{workflow}.yml` | Reads | `guard` |
 
-**Internal only**: `ReferenceParser`, `FieldReferenceResolver`, `ReferenceValidator`, `SchemaFieldValidator`, `EvaluationContextProvider`, `Tokenizer` -- no direct project surface.
+**Internal only**: `ReferenceParser`, `FieldReferenceResolver`, `ReferenceValidator`, `SchemaFieldValidator`, `Tokenizer` -- no direct project surface.
 
 ## Dependencies
 

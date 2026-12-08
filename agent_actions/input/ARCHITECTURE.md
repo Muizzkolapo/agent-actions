@@ -448,7 +448,6 @@ The resolver (`resolver.py`) and validator (`validator.py`) use parsed reference
 | `preprocessing/field_resolution/resolver.py` | Resolves references to concrete field values |
 | `preprocessing/field_resolution/validator.py` | Validates references against workflow graph |
 | `preprocessing/field_resolution/schema_field_validator.py` | Schema-level field validation |
-| `preprocessing/field_resolution/context_provider.py` | Evaluation context assembly |
 | `preprocessing/field_resolution/exceptions.py` | InvalidReferenceError and related |
 
 ### Preprocessing -- transformation

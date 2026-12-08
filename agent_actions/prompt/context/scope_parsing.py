@@ -31,7 +31,6 @@ def parse_field_reference(field_ref: str) -> tuple[str, str]:
     Raises ValueError on malformed input (preserving existing contract).
     """
     # Lazy import: avoids circular dependency
-    # (scope_parsing -> field_resolution -> context_provider -> scope_builder -> scope_parsing)
     from agent_actions.input.preprocessing.field_resolution.exceptions import (
         InvalidReferenceError,
     )
