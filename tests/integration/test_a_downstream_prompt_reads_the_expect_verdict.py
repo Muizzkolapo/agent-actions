@@ -5,7 +5,7 @@ keeps its output and a failed verdict. `fix` runs only for those records
 (`write.expect.overall_pass == false`, `on_false: skip`), and its prompt gets the failed
 rule ids and each outcome's detail from `write.expect`. A record that passed skips `fix`
 and still reaches the action below it. The run is a sandbox run: a scenario breaks the
-rule on some records, with the real check.
+rule on three named records, with the real check.
 """
 
 from __future__ import annotations
@@ -82,8 +82,14 @@ Publish the code {{ write.code }}.
 
 SCHEMA = "name: code_output\nfields:\n  - id: code\n    type: string\n"
 
-# Seeded per record, so the same records break on every run.
-SCENARIO = "actions:\n  write:\n    break_rules: {rules: [matches_regex], rate: 0.5}\n"
+BROKEN = ("p2", "p5", "p7")
+# The rule breaks for the named records and for no other, whatever the seed is. A
+# match reads the input of the action, and `write` observes `source.text` only.
+SCENARIO = "records:\n" + "".join(
+    f"  - match: {{source.text: text {page[1:]}}}\n"
+    "    actions: {write: {break_rules: {rules: [matches_regex], rate: 1.0}}}\n"
+    for page in BROKEN
+)
 
 
 @pytest.fixture(scope="module")
@@ -126,7 +132,7 @@ def _failed_pages(root: Path) -> dict[str, dict]:
         for page, content in written.items()
         if not content["write"]["expect"]["overall_pass"]
     }
-    assert failed and len(failed) < len(ROWS), "the scenario must break some records, not all"
+    assert set(failed) == set(BROKEN), "the scenario breaks the named records only"
     return failed
 
 
@@ -141,12 +147,15 @@ def test_the_fix_runs_only_for_the_records_whose_verdict_failed(project):
 def test_the_fix_prompt_holds_the_failed_rule_and_its_detail(project):
     failed = _failed_pages(project)
 
-    prompts = _agac(project, "traces", "-A", "fix").split("=== fix record ")[1:]
+    traces = _agac(project, "traces", "-A", "fix").split("=== fix record ")[1:]
+    prompts = [trace.split("--- PROMPT ---")[1].split("--- CONTEXT ---")[0] for trace in traces]
 
     assert len(prompts) == len(failed)
-    for write in failed.values():
+    for page, write in failed.items():
         (outcome,) = write["expect"]["outcomes"]
-        prompt = next(text for text in prompts if f"Fix the code {write['code']}." in text)
+        asked = f"Fix the code {write['code']}."
+        prompt = next((text for text in prompts if asked in text), None)
+        assert prompt is not None, f"no fix prompt of {page} holds {asked!r}: {prompts}"
         assert "FAILED RULES: code_shape\n" in prompt
         assert f"OUTCOME code_shape passed=False detail={outcome['detail']}\n" in prompt
 
