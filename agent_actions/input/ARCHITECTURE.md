@@ -42,7 +42,7 @@ User data files (agent_io/staging/)
            |
            v
 +---------------------+
-| Format loaders      |     JsonLoader, TabularLoader, XmlLoader
+| Format loaders      |     JsonLoader, TabularLoader
 | (loaders/*.py)      |     convert raw content to list[dict]
 +----------+----------+
            |
@@ -410,7 +410,6 @@ The resolver (`resolver.py`) and validator (`validator.py`) use parsed reference
 | `loaders/file_reader.py` | Format dispatcher -- reads any supported file type |
 | `loaders/json.py` | JSON list/dict normalization |
 | `loaders/tabular.py` | CSV/XLSX to list[dict] conversion |
-| `loaders/xml.py` | XML to dict conversion |
 | `loaders/text.py` | Text file handling |
 | `loaders/source_data.py` | StorageBackend wrapper for source reads/writes |
 | `loaders/data_source.py` | Start-node data source resolution (staging/local/API) |
@@ -463,7 +462,7 @@ The resolver (`resolver.py`) and validator (`validator.py`) use parsed reference
 ### Format-specific quirks
 
 - **CSV**: `FileReader` returns `list[list[str]]` (raw rows), not `list[dict]`. The `TabularLoader` handles dict conversion using the first row as headers. The initial pipeline passes `content=None` and `file_path` to `TabularLoader` so it reads the file itself.
-- **XML**: `FileReader` returns a `(tree, root)` tuple, not a string. Like CSV, the `XmlLoader` reads the file directly when invoked from the initial pipeline.
+- **XML**: `FileReader` returns a `(tree, root)` tuple, not a string. XML is refused as first-stage input.
 - **XLSX**: `FileReader` returns `list[dict]` via pandas, which means XLSX is the only tabular format where `FileReader` does the full conversion. CSV and XML do not.
 
 ### source_guid assignment timing

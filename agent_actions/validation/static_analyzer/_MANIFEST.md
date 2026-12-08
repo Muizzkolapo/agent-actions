@@ -6,24 +6,6 @@
 |------|------|-------------|---------|
 | `cache_checks.py` | Module | Prompt-caching checks: record data in a cached prompt and `{% cache_point %}` tags. | - |
 | `PromptCacheChecksMixin` | Class | `WorkflowStaticAnalyzer` mixin: `_check_prompt_caching_on_record_data`, `_check_cache_points`. | - |
-| `conflict_detector.py` | Module | Conflict detector for workflow field name collisions. | - |
-| `ConflictSeverity` | Class | Severity level of a conflict. | - |
-| `ConflictType` | Class | Type of conflict detected. | - |
-| `FieldProducer` | Class | Information about an action that produces a field. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `AffectedReference` | Class | A reference affected by a conflict. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `Conflict` | Class | Base class for all conflict types. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `ConflictAnalysisResult` | Class | Result of conflict analysis. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `has_conflicts` | Method | Check if any conflicts were detected. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `error_count` | Method | Count of error-level conflicts. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `warning_count` | Method | Count of warning-level conflicts. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `filter_by_action` | Method | Filter conflicts to those affecting a specific action. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `ConflictDetector` | Class | Detects field name conflicts in workflows. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `detect_all` | Method | Detect all conflicts in the workflow. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_shadowed_fields` | Method | Get mapping of shadowed fields to their producers. | - |
 | `data_flow_graph.py` | Module | Data flow graph for workflow static analysis. | - |
 | `ActionKind` | Class | Type of agent node (LLM, TOOL, HITL, SOURCE, SEED). | - |
 | `OutputSchema` | Class | Represents the output schema of an agent. Forwarding and drop directives are held as `(namespace, field)` refs (`observe_refs`, `passthrough_refs`, `dropped_refs`) because the runtime pops `prompt_context[ns][field]` — a bare-name set cannot tell `a.score` from `b.score` and cancels every field of that name. `observe_fields` / `passthrough_fields` / `dropped_fields` are bare-name views over them. | - |
@@ -62,27 +44,6 @@
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `merge` | Method | Merge another result into this one. | - |
 | &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert result to dictionary for JSON serialization. | - |
 | `read_through_reserved_name` | Function | The problem and fix text for a read through `action`, `prompt` or `schema`, shared by the type checker and the guard check: `action.<name>.<field>` drops the prefix, `action.<field>` (the docs' old placeholder) names `<action name>` in its place. | - |
-| `field_flow_analyzer.py` | Module | Field flow analyzer for workflow data lineage tracking. | - |
-| `FieldConsumer` | Class | A consumer of a field. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `FieldLineage` | Class | Represents a field's journey through the workflow. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `OutputFieldInfo` | Class | Information about an action's output fields. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `FieldReference` | Class | A field reference from an upstream agent. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `InputSchemaInfo` | Class | Information about an action's input schema (for tools). | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `ActionFlowInfo` | Class | Field flow information for a single action. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `WorkflowFlow` | Class | Complete field flow for a workflow. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert to dictionary for JSON serialization. | - |
-| `FieldFlowAnalyzer` | Class | Analyzes field lineage and flow through a workflow. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_full_flow` | Method | Get complete field flow for the entire workflow. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_field_lineage` | Method | Trace a single field from production to all consumption points. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `get_action_flow_info` | Method | Get field flow info for a single action. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `to_dict` | Method | Convert full analysis to dictionary for JSON serialization. | - |
-| &nbsp;&nbsp;&nbsp;&nbsp;└─ `filter_to_field` | Method | Filter analysis to a specific field. | - |
 | `file_mode_checks.py` | Module | FILE-granularity checks: first-stage FILE actions and flat observed-key collisions. | - |
 | `FileModeChecksMixin` | Class | `WorkflowStaticAnalyzer` mixin: `_check_first_stage_file_granularity`, `_check_file_tool_observe_collision` and their helpers `_is_file_mode_bus_action`, `_observed_namespace_fields`. | - |
 | `graph_reporting.py` | Module | Read-only views of the analyzer's data flow graph: schemas, summaries, execution order. | - |

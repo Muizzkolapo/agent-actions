@@ -239,36 +239,6 @@ class TestGeminiNonJsonResponseTextGuard:
 
 
 # ---------------------------------------------------------------------------
-# E-6  ·  retry.py — ImportError raised as ConfigurationError
-# ---------------------------------------------------------------------------
-
-
-class TestImportValidationModuleRaisesOnImportError:
-    """ImportError from load_module_from_path surfaces as ConfigurationError."""
-
-    def test_import_error_raises_configuration_error(self):
-        from agent_actions.llm.batch.services.retry_polling import import_validation_module
-
-        with patch(
-            "agent_actions.llm.batch.services.retry_polling.load_module_from_path",
-            side_effect=ImportError("No module named 'my_validator'"),
-        ):
-            with pytest.raises(ConfigurationError, match="my_validator"):
-                import_validation_module("my_validator", "/some/path")
-
-    def test_other_exception_logs_warning_not_raises(self):
-        """Non-ImportError exceptions are still suppressed to a warning."""
-        from agent_actions.llm.batch.services.retry_polling import import_validation_module
-
-        with patch(
-            "agent_actions.llm.batch.services.retry_polling.load_module_from_path",
-            side_effect=RuntimeError("disk error"),
-        ):
-            # Should not raise — other exceptions are downgraded to warning
-            import_validation_module("my_validator", None)
-
-
-# ---------------------------------------------------------------------------
 # E-8  ·  retry_serialization — RepromptMetadata round-trip
 # ---------------------------------------------------------------------------
 
