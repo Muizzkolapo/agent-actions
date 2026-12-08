@@ -713,7 +713,7 @@ Write this question again: {{ write_question.question }}
 - Observe the full key, `write_question.expect`. A prompt cannot read a field that `observe` names by a nested path, such as `write_question.expect.outcomes`.
 - The next action reads `fix_question.question` when the fix ran, and `write_question.question` when it did not: `{% if fix_question.question %}...{% else %}...{% endif %}`.
 
-**A loop.** Iteration 1 runs the branch on every record. Each later iteration runs only the records for which `until` did not hold, as the loop above shows. The writer reads the check of the previous iteration through `feedback:`.
+**A loop.** Iteration 1 runs the branch on every record. Each later iteration runs only the records for which `until` did not hold, as the loop above shows. The writer reads the check of the previous iteration through `feedback:`. When the rules of the writer decide, `until` reads its verdict (`until: write.expect.overall_pass == true`), and the branch needs no check action. See [A loop on an `expect` verdict](../reference/configuration/loops.md#loop-on-verdict).
 
 For refinement in two or more stages, with strategies that run in parallel, use versioned actions:
 

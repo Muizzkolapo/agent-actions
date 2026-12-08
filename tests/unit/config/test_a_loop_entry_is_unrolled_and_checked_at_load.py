@@ -332,6 +332,50 @@ def test_until_reading_a_field_the_schema_does_not_have_is_refused(tmp_path):
         finish_loops(data, WF, tmp_path)
 
 
+CHECKED = {
+    "expect": {"repair": "none", "expectations": [{"type": "not_null", "field": "question"}]}
+}
+ON_THE_VERDICT = "write.expect.overall_pass == true"
+
+
+def test_until_reading_the_verdict_of_a_checked_action_is_accepted(tmp_path):
+    data = _compiled(_expanded(_workflow(_loop(until=ON_THE_VERDICT)), _branch(write=CHECKED)))
+
+    finish_loops(data, WF, tmp_path)
+
+    guard = _by_name(data)["round_iter2__write"]["guard"]
+    assert guard["condition"] == "NOT (round_iter1__write.expect.overall_pass == true)"
+
+
+def test_until_reading_the_verdict_of_an_action_with_no_expect_block_is_refused(tmp_path):
+    data = _compiled(_expanded(_workflow(_loop(until=ON_THE_VERDICT))))
+
+    with pytest.raises(ConfigurationError) as caught:
+        finish_loops(data, WF, tmp_path)
+
+    message = str(caught.value)
+    assert "reads the verdict of 'write', but 'write' has no expect: block" in message
+    assert "Add an expect: block to 'write', or read a field of its schema." in message
+
+
+def test_until_reading_the_verdict_a_workflow_default_gives_is_accepted(tmp_path):
+    workflow = {**_workflow(_loop(until=ON_THE_VERDICT)), "defaults": CHECKED}
+
+    finish_loops(_compiled(_expanded(workflow)), WF, tmp_path)
+
+
+def test_until_reading_a_key_no_verdict_holds_is_refused(tmp_path):
+    loop = _loop(until="write.expect.passed == true")
+    data = _compiled(_expanded(_workflow(loop), _branch(write=CHECKED)))
+
+    with pytest.raises(ConfigurationError) as caught:
+        finish_loops(data, WF, tmp_path)
+
+    message = str(caught.value)
+    assert "reads 'write.expect.passed'" in message
+    assert "A verdict holds overall_pass, failed, skipped, outcomes" in message
+
+
 def test_an_action_outside_the_loop_reading_an_iteration_is_refused(tmp_path):
     reader = {
         "name": "publish",

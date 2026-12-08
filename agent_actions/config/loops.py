@@ -22,11 +22,13 @@ from agent_actions.errors import ConfigurationError
 from agent_actions.input.context.normalizer import DIRECTIVE_REGISTRY
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY, PICK, builtin_tool
 from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
+from agent_actions.utils.constants import VERDICT_KEY
 
 LOOP_KEYS = ("loop", "include", "max_iterations", "inputs", "feedback", "until", "result")
 LOOP_ORIGIN_KEY = "_loop"
 MAX_ITERATIONS = 10
 ITERATION_SEPARATOR = "_iter"
+_VERDICT_KEYS = ("overall_pass", "failed", "skipped", "outcomes")
 PICK_IMPL = "agac.pick"
 # What a feedback input is bound to in iteration 1: a Jinja none in the alias header.
 NO_FEEDBACK = "none"
@@ -425,6 +427,11 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
         first = instance_name(pick["name"], 1)
         for path in clause_paths(settings["until"]):
             local, field = path.split(".", 1)
+            if field.split(".", 1)[0] == VERDICT_KEY:
+                _check_verdict_read(
+                    path, f"{first}__{local}", settings["until"], where, data, project_root
+                )
+                continue
             schema = by_name.get(f"{first}__{local}", {}).get("schema")
             declared = _declared_fields(schema)
             if declared is not None and field.split(".", 1)[0] not in declared:
@@ -440,6 +447,36 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
             pick["schema"] = {**_without_rules(schema), "name": f"{pick['name']}_result"}
     _refuse_file_granularity(data, members, workflow_file, project_root)
     _refuse_outside_reads(by_name, members, workflow_file)
+
+
+def _check_verdict_read(
+    path: str,
+    action: str,
+    until: str,
+    where: str,
+    data: dict[str, Any],
+    project_root: Path | None,
+) -> None:
+    """Refuse an ``until`` that reads a verdict key no verdict has, or of an unchecked action."""
+    from agent_actions.config.includes import actions_with_expect
+
+    local, _, key = path.partition(f".{VERDICT_KEY}")
+    key = key.lstrip(".").split(".", 1)[0]
+    if key not in _VERDICT_KEYS:
+        raise ConfigurationError(
+            f"{where}: 'until: {until}' reads '{path}'. A verdict holds "
+            f"{', '.join(_VERDICT_KEYS)}: read one of them, as "
+            f"'{local}.{VERDICT_KEY}.overall_pass == true'.",
+            context={"until": until, "field": path},
+        )
+    checked = actions_with_expect(data, project_root)
+    if checked is not None and action not in checked:
+        raise ConfigurationError(
+            f"{where}: 'until: {until}' reads the verdict of '{local}', but '{local}' has no "
+            f"expect: block, so it writes none. Add an expect: block to '{local}', or read a "
+            "field of its schema.",
+            context={"until": until, "field": path},
+        )
 
 
 def _without_rules(schema: dict[str, Any]) -> dict[str, Any]:

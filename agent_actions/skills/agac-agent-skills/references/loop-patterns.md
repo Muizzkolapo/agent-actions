@@ -102,7 +102,7 @@ The fix prompt reads the reasons from `write_answer.expect.outcomes`:
 {% endfor %}
 ```
 
-Observe the full key `write_answer.expect`. A prompt cannot read a field that `observe` names by a nested path (`write_answer.expect.outcomes`): pre-flight accepts it, and each record then fails at run time. Downstream, pick `fix_answer.answer` when it is non-null, as in the Verify → Rewrite loop. For more than one fix round, use a `- loop:` entry.
+Observe the full key `write_answer.expect`. A prompt cannot read a field that `observe` names by a nested path (`write_answer.expect.outcomes`): pre-flight accepts it, and each record then fails at run time. Downstream, pick `fix_answer.answer` when it is non-null, as in the Verify → Rewrite loop. For more than one fix round, use a `- loop:` entry whose `until:` reads the verdict (`until: write_answer.expect.overall_pass == true`): the branch is the one action, and each iteration runs only the records that failed.
 
 ## Aggregate threshold patterns
 
