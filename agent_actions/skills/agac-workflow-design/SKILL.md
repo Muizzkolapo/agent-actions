@@ -115,7 +115,7 @@ Put a check where the fault starts. Use the cheapest check that can decide.
 | A later check finds faults that a rewrite can fix | Verify, then rewrite: a loop, or a guarded rewrite | `agac-agent-skills`: `references/loop-patterns.md` |
 | Outputs must be checked without the reference | Blind verification | `agac-blind-verification` |
 | A person must approve before the output goes on | HITL as a gate | `agac-agent-skills`: `references/workflow-patterns.md` |
-| Answers must come from documents | Retrieval with citations | `agac-agent-skills`: `references/knowledge-retrieval.md` |
+| Answers must come from documents | Retrieval with citations: index, query, rerank, cite and measure | [references/retrieval-patterns.md](references/retrieval-patterns.md) |
 | One workflow serves many domains (products, customers, regions), each with its own facts and terms | Keep the prompts and tools neutral. Put the facts of each domain in its own seed file, and let `select_by: source.<field>` choose the file for each record. A record of a new domain needs a new seed file, not a new workflow | docs: `reference/context/seed-data` |
 
 Most workflows combine three or four of these. The worked example in [references/worked-example.md](references/worked-example.md) combines distil, a router and a join, rules with repair, a check across records, and a sink.
@@ -181,6 +181,7 @@ A workflow is never done: prompts, models and rules change. Make each change mea
 | File | Read it when |
 |---|---|
 | `references/building-blocks.md` | You need every building block in one place: what it does, when to use it, when not, and where its syntax is |
+| `references/retrieval-patterns.md` | A step needs facts from documents or from other records: what to index, how to write the query, what to do with the matches, and how to measure the search |
 | `references/worked-example.md` | You want to see the method applied: a task statement, the decisions of each step, the graph, the workflow, its prompts, schemas and tool, and its sandbox run |
 
 ## Docs

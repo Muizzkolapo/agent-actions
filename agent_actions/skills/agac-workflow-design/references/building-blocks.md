@@ -24,7 +24,7 @@ Every building block of an agent-actions workflow, in one place: what it does, w
 | `passthrough` | Carries a field on the bus without sending it to the model | A later step needs a field this action does not | — | docs: `reference/context/context-scope` |
 | `drop` | Hides a field from this action's model | A wildcard observe would send a field the action must not see | — | docs: `reference/context/context-scope` |
 | Seed data | Reference data for every record, from `seed_data/`: declared under `context_scope.seed`, read as `{{ seed.key }}` | A policy, a list of values, a style guide that is the same for every record | It is large and only a part fits each record: retrieve it | docs: `reference/context/seed-data` |
-| Retrieval | `context_scope.retrieve`: searches a knowledge base, or the records of an earlier action, for each record | The answer must come from a large reference, or from similar records | The reference is small: seed data is simpler | docs: `guides/knowledge` |
+| Retrieval | `context_scope.retrieve`: searches a knowledge base, or the records of an earlier action, for each record | The answer must come from a large reference, or from similar records | The reference is small: seed data is simpler | docs: `guides/knowledge`; patterns: [retrieval-patterns.md](retrieval-patterns.md) |
 | Prompt store | Prompts in `prompt_store/<workflow>.md`, named `$workflow.Prompt` | Always, for prompts longer than a line | — | docs: `reference/prompts/prompt-store` |
 | Templates | Jinja macros that render parts of the workflow file | Many actions share a long block of configuration | A branch fits better: it shares actions, not lines | docs: `reference/configuration/templates` |
 
