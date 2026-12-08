@@ -1,7 +1,7 @@
 ---
 title: agac-operations
 description: The skill that teaches an AI assistant to run large agent-actions workflows safely, recover them without paying twice, and check their output counts
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 # agac-operations

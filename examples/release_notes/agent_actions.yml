@@ -1,0 +1,6 @@
+project_name: release_notes
+default_agent_config:
+  model_name: gpt-6-luna
+  api_key: OPENAI_API_KEY
+schema_path: schema
+tool_path: ["tools"]

@@ -166,3 +166,4 @@ An `llm_judge` expectation (see the `agac-expectations` skill) sees the field it
 - `agac-expectations`: an `llm_judge` rule, when the judge needs no hidden reference
 - `agac-agent-skills`: the workflow, the tool actions and the sandbox run that renders the verifier prompts
 - `agac-operations`: run the verification at scale, and check its output counts
+- `agac-workflow-design`: where verifiers fit among the other checks of a design

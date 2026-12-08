@@ -1,7 +1,7 @@
 ---
 title: agac-blind-verification
 description: The skill that teaches an AI assistant to check model outputs with independent verifiers that never see the reference
-sidebar_position: 5
+sidebar_position: 6
 ---
 
 # agac-blind-verification

@@ -1,7 +1,7 @@
 ---
 title: agac-expectations
 description: The skill that teaches an AI assistant to declare output-quality rules with expect blocks, and to calibrate them before they may block records
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 # agac-expectations

@@ -198,3 +198,4 @@ The test: can a careful reader decide the rule from this one record and the rule
 - `agac-agent-skills`: build the workflow that the rules check, and run it in the sandbox
 - `agac-blind-verification`: when the judge must not see a reference, or the view needs display ids
 - `agac-operations`: run the workflow at scale; its health check counts the records that failed their checks
+- `agac-workflow-design`: where each check belongs in the design, and which kind of check to use

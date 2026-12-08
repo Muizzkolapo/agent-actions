@@ -1,7 +1,7 @@
 ---
 title: agac-agent-skills
 description: The skill that teaches an AI assistant to build, run, inspect and debug agent-actions workflows, and to test them offline
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 # agac-agent-skills

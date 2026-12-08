@@ -1,0 +1,82 @@
+name: release_notes
+description: "Turn merged pull requests into release notes"
+
+defaults:
+  json_mode: true
+  model_vendor: openai
+  model_name: gpt-6-luna
+  api_key: OPENAI_API_KEY
+  data_source:
+    type: local
+    folder: ./staging
+    file_type: [json]
+
+actions:
+  - name: summarize_change
+    intent: "Distil one pull request into its type, its user impact and a short summary"
+    prompt: $release_notes.Summarize_Change
+    schema: change_summary
+    context_scope:
+      observe: [source.title, source.description]
+    expect:
+      repair: auto
+      max_iterations: 2
+      expectations:
+        - id: type_is_known
+          type: accepted_values
+          field: change_type
+          params: { values: [feature, fix, internal] }
+          hint: "change_type must be feature, fix or internal."
+
+  - route: by_type
+    on: summarize_change.change_type
+    cases:
+      feature: [write_feature_note]
+      fix: [write_fix_note]
+    default: filter                      # internal changes get no note
+
+  - name: write_feature_note
+    intent: "Write the release note of a new feature"
+    prompt: $release_notes.Write_Feature_Note
+    schema: note
+    context_scope:
+      observe: [summarize_change.summary, summarize_change.user_impact]
+    expect:
+      repair: auto
+      expectations:
+        - { id: body_length, type: word_count_between, field: body, params: { min: 15, max: 80 } }
+
+  - name: write_fix_note
+    intent: "Write the release note of a bug fix"
+    prompt: $release_notes.Write_Fix_Note
+    schema: note
+    context_scope:
+      observe: [summarize_change.summary, summarize_change.user_impact]
+    expect:
+      repair: auto
+      expectations:
+        - { id: body_length, type: word_count_between, field: body, params: { min: 15, max: 80 } }
+
+  - join: notes
+    of: [write_feature_note, write_fix_note]
+
+  - name: headlines_vary
+    kind: tool
+    intent: "Check that the headlines do not all open the same way"
+    impl: agac.check_distinct
+    granularity: file
+    dependencies: [notes]
+    args: { field: notes.headline, first_words: 3, min_ratio: 0.8, on_fail: warn }
+    context_scope:
+      observe: [notes.headline]
+
+  - name: publish
+    kind: tool
+    impl: publish_notes
+    granularity: file
+    terminal: true
+    dependencies: [headlines_vary]
+    intent: "Write the notes to one Markdown file"
+    args: { output_dir: release }
+    context_scope:
+      observe: [notes.headline, notes.body, headlines_vary.passed]
