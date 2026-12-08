@@ -1,6 +1,6 @@
 # Loop Patterns
 
-To run a group of actions again for each record whose check failed, use a `- loop:` entry (docs: `reference/configuration/loops`). The patterns below are chains of actions with guards: the output of one feeds the next, and guards decide whether the chain continues. Use them when a record must run the group once only, or when the condition is not a check of the group. Three main shapes.
+To run a group of actions again for each record whose check failed, use a `- loop:` entry (docs: `reference/configuration/loops`). Its first iteration runs every record; each later iteration runs only the records that failed the check. The patterns below are chains of actions with guards: the output of one feeds the next, and guards decide whether the chain continues. Use them when a record must run the group once only, or when the condition is not a check of the group. Three main shapes.
 
 ## Verify → Rewrite loop
 
@@ -65,6 +65,44 @@ The rewrite action observes `failure_summary` so the LLM knows exactly what to f
 {{ original_output.output }}
 {% endif %}
 ```
+
+## Fix round on an expect verdict
+
+When the check is the `expect:` rules of the action itself, no aggregate tool is necessary. The action keeps a failed output with `repair: none`, and the fix reads the verdict in its guard and its prompt. Only the records that failed run the fix.
+
+```yaml
+- name: write_answer
+  schema: { answer: string }
+  context_scope:
+    observe: [source.*]
+  expect:
+    repair: none
+    expectations:
+      - id: answer_length
+        type: word_count_between
+        field: answer
+        params: { min: 20, max: 120 }
+        hint: "Write between 20 and 120 words."
+
+- name: fix_answer
+  dependencies: [write_answer]
+  schema: { answer: string }
+  guard: { condition: 'write_answer.expect.overall_pass == false', on_false: "skip" }
+  context_scope:
+    observe:
+      - write_answer.answer
+      - write_answer.expect
+```
+
+The fix prompt reads the reasons from `write_answer.expect.outcomes`:
+
+```
+{% for outcome in write_answer.expect.outcomes if not outcome.passed %}
+- {{ outcome.id }}: {{ outcome.detail }}
+{% endfor %}
+```
+
+Observe the full key `write_answer.expect`. A prompt cannot read a field that `observe` names by a nested path (`write_answer.expect.outcomes`): pre-flight accepts it, and each record then fails at run time. Downstream, pick `fix_answer.answer` when it is non-null, as in the Verify → Rewrite loop. For more than one fix round, use a `- loop:` entry.
 
 ## Aggregate threshold patterns
 

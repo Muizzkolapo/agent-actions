@@ -127,6 +127,8 @@ Guard on `overall_pass` or `failed`, not on "no outcome failed", because a faile
 guard: { condition: 'triage_ticket.expect.overall_pass == true', on_false: "filter" }
 ```
 
+A prompt of a later action can read the verdict, for example to tell a fix action what failed. Observe the full key, `triage_ticket.expect`, and read `triage_ticket.expect.failed` or each `detail` of `triage_ticket.expect.outcomes` in the prompt. Do not observe a nested path (`triage_ticket.expect.outcomes`): pre-flight accepts it, and the prompt then fails for each record at run time.
+
 A rule that `row_condition` waived reports `passed: true, skipped: true`. It is in neither list.
 
 ## When repair rounds are used up
@@ -173,7 +175,7 @@ The test: can a careful reader decide the rule from this one record and the rule
 
 ## Gotchas
 
-1. **Rule ids must be unique in a suite.** The id names the outcome and links a hint to its rule.
+1. **Rule ids must be unique in a suite.** The id names the outcome and links a hint to its rule. Write each `hint` as the fix: `repair: auto` sends it to the model with the failed rule's detail.
 2. **A rule on a field that the action does not produce is refused at preflight**, with the field name.
 3. **`repair: auto` is refused on a `kind: tool` action.** A tool gives the same output again. Use `repair: none`.
 4. **`repair` cannot run at `granularity: file`.** Use `repair: none`, or put the rule on the record action before it.

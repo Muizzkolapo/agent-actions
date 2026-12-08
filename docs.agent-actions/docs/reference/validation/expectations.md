@@ -444,6 +444,26 @@ To use the verdict inside the workflow, read it from a downstream [guard](../exe
     on_false: filter
 ```
 
+A downstream prompt can read the verdict too, for example to tell a fix action what failed. Put the full key under `observe`:
+
+```yaml
+- name: fix_summary
+  dependencies: [summarize_article]
+  guard:
+    condition: 'summarize_article.expect.overall_pass == false'
+    on_false: skip
+  context_scope:
+    observe: [summarize_article.summary, summarize_article.expect]
+```
+
+```jinja
+{% for outcome in summarize_article.expect.outcomes if not outcome.passed %}
+- {{ outcome.id }}: {{ outcome.detail }}
+{% endfor %}
+```
+
+Observe `summarize_article.expect`, not a nested path such as `summarize_article.expect.outcomes`. A prompt cannot read a field that `observe` names by a nested path. The guide [Fix only the records that fail](../../guides/design-patterns.md#fix-only-failed-records) shows the full pattern.
+
 ## Rules in the schema file
 
 An inline `expectations:` list applies to one action only. You can declare the rules in the schema file, on the fields that they test. This lets you use the same rules again. It also keeps the shape of a field and its quality rules together:
