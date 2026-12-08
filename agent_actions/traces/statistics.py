@@ -12,6 +12,11 @@ RESAMPLES = 10_000
 SEED = 0
 # Cells of one resample block (resamples x pairs), so memory stays flat for large runs.
 _BLOCK_CELLS = 2_000_000
+# The bootstrap's random gather runs faster on blocks small enough to stay in cache.
+_GATHER_CELLS = 500_000
+# Up to this many cells (moved pairs, or couples, times labels) a dense product is the
+# fastest label test; past it, summing each pair into its two labels is.
+_DENSE_CELLS = 250_000
 # A resample within this relative rounding of the observed statistic ties with it.
 _TIE = 1 - 1e-9
 # One binomial or multinomial count costs about as much as this many single picks, so a
@@ -92,18 +97,40 @@ def label_permutation(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) ->
         rows, low, high = len(couples), couples // k, couples % k
     else:
         rows, low, high = moved_count, a[moved], b[moved]
-    shifts = np.zeros((rows, k))
-    shifts[np.arange(rows), low] = 1
-    shifts[np.arange(rows), high] = -1
+    dense = rows * k <= _DENSE_CELLS
+    if dense:
+        shifts = np.zeros((rows, k))
+        shifts[np.arange(rows), low] = 1
+        shifts[np.arange(rows), high] = -1
+    else:
+        plus, minus = _label_sums(low), _label_sums(high)
     hits = 0
-    for size in _blocks(rows * k):
+    for size in _blocks(rows * k if dense else rows + k):
         if counted:
-            gaps = (2 * rng.binomial(counts, 0.5, size=(size, rows)) - counts) @ shifts
+            weights = 2 * rng.binomial(counts, 0.5, size=(size, rows)) - counts
         else:
-            gaps = 2 * (_coins(rng, size, rows) @ shifts) - shifts.sum(axis=0)
+            weights = 2 * _coins(rng, size, rows) - 1
+        if dense:
+            gaps = weights @ shifts
+        else:
+            gaps = np.zeros((size, k))
+            for (order, starts, labels), sign in ((plus, 1), (minus, -1)):
+                gaps[:, labels] += sign * np.add.reduceat(weights[:, order], starts, axis=1)
         distance = np.abs(gaps).sum(axis=1) / (2 * len(a))
         hits += int((distance >= observed * _TIE).sum())
     return (hits + 1) / (RESAMPLES + 1)
+
+
+def _label_sums(labels: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """How to sum columns by label: the column order, where each label starts, the labels.
+
+    Each moved pair touches two labels only, so summing its column into them costs one
+    pass over the pairs, where a dense pairs-by-labels product costs one per label.
+    """
+    order = np.argsort(labels, kind="stable")
+    ordered = labels[order]
+    starts = np.flatnonzero(np.r_[True, ordered[1:] != ordered[:-1]])
+    return order, starts, ordered[starts]
 
 
 def distribution_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -133,7 +160,10 @@ def bootstrap_mean(values: np.ndarray, rng: np.random.Generator) -> tuple[float,
             rng.multinomial(n, shares, size=size) @ distinct / n for size in _blocks(len(distinct))
         ]
     else:
-        blocks = [values[rng.integers(0, n, size=(size, n))].mean(axis=1) for size in _blocks(n)]
+        blocks = [
+            values[rng.integers(0, n, size=(size, n))].mean(axis=1)
+            for size in _blocks(n, _GATHER_CELLS)
+        ]
     means = np.concatenate(blocks)
     low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
@@ -170,8 +200,8 @@ def _coins(rng: np.random.Generator, rows: int, columns: int) -> np.ndarray:
     return np.unpackbits(packed, axis=1, count=columns).astype(float)
 
 
-def _blocks(row_cells: int) -> list[int]:
-    size = max(1, min(RESAMPLES, _BLOCK_CELLS // max(row_cells, 1)))
+def _blocks(row_cells: int, cells: int = _BLOCK_CELLS) -> list[int]:
+    size = max(1, min(RESAMPLES, cells // max(row_cells, 1)))
     blocks = [size] * (RESAMPLES // size)
     if RESAMPLES % size:
         blocks.append(RESAMPLES % size)

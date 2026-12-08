@@ -21,6 +21,7 @@ from agent_actions.traces.report import (
     SIMILARITY_SAMPLE,
     TEXT,
     build_report,
+    changed_records,
 )
 
 
@@ -439,3 +440,24 @@ def test_text_similarity_of_a_large_run_is_a_seeded_sample_close_to_the_median()
 
     assert _metric(_report(a, b), "field.why").detail["median_similarity"] == first
     assert first == pytest.approx(exact, abs=0.02)
+
+
+def test_a_rule_named_all_is_skipped_and_rule_all_stays_every_rule_passed():
+    def verdict(passed, named_all_passed):
+        outcomes = [
+            {"id": "accurate", "type": "llm_judge", "severity": "error", "passed": passed},
+            {"id": "all", "type": "regex", "severity": "warn", "passed": named_all_passed},
+        ]
+        return {"overall_pass": passed, "outcomes": outcomes}
+
+    a = [_trace(n, {"answer": "x", "expect": verdict(True, False)}) for n in range(30)]
+    b = [_trace(n, {"answer": "x", "expect": verdict(n >= 10, True)}) for n in range(30)]
+    report = _report(a, b)
+
+    every = [metric for metric in report.metrics if metric.name == "rule.all"]
+    assert len(every) == 1
+    assert (every[0].a, every[0].b) == (1.0, 20 / 30)
+    assert any(
+        item["name"] == "rule all" and "another id" in item["reason"] for item in report.skipped
+    )
+    assert changed_records(compare(a, b), "rule.all").changed == 10

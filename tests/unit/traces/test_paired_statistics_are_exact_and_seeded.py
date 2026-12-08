@@ -106,7 +106,11 @@ def _exact_label_permutation(a, b):
         ([0] * 13 + [1] * 5 + [2] * 4, [1] * 13 + [0] * 5 + [2] * 4),
     ],
 )
-def test_a_label_permutation_p_value_is_the_exact_one_within_sampling_error(a, b):
+@pytest.mark.parametrize("dense_cells", [10**9, 0], ids=["dense", "label sums"])
+def test_a_label_permutation_p_value_is_the_exact_one_within_sampling_error(
+    a, b, dense_cells, monkeypatch
+):
+    monkeypatch.setattr(stats, "_DENSE_CELLS", dense_cells)
     left, right = np.array(a), np.array(b)
 
     assert stats.label_permutation(left, right, stats.generator("m")) == pytest.approx(
