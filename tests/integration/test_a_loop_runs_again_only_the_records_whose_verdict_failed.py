@@ -122,6 +122,7 @@ def project(tmp_path_factory) -> Path:
     (root / "sandbox.yml").write_text(SCENARIO)
     result = run_agac(root, "run", "-w", WORKFLOW, "--sandbox", env=ENV)
     assert result.returncode == 0, result.stdout + result.stderr
+    (root / "run.out").write_text(result.stdout + result.stderr)
     return root
 
 
@@ -185,3 +186,10 @@ def test_the_prompt_of_iteration_2_reads_the_verdict_of_iteration_1(project):
     for page in failed:
         said = f"The code before was {first[page]['code']}.\nFAILED: code_shape"
         assert any(said in prompt for prompt in prompts), page
+
+
+def test_the_run_summary_counts_no_record_that_passed_in_a_later_iteration(project):
+    said = " ".join((project / "run.out").read_text().split())
+
+    assert "round_iter1__write" in said and "failed their checks" in said
+    assert "records failed their checks" not in said

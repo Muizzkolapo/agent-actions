@@ -257,12 +257,29 @@ class WorkflowEventLogger:
             return 0
         return sum(
             1
-            for name in self.execution_order
+            for name in self._actions_whose_verdicts_stand()
             for row in backend.get_disposition(
                 name, disposition=DISPOSITION_SUCCESS, snapshots=False
             )
             if row.get("reason") == EXPECTATIONS_FAILED
         )
+
+    def _actions_whose_verdicts_stand(self) -> list[str]:
+        """The actions to count failed checks of: an iteration of a loop is left out.
+
+        The loop name holds each record's last answer with its verdict, so a record that
+        failed in one iteration and passed in a later one did not fail its checks.
+        """
+        from agent_actions.config.loops import is_loop_pick, loop_of
+
+        executor = getattr(self.services.core, "action_executor", None)
+        runner = getattr(getattr(executor, "deps", None), "action_runner", None)
+        configs = getattr(runner, "action_configs", None) or {}
+        return [
+            name
+            for name in self.execution_order
+            if loop_of(configs.get(name)) is None or is_loop_pick(configs.get(name))
+        ]
 
     def _final_actions_left_empty(self) -> list[str]:
         """Actions nothing reads that completed or were skipped holding no record.
