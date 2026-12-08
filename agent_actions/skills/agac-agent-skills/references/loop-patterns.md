@@ -1,6 +1,6 @@
 # Loop Patterns
 
-To run a group of actions again for each record whose check failed, use a `- loop:` entry (docs: `reference/configuration/loops`). Its first iteration runs every record; each later iteration runs only the records that failed the check. The patterns below are chains of actions with guards: the output of one feeds the next, and guards decide whether the chain continues. Use them when a record must run the group once only, or when the condition is not a check of the group. Three main shapes.
+To run a group of actions again for each record whose check failed, use a `- loop:` entry (docs: `reference/configuration/loops`). Its first iteration runs every record; each later iteration runs only the records that failed the check. The patterns below are chains of actions with guards: the output of one feeds the next, and guards decide whether the chain continues. Use them when a record must run the group once only, or when the condition is not a check of the group.
 
 ## Verify → Rewrite loop
 
@@ -56,7 +56,7 @@ flowchart LR
 
 `rewrite` can observe `original_output` because `original_output` is upstream of it, through `aggregate_verification` and `verify`. An action reads only what is upstream of it through `dependencies`: naming another action in `observe` or in a guard does not wire it in, and pre-flight refuses a name that is not upstream.
 
-The rewrite action observes `failure_summary` so the LLM knows exactly what to fix. After rewriting, a downstream action that needs the final output should observe both the original output and the rewrite, using `{% if %}` to pick whichever is non-null:
+The rewrite action observes `failure_summary` so the LLM knows exactly what to fix. After rewriting, a downstream action that needs the final output should observe both the original output and the rewrite, using `{% if %}` to pick whichever is non-null. Observe the rewrite as optional (`"rewrite.corrected_output?"`): on a record that skipped the rewrite its namespace is null, and a prompt that reads a field of it fails the record unless the field is optional.
 
 ```
 {% if rewrite.corrected_output %}
@@ -102,7 +102,7 @@ The fix prompt reads the reasons from `write_answer.expect.outcomes`:
 {% endfor %}
 ```
 
-Observe the full key `write_answer.expect`. A prompt cannot read a field that `observe` names by a nested path (`write_answer.expect.outcomes`): pre-flight accepts it, and each record then fails at run time. Downstream, pick `fix_answer.answer` when it is non-null, as in the Verify → Rewrite loop. For more than one fix round, use a `- loop:` entry whose `until:` reads the verdict (`until: write_answer.expect.overall_pass == true`): the branch is the one action, and each iteration runs only the records that failed.
+Observe the full key `write_answer.expect`. A prompt cannot read a field that `observe` names by a nested path (`write_answer.expect.outcomes`): pre-flight accepts it, and each record then fails at run time. Downstream, observe the fix as optional (`"fix_answer.answer?"`) and pick it when it is non-null, as in the Verify → Rewrite loop. For more than one fix round, use a `- loop:` entry whose `until:` reads the verdict (`until: write_answer.expect.overall_pass == true`): the branch is the one action, and each iteration runs only the records that failed.
 
 ## Aggregate threshold patterns
 

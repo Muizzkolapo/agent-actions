@@ -36,6 +36,8 @@ context_scope:
     - source.metadata
 ```
 
+An `observe` entry with a nested path (`another_action.nested.field`) adds that value to the context that the model reads. A prompt template cannot read it: `{{ another_action.nested.field }}` fails the record at run time, and pre-flight does not refuse it. To read a nested value in the prompt, observe the top-level field (`another_action.nested`).
+
 ## Observe Directive
 
 The `observe` directive selects the upstream namespaces and fields that the action can see. The LLM context contains only the listed fields.

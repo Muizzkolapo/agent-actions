@@ -711,7 +711,19 @@ Write this question again: {{ write_question.question }}
 
 - Only a record with a failed verdict runs `fix_question`. A record that passed skips it (`on_false: skip`) and continues to the next action.
 - Observe the full key, `write_question.expect`. A prompt cannot read a field that `observe` names by a nested path, such as `write_question.expect.outcomes`.
-- The next action reads `fix_question.question` when the fix ran, and `write_question.question` when it did not: `{% if fix_question.question %}...{% else %}...{% endif %}`.
+- The next action reads `fix_question.question` when the fix ran, and `write_question.question` when it did not. On a record that skipped the fix, the namespace of `fix_question` is null, and a prompt that reads a field of it fails the record. Observe the field as [optional](../reference/context/context-scope.md#optional-fields), and then test it in the prompt:
+
+```yaml
+  - name: publish_question
+    dependencies: [fix_question]
+    schema: { question: string }
+    context_scope:
+      observe: [write_question.question, "fix_question.question?"]
+```
+
+```jinja
+{% if fix_question.question %}{{ fix_question.question }}{% else %}{{ write_question.question }}{% endif %}
+```
 
 **A loop.** Iteration 1 runs the branch on every record. Each later iteration runs only the records for which `until` did not hold, as the loop above shows. The writer reads the check of the previous iteration through `feedback:`. When the rules of the writer decide, `until` reads its verdict (`until: write.expect.overall_pass == true`), and the branch needs no check action. See [A loop on an `expect` verdict](../reference/configuration/loops.md#loop-on-verdict).
 
