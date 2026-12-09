@@ -166,7 +166,7 @@ An expectation judges one record's output against a stated rule. Keep a tool act
 
 1. **A comparison of two groups.** A rule cannot measure the difference between a control group and a test group. No single field holds that signal.
 2. **A rule across records.** Duplicates, uniqueness across a file and set coverage are concerns of a set. Use a tool at `granularity: file`. To measure distinct values, the share of one value or the spread of lengths, use a shipped check tool (`impl: agac.check_distinct`, `agac.check_distribution` or `agac.check_length_spread`, docs: `reference/tools#check-tools`). You write no tool code.
-3. **A judge that must not see part of the record.** An expectation reads the record as it stands. If the judge must not see a reference value, or ids that reveal it, build the hidden view in a tool first, then check it in an action after the tool.
+3. **A judge that must not see part of the record.** An expectation reads the record as it stands. If the judge must not see a reference value, or ids that reveal it, build the hidden view in a tool first (see `references/blind-verification.md` of the `agac-workflow-design` skill).
 4. **A check that a tool already does well.** Keep it.
 
 The test: can a careful reader decide the rule from this one record and the rule text? Yes: an expectation. No: keep the tool or the actions.
@@ -197,3 +197,4 @@ The test: can a careful reader decide the rule from this one record and the rule
 
 - `agac-agent-skills`: build the workflow that the rules check, and run it in the sandbox
 - `agac-operations`: run the workflow at scale; its health check counts the records that failed their checks
+- `agac-workflow-design`: where each check belongs in the design, and which kind of check to use; also blind verification, when the judge must not see a reference, or the view needs display ids

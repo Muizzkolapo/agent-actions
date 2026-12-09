@@ -1,0 +1,12 @@
+name: change_summary
+fields:
+  - id: change_type
+    type: string
+    required: true
+    description: "feature, fix or internal"
+  - id: user_impact
+    type: string
+    required: true
+  - id: summary
+    type: string
+    required: true

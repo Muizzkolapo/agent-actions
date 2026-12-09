@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "The `agac-blind-verification` skill is removed. `agac skills install` now ships three skills: `agac-agent-skills`, `agac-operations` and `agac-expectations`. A copy that a project already installed stays until you delete it. The `agac-expectations` skill and the expectations reference still say how to hide a reference from a judge: build the hidden view in a tool, then check it in an action after the tool."
-time: 2026-12-09T09:00:00Z

@@ -5,12 +5,13 @@
 ## Overview
 
 Bundled skills for the Agent Actions CLI are stored under standardized directories
-per provider (Claude/Codex). This package ships three skills.
+per provider (Claude/Codex). This package ships four skills.
 
 ## Sub-Modules
 
 | Sub-Module | Description |
 |------------|-------------|
+| [agac-workflow-design](agac-workflow-design/SKILL.md) | Design a workflow before writing its YAML: the design method, the building blocks and when to use each, a pattern chooser, anti-patterns, a review list and a worked example. |
 | [agac-agent-skills](agac-agent-skills/SKILL.md) | Build, run, inspect, and debug agent-actions workflows, and test them offline with `agac run --sandbox`. |
 | [agac-operations](agac-operations/SKILL.md) | Run large workflows safely: batch or online, resume, `--rerun`, `retry --all`, exit codes, usage, scale limits, an offline rehearsal with faults, and a health check of the output counts. |
 | [agac-expectations](agac-expectations/SKILL.md) | Declare output-quality rules with `expect:` blocks, and calibrate a rule before it may block records. |
@@ -38,6 +39,7 @@ This is a content-only module (no Python runtime code). The bundled documentatio
 | `references/database-io.md` | `agent_config/{workflow}.yml` | Reads | `defaults.data_source`, `outputs[]` |
 | `references/knowledge-retrieval.md` | `agent_actions.yml` | Reads | `knowledge` |
 | `references/knowledge-retrieval.md` | `agent_config/{workflow}.yml` | Reads | `actions[].context_scope.retrieve` |
+| `agac-workflow-design/references/worked-example.md` | `agent_config/{workflow}.yml`, `prompt_store/{workflow}.md`, `schema/{workflow}/{action}.yml`, `tools/{workflow}/*.py` | Reads (an example of each) | `actions[]`, `route`, `join`, `expect`, `terminal`, `args` |
 | `references/sandbox-testing.md` | `sandbox.yml`, `sandbox.<workflow>.yml` | Reads | `seed`, `defaults`, `actions.<name>` (`errors`, `break_rules`, `pin`, `judge`, `latency_ms`, `stub`), `records[]`, `batch` |
 | `references/sandbox-testing.md` | `agent_workflow/{workflow}/agent_io/sandbox/` | Reads (via `agac ... --sandbox`) | — |
 | `scripts/reset_workflow.py` | `agent_workflow/{workflow}/agent_io/.agent_status.json` | Writes (deletes) | — |

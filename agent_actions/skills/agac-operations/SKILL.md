@@ -241,3 +241,4 @@ Differences:
 
 - `agac-agent-skills`: build the workflow, the full sandbox scenario format, and `scripts/reset_workflow.py`
 - `agac-expectations`: the rules whose failed checks the health check counts
+- `agac-workflow-design`: the design review, when a run's cost or failures point to a design fault; also blind verifiers, whose vote counts a large run produces
