@@ -16,7 +16,7 @@ from tests._support.agac_cli import run_agac
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "examples" / "release_notes"
 WORKFLOW = "release_notes"
-ENV = {"OPENAI_API_KEY": ""}
+ENV: dict[str, str] = {}
 
 
 def _agac(project: Path, *args: str) -> str:

@@ -5,8 +5,8 @@ Internal changes get no note. The notes of a file are published as one Markdown 
 
 This is the worked example of the `agac-workflow-design` skill
 (`agent_actions/skills/agac-workflow-design/references/worked-example.md`), which
-explains the decision behind each action. The vendor is real (`openai`), so the project
-is also a start for real runs; `--sandbox` runs it offline with no API key.
+explains the decision behind each action. It uses the offline mock (`model_vendor: agac-provider`,
+`model_name: mock`), so it runs with no API key. Set your own vendor and model to use a real LLM.
 
 ## What it shows
 

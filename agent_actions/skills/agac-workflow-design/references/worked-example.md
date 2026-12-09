@@ -47,9 +47,8 @@ description: "Turn merged pull requests into release notes"
 
 defaults:
   json_mode: true
-  model_vendor: openai
-  model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
+  model_vendor: agac-provider   # the offline mock; set your own vendor and model to use a real LLM
+  model_name: mock
   data_source:
     type: local
     folder: ./staging
