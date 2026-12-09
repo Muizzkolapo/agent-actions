@@ -257,7 +257,7 @@ class WorkflowEventLogger:
         later one did not fail its checks. The loop name repeats the verdict of the
         result action, so it is not counted again.
         """
-        from agent_actions.config.loops import is_loop_pick, loop_of
+        from agent_actions.config.loops import instance_name, is_loop_pick, loop_of
 
         backend = self._storage_backend()
         if backend is None:
@@ -280,8 +280,10 @@ class WorkflowEventLogger:
                 if loop is None:
                     failed += failed_here
                     continue
-                local = ((config or {}).get("_include") or {}).get("local_name", name)
-                key = (loop["name"], local, row["record_id"])
+                # The name without its iteration, so each variant of a versioned action
+                # counts on its own.
+                iteration = instance_name(loop["name"], loop["iteration"])
+                key = (loop["name"], name.removeprefix(f"{iteration}__"), row["record_id"])
                 if key not in last or loop["iteration"] > last[key][0]:
                     last[key] = (loop["iteration"], failed_here)
         return failed + sum(1 for _, failed_last in last.values() if failed_last)

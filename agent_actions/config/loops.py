@@ -421,7 +421,13 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
     }
     from agent_actions.config.includes import actions_with_expect
 
-    checked = actions_with_expect(data, project_root)
+    # Resolved only for a workflow whose `until` reads a verdict: it loads the defaults.
+    reads_a_verdict = any(
+        path.split(".")[1:2] == [VERDICT_KEY]
+        for pick in picks
+        for path in clause_paths(str((loop_of(pick) or {})["until"]))
+    )
+    checked = actions_with_expect(data, project_root) if reads_a_verdict else None
     for pick in picks:
         settings = loop_of(pick)
         assert settings is not None

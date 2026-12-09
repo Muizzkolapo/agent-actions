@@ -417,6 +417,15 @@ def test_a_schema_field_named_expect_is_a_field_read_when_the_defaults_do_not_lo
     finish_loops(data, WF, tmp_path)
 
 
+def test_a_loop_that_reads_no_verdict_does_not_resolve_the_expect_blocks(tmp_path, monkeypatch):
+    def resolved(*_):
+        raise AssertionError("the defaults were loaded for a loop that reads no verdict")
+
+    monkeypatch.setattr("agent_actions.config.includes.actions_with_expect", resolved)
+
+    finish_loops(_compiled(_expanded()), WF, tmp_path)
+
+
 def test_the_verdict_keys_until_accepts_are_the_keys_a_verdict_holds(tmp_path):
     from agent_actions.expectations.types import SuiteResult
 
