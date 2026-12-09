@@ -508,4 +508,3 @@ python3 scripts/reset_workflow.py {workflow} --full
 
 - `agac-operations`: run a large workflow, recover it without paying twice, and check its output counts
 - `agac-expectations`: `expect:` rules, judges and their calibration
-- `agac-blind-verification`: verifiers that never see the reference

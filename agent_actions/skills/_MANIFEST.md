@@ -5,7 +5,7 @@
 ## Overview
 
 Bundled skills for the Agent Actions CLI are stored under standardized directories
-per provider (Claude/Codex). This package ships four skills.
+per provider (Claude/Codex). This package ships three skills.
 
 ## Sub-Modules
 
@@ -14,7 +14,6 @@ per provider (Claude/Codex). This package ships four skills.
 | [agac-agent-skills](agac-agent-skills/SKILL.md) | Build, run, inspect, and debug agent-actions workflows, and test them offline with `agac run --sandbox`. |
 | [agac-operations](agac-operations/SKILL.md) | Run large workflows safely: batch or online, resume, `--rerun`, `retry --all`, exit codes, usage, scale limits, an offline rehearsal with faults, and a health check of the output counts. |
 | [agac-expectations](agac-expectations/SKILL.md) | Declare output-quality rules with `expect:` blocks, and calibrate a rule before it may block records. |
-| [agac-blind-verification](agac-blind-verification/SKILL.md) | Check outputs with independent verifiers that never see the reference, with display ids and a vote rule. |
 
 ## Project Surface
 

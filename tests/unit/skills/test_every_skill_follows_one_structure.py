@@ -1,6 +1,6 @@
 r"""Every bundled skill has one structure, and every file and docs page it names exists.
 
-An assistant moves between the four skills. Each had its own layout: one listed its
+An assistant moves between the three skills. Each had its own layout: one listed its
 files mid-page, two named their related skills only in passing, and a pointer to the
 docs could name a page that had moved. The standard, in order:
 
@@ -55,10 +55,9 @@ def _section(body: str, heading: str) -> str:
     return body[start:end]
 
 
-def test_four_skills_ship():
+def test_three_skills_ship():
     assert NAMES == [
         "agac-agent-skills",
-        "agac-blind-verification",
         "agac-expectations",
         "agac-operations",
     ]

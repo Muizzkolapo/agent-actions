@@ -9,14 +9,14 @@ This document maps the moving parts of `agent_actions/skills/` — the module th
 ```
                       agent_actions/skills/
                             │
-     ┌──────────────────┬───┴──────────────┬──────────────────┐
-     │                  │                  │                  │
-agac-agent-skills/  agac-operations/   agac-expectations/   agac-blind-verification/
-     │                  │                  │                  │
- SKILL.md           SKILL.md           SKILL.md           SKILL.md
- references/ (7)    references/        references/        references/
- scripts/ (2)         recovery.md        calibration.md     display-ids.md
-                    scripts/                               consensus.md
+     ┌──────────────────┬───┴──────────────┐
+     │                  │                  │
+agac-agent-skills/  agac-operations/   agac-expectations/
+     │                  │                  │
+ SKILL.md           SKILL.md           SKILL.md
+ references/ (7)    references/        references/
+ scripts/ (2)         recovery.md        calibration.md
+                    scripts/
                       run_health.py
 
           (installed into user project via `agac skills install`)
@@ -62,7 +62,7 @@ get_bundled_skills_path()                 (cli/skills.py)
        └─ iterdir() → [d for d in path.iterdir() if d.is_dir()]
             │
             └─ ["agac-agent-skills", "agac-operations",
-                "agac-blind-verification", "agac-expectations"]   ← every subdirectory is a skill
+                "agac-expectations"]   ← every subdirectory is a skill
 ```
 
 The `list` command reads `SKILL.md` from each discovered directory and shows the `description:` of its YAML frontmatter (`skill_description()` in `cli/skills.py`). A `SKILL.md` with no frontmatter shows its first non-empty, non-heading line. The skills are listed in name order.
@@ -179,7 +179,6 @@ Both scripts self-locate the project root by walking up for `agent_actions.yml`,
 | `agac-operations/SKILL.md`, `references/recovery.md` | Running, recovering, rehearsing offline and checking large workflows |
 | `agac-operations/scripts/run_health.py` | Health check of the output counts of real runs, or of sandbox runs with `--sandbox` (standard library only) |
 | `agac-expectations/SKILL.md`, `references/calibration.md` | `expect:` rules and their calibration |
-| `agac-blind-verification/SKILL.md`, `references/*.md` | Blind verifiers, display ids, vote rules |
 
 CLI entry point (outside this module):
 
@@ -199,6 +198,6 @@ CLI entry point (outside this module):
 
 4. **`seed.` prefix.** Seed data declared under `context_scope.seed` is available in prompts as `{{ seed.key }}`. The config key (`seed:`) and the template variable prefix (`seed.`) are the same word — declare it, then reference it.
 
-5. **Skill naming convention.** Skill directories must start with `agac-` by convention (the current skills are `agac-agent-skills`, `agac-operations`, `agac-expectations` and `agac-blind-verification`). Discovery does not enforce this — any subdirectory is treated as a skill — but the convention exists for namespace clarity.
+5. **Skill naming convention.** Skill directories must start with `agac-` by convention (the current skills are `agac-agent-skills`, `agac-operations` and `agac-expectations`). Discovery does not enforce this — any subdirectory is treated as a skill — but the convention exists for namespace clarity.
 
 6. **No selective update.** Installation is all-or-nothing per skill. You cannot install only `references/` or only `scripts/`. The entire skill directory tree is copied.

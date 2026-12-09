@@ -102,4 +102,3 @@ python3 .claude/skills/agac-agent-skills/scripts/reset_workflow.py <workflow> --
 
 - [`agac-operations`](./agac-operations.md): run a large workflow and check its output counts
 - [`agac-expectations`](./agac-expectations.md): `expect:` rules, judges and their calibration
-- [`agac-blind-verification`](./agac-blind-verification.md): verifiers that never see the reference
