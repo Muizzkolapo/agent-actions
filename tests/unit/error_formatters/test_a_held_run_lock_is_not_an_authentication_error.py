@@ -29,15 +29,56 @@ def test_a_held_run_lock_reads_as_a_run_in_progress(pid):
     assert "Authentication" not in said
 
 
-@pytest.mark.parametrize("number", ["14013", "port 24037", "record 4010"])
-def test_the_digits_of_a_longer_number_are_not_a_status_code(number):
-    said = format_user_error(RuntimeError(f"The call for {number} failed"))
+def test_a_held_run_lock_wrapped_in_another_error_reads_the_same():
+    try:
+        try:
+            raise _held(14013)
+        except RunInProgressError as held:
+            raise RuntimeError("The check could not start") from held
+    except RuntimeError as wrapped:
+        said = format_user_error(wrapped)
 
     assert "Authentication" not in said
 
 
-@pytest.mark.parametrize("status", ["HTTP 401", "status 403: forbidden", "(401)"])
-def test_a_status_code_on_its_own_is_still_an_authentication_error(status):
-    said = format_user_error(RuntimeError(f"The provider answered {status}"))
+NOT_A_STATUS = [
+    "The call for 14013 failed",
+    "The call for port 24037 failed",
+    "Record 9ce4b8c8-8717-5fdc-b7b9-c403f4291a2e could not be rendered",
+    "The call timed out after 12.403s",
+    "The tool needs v1.401 or later",
+    "Action 'write' failed: 403 words, expected at most 200",
+    "Template error at line 401",
+    "Wrote 401 records to /tmp/pytest-403/project",
+]
 
-    assert "Authentication" in said
+
+@pytest.mark.parametrize("message", NOT_A_STATUS)
+def test_a_number_that_is_not_an_http_status_is_not_an_authentication_error(message):
+    assert "Authentication" not in format_user_error(RuntimeError(message))
+
+
+A_STATUS = [
+    "The provider answered HTTP 401",
+    "HTTP/1.1 403 Forbidden",
+    "Error code: 401 - {'error': {'message': 'Incorrect key provided'}}",
+    "Client error '403 Forbidden' for url 'https://api.example.com/v1/chat'",
+    "The request failed with status code 403",
+    "status_code=401",
+    "status: 403",
+]
+
+
+@pytest.mark.parametrize("message", A_STATUS)
+def test_an_http_status_401_or_403_is_still_an_authentication_error(message):
+    assert "Authentication" in format_user_error(RuntimeError(message))
+
+
+def test_a_framework_error_no_provider_call_caused_holds_no_http_status():
+    from agent_actions.errors import ConfigurationError, VendorAPIError
+
+    refused = ConfigurationError("The loader stopped with error 403 at step 2")
+    answered = VendorAPIError("The provider answered with status 403")
+
+    assert "Authentication" not in format_user_error(refused)
+    assert "Authentication" in format_user_error(answered)

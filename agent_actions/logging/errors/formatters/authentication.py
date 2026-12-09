@@ -3,13 +3,21 @@
 import re
 from typing import Any
 
-from agent_actions.errors import RunInProgressError
+from agent_actions.errors import AgentActionsError, ExternalServiceError, RunInProgressError
 
 from ..docs_links import PROVIDER_CONFIGURATION
 from ..user_error import UserError
 from .base import ErrorFormatter
 
-_STATUS_CODE = re.compile(r"(?<!\d)(?:401|403)(?!\d)")
+# 401 or 403 as an HTTP status: after a word that names one ("HTTP 401", "status code
+# 403", "Error code: 401"), or before its reason phrase ("401 Unauthorized"). A count, a
+# line number, a pid or the digits inside an id or a decimal are not a status.
+_STATUS_CODE = re.compile(
+    r"""(?<![a-z])(?:http(?:/[\d.]+)?|status(?:[ _]code)?|code|error)[\s:=#'"(\[]*
+        (?:401|403)(?![\w.-])
+      | (?<![\w.-])(?:401|403)\s+(?:unauthorized|forbidden)""",
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 class AuthenticationErrorFormatter(ErrorFormatter):
@@ -40,7 +48,10 @@ class AuthenticationErrorFormatter(ErrorFormatter):
         ]
         if any(pattern in message_lower for pattern in auth_patterns):
             return True
-        # A status code on its own, not the digits of a longer number such as a pid.
+        # An error of the framework's own that no provider call caused holds no HTTP
+        # status, whatever numbers its message names.
+        if isinstance(root, AgentActionsError) and not isinstance(root, ExternalServiceError):
+            return False
         return _STATUS_CODE.search(message) is not None
 
     def format(
