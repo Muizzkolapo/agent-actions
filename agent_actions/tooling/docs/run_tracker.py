@@ -88,8 +88,8 @@ class RunTracker:
         valid structure, and return that structure. Returning a usable dict
         (rather than ``None`` + early-exit) lets callers continue with the
         normal "search for run_id" loop, which becomes a no-op against an
-        empty ``executions`` list. Matches the recovery semantics already
-        used by ``_load_runs_data_from_file`` and ``start_workflow_run``.
+        empty ``executions`` list. Matches the recovery semantics of
+        ``start_workflow_run``.
         """
         try:
             f.seek(0)

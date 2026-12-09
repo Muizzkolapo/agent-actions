@@ -8,14 +8,16 @@ import logging
 import os
 import socket
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 from agent_actions.errors import ConfigurationError
 from agent_actions.utils.atomic_write import atomic_json_write
-from agent_actions.workflow.managers.state import ActionStatus
+from agent_actions.workflow.managers.state import TERMINAL_STATUSES, ActionStatus
+
+ActionDetails = Callable[[str], Mapping[str, Any]]
 
 logger = logging.getLogger(__name__)
 
@@ -176,12 +178,21 @@ class ManifestManager:
             raise KeyError(f"Action '{action_name}' not found in manifest")
         return self.target_dir / cast(str, action["output_dir"])
 
-    def mark_workflow_completed(
-        self, action_status: Callable[[str], ActionStatus] | None = None
-    ) -> None:
-        """Mark the workflow completed, each action at the status *action_status* gives it.
+    def _record_action_details(self, manifest: dict[str, Any], details: ActionDetails) -> None:
+        """Give each action the status and error the status file holds, and a finish time."""
+        now = datetime.now().isoformat()
+        for name, action in manifest.get("actions", {}).items():
+            held = details(name)
+            status = ActionStatus(held.get("status", ActionStatus.PENDING))
+            action["status"] = status
+            action["error"] = held.get("error_message") if status == ActionStatus.FAILED else None
+            if status in TERMINAL_STATUSES and action.get("completed_at") is None:
+                action["completed_at"] = now
 
-        Without *action_status* every action keeps the status the manifest holds.
+    def mark_workflow_completed(self, action_details: ActionDetails | None = None) -> None:
+        """Mark the workflow completed; *action_details* gives each action its final state.
+
+        Without *action_details* every action keeps what the manifest holds.
         """
         with self._lock:
             if self._manifest is None:
@@ -189,9 +200,8 @@ class ManifestManager:
                     "ManifestManager._manifest is None; "
                     "initialize_manifest() or load_manifest() must be called first"
                 )
-            if action_status is not None:
-                for name, action in self._manifest.get("actions", {}).items():
-                    action["status"] = action_status(name)
+            if action_details is not None:
+                self._record_action_details(self._manifest, action_details)
             self._manifest["status"] = "completed"
             self._manifest["completed_at"] = datetime.now().isoformat()
             self._save_manifest()
@@ -220,14 +230,18 @@ class ManifestManager:
             if swept:
                 self._save_manifest()
 
-    def mark_workflow_failed(self, error: str) -> None:
-        """Mark the entire workflow as failed."""
+    def mark_workflow_failed(
+        self, error: str, action_details: ActionDetails | None = None
+    ) -> None:
+        """Mark the workflow failed; *action_details* gives each action its final state."""
         with self._lock:
             if self._manifest is None:
                 raise RuntimeError(
                     "ManifestManager._manifest is None; "
                     "initialize_manifest() or load_manifest() must be called first"
                 )
+            if action_details is not None:
+                self._record_action_details(self._manifest, action_details)
             self._manifest["status"] = "failed"
             self._manifest["completed_at"] = datetime.now().isoformat()
             self._manifest["error"] = error

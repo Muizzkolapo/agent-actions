@@ -200,20 +200,43 @@ class TestWorkflowStatusTracking:
         self, manifest_manager, sample_workflow_data
     ):
         manifest_manager.initialize_manifest(**sample_workflow_data)
-        final = {
-            "extract": ActionStatus.COMPLETED,
-            "transform": ActionStatus.SKIPPED,
-            "load": ActionStatus.COMPLETED_WITH_FAILURES,
+        held = {
+            "extract": {"status": ActionStatus.COMPLETED},
+            "transform": {"status": ActionStatus.SKIPPED},
+            "load": {"status": ActionStatus.COMPLETED_WITH_FAILURES},
         }
 
-        manifest_manager.mark_workflow_completed(final.__getitem__)
+        manifest_manager.mark_workflow_completed(held.__getitem__)
 
-        written = json.loads(manifest_manager.manifest_path.read_text())
-        assert {name: a["status"] for name, a in written["actions"].items()} == {
+        actions = json.loads(manifest_manager.manifest_path.read_text())["actions"]
+        assert {name: a["status"] for name, a in actions.items()} == {
             "extract": "completed",
             "transform": "skipped",
             "load": "completed_with_failures",
         }
+        assert all(a["completed_at"] is not None for a in actions.values())
+        assert all(a["error"] is None for a in actions.values())
+
+    def test_a_failed_run_records_every_action_s_state(
+        self, manifest_manager, sample_workflow_data
+    ):
+        manifest_manager.initialize_manifest(**sample_workflow_data)
+        held = {
+            "extract": {"status": ActionStatus.COMPLETED},
+            "transform": {"status": ActionStatus.FAILED, "error_message": "schema mismatch"},
+            "load": {"status": ActionStatus.PENDING},
+        }
+
+        manifest_manager.mark_workflow_failed("Pipeline crashed", held.__getitem__)
+
+        actions = json.loads(manifest_manager.manifest_path.read_text())["actions"]
+        assert actions["extract"]["status"] == "completed"
+        assert actions["extract"]["completed_at"] is not None
+        assert actions["transform"]["status"] == "failed"
+        assert actions["transform"]["error"] == "schema mismatch"
+        assert actions["transform"]["completed_at"] is not None
+        assert actions["load"]["status"] == "pending"
+        assert actions["load"]["completed_at"] is None
 
     def test_mark_workflow_failed(self, manifest_manager, sample_workflow_data):
         """Should mark workflow as failed with error."""
@@ -257,6 +280,26 @@ class TestPersistence:
 
         assert saved["workflow_name"] == "test_workflow"
         assert len(saved["actions"]) == 3
+
+    def test_loads_from_disk(self, temp_agent_io, sample_workflow_data):
+        """A new manager loads the saved manifest on first access."""
+        manager1 = ManifestManager(temp_agent_io)
+        manager1.initialize_manifest(**sample_workflow_data)
+        manager1.mark_workflow_completed(lambda name: {"status": ActionStatus.COMPLETED})
+
+        manager2 = ManifestManager(temp_agent_io)
+
+        assert manager2.manifest["status"] == "completed"
+        assert manager2.manifest["actions"]["extract"]["status"] == "completed"
+
+    def test_atomic_write(self, manifest_manager, sample_workflow_data):
+        """A save leaves no temporary file beside the manifest."""
+        manifest_manager.initialize_manifest(**sample_workflow_data)
+
+        manifest_manager.mark_workflow_completed()
+
+        folder = manifest_manager.manifest_path.parent
+        assert [p.name for p in folder.iterdir() if p.name != MANIFEST_FILENAME] == []
 
 
 class TestThreadSafety:
