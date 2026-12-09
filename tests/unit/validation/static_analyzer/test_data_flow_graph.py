@@ -7,7 +7,6 @@ from agent_actions.validation.static_analyzer import (
     DataFlowGraph,
     DataFlowNode,
     InputRequirement,
-    InputSchema,
     OutputSchema,
 )
 
@@ -76,32 +75,6 @@ class TestOutputSchema:
     def test_available_fields(self, kwargs, expected):
         schema = OutputSchema(**kwargs)
         assert schema.available_fields == expected
-
-
-class TestInputSchema:
-    """Tests for InputSchema class."""
-
-    def test_requires_field(self):
-        """Test requires_field returns True for required fields."""
-        schema = InputSchema(
-            required_fields={"name"},
-            optional_fields={"age"},
-        )
-
-        assert schema.requires_field("name")
-        assert not schema.requires_field("age")
-        assert not schema.requires_field("unknown")
-
-    def test_accepts_field(self):
-        """Test accepts_field returns True for any known field."""
-        schema = InputSchema(
-            required_fields={"name"},
-            optional_fields={"age"},
-        )
-
-        assert schema.accepts_field("name")
-        assert schema.accepts_field("age")
-        assert not schema.accepts_field("unknown")
 
 
 class TestDataFlowGraph:

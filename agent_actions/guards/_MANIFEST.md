@@ -39,7 +39,7 @@ The original modules under `output/response/` are now re-export shims pointing h
 | `GuardConfig.from_dict()` | `agent_config/{workflow}.yml` | Reads | `actions[].guard.condition`, `actions[].guard.on_false`, `actions[].guard.passthrough_on_error`, `actions[].guard.timeout` |
 | `GuardConfig.from_string()` | `agent_config/{workflow}.yml` | Reads | `actions[].guard` |
 
-**Internal only**: `GuardType`, `GuardExpression`, `GuardBehavior`, `GuardConfig.is_udf_condition()`, `GuardConfig.is_sql_condition()`, `GuardConfig.get_condition_expression()` — no direct project surface.
+**Internal only**: `GuardType`, `GuardExpression`, `GuardBehavior`, `GuardConfig.is_udf_condition()`, `GuardConfig.get_condition_expression()` — no direct project surface.
 
 ## Dependencies
 

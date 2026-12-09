@@ -203,26 +203,3 @@ class TestInlineShorthandFormat:
         schema = {"items": "array[string]", "numbers": "array[number]"}
         errors = validator.validate_schema(schema, "test_action")
         assert len(errors) == 0
-
-
-class TestSchemaCompilability:
-    """Tests for schema compilability validation."""
-
-    def test_valid_schema_compiles(self, validator):
-        """Test valid schema compiles without errors."""
-        schema = {
-            "name": "test_schema",
-            "fields": [{"id": "name", "type": "string", "required": True}],
-        }
-        errors = validator.validate_schema_compilability(schema, "test_action", "openai")
-        assert len(errors) == 0
-
-    def test_empty_schema_skipped(self, validator):
-        """Test empty schema is skipped."""
-        errors = validator.validate_schema_compilability({}, "test_action", "openai")
-        assert len(errors) == 0
-
-    def test_none_schema_skipped(self, validator):
-        """Test None schema is skipped."""
-        errors = validator.validate_schema_compilability(None, "test_action", "openai")
-        assert len(errors) == 0

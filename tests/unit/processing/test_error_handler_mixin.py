@@ -10,7 +10,6 @@ from agent_actions.errors import (
     FileLoadError,
     FileWriteError,
     ProcessingError,
-    TransformationError,
     ValidationError,
 )
 from agent_actions.errors.base import AgentActionsError
@@ -322,54 +321,6 @@ class TestHandleFileError:
             proc.handle_file_error(cause, "Read", "/tmp/data.json")
         with pytest.raises(FileWriteError):
             proc.handle_file_error(cause, "WRITE", "/tmp/data.json")
-
-
-# ---------------------------------------------------------------------------
-# handle_transformation_error
-# ---------------------------------------------------------------------------
-
-
-class TestHandleTransformationError:
-    """Tests for handle_transformation_error."""
-
-    @patch("agent_actions.processing.error_handling.fire_event")
-    def test_raises_transformation_error(self, mock_fire):
-        proc = _StubProcessor()
-        cause = ValueError("incompatible types")
-        with pytest.raises(
-            TransformationError,
-            match="Transformation from dict to list failed",
-        ):
-            proc.handle_transformation_error(cause, "dict", "list")
-
-    @patch("agent_actions.processing.error_handling.fire_event")
-    def test_chain_preserves_cause(self, mock_fire):
-        proc = _StubProcessor()
-        cause = KeyError("missing_key")
-        with pytest.raises(TransformationError) as exc_info:
-            proc.handle_transformation_error(cause, "raw", "processed")
-        assert exc_info.value.__cause__ is cause
-
-    @patch("agent_actions.processing.error_handling.fire_event")
-    def test_source_and_target_in_message(self, mock_fire):
-        proc = _StubProcessor()
-        cause = RuntimeError("fail")
-        with pytest.raises(TransformationError, match="from csv to json"):
-            proc.handle_transformation_error(cause, "csv", "json")
-
-    @patch("agent_actions.processing.error_handling.fire_event")
-    def test_extra_context_kwargs(self, mock_fire):
-        proc = _StubProcessor()
-        cause = RuntimeError("fail")
-        with pytest.raises(TransformationError):
-            proc.handle_transformation_error(cause, "a", "b", step="normalize")
-
-    @patch("agent_actions.processing.error_handling.fire_event")
-    def test_empty_type_strings(self, mock_fire):
-        proc = _StubProcessor()
-        cause = RuntimeError("fail")
-        with pytest.raises(TransformationError, match="Transformation from  to "):
-            proc.handle_transformation_error(cause, "", "")
 
 
 # ---------------------------------------------------------------------------

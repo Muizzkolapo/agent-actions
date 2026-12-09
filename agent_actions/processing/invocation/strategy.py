@@ -41,7 +41,3 @@ class InvocationStrategy(ABC):
     def supports_recovery(self) -> bool:
         """Return True if this strategy handles recovery internally."""
         pass
-
-    def cleanup(self) -> None:  # noqa: B027
-        """Called when processing is complete. Override in subclasses that need cleanup."""
-        pass

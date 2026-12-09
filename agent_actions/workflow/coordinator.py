@@ -29,7 +29,6 @@ from agent_actions.logging.core.manager import get_manager
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.prompt.context.scope_inference import expand_version_base_names
 from agent_actions.storage.backend import RUNNING_CLEAR_DISPOSITIONS
-from agent_actions.validation.preflight.guard_validation import validate_guard_conditions
 from agent_actions.workflow.config_pipeline import load_workflow_configs
 from agent_actions.workflow.context_scope_pruning import strip_unreachable_drops
 from agent_actions.workflow.execution_events import (
@@ -96,7 +95,7 @@ class AgentWorkflow:
                 context={"component": "WorkflowCoordinator", "operation": "initialize_storage"},
             )
         sandbox.attach_store(self.storage_backend)
-        self.services, self._agent_folder = initialize_services(
+        self.services, _ = initialize_services(
             self.metadata, config, self.storage_backend, self.console
         )
 
@@ -145,9 +144,6 @@ class AgentWorkflow:
         root = self.config.resolve_project_root()
         root = find_project_root(str(root)) or root
         check_outputs(declared, root, actions=list(self.execution_order))
-
-    def _validate_guard_conditions(self) -> list[str]:
-        return validate_guard_conditions(self.action_configs)
 
     def _prepare_state(self, *, read_only: bool) -> None:
         """Reset persisted state for the coming run; a read-only load mutates nothing."""

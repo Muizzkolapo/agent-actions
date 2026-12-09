@@ -143,15 +143,6 @@ class TestContextManagement:
         assert manager.get_context("invocation_id") == "inv-123"
         assert manager.get_context("correlation_id") == "corr-456"
 
-    def test_clear_context(self):
-        """Test clearing context."""
-        manager = EventManager.get()
-        manager.set_context(key="value")
-
-        manager.clear_context()
-
-        assert manager.get_context("key") is None
-
     def test_context_injected_into_event(self):
         """Test that context is injected into event metadata."""
         manager = EventManager.get()

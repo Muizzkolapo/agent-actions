@@ -78,7 +78,6 @@ class VersionOutputCorrelator:
     ):
         self.agent_folder = agent_folder
         self.storage_backend = storage_backend
-        self.correlations_cache: dict[str, Any] = {}
         # Per file, the source records whose versions were merged apart (see below).
         self.split_records: dict[str, list[str]] = {}
 

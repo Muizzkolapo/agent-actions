@@ -1,9 +1,8 @@
 """Batch results flow through UnifiedProcessor's shared enrich-and-collect pipeline.
 
-1. BatchResultStrategy satisfies the ProcessingStrategy protocol.
-2. UnifiedProcessor.enrich_and_collect() handles batch results.
-3. The collector keeps a FAILED result's existing data.
-4. Batch retrieve produces CollectionStats.
+1. UnifiedProcessor.enrich_and_collect() handles batch results.
+2. The collector keeps a FAILED result's existing data.
+3. Batch retrieve produces CollectionStats.
 """
 
 from typing import Any, cast
@@ -163,35 +162,6 @@ def _make_unprocessed_result(
         record_index=record_index,
     )
     return result
-
-
-# ---------------------------------------------------------------------------
-# 1. ProcessingStrategy protocol compliance
-# ---------------------------------------------------------------------------
-
-
-class TestBatchResultStrategyProtocol:
-    """BatchResultStrategy must satisfy ProcessingStrategy protocol."""
-
-    def test_satisfies_processing_strategy_protocol(self):
-        """BatchResultStrategy must be recognized as a ProcessingStrategy."""
-        from agent_actions.llm.batch.processing.batch_result_strategy import (
-            BatchResultStrategy,
-        )
-        from agent_actions.processing.unified import ProcessingStrategy
-
-        strategy = BatchResultStrategy()
-        assert isinstance(strategy, ProcessingStrategy)
-
-    def test_invoke_method_exists(self):
-        """BatchResultStrategy must have an invoke() method."""
-        from agent_actions.llm.batch.processing.batch_result_strategy import (
-            BatchResultStrategy,
-        )
-
-        strategy = BatchResultStrategy()
-        assert hasattr(strategy, "invoke")
-        assert callable(strategy.invoke)
 
 
 # ---------------------------------------------------------------------------

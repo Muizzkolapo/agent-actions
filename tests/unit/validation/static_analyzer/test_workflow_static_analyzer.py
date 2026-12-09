@@ -118,49 +118,17 @@ class TestWorkflowStaticAnalyzer:
         assert not result.is_valid
         assert any("reserved" in e.message for e in result.errors)
 
-    def test_get_agent_schema(self):
-        """Test getting schema for specific agent."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "extractor",
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "text": {"type": "string"},
-                            "score": {"type": "number"},
-                        },
-                    },
-                },
-            ]
-        }
+    @staticmethod
+    def _node(action: dict):
+        analyzer = WorkflowStaticAnalyzer({"actions": [action]})
+        analyzer.analyze()
+        return analyzer.graph.get_node(action["name"])
 
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schema = analyzer.get_agent_schema("extractor")
+    def test_a_hitl_action_gets_the_canonical_schema(self):
+        node = self._node({"name": "review", "kind": "hitl", "model_vendor": "hitl"})
 
-        assert schema is not None
-        assert "text" in schema.available_fields
-        assert "score" in schema.available_fields
-
-    def test_get_action_schemas_hitl(self):
-        """Test get_action_schemas classifies HITL actions with canonical schema."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "review",
-                    "kind": "hitl",
-                    "model_vendor": "hitl",
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schemas = analyzer.get_action_schemas()
-
-        assert schemas["review"]["kind"] == "hitl"
-        assert "hitl_status" in schemas["review"]["output"]["fields"]
-        assert "user_comment" in schemas["review"]["output"]["fields"]
-        assert "timestamp" in schemas["review"]["output"]["fields"]
+        assert node.agent_kind.value == "hitl"
+        assert {"hitl_status", "user_comment", "timestamp"} <= node.output_schema.available_fields
 
     @pytest.mark.parametrize(
         "kind,model_vendor",
@@ -172,37 +140,15 @@ class TestWorkflowStaticAnalyzer:
     )
     def test_hitl_classified_with_either_kind_or_model_vendor(self, kind, model_vendor):
         """Test HITL is recognized when either kind or model_vendor is 'hitl'."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "review",
-                    "kind": kind,
-                    "model_vendor": model_vendor,
-                },
-            ]
-        }
+        node = self._node({"name": "review", "kind": kind, "model_vendor": model_vendor})
 
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schemas = analyzer.get_action_schemas()
-
-        assert schemas["review"]["kind"] == "hitl"
+        assert node.agent_kind.value == "hitl"
 
     def test_kind_precedence_matches_the_loader(self):
         """Classified by routing_kind, as the expander classifies it: hitl > tool > llm."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "ambiguous",
-                    "kind": "hitl",
-                    "model_vendor": "tool",
-                },
-            ]
-        }
+        node = self._node({"name": "ambiguous", "kind": "hitl", "model_vendor": "tool"})
 
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schemas = analyzer.get_action_schemas()
-
-        assert schemas["ambiguous"]["kind"] == "hitl"
+        assert node.agent_kind.value == "hitl"
 
 
 class TestAnalyzeWorkflowFunction:
@@ -300,192 +246,6 @@ class TestStaticValidationResult:
         assert "warning" in report.lower()
         assert "missing" in report
         assert "consumer" in report
-
-
-class TestActionSchemas:
-    """Tests for get_action_schemas and format_action_schemas methods."""
-
-    def test_get_action_schemas_llm(self):
-        """Test get_action_schemas returns correct info for LLM agents."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "extractor",
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "text": {"type": "string"},
-                            "score": {"type": "number"},
-                        },
-                    },
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schemas = analyzer.get_action_schemas()
-
-        assert "extractor" in schemas
-        assert schemas["extractor"]["kind"] == "llm"
-        # LLM input is resolved from template refs (empty when no prompt)
-        assert not schemas["extractor"]["input"]["is_template_based"]
-        assert "text" in schemas["extractor"]["output"]["fields"]
-        assert "score" in schemas["extractor"]["output"]["fields"]
-
-    def test_get_action_schemas_tool_with_yaml_schema(self):
-        """Test get_action_schemas returns correct info for tool agents."""
-        udf_registry = {
-            "my_tool": {
-                "json_schema": {
-                    "type": "object",
-                    "properties": {
-                        "input_data": {"type": "string"},
-                    },
-                    "required": ["input_data"],
-                },
-            },
-        }
-
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "tool_action",
-                    "kind": "tool",
-                    "impl": "my_tool",
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "result": {"type": "string"},
-                        },
-                    },
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config, udf_registry=udf_registry)
-        schemas = analyzer.get_action_schemas()
-
-        assert "tool_action" in schemas
-        assert schemas["tool_action"]["kind"] == "tool"
-        assert "input_data" in schemas["tool_action"]["input"]["required"]
-        assert "result" in schemas["tool_action"]["output"]["fields"]
-
-    def test_get_action_schemas_mixed_workflow(self):
-        """Test get_action_schemas with mixed LLM and tool agents."""
-        udf_registry = {
-            "processor": {
-                "json_schema": {
-                    "type": "object",
-                    "properties": {
-                        "text": {"type": "string"},
-                    },
-                    "required": ["text"],
-                },
-            },
-        }
-
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "llm_agent",
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "extracted": {"type": "string"},
-                        },
-                    },
-                },
-                {
-                    "name": "tool_agent",
-                    "kind": "tool",
-                    "impl": "processor",
-                    "dependencies": ["llm_agent"],
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config, udf_registry=udf_registry)
-        schemas = analyzer.get_action_schemas()
-
-        assert len(schemas) == 2
-        assert schemas["llm_agent"]["kind"] == "llm"
-        assert schemas["tool_agent"]["kind"] == "tool"
-
-    def test_format_action_schemas(self):
-        """Test format_action_schemas produces readable output."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "extractor",
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "text": {"type": "string"},
-                        },
-                    },
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        output = analyzer.format_action_schemas()
-
-        assert "extractor" in output
-        assert "llm" in output
-        assert "Input:" in output
-        assert "Output:" in output
-        assert "text" in output
-
-    def test_excludes_special_namespaces(self):
-        """Test get_action_schemas excludes source and other special nodes."""
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "agent1",
-                    "schema": {
-                        "type": "object",
-                        "properties": {"out": {"type": "string"}},
-                    },
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config)
-        schemas = analyzer.get_action_schemas()
-
-        # Should not include 'source' node
-        assert "source" not in schemas
-        assert "agent1" in schemas
-
-    def test_get_agent_input_schema(self):
-        """Test get_agent_input_schema method."""
-        udf_registry = {
-            "my_tool": {
-                "json_schema": {
-                    "type": "object",
-                    "properties": {
-                        "data": {"type": "string"},
-                    },
-                    "required": ["data"],
-                },
-            },
-        }
-
-        workflow_config = {
-            "actions": [
-                {
-                    "name": "tool_action",
-                    "kind": "tool",
-                    "impl": "my_tool",
-                },
-            ]
-        }
-
-        analyzer = WorkflowStaticAnalyzer(workflow_config, udf_registry=udf_registry)
-        input_schema = analyzer.get_agent_input_schema("tool_action")
-
-        assert input_schema is not None
-        assert "data" in input_schema.required_fields
 
 
 class TestComplexWorkflows:

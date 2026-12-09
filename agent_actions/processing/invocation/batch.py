@@ -138,17 +138,6 @@ class BatchStrategy(InvocationStrategy):
             context_map=context_snapshot,
         )
 
-    def cleanup(self) -> None:
-        """Clean up strategy state, warning if tasks remain unflushed."""
-        if self._queued:
-            logger.warning(
-                "BatchStrategy cleanup called with %d unflushed tasks",
-                len(self._queued),
-            )
-            self._queued = []
-            self._context_map = {}
-            self._agent_config = None
-
     def get_prepared_tasks(self) -> list[dict[str, Any]]:
         """Return queued tasks in provider-ready format."""
         return [

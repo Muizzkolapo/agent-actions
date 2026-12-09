@@ -10,7 +10,7 @@ from jinja2.exceptions import TemplateSyntaxError
 
 from agent_actions.prompt.aliases import header_names, prompt_aliases
 from agent_actions.prompt.cache_point import PROMPT_EXTENSIONS
-from agent_actions.utils.constants import RESERVED_NAMES_NO_RECORD_HAS, SPECIAL_NAMESPACES
+from agent_actions.utils.constants import RESERVED_NAMES_NO_RECORD_HAS
 from agent_actions.utils.template_escape import escape_jinja_in_inline_code
 
 from .data_flow_graph import InputRequirement
@@ -498,14 +498,6 @@ class ReferenceExtractor:
                     )
 
         return requirements
-
-    def get_referenced_agents(self, requirements: list[InputRequirement]) -> set[str]:
-        """Get set of all actions referenced (excluding special namespaces)."""
-        agents: set[str] = set()
-        for req in requirements:
-            if req.source_agent not in SPECIAL_NAMESPACES:
-                agents.add(req.source_agent)
-        return agents
 
     def extract_from_workflow(
         self,

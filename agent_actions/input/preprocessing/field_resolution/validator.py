@@ -124,20 +124,3 @@ class ReferenceValidator:
                 errors.append(validation_result.error)
 
         return errors
-
-    def validate_with_schemas(
-        self, references: list[str | ParsedReference], validation_context: dict[str, Any]
-    ) -> list[str]:
-        """Perform both dependency graph and schema field validation."""
-        dep_errors = self.validate(
-            references=references,
-            agent_config=validation_context["agent_config"],
-            agent_indices=validation_context["agent_indices"],
-            current_agent_name=validation_context.get("current_agent_name"),
-        )
-
-        schema_errors = self.validate_against_schemas(
-            references=references, action_schemas=validation_context["action_schemas"]
-        )
-
-        return dep_errors + schema_errors

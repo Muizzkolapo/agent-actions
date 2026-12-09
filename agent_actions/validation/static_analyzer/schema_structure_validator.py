@@ -441,32 +441,3 @@ class SchemaStructureValidator:
                 )
 
         return errors
-
-    def validate_schema_compilability(
-        self,
-        schema: dict[str, Any],
-        action_name: str,
-        vendor: str,
-    ) -> list[StaticTypeError]:
-        """Validate that schema can be compiled for the target vendor."""
-        errors: list[StaticTypeError] = []
-
-        if not schema:
-            return errors
-
-        try:
-            from agent_actions.output.response.schema import compile_unified_schema
-
-            compile_unified_schema(schema, vendor)
-        except Exception as e:
-            errors.append(
-                StaticTypeError(
-                    message=f"Schema compilation failed for vendor '{vendor}': {e}",
-                    location=FieldLocation(agent_name=action_name, config_field="schema"),
-                    referenced_agent=action_name,
-                    referenced_field="schema",
-                    hint=f"Ensure schema is compatible with {vendor}'s schema format",
-                )
-            )
-
-        return errors

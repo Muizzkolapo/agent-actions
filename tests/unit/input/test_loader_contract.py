@@ -1,6 +1,6 @@
 """Tests for loader contract fixes.
 
-Verifies that CSV and XML loaders can process files via file_path,
+Verifies that the CSV loader can process files via file_path,
 and that XLSX FileReader output (list[dict]) is usable directly.
 """
 
@@ -9,7 +9,6 @@ import csv
 import pytest
 
 from agent_actions.input.loaders.tabular import TabularLoader
-from agent_actions.input.loaders.xml import XmlLoader
 
 
 @pytest.fixture
@@ -24,14 +23,6 @@ def csv_file(tmp_path):
     return str(p)
 
 
-@pytest.fixture
-def xml_file(tmp_path):
-    """Create a sample XML file."""
-    p = tmp_path / "sample.xml"
-    p.write_text("<root><item>hello</item><item>world</item></root>")
-    return str(p)
-
-
 class TestTabularLoaderWithFilePath:
     def test_process_csv_via_file_path(self, csv_file):
         loader = TabularLoader({}, "test_agent")
@@ -42,18 +33,6 @@ class TestTabularLoaderWithFilePath:
         assert all(isinstance(row, dict) for row in result)
         assert result[0]["name"] == "Alice"
         assert result[1]["age"] == "25"
-
-
-class TestXmlLoaderWithFilePath:
-    def test_process_xml_via_file_path(self, xml_file):
-        loader = XmlLoader({}, "test_agent")
-        result = loader.process(content=None, file_path=xml_file)
-
-        # XmlLoader.process returns an ET.Element (root)
-        assert result.tag == "root"
-        items = list(result)
-        assert len(items) == 2
-        assert items[0].text == "hello"
 
 
 class TestXlsxDirectUsage:

@@ -240,7 +240,9 @@ class TestFinalizeWorkflow:
         with patch(FIRE_EVENT_PATH):
             event_logger.finalize_workflow()
 
-        mock_services.support.manifest_manager.mark_workflow_completed.assert_called_once()
+        mock_services.support.manifest_manager.mark_workflow_completed.assert_called_once_with(
+            mock_services.core.state_manager.get_status_details
+        )
 
 
 # ── handle_workflow_error ──────────────────────────────────────────────
@@ -279,7 +281,9 @@ class TestHandleWorkflowError:
         ):
             event_logger.handle_workflow_error(error)
 
-        mock_services.support.manifest_manager.mark_workflow_failed.assert_called_once()
+        mock_services.support.manifest_manager.mark_workflow_failed.assert_called_once_with(
+            "detail", mock_services.core.state_manager.get_status_details
+        )
 
     def test_marks_running_as_failed(self, event_logger, mock_services):
         error = RuntimeError("boom")

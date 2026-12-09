@@ -31,7 +31,7 @@ If you run workflows authored by others (e.g., a shared CI server):
 |------|---------|----------|
 | CSRF | Per-session token + Origin validation + JSON-only POST | `llm/providers/hitl/server.py` |
 | Path traversal | Resolved-path containment check | `tooling/docs/server.py` |
-| XML bombs | `defusedxml` replaces `xml.etree.ElementTree` | `input/loaders/xml.py`, `file_reader.py` |
+| XML bombs | `defusedxml` replaces `xml.etree.ElementTree` | `input/loaders/file_reader.py` |
 | Eval safety | AST validation + restricted builtins | `input/preprocessing/parsing/parser.py` |
 | Context redaction | Sensitive-key pattern redaction on `/api/context` | `llm/providers/hitl/server.py` |
 | CSP | Per-request nonce, no `unsafe-inline` for scripts | `llm/providers/hitl/server.py` |

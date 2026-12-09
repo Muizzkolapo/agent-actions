@@ -11,7 +11,6 @@ from agent_actions.logging.config import ROOT_LOGGER_NAME, LoggingConfig, valid_
 
 if TYPE_CHECKING:
     from agent_actions.logging.core.manager import EventManager
-    from agent_actions.logging.events.handlers import RunResultsCollector
 
 
 # Clamped to WARNING on init so SDK/HTTP chatter never reaches the CLI.
@@ -39,7 +38,6 @@ class LoggerFactory:
     _config: LoggingConfig | None = None
     _root_logger_name: str = ROOT_LOGGER_NAME
     _event_manager: EventManager | None = None
-    _run_results_collector: RunResultsCollector | None = None
     # logger name → its level before the framework first touched it; used by reset()
     # to restore pre-init state and by force-reinit to drop loggers no longer managed.
     _original_logger_levels: dict[str, int] = {}
@@ -216,7 +214,6 @@ class LoggerFactory:
             workflow_name=workflow_name,
         )
         manager.register(run_results)
-        cls._run_results_collector = run_results
 
     @classmethod
     def _apply_logger_levels(cls, config: LoggingConfig) -> None:
@@ -289,7 +286,6 @@ class LoggerFactory:
         cls._console_verbose = False
         cls._console_quiet = False
         cls._event_manager = None
-        cls._run_results_collector = None
 
         root_logger = logging.getLogger(cls._root_logger_name)
         root_logger.handlers.clear()

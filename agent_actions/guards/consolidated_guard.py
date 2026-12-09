@@ -72,10 +72,6 @@ class GuardConfig:
         """Check if condition is a UDF expression."""
         return self._parsed_condition.type == GuardType.UDF
 
-    def is_sql_condition(self) -> bool:
-        """Check if condition is a SQL-like expression."""
-        return self._parsed_condition.type == GuardType.SQL
-
     def get_condition_expression(self) -> str:
         """Get the clean condition expression (without udf: prefix)."""
         return self._parsed_condition.expression

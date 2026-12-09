@@ -5,12 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import jsonschema
-import pytest
 
-from agent_actions.validation.preflight.vendor_compatibility_validator import (
-    VendorCompatibilityValidator,
-    _get_vendor_capabilities,
-)
 from agent_actions.validation.project_validator import ProjectValidator
 from agent_actions.validation.schema_validator import SchemaValidator
 
@@ -108,54 +103,6 @@ class TestPathValidatorCompleteValidationAlwaysFires:
 
 
 # ---------------------------------------------------------------------------
-# D-4  ·  SchemaValidator.check_schema_compatibility clears warnings between calls
-# ---------------------------------------------------------------------------
-
-
-class TestCheckSchemaCompatibilityClearsWarnings:
-    """D-4 — warnings from a previous call must not bleed into the next call."""
-
-    def test_warnings_do_not_bleed_between_calls(self):
-        """Manually seed a warning before the call to prove clear_warnings() runs.
-
-        check_schema_compatibility itself only calls add_error(), so we simulate
-        a warning left over from a prior operation (e.g. validate_schema_files).
-        Without the clear_warnings() added in D-4, this warning would survive
-        into the second call's get_warnings() result.
-        """
-        v = SchemaValidator(fire_events=False)
-
-        schema = {"type": "object", "properties": {"x": {"type": "string"}}}
-
-        # Simulate a stale warning from a prior validation operation
-        v.add_warning("stale warning from previous call")
-        assert "stale warning from previous call" in v.get_warnings()
-
-        # check_schema_compatibility must clear warnings at entry
-        v.check_schema_compatibility(schema, schema, "A", "A")
-
-        assert "stale warning from previous call" not in v.get_warnings(), (
-            "clear_warnings() was not called: stale warning survived into new call"
-        )
-
-    def test_errors_do_not_bleed_between_calls(self):
-        """Confirm clear_errors() also runs (pre-existing behaviour)."""
-        v = SchemaValidator(fire_events=False)
-
-        schema_int = {"type": "integer"}
-        schema_str = {"type": "string"}
-        schema_ok = {"type": "object", "properties": {}}
-
-        # First call — incompatible types produce errors
-        v.check_schema_compatibility(schema_int, schema_str, "Int", "Str")
-        assert v.has_errors()
-
-        # Second call — compatible schemas must start with a clean error state
-        v.check_schema_compatibility(schema_ok, schema_ok, "Ok", "Ok")
-        assert not v.has_errors()
-
-
-# ---------------------------------------------------------------------------
 # D-5  ·  SchemaValidator._process_schema_file — no fall-through after ValidationError
 # ---------------------------------------------------------------------------
 
@@ -209,44 +156,3 @@ class TestProcessSchemaFileNoFallThrough:
             )
 
         mock_common.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# D-6  ·  VendorCompatibilityValidator.clear_cache() resets module-level cache
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def reset_vendor_cache():
-    """Ensure the vendor capabilities cache is clean before and after each test."""
-    VendorCompatibilityValidator.clear_cache()
-    yield
-    VendorCompatibilityValidator.clear_cache()
-
-
-class TestVendorCompatibilityValidatorClearCache:
-    """D-6 — clear_cache() classmethod resets the lazy-loaded cache."""
-
-    def test_clear_cache_resets_to_none(self):
-        # Prime the cache
-        _get_vendor_capabilities()
-        # After clear, re-initialisation happens on next access (not None internally)
-        VendorCompatibilityValidator.clear_cache()
-        # Calling again re-initialises — must not raise
-        caps = _get_vendor_capabilities()
-        assert isinstance(caps, dict)
-
-    def test_clear_cache_allows_fresh_load(self):
-        first = _get_vendor_capabilities()
-        VendorCompatibilityValidator.clear_cache()
-        second = _get_vendor_capabilities()
-        # Both should have the same keys (same registry)
-        assert set(first.keys()) == set(second.keys())
-
-    def test_existing_tests_pass_in_any_order_after_fixture(self):
-        """Smoke test: validator works after a cache reset."""
-        validator = VendorCompatibilityValidator()
-        result = validator.validate({"agent_config": {}})
-        # tool agents are exempt from vendor requirement; general case is an error
-        # Just assert no crash and returns bool
-        assert isinstance(result, bool)

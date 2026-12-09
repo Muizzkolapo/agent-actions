@@ -369,7 +369,6 @@ def _turned_away_as(behavior: GuardBehavior | None) -> GuardStatus:
 
 
 # Per-process singleton; assumes one workflow per process.
-# Use reset_task_preparer() in tests.
 _task_preparer: TaskPreparer | None = None
 _task_preparer_lock = threading.Lock()
 
@@ -383,10 +382,3 @@ def get_task_preparer() -> TaskPreparer:
             if _task_preparer is None:
                 _task_preparer = TaskPreparer()
     return _task_preparer
-
-
-def reset_task_preparer() -> None:
-    """Reset the global TaskPreparer instance (for testing)."""
-    global _task_preparer
-    with _task_preparer_lock:
-        _task_preparer = None

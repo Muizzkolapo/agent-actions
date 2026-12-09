@@ -238,7 +238,9 @@ class WorkflowEventLogger:
         )
 
         if self.services.support.manifest_manager:
-            self.services.support.manifest_manager.mark_workflow_completed()
+            self.services.support.manifest_manager.mark_workflow_completed(
+                self.services.core.state_manager.get_status_details
+            )
 
     def _storage_backend(self):
         executor = getattr(self.services.core, "action_executor", None)
@@ -359,7 +361,9 @@ class WorkflowEventLogger:
 
         try:
             manifest.mark_actions_terminal(swept, status)
-            manifest.mark_workflow_failed(detail)
+            manifest.mark_workflow_failed(
+                detail, self.services.core.state_manager.get_status_details
+            )
         except (OSError, RuntimeError) as exc:
             # The status file already carries the terminal state. Letting a
             # manifest write failure out here would replace the interrupt the

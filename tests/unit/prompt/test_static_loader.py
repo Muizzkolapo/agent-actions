@@ -7,7 +7,7 @@ Covers:
 - Path security: absolute paths, traversal attempts
 - File not found, unsupported extension, file size limits
 - The full load_static_data pipeline
-- clear_cache and get_cache_stats
+- clear_cache
 - $file: prefix parsing
 """
 
@@ -349,30 +349,3 @@ class TestCaching:
 
         event_types = [type(call.args[0]).__name__ for call in mock_fire.call_args_list]
         assert "CacheInvalidationEvent" in event_types
-
-
-# ---------------------------------------------------------------------------
-# get_cache_stats
-# ---------------------------------------------------------------------------
-
-
-class TestGetCacheStats:
-    """Tests for debugging statistics."""
-
-    @patch("agent_actions.prompt.context.static_loader.fire_event")
-    def test_empty_cache_stats(self, mock_fire, loader):
-        stats = loader.get_cache_stats()
-        assert stats["cached_files"] == 0
-        assert stats["cached_file_paths"] == []
-
-    @patch("agent_actions.prompt.context.static_loader.fire_event")
-    def test_populated_cache_stats(self, mock_fire, loader, data_dir):
-        f = data_dir / "a.json"
-        f.write_text(json.dumps([1, 2]))
-        loader.load_static_data({"a": "a.json"})
-
-        stats = loader.get_cache_stats()
-        assert stats["cached_files"] == 1
-        assert len(stats["cached_file_paths"]) == 1
-        assert "total_size_bytes" in stats
-        assert "total_size_mb" in stats
