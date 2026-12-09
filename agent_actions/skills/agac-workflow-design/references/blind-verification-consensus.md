@@ -1,6 +1,6 @@
 # Consensus and Correlated Failures
 
-The terms (item, output, reference, verifier) are defined in `../SKILL.md`.
+The terms (item, output, reference, verifier) are defined in `blind-verification.md`.
 
 ## 1 How many verifiers
 

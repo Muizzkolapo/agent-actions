@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "The `agac-blind-verification` skill is now part of `agac-workflow-design`, as `references/blind-verification.md` with its display-ids and consensus files. Blind verification is one choice among the checks of a design, so it is read with the other checks. agent-actions ships four skills. `agac skills install` does not remove a skill copied before: delete `agac-blind-verification` from `.claude/skills/` or `.codex/skills/` by hand."
+time: 2026-12-09T12:00:00Z

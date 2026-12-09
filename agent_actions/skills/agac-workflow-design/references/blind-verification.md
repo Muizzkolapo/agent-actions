@@ -1,9 +1,4 @@
----
-name: agac-blind-verification
-description: Check model outputs with independent verifiers that never see the reference, in agent-actions workflows. Triggers on blind verification, independent verifiers, majority vote, consensus, verifier agreement, display ids, hidden reference, label checking, extraction QA, grading checks, fact checking, correlated verifier errors, or "the verifiers agree but the output is still wrong".
----
-
-# Agent Actions Blind Verification
+# Blind Verification
 
 Check model outputs with independent verifiers that never see the reference, in agent-actions workflows.
 
@@ -32,7 +27,7 @@ One term has one meaning in this skill.
 2. **Ids in the blind view must not reveal the reference.** Ids made in the order of the output (`c1` is always the first-listed match, `item_1` pairs with `label_1`) let a verifier match by id. Give display ids after a shuffle, and keep the map from display id to real id out of the verifiers' view.
 3. **The comparison is code.** A tool compares the verifiers' outputs with the reference. A model never decides if the outputs match.
 4. **Decide the vote rule before you look at results.** A strict majority (more than half) is the default. A stricter rule (for example, all verifiers or 4 of 5) trades kept items for fewer false passes.
-5. **Treat agreement as evidence, not proof.** Verifiers of the same model can fail in the same way. Use a second model, a refuter, or both, where a false pass is costly (see [references/consensus.md](references/consensus.md)).
+5. **Treat agreement as evidence, not proof.** Verifiers of the same model can fail in the same way. Use a second model, a refuter, or both, where a false pass is costly (see [blind-verification-consensus.md](blind-verification-consensus.md)).
 
 ## The pattern
 
@@ -130,7 +125,7 @@ An unknown display id passes through unchanged, so it never matches the referenc
 
 ## Building the blind view
 
-Read [references/display-ids.md](references/display-ids.md) before you write `build_blind_view`. In short:
+Read [blind-verification-display-ids.md](blind-verification-display-ids.md) before you write `build_blind_view`. In short:
 
 1. Shuffle the candidates with a seed made from the item's content, so a rerun gives the same view.
 2. Give display ids in the shuffled order (`c1`, `c2`, ...), with no prefix or suffix that tells which group a candidate came from.
@@ -147,12 +142,12 @@ An `llm_judge` expectation (see the `agac-expectations` skill) sees the field it
 2. **A verifier that observes `classify_document.*` sees the reference.** A wildcard on the action under test gives the verifier every field of it. Name the fields of the blind view, not a wildcard of that action.
 3. **Same model, same blind spot.** If all verifiers miss the same kind of error, a majority does not help. Add a verifier on a different model, or a refuter.
 
-## References
+## Further reading
 
 | File | Read it when |
 |---|---|
-| `references/display-ids.md` | You write `build_blind_view`: why real ids leak, the fix, the verifier prompt, other leaks and how to check the view |
-| `references/consensus.md` | You choose how many verifiers to use and a vote rule that fits the bias of the prompt, and how to break correlated failures |
+| `blind-verification-display-ids.md` | You write `build_blind_view`: why real ids leak, the fix, the verifier prompt, other leaks and how to check the view |
+| `blind-verification-consensus.md` | You choose how many verifiers to use and a vote rule that fits the bias of the prompt, and how to break correlated failures |
 
 ## Docs
 
@@ -166,4 +161,3 @@ An `llm_judge` expectation (see the `agac-expectations` skill) sees the field it
 - `agac-expectations`: an `llm_judge` rule, when the judge needs no hidden reference
 - `agac-agent-skills`: the workflow, the tool actions and the sandbox run that renders the verifier prompts
 - `agac-operations`: run the verification at scale, and check its output counts
-- `agac-workflow-design`: where verifiers fit among the other checks of a design

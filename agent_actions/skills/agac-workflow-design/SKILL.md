@@ -1,6 +1,6 @@
 ---
 name: agac-workflow-design
-description: Design an agent-actions workflow before you write its YAML, or review the design of one that exists. Split a task into actions, choose the kind of each step, the context it sees, the control flow, the quality checks and the run mode, then test the design offline and compare a change with statistics. Triggers on design a workflow, plan a pipeline, workflow architecture, how to split a task, which action kind, tool or LLM, route or guard, versions or loop, where to check quality, batch or online, cost of a workflow, review or refactor a workflow, choose a pattern, or "how should I build this in agent-actions".
+description: Design an agent-actions workflow before you write its YAML, or review the design of one that exists. Split a task into actions, choose the kind of each step, the context it sees, the control flow, the quality checks and the run mode, then test the design offline and compare a change with statistics. Triggers on design a workflow, plan a pipeline, workflow architecture, how to split a task, which action kind, tool or LLM, route or guard, versions or loop, where to check quality, batch or online, cost of a workflow, review or refactor a workflow, choose a pattern, retrieval or RAG design, blind verification, independent verifiers, majority vote, hidden reference, display ids, or "how should I build this in agent-actions".
 ---
 
 # Agent Actions Workflow Design
@@ -86,7 +86,7 @@ Put a check where the fault starts. Use the cheapest check that can decide.
 | One record, by code | `expect:` rules: `not_null`, `accepted_values`, `matches_regex`, `word_count_between`, `no_forbidden_phrases` | A value outside the rule, with a repair round if you allow it. A rule reads the action's own output only: to compare it with the input (a quote that must be in the source), check it in a tool action | Nothing, plus the repair calls |
 | One record, by judgment | An `llm_judge` rule; `context:` gives the judge fields of upstream actions (not `source`: let a tool copy a staged field first) | A fault that only a reader can see | One call for each vote, record and repair round |
 | Across records | A check tool at file granularity | Outputs that all open the same way, one value that takes over, lengths that spread | Nothing |
-| Independent of the reference | Blind verifiers and a vote (`agac-blind-verification`) | A grader that agrees because it saw the expected value | One call for each verifier and record |
+| Independent of the reference | Blind verifiers and a vote ([references/blind-verification.md](references/blind-verification.md)) | A grader that agrees because it saw the expected value | One call for each verifier and record |
 | A person | `kind: hitl` | What no rule can state | A person's time |
 | Between two runs | `agac traces --diff A B --stats`, with a `compare:` block and `--fail-on` in CI | A prompt or model change that made a field, a rule or the answer worse | Nothing: it reads the stored traces |
 
@@ -113,7 +113,7 @@ Put a check where the fault starts. Use the cheapest check that can decide.
 | You want the best of several drafts | Pooling: generate candidates, then select one | `agac-agent-skills`: `references/pooling-approach.md` |
 | Records need different handling by type | A router and a join | docs: `reference/configuration/routes` |
 | A later check finds faults that a rewrite can fix | Verify, then rewrite: a loop, or a guarded rewrite | `agac-agent-skills`: `references/loop-patterns.md` |
-| Outputs must be checked without the reference | Blind verification | `agac-blind-verification` |
+| Outputs must be checked without the reference | Blind verification | [references/blind-verification.md](references/blind-verification.md) |
 | A person must approve before the output goes on | HITL as a gate | `agac-agent-skills`: `references/workflow-patterns.md` |
 | Answers must come from documents | Retrieval with citations: index, query, rerank, cite and measure | [references/retrieval-patterns.md](references/retrieval-patterns.md) |
 | One workflow serves many domains (products, customers, regions), each with its own facts and terms | Keep the prompts and tools neutral. Put the facts of each domain in its own seed file, and let `select_by: source.<field>` choose the file for each record. A record of a new domain needs a new seed file, not a new workflow | docs: `reference/context/seed-data` |
@@ -180,6 +180,9 @@ A workflow is never done: prompts, models and rules change. Make each change mea
 
 | File | Read it when |
 |---|---|
+| `references/blind-verification.md` | A check must not see the reference. Verifiers answer from the source alone, and a tool counts their vote |
+| `references/blind-verification-display-ids.md` | You build the blind view: why real ids leak, the fix, and how to check the view |
+| `references/blind-verification-consensus.md` | You choose how many verifiers to use, the vote rule, and how to break errors that the verifiers share |
 | `references/building-blocks.md` | You need every building block in one place: what it does, when to use it, when not, and where its syntax is |
 | `references/retrieval-patterns.md` | A step needs facts from documents or from other records: what to index, how to write the query, what to do with the matches, and how to measure the search |
 | `references/worked-example.md` | You want to see the method applied: a task statement, the decisions of each step, the graph, the workflow, its prompts, schemas and tool, and its sandbox run |
@@ -199,5 +202,4 @@ A workflow is never done: prompts, models and rules change. Make each change mea
 
 - `agac-agent-skills`: the syntax of each building block, prompts, tools, the sandbox and debugging
 - `agac-expectations`: write and calibrate the `expect:` rules that the design calls for
-- `agac-blind-verification`: checks that must not see the reference
 - `agac-operations`: run the design at scale, recover a run, and check its output counts

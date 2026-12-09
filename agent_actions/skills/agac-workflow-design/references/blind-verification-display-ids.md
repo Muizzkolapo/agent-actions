@@ -1,6 +1,6 @@
 # Display Ids
 
-The terms (item, output, reference, candidate, verifier, blind view) are defined in `../SKILL.md`.
+The terms (item, output, reference, candidate, verifier, blind view) are defined in `blind-verification.md`.
 
 ## 1 Why real ids leak
 

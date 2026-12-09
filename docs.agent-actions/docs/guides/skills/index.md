@@ -1,12 +1,12 @@
 ---
 title: AI Assistant Skills
-description: The five skills that agent-actions ships for Claude Code and OpenAI Codex, what each teaches, and how to install them
+description: The four skills that agent-actions ships for Claude Code and OpenAI Codex, what each teaches, and how to install them
 sidebar_position: 1
 ---
 
 # AI Assistant Skills
 
-A skill is a folder of instructions that an AI coding assistant reads when a task needs it. agent-actions ships five skills. They teach Claude Code or OpenAI Codex how to design, build, run and check agent-actions workflows. Thus you do not explain the framework again in each session.
+A skill is a folder of instructions that an AI coding assistant reads when a task needs it. agent-actions ships four skills. They teach Claude Code or OpenAI Codex how to design, build, run and check agent-actions workflows. Thus you do not explain the framework again in each session.
 
 ## Install the Skills
 
@@ -17,9 +17,9 @@ agac skills install --claude   # Claude Code: .claude/skills/
 agac skills install --codex    # OpenAI Codex: .codex/skills/
 ```
 
-The command copies all five skills. It does not replace a skill that is already in the target folder. After you upgrade agent-actions, add `--force` to replace the installed skills with the new ones. See [skills Command](../../reference/cli/skills.md).
+The command copies all four skills. It does not replace a skill that is already in the target folder. After you upgrade agent-actions, add `--force` to replace the installed skills with the new ones. See [skills Command](../../reference/cli/skills.md).
 
-## The Five Skills
+## The Four Skills
 
 | Skill | Use it to | The assistant loads it for |
 |-------|-----------|----------------------------|
@@ -27,7 +27,6 @@ The command copies all five skills. It does not replace a skill that is already 
 | [`agac-agent-skills`](./agac-agent-skills.md) | Build, run, inspect and debug a workflow, and test it offline | Workflow YAML, tools, context scope, guards, versions, branches, routes, loops, schemas, prompts, HITL, the sandbox, knowledge bases |
 | [`agac-operations`](./agac-operations.md) | Run a large workflow safely, recover it without paying twice, and check its output counts | Batch or online mode, resume, `--rerun`, `retry --all`, exit codes, cost, memory, context window limits, "the run succeeded but the output is wrong" |
 | [`agac-expectations`](./agac-expectations.md) | Declare output-quality rules, and calibrate them before they may block records | `expect:`, `llm_judge`, votes, repair, `on_exhausted`, the rule types, verdicts |
-| [`agac-blind-verification`](./agac-blind-verification.md) | Check outputs with verifiers that never see the reference | Blind verification, majority vote, consensus, display ids, extraction QA, label checks |
 
 Start with `agac-workflow-design` for a new workflow, and with `agac-agent-skills` to write or fix one. Each skill names the other four, and the assistant moves to them when the task needs them.
 
@@ -60,7 +59,7 @@ Each `SKILL.md` has the same sections, in this order. Thus an assistant finds th
 | `## Gotchas` | Numbered mistakes that pass the checks or fail without a clear message |
 | `## References` | Each file in `references/` and `scripts/`, and when to read it |
 | `## Docs` | The documentation pages that hold the full facts. Each entry names a page as a `docs:` pointer |
-| `## Related skills` | The other four skills, and when to move to each |
+| `## Related skills` | The other three skills, and when to move to each |
 
 A test of agent-actions checks this structure. It also checks that each file and each documentation page that a skill names exists.
 

@@ -68,5 +68,5 @@ This skill has no scripts.
 ## Related Skills
 
 - [`agac-agent-skills`](./agac-agent-skills.md): the workflow that the rules check
-- [`agac-blind-verification`](./agac-blind-verification.md): when the judge must not see the reference
+- [`agac-workflow-design`](./agac-workflow-design.md): blind verification, when the judge must not see the reference
 - [`agac-operations`](./agac-operations.md): the health check counts the records that failed their checks

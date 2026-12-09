@@ -19,6 +19,7 @@ The assistant loads this skill when a request is about:
 - where to check quality
 - batch or online, and the cost of a workflow
 - reviewing or refactoring a workflow, or choosing a pattern
+- retrieval design, and checks with verifiers that never see the reference (blind verification)
 - "how should I build this in agent-actions"
 
 ## What It Teaches
@@ -44,6 +45,8 @@ The assistant loads this skill when a request is about:
 
 **Retrieval patterns:** what the built-in search does and does not do, a chooser from the problem to the pattern, and each pattern with its design and its cost.
 
+**Blind verification:** verifiers that answer from the source alone, a blind view with display ids that do not show the reference, and a vote that a tool counts. It was the separate skill `agac-blind-verification` before.
+
 **A change to a working workflow:** label the runs, change one thing, and compare the runs with `agac traces --diff --stats` before you keep the change.
 
 ## Files in the Skill
@@ -51,6 +54,7 @@ The assistant loads this skill when a request is about:
 | File | What it holds |
 |------|---------------|
 | `SKILL.md` | The rules, the design method, the decision tables, cost and scale, the pattern chooser, anti-patterns, the review list, a change to a working workflow, and gotchas |
+| `references/blind-verification.md`, `blind-verification-display-ids.md`, `blind-verification-consensus.md` | Checks that must not see the reference: the pattern, the blind view and its display ids, and how many verifiers and which vote rule to use |
 | `references/building-blocks.md` | Every building block in one place: what it does, when to use it, when not, and where its syntax is |
 | `references/retrieval-patterns.md` | 21 retrieval patterns for agent-actions: index time (chunks, titles, enrichment, metadata, ids), query time (query writing, filters, exact lookup, several queries, typing errors), after the search (rerank, diversity, context size, no answer), grounded writing, multi-step search, records as a corpus, outside engines, and how to measure the search alone |
 | `references/worked-example.md` | The method applied to one task (release notes from merged pull requests): the decisions of each step, the graph, the workflow, its prompts, schemas and sink, and its sandbox run |

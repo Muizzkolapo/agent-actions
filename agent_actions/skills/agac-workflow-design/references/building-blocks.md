@@ -48,7 +48,7 @@ Every building block of an agent-actions workflow, in one place: what it does, w
 | `llm_judge` rule | A model call decides a rule that code cannot, with votes; `context:` adds fields of upstream actions (not `source`) | Only a reader can see the fault | Code can decide it: it costs one call for each vote, record and round | `agac-expectations` |
 | `repair: auto` | Asks the action again, with the failed rules as feedback | An LLM action's output can fail its own rules and a new attempt may pass | A tool action, or file granularity: both are refused | `agac-expectations` |
 | `structural:` | What a reply that does not fit the schema does | The model often breaks the shape | — | docs: `reference/validation/output-validation` |
-| Blind verifiers | Several verifiers answer from the source alone; a tool compares them with a reference they never see | A grader that sees the expected value would agree with it | A rule or one judge can decide | `agac-blind-verification` |
+| Blind verifiers | Several verifiers answer from the source alone; a tool compares them with a reference they never see | A grader that sees the expected value would agree with it | A rule or one judge can decide | [blind-verification.md](blind-verification.md) |
 | `retry` | Sends a request again after a rate limit, a timeout or a network error | Always, for a real run | It is not a quality check: use `expect:` for that | docs: `reference/execution/retry` |
 
 ## Data in and out

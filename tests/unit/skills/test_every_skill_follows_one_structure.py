@@ -55,10 +55,9 @@ def _section(body: str, heading: str) -> str:
     return body[start:end]
 
 
-def test_five_skills_ship():
+def test_four_skills_ship():
     assert NAMES == [
         "agac-agent-skills",
-        "agac-blind-verification",
         "agac-expectations",
         "agac-operations",
         "agac-workflow-design",
