@@ -49,7 +49,6 @@ const sidebars: SidebarsConfig = {
             'guides/skills/agac-agent-skills',
             'guides/skills/agac-operations',
             'guides/skills/agac-expectations',
-            'guides/skills/agac-blind-verification',
           ],
         },
         'guides/troubleshooting',

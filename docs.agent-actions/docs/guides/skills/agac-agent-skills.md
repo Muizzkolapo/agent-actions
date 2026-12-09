@@ -1,7 +1,7 @@
 ---
 title: agac-agent-skills
 description: The skill that teaches an AI assistant to build, run, inspect and debug agent-actions workflows, and to test them offline
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 # agac-agent-skills
@@ -102,4 +102,4 @@ python3 .claude/skills/agac-agent-skills/scripts/reset_workflow.py <workflow> --
 
 - [`agac-operations`](./agac-operations.md): run a large workflow and check its output counts
 - [`agac-expectations`](./agac-expectations.md): `expect:` rules, judges and their calibration
-- [`agac-blind-verification`](./agac-blind-verification.md): verifiers that never see the reference
+- [`agac-workflow-design`](./agac-workflow-design.md): blind verification, with verifiers that never see the reference

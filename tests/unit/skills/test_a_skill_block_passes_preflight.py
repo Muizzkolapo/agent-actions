@@ -1,4 +1,4 @@
-"""A workflow the shipped skill shows is one `agac run` accepts.
+"""A workflow the shipped skills show is one `agac run` accepts.
 
 Each block is loaded as `agac run` loads it and put through the pre-flight it runs.
 Only what a block leaves to its author is filled in: an intent, a prompt, a tool's
@@ -23,7 +23,9 @@ from agent_actions.input.loaders.udf import guard_udf_name
 from agent_actions.services.workflow_inspector import WorkflowInspector
 from agent_actions.utils.udf_management.registry import udf_tool
 
-_SKILL = Path(__file__).resolve().parents[3] / "agent_actions" / "skills" / "agac-agent-skills"
+_SKILLS = Path(__file__).resolve().parents[3] / "agent_actions" / "skills"
+# The skills whose pages show workflows to copy.
+_WORKFLOW_SKILLS = ("agac-agent-skills", "agac-workflow-design")
 _FENCE = re.compile(r"^```yaml\n(.*?)^```", re.S | re.M)
 _GUARD_NAME = re.compile(r"\b([A-Za-z_]\w*)\.[A-Za-z_]")
 _NOT_ACTIONS = {"source", "seed", "version"}
@@ -31,7 +33,10 @@ _NOT_ACTIONS = {"source", "seed", "version"}
 
 def _blocks() -> list[Any]:
     found = []
-    for page in sorted(_SKILL.rglob("*.md")):
+    pages = [
+        page for skill in _WORKFLOW_SKILLS for page in sorted((_SKILLS / skill).rglob("*.md"))
+    ]
+    for page in pages:
         text = page.read_text(encoding="utf-8")
         earlier: dict[str, dict[str, Any]] = {}
         for match in _FENCE.finditer(text):
@@ -39,7 +44,7 @@ def _blocks() -> list[Any]:
             if isinstance(block, list) and all(isinstance(a, dict) and "name" in a for a in block):
                 line = text.count("\n", 0, match.start()) + 1
                 found.append(
-                    pytest.param(block, dict(earlier), id=f"{page.relative_to(_SKILL)}:{line}")
+                    pytest.param(block, dict(earlier), id=f"{page.relative_to(_SKILLS)}:{line}")
                 )
                 earlier.update({action["name"]: action for action in block})
     return found
