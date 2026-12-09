@@ -240,7 +240,9 @@ class TestFinalizeWorkflow:
         with patch(FIRE_EVENT_PATH):
             event_logger.finalize_workflow()
 
-        mock_services.support.manifest_manager.mark_workflow_completed.assert_called_once()
+        mock_services.support.manifest_manager.mark_workflow_completed.assert_called_once_with(
+            mock_services.core.state_manager.get_status
+        )
 
 
 # ── handle_workflow_error ──────────────────────────────────────────────

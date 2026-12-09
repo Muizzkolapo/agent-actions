@@ -202,6 +202,7 @@ class TestInterruptedRunRecordsTerminalStatus:
             levels=[["agent_a"], ["agent_b"]],
             action_configs={name: {} for name in EXECUTION_ORDER},
         )
+        manifest.manifest["actions"]["agent_a"]["status"] = ActionStatus.RUNNING
         wf.services.support.manifest_manager = manifest
 
         with pytest.raises(KeyboardInterrupt):

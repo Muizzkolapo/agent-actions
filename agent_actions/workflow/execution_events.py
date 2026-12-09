@@ -238,7 +238,9 @@ class WorkflowEventLogger:
         )
 
         if self.services.support.manifest_manager:
-            self.services.support.manifest_manager.mark_workflow_completed()
+            self.services.support.manifest_manager.mark_workflow_completed(
+                self.services.core.state_manager.get_status
+            )
 
     def _storage_backend(self):
         executor = getattr(self.services.core, "action_executor", None)

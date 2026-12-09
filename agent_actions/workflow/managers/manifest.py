@@ -8,7 +8,7 @@ import logging
 import os
 import socket
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -176,14 +176,22 @@ class ManifestManager:
             raise KeyError(f"Action '{action_name}' not found in manifest")
         return self.target_dir / cast(str, action["output_dir"])
 
-    def mark_workflow_completed(self) -> None:
-        """Mark the entire workflow as completed."""
+    def mark_workflow_completed(
+        self, action_status: Callable[[str], ActionStatus] | None = None
+    ) -> None:
+        """Mark the workflow completed, each action at the status *action_status* gives it.
+
+        Without *action_status* every action keeps the status the manifest holds.
+        """
         with self._lock:
             if self._manifest is None:
                 raise RuntimeError(
                     "ManifestManager._manifest is None; "
                     "initialize_manifest() or load_manifest() must be called first"
                 )
+            if action_status is not None:
+                for name, action in self._manifest.get("actions", {}).items():
+                    action["status"] = action_status(name)
             self._manifest["status"] = "completed"
             self._manifest["completed_at"] = datetime.now().isoformat()
             self._save_manifest()

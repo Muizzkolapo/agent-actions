@@ -1,4 +1,4 @@
-"""Vendor compatibility validator for pre-flight validation."""
+"""Vendor capabilities and batch support, read from each client's ``CAPABILITIES``."""
 
 import importlib.util
 import logging

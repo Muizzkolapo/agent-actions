@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "After a run completes, `.manifest.json` records each action's final status (completed, completed with failures, skipped, failed). Before, every action kept `pending` there, so the docs dashboard, which reads per-action status from that file, showed no action as done."
+time: 2026-12-09T19:30:00Z

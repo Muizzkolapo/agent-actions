@@ -18,6 +18,7 @@ from agent_actions.workflow.managers.manifest import (
     DuplicateActionError,
     ManifestManager,
 )
+from agent_actions.workflow.managers.state import ActionStatus
 
 
 @pytest.fixture
@@ -194,6 +195,25 @@ class TestWorkflowStatusTracking:
 
         assert manifest_manager.manifest["status"] == "completed"
         assert manifest_manager.manifest["completed_at"] is not None
+
+    def test_a_completed_run_records_each_action_s_final_status(
+        self, manifest_manager, sample_workflow_data
+    ):
+        manifest_manager.initialize_manifest(**sample_workflow_data)
+        final = {
+            "extract": ActionStatus.COMPLETED,
+            "transform": ActionStatus.SKIPPED,
+            "load": ActionStatus.COMPLETED_WITH_FAILURES,
+        }
+
+        manifest_manager.mark_workflow_completed(final.__getitem__)
+
+        written = json.loads(manifest_manager.manifest_path.read_text())
+        assert {name: a["status"] for name, a in written["actions"].items()} == {
+            "extract": "completed",
+            "transform": "skipped",
+            "load": "completed_with_failures",
+        }
 
     def test_mark_workflow_failed(self, manifest_manager, sample_workflow_data):
         """Should mark workflow as failed with error."""
