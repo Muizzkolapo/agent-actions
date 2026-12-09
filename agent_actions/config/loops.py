@@ -28,7 +28,6 @@ LOOP_KEYS = ("loop", "include", "max_iterations", "inputs", "feedback", "until",
 LOOP_ORIGIN_KEY = "_loop"
 MAX_ITERATIONS = 10
 ITERATION_SEPARATOR = "_iter"
-_VERDICT_KEYS = ("overall_pass", "failed", "skipped", "outcomes")
 PICK_IMPL = "agac.pick"
 # What a feedback input is bound to in iteration 1: a Jinja none in the alias header.
 NO_FEEDBACK = "none"
@@ -460,18 +459,21 @@ def _reads_verdict(
     if field.split(".", 1)[0] != VERDICT_KEY:
         return False
     is_schema_field = declared is not None and VERDICT_KEY in declared
-    return not (is_schema_field and checked is not None and action not in checked)
+    return not (is_schema_field and (checked is None or action not in checked))
 
 
 def _check_verdict_read(
     path: str, local: str, until: str, where: str, action: str, checked: set[str] | None
 ) -> None:
     """Refuse an ``until`` that reads a verdict key no verdict has, or of an unchecked action."""
+    from agent_actions.expectations.types import SuiteResult
+
+    keys = list(SuiteResult(suite_name="").to_record_dict())
     key = path.split(".")[2] if path.count(".") >= 2 else ""
-    if key not in _VERDICT_KEYS:
+    if key not in keys:
         raise ConfigurationError(
             f"{where}: 'until: {until}' reads '{path}'. A verdict holds "
-            f"{', '.join(_VERDICT_KEYS)}: read one of them, as "
+            f"{', '.join(keys)}: read one of them, as "
             f"'{local}.{VERDICT_KEY}.overall_pass == true'.",
             context={"until": until, "field": path},
         )

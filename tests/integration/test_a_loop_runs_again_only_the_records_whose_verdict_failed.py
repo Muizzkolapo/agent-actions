@@ -1,8 +1,11 @@
 """A loop whose `until:` reads an `expect` verdict runs again only the records that failed.
 
 The branch is one action, `write`, with an `expect:` block and `repair: none`. A sandbox
-scenario breaks its rule on three named records, in iteration 1 only. Iteration 2 runs those
-records and no other, and the loop name holds one passing answer for every record.
+scenario breaks its rule on three named records in iteration 1, and on one of them in
+every iteration. Each iteration runs the records that failed the one before and no
+other, and the loop name holds one answer for every record: a passing one, but for the
+record that never passes. The run summary counts that record only. Every claim holds in
+both run modes. A second project shows the loop together with an `expect` repair.
 """
 
 from __future__ import annotations
@@ -95,28 +98,36 @@ SCHEMAS = {
     "code_output": "name: code_output\nfields:\n  - id: code\n    type: string\n",
 }
 
-BROKEN = ("p2", "p5", "p7")
-# The rule breaks in iteration 1 for the named records and for no other, whatever the
-# seed is. A match reads the input of the action: `page` reads `source.text`, and the
-# scenario pins its `topic`, which `write` reads.
-SCENARIO = (
-    "records:\n"
-    + "".join(
+FIXED = ("p2", "p5")
+NEVER = "p7"
+BROKEN = (*FIXED, NEVER)
+PAGES = {row["page_id"] for row in ROWS}
+BREAK = "{break_rules: {rules: [matches_regex], rate: 1.0}}"
+
+
+def _scenario(broken: dict[str, tuple[int, ...]]) -> str:
+    """Break the rule for each page in the iterations named, and for no other record.
+
+    The decisions do not depend on the seed. A match reads the input of the action:
+    `page` reads `source.text`, and the scenario pins its `topic`, which `write` reads.
+    """
+    pins = "".join(
         f"  - match: {{source.text: {row['text']}}}\n"
         f"    actions: {{page: {{pin: {{topic: topic {row['page_id']}}}}}}}\n"
         for row in ROWS
     )
-    + "".join(
+    breaks = "".join(
         f"  - match: {{page.topic: topic {page}}}\n"
-        "    actions: {round_iter1__write: {break_rules: {rules: [matches_regex], rate: 1.0}}}\n"
-        for page in BROKEN
+        f"    actions: {{{', '.join(f'round_iter{k}__write: {BREAK}' for k in iterations)}}}\n"
+        for page, iterations in broken.items()
     )
-)
+    return "records:\n" + pins + breaks
 
 
-@pytest.fixture(scope="module")
-def project(tmp_path_factory) -> Path:
-    root = tmp_path_factory.mktemp("verdict_loop") / "project"
+SCENARIO = _scenario({**dict.fromkeys(FIXED, (1,)), NEVER: (1, 2, 3)})
+
+
+def _make(root: Path, *, run_mode: str = "online", branch: str = BRANCH, scenario: str) -> Path:
     workflow_dir = root / "agent_workflow" / WORKFLOW
     (workflow_dir / "agent_config").mkdir(parents=True)
     (workflow_dir / "agent_io" / "staging").mkdir(parents=True)
@@ -126,16 +137,33 @@ def project(tmp_path_factory) -> Path:
     (root / "agent_actions.yml").write_text(
         "default_agent_config: {model_name: gpt-4o-mini}\nschema_path: schema\n"
     )
-    (workflow_dir / "agent_config" / f"{WORKFLOW}.yml").write_text(CONFIG)
+    config = CONFIG.replace("run_mode: online", f"run_mode: {run_mode}")
+    (workflow_dir / "agent_config" / f"{WORKFLOW}.yml").write_text(config)
     (workflow_dir / "agent_io" / "staging" / "pages.json").write_text(json.dumps(ROWS))
-    (root / "branches" / "code_round.yml").write_text(BRANCH)
+    (root / "branches" / "code_round.yml").write_text(branch)
     (root / "prompt_store" / f"{WORKFLOW}.md").write_text(PROMPTS)
     for name, text in SCHEMAS.items():
         (root / "schema" / WORKFLOW / f"{name}.yml").write_text(text)
-    (root / "sandbox.yml").write_text(SCENARIO)
-    result = run_agac(root, "run", "-w", WORKFLOW, "--sandbox", env=ENV)
-    assert result.returncode == 0, result.stdout + result.stderr
-    (root / "run.out").write_text(result.stdout + result.stderr)
+    (root / "sandbox.yml").write_text(scenario)
+    return root
+
+
+def _run_to_the_end(root: Path) -> str:
+    """Run until no batch is out: a batch run pauses and asks to be run again."""
+    for _ in range(20):
+        result = run_agac(root, "run", "-w", WORKFLOW, "--sandbox", env=ENV)
+        said = result.stdout + result.stderr
+        if "run again" not in " ".join(said.split()).lower():
+            assert result.returncode == 0, said
+            return said
+    raise AssertionError(f"the workflow never stopped asking to be run again: {said}")
+
+
+@pytest.fixture(scope="module", params=["online", "batch"])
+def project(tmp_path_factory, request) -> Path:
+    root = tmp_path_factory.mktemp(f"verdict_loop_{request.param}") / "project"
+    _make(root, run_mode=request.param, scenario=SCENARIO)
+    (root / "run.out").write_text(_run_to_the_end(root))
     return root
 
 
@@ -155,32 +183,35 @@ def _answers(root: Path, action: str) -> dict[str, dict]:
     }
 
 
-def _failed_in_iteration_1(root: Path) -> set[str]:
-    first = _answers(root, "round_iter1__write")
-    assert set(first) == {row["page_id"] for row in ROWS}
-    failed = {page for page, answer in first.items() if not answer["expect"]["overall_pass"]}
-    assert failed == set(BROKEN), "the scenario breaks the named records only"
-    return failed
+def _failed(root: Path, action: str) -> set[str]:
+    return {
+        page
+        for page, answer in _answers(root, action).items()
+        if not answer["expect"]["overall_pass"]
+    }
 
 
-def test_iteration_2_runs_only_the_records_whose_verdict_failed(project):
-    failed = _failed_in_iteration_1(project)
+def test_each_iteration_runs_only_the_records_whose_verdict_failed(project):
+    assert set(_answers(project, "round_iter1__write")) == PAGES
+    assert _failed(project, "round_iter1__write") == set(BROKEN)
 
-    assert set(_answers(project, "round_iter2__write")) == failed
-    assert _answers(project, "round_iter3__write") == {}
+    assert set(_answers(project, "round_iter2__write")) == set(BROKEN)
+    assert _failed(project, "round_iter2__write") == {NEVER}
+
+    assert set(_answers(project, "round_iter3__write")) == {NEVER}
 
 
-def test_the_loop_name_holds_a_passing_answer_for_every_record(project):
-    first = _answers(project, "round_iter1__write")
-    second = _answers(project, "round_iter2__write")
+def test_the_loop_name_holds_the_last_answer_of_every_record(project):
+    by_iteration = [_answers(project, f"round_iter{k}__write") for k in (3, 2, 1)]
 
     held = _answers(project, "round")
 
-    assert set(held) == {row["page_id"] for row in ROWS}
+    assert set(held) == PAGES
     for page, answer in held.items():
-        assert answer["code"] == (second.get(page) or first[page])["code"], page
-        assert answer["expect"]["overall_pass"] is True, page
-    assert set(_answers(project, "publish")) == set(held)
+        last = next(answers[page] for answers in by_iteration if page in answers)
+        assert answer["code"] == last["code"], page
+        assert answer["expect"]["overall_pass"] is (page != NEVER), page
+    assert set(_answers(project, "publish")) == PAGES
 
 
 def test_inspect_shows_the_loop_with_its_condition(project):
@@ -191,18 +222,34 @@ def test_inspect_shows_the_loop_with_its_condition(project):
 
 def test_the_prompt_of_iteration_2_reads_the_verdict_of_iteration_1(project):
     first = _answers(project, "round_iter1__write")
-    failed = _failed_in_iteration_1(project)
 
     prompts = _agac(project, "traces", "-A", "round_iter2__write").split("--- PROMPT ---")[1:]
 
-    assert len(prompts) == len(failed)
-    for page in failed:
+    assert len(prompts) == len(BROKEN)
+    for page in BROKEN:
         said = f"The code before was {first[page]['code']}.\nFAILED: code_shape"
         assert any(said in prompt for prompt in prompts), page
 
 
-def test_the_run_summary_counts_no_record_that_passed_in_a_later_iteration(project):
+def test_the_run_summary_counts_only_the_record_that_never_passed(project):
+    """Three records failed in iteration 1, and one of them in every iteration."""
     said = " ".join((project / "run.out").read_text().split())
 
-    assert "round_iter1__write" in said and "failed their checks" in said
+    assert "1 record failed its checks" in said
     assert "records failed their checks" not in said
+
+
+REPAIRED = BRANCH.replace("repair: none", "repair: auto\n      max_iterations: 2")
+
+
+def test_a_record_whose_repair_is_used_up_runs_the_next_iteration(tmp_path):
+    """The repair makes the attempts of one iteration; the loop starts the next one."""
+    assert REPAIRED != BRANCH
+    root = _make(tmp_path / "project", branch=REPAIRED, scenario=_scenario({"p2": (1,)}))
+    _run_to_the_end(root)
+
+    assert _failed(root, "round_iter1__write") == {"p2"}
+    attempts = _agac(root, "traces", "-A", "round_iter1__write", "--run", "all", "--count")
+    assert int(attempts.strip()) == len(ROWS) + 1, "p2 was generated twice in iteration 1"
+    assert set(_answers(root, "round_iter2__write")) == {"p2"}
+    assert _failed(root, "round") == set()

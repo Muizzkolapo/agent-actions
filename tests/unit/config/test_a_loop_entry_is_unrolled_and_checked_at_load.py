@@ -382,12 +382,70 @@ def test_until_reading_the_verdict_of_a_terminal_action_is_refused(tmp_path):
 
 
 def test_until_reading_the_verdict_of_a_versioned_action_is_left_to_the_static_check(tmp_path):
-    versioned = {**CHECKED, "versions": {"range": [1, 2]}}
-    data = _compiled(_expanded(_workflow(_loop(until=ON_THE_VERDICT)), _branch(write=versioned)))
-    for name in ("round_iter1__write", "round_iter2__write", "round_iter3__write"):
-        data["actions"] = [a for a in data["actions"] if a["name"] != name]
+    """Versions expand before the loops are finished: only `write_1` and `write_2` are left."""
+    data = _compiled(_expanded(_workflow(_loop(until=ON_THE_VERDICT)), _branch(write=CHECKED)))
+    expanded = []
+    for action in data["actions"]:
+        if (action.get("_include") or {}).get("local_name") == "write":
+            expanded += [{**action, "name": f"{action['name']}_{n}"} for n in (1, 2)]
+        else:
+            expanded.append(action)
+    data["actions"] = expanded
 
     finish_loops(data, WF, tmp_path)
+
+
+def test_until_reading_the_verdict_of_a_hitl_action_is_refused_as_file_granularity(tmp_path):
+    """A HITL action never runs its rules; it runs at File granularity, which a loop refuses."""
+    workflow = {**_workflow(_loop(until="check.expect.overall_pass == true")), "defaults": CHECKED}
+    review = {"kind": "hitl", "impl": None, "hitl": {"instructions": "Review the question"}}
+    data = _compiled(_expanded(workflow, _branch(check=review)))
+
+    with pytest.raises(ConfigurationError, match="(?i)file granularity"):
+        finish_loops(data, WF, tmp_path)
+
+
+def test_a_schema_field_named_expect_is_a_field_read_when_the_defaults_do_not_load(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("agent_actions.config.includes.actions_with_expect", lambda *_: None)
+    data = _compiled(_expanded(_workflow(_loop(until='write.expect == "done"'))))
+    _by_name(data)["round_iter1__write"]["schema"]["fields"].append(
+        {"id": "expect", "type": "string"}
+    )
+
+    finish_loops(data, WF, tmp_path)
+
+
+def test_the_verdict_keys_until_accepts_are_the_keys_a_verdict_holds(tmp_path):
+    from agent_actions.expectations.types import SuiteResult
+
+    for key in SuiteResult(suite_name="s").to_record_dict():
+        loop = _loop(until=f"write.expect.{key} IS NOT NULL")
+        data = _compiled(_expanded(_workflow(loop), _branch(write=CHECKED)))
+
+        finish_loops(data, WF, tmp_path)
+
+
+def _runs_again(until, verdict):
+    """Whether iteration 2 runs a record that holds *verdict* from iteration 1."""
+    data = _expanded(_workflow(_loop(until=until)), _branch(write=CHECKED))
+    agent: dict = {}
+    process_guard_config(agent, _by_name(data)["round_iter2__write"])
+    record = {"round_iter1__write": {"question": "q", "expect": verdict}}
+    return GuardEvaluator().evaluate(record, agent["guard"]).should_execute
+
+
+@pytest.mark.parametrize(
+    "until",
+    ["write.expect.overall_pass == true", "write.expect.failed == []"],
+)
+def test_the_guard_on_a_verdict_runs_only_a_record_that_failed(until):
+    passed = {"overall_pass": True, "failed": [], "skipped": [], "outcomes": []}
+    failed = {"overall_pass": False, "failed": ["r1"], "skipped": [], "outcomes": []}
+
+    assert _runs_again(until, failed) is True
+    assert _runs_again(until, passed) is False
 
 
 def test_until_reading_a_key_no_verdict_holds_is_refused(tmp_path):
