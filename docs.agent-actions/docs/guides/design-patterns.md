@@ -365,14 +365,17 @@ For the record mode and the file mode, see [Granularity](../reference/execution/
 
 ## Conditional Routing
 
-This pattern sends data to different handlers, based on the content. Guards evaluate conditions and skip the actions that do not apply. A skipped action makes no API call and has no cost.
+This pattern sends each record to one handler, based on its content. A router reads one field and sends the record into the branch of its value. Only that branch runs for the record, so the other handlers make no API call and cost nothing. A join gathers the branches again, so the actions after it read every record.
 
 ```mermaid
 flowchart TB
-    A[classify_order] --> B{status?}
+    A[classify_order] --> B{by_status}
     B -->|in_stock| C[fulfill_order]
     B -->|out_of_stock| D[create_backorder]
     B -->|cancelled| E[process_refund]
+    C --> J[order_outcome]
+    D --> J
+    E --> J
 
     classDef default rx:8,ry:8
 ```
@@ -407,12 +410,15 @@ actions:
         - source.customer_message
         - source.inventory_status
 
-  # Only runs for in-stock orders
+  - route: by_status
+    on: classify_order.order_status
+    cases:
+      in_stock: [fulfill_order]
+      out_of_stock: [create_backorder]
+      cancelled: [process_refund]
+    default: filter                  # any other status stops here
+
   - name: fulfill_order
-    dependencies: [classify_order]
-    guard:
-      condition: 'classify_order.order_status == "in_stock"'
-      on_false: "filter"
     intent: "Generate fulfillment instructions for in-stock orders"
     prompt: $prompts.fulfill_order
     schema:
@@ -421,16 +427,11 @@ actions:
       confirmation_message: string
     context_scope:
       observe:
-        - classify_order.*
+        - classify_order.reasoning
         - source.order_details
         - source.shipping_address
 
-  # Only runs for out-of-stock orders
   - name: create_backorder
-    dependencies: [classify_order]
-    guard:
-      condition: 'classify_order.order_status == "out_of_stock"'
-      on_false: "filter"
     intent: "Create backorder with estimated restock timeline"
     prompt: $prompts.create_backorder
     schema:
@@ -439,15 +440,10 @@ actions:
       alternatives_suggested: array
     context_scope:
       observe:
-        - classify_order.*
+        - classify_order.reasoning
         - source.order_details
 
-  # Only runs for cancelled orders
   - name: process_refund
-    dependencies: [classify_order]
-    guard:
-      condition: 'classify_order.order_status == "cancelled"'
-      on_false: "filter"
     intent: "Process refund and generate confirmation"
     prompt: $prompts.process_refund
     schema:
@@ -456,38 +452,27 @@ actions:
       confirmation_message: string
     context_scope:
       observe:
-        - classify_order.*
-```
+        - classify_order.reasoning
 
-**Advantages:**
-- It decreases cost because it skips actions that do not apply.
-- The processing changes with the characteristics of the data.
-
-**Limitations:**
-- Guard conditions must be deterministic.
-- Complex routing logic can be hard to debug.
-- A record that one handler filters is not in the action where the handlers meet again. Thus an action that depends on all three handlers receives no record.
-
-When each record goes to exactly one handler, write the same workflow with a router and join the handlers afterwards:
-
-```yaml
-  - route: by_status
-    on: classify_order.order_status
-    cases:
-      in_stock: [fulfill_order]
-      out_of_stock: [create_backorder]
-      cancelled: [process_refund]
-    default: filter
-  # fulfill_order, create_backorder, process_refund, without their guards
-  - join: order_outcome
+  - join: order_outcome              # later actions read order_outcome.<field>
     of: [fulfill_order, create_backorder, process_refund]
 ```
 
-The run output then counts the orders of each status on the router's line, and no handler reports the others as filtered. See [Routes and Joins](../reference/configuration/routes.md).
+The load gives each handler its guard on the router's case and its dependency on the router, so the handlers need neither. The run output counts the orders of each status on the router's line, and no handler reports the others as filtered.
+
+**Advantages:**
+- It decreases cost: each record runs one handler only.
+- The processing changes with the characteristics of the data, and the branches meet again at the join.
+
+**Limitations:**
+- The router reads one string field, and compares it exactly with each case. Constrain the field with an `enum` or an `accepted_values` rule.
+- A router needs a `default:`, a branch or `filter`.
+
+**Guards instead of a router.** Use guards with `on_false: filter` on parallel actions only when a record may enter more than one handler, and no action gathers the handlers again. A record that one guard filters is not in an action where the handlers meet, so such handlers cannot be joined. See [Routes and Joins](../reference/configuration/routes.md#guards-or-router) and [Guards](../reference/execution/guards).
 
 **Use cases:** Order processing, content-type routing, priority-based handling
 
-For the full documentation, see [Guards](../reference/execution/guards).
+For the full documentation, see [Routes and Joins](../reference/configuration/routes.md).
 
 ---
 
