@@ -3,9 +3,11 @@
 `write` checks its output with an `expect:` block and `repair: none`, so a failed record
 keeps its output and a failed verdict. `fix` runs only for those records
 (`write.expect.overall_pass == false`, `on_false: skip`), and its prompt gets the failed
-rule ids and each outcome's detail from `write.expect`. A record that passed skips `fix`
-and still reaches the action below it. The run is a sandbox run: a scenario breaks the
-rule on three named records, with the real check.
+rule ids and each outcome's detail from `write.expect`. `fix` has an `expect:` block of
+its own, which does not stop it from observing the verdict of `write`. A record that
+passed skips `fix` and still reaches the action below it, whose prompt picks the fixed
+code or the first one, with `fix.code?` observed as optional. The run is a sandbox run:
+a scenario breaks the rule on three named records, with the real check.
 """
 
 from __future__ import annotations
@@ -52,12 +54,18 @@ actions:
     prompt: $verdict_reader.Fix
     guard: { condition: 'write.expect.overall_pass == false', on_false: "skip" }
     context_scope: { observe: [write.code, write.expect] }
+    expect:
+      repair: none
+      expectations:
+        - id: fixed_code_is_set
+          type: not_null
+          field: code
   - name: publish
     dependencies: [fix]
     intent: "Publish the code"
     schema: code_output
     prompt: $verdict_reader.Publish
-    context_scope: { observe: [write.code, fix.*] }
+    context_scope: { observe: [write.code, "fix.code?"] }
 """
 
 PROMPTS = """# verdict_reader - prompt store
@@ -76,7 +84,8 @@ OUTCOME {{ outcome.id }} passed={{ outcome.passed }} detail={{ outcome.detail }}
 {end_prompt}
 
 {prompt Publish}
-Publish the code {{ write.code }}.
+{% if fix.code %}Publish the fixed code {{ fix.code }}.
+{% else %}Publish the code {{ write.code }}.{% endif %}
 {end_prompt}
 """
 
@@ -169,3 +178,19 @@ def test_a_record_that_passed_skips_the_fix_and_still_reaches_the_action_below(p
     for page, content in published.items():
         assert content["publish"], page
         assert bool(content["fix"]) == (page in failed), page
+
+
+def test_the_action_below_picks_the_fixed_code_or_the_first_one(project):
+    failed = _failed_pages(project)
+    published = _contents(project, "publish")
+
+    traces = _agac(project, "traces", "-A", "publish").split("=== publish record ")[1:]
+    prompts = [trace.split("--- PROMPT ---")[1].split("--- CONTEXT ---")[0] for trace in traces]
+
+    assert len(prompts) == len(ROWS)
+    for page, content in published.items():
+        if page in failed:
+            asked = f"Publish the fixed code {content['fix']['code']}."
+        else:
+            asked = f"Publish the code {content['write']['code']}."
+        assert any(asked in prompt for prompt in prompts), f"{page}: no prompt holds {asked!r}"

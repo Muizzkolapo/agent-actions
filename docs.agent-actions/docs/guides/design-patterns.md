@@ -651,6 +651,67 @@ When the verdict comes from a later action (a tool, a validator LLM or an examin
 
 An action after the loop reads `round`. For each record, it holds the `check` of the last iteration that ran. See [Loops](../reference/configuration/loops.md) and the example `examples/question_rounds`.
 
+### Fix only the records that fail {/* #fix-only-failed-records */}
+
+A fix costs a model call. To pay for it only on the records that failed a check, use one of three forms:
+
+| Form | Use it when |
+|------|-------------|
+| An `expect:` repair (above) | The rules belong to one action, and no other action must run again |
+| One fix action with a guard | One more attempt is enough, and the fix needs its own prompt |
+| A loop | A record can need more than one round, or more than one action must run again |
+
+**One fix action with a guard.** The writer checks its own output with `repair: none`, so a record that fails keeps its output and a failed verdict. The fix reads that verdict in its guard and in its prompt. No tool is necessary.
+
+```yaml
+actions:
+  - name: write_question
+    schema: { question: string }
+    context_scope: { observe: [source.*] }
+    expect:
+      repair: none
+      expectations:
+        - id: has_question_mark
+          type: matches_regex
+          field: question
+          params: { pattern: '\?$' }
+          hint: "End the question with a question mark."
+
+  - name: fix_question
+    dependencies: [write_question]
+    schema: { question: string }
+    guard: { condition: 'write_question.expect.overall_pass == false', on_false: "skip" }
+    context_scope:
+      observe: [write_question.question, write_question.expect]
+```
+
+The fix prompt reads the reasons from the verdict:
+
+```jinja
+Write this question again: {{ write_question.question }}
+{% for outcome in write_question.expect.outcomes if not outcome.passed %}
+- {{ outcome.id }}: {{ outcome.detail }}
+{% endfor %}
+```
+
+- Only a record with a failed verdict runs `fix_question`. A record that passed skips it (`on_false: skip`) and continues to the next action.
+- Observe the full key, `write_question.expect`. A prompt cannot read a field that `observe` names by a nested path, such as `write_question.expect.outcomes`.
+- The next action reads `fix_question.question` when the fix ran, and `write_question.question` when it did not. On a record that skipped the fix, the namespace of `fix_question` is null, and a prompt that reads a field of it fails the record. Observe the field as [optional](../reference/context/context-scope.md#optional-fields), and then test it in the prompt:
+
+```yaml
+  - name: publish_question
+    dependencies: [fix_question]
+    schema: { question: string }
+    context_scope:
+      observe: [write_question.question, "fix_question.question?"]
+```
+
+```jinja
+{% if fix_question.question %}{{ fix_question.question }}{% else %}{{ write_question.question }}{% endif %}
+```
+
+**A loop.** Iteration 1 runs the branch on every record. Each later iteration runs only the records for which `until` did not hold, as the loop above shows. The writer reads the check of the previous iteration through `feedback:`.
+
 For refinement in two or more stages, with strategies that run in parallel, use versioned actions:
 
 ```yaml

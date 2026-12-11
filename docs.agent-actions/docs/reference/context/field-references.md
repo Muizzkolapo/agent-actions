@@ -46,7 +46,7 @@ action_name.field_path
 
 ### Nested Field Access
 
-Use dot notation to get deeply nested fields:
+Use dot notation to get deeply nested fields. Under `context_scope.observe`, name the top-level field (`upstream_action.response`): a prompt cannot read a value that `observe` names by a nested path.
 
 ```yaml
 # Upstream output:

@@ -58,7 +58,7 @@ actions:
 | `max_iterations` | Required. How many times the branch may run for a record, from 1 to 10. |
 | `inputs` | Binds the inputs of the branch to actions of the workflow, as on an include. Every iteration reads the same actions. |
 | `feedback` | Maps an input of the branch to an action of the branch. In iteration 2 and later, the input is that action of the previous iteration. In iteration 1 it is none. The action must be listed under `outputs:` of the branch. |
-| `until` | A guard condition on the fields of the branch actions, written with their short names (`check.passed == true`). It may read only actions that run up to `result`, and only fields their schemas declare. |
+| `until` | A guard condition on the fields of the branch actions, written with their short names (`check.passed == true`). It may read only actions that run up to `result`, and only fields their schemas declare. It cannot read the [`expect` verdict](../validation/expectations.md#where-results-land) of an action (`write.expect.overall_pass`), because the verdict is not a schema field: let an action of the branch write the result of the check as a field, as `check` does above. |
 | `result` | The action of the branch whose output the loop name holds. It must be listed under `outputs:` of the branch. |
 
 ## How a Record Goes Through {/* #loop-iterations */}
@@ -116,3 +116,5 @@ The load, and so `agac inspect` and `agac run`, refuse:
 ## A Loop or an `expect` Repair {/* #loop-or-repair */}
 
 An [`expect` repair](../validation/expectations.md#repairing-instead-of-observing) generates one LLM action's output again until its own rules pass. Use it when the rules that judge the output belong to that action. Use a loop when the verdict comes from later actions (a tool, a validator LLM, an examiner), when more than one action must run again, or when the next attempt must read what those actions found.
+
+When one more attempt is enough, a fix action with a guard on the verdict is a third form. [Fix only the records that fail](../../guides/design-patterns.md#fix-only-failed-records) compares the three.
