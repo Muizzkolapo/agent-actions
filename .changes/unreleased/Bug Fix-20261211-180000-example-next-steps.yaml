@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The next steps that `agac example install`, `agac init example` and `agac init` print now work when copied. After an example they said `agac run`, which stops with `Missing option '-w'`; they now name each workflow of the example as `agac run -w <workflow> --sandbox --wait`, which runs with no API key, say what the two flags do, and point to the example's README for any setup step. After `agac init` they said `agac run -a sample_agent`, a workflow the new project does not have; they now say where to add a workflow and how to start from the sandbox template, which runs with no API key."
+time: 2026-12-11T18:00:00Z
