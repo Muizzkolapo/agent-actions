@@ -1,0 +1,6 @@
+name: impact
+fields:
+  - {id: outage, type: string, required: true}
+  - {id: customer_facing, type: boolean, required: true}
+  - {id: security, type: string, required: true}
+  - {id: evidence, type: string, required: true}

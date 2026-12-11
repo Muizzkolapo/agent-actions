@@ -1,6 +1,7 @@
-"""
-Format complete incident triage output.
-Demonstrates field forwarding and output formatting pattern.
+"""Set the status of each incident from its checks. No model decides it.
+
+page_now: a SEV1 or SEV2 whose checks all passed. ticket: a SEV3 or SEV4 whose checks all
+passed. needs_person: a check failed, and the reasons say which.
 """
 
 from typing import Any
@@ -10,94 +11,45 @@ from agent_actions import udf_tool
 
 @udf_tool()
 def format_incident_triage(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    Format complete triage output with all assessments.
-
-    Pattern: Field forwarding with structured output
-    Returns: List[Dict] (standard pattern)
-    """
-    # A record tool reads each observed action under its name. An action whose guard
-    # skipped the record is there as None.
     details = data.get("extract_incident_details") or {}
+    checked = data.get("check_details") or {}
     severity = data.get("aggregate_severity") or {}
-    customer = data.get("assess_customer_impact") or {}
-    system = data.get("assess_system_impact") or {}
-    team = data.get("assign_response_team") or {}
-    plan = data.get("generate_response_plan") or {}
+    teams = data.get("assign_response_team") or {}
+    plan = data.get("check_plan") or {}
+    # A guard skipped the summary of a SEV3 or SEV4 incident: it is None here.
     summary = data.get("generate_executive_summary") or {}
-    timestamp = (data.get("source") or {}).get("timestamp", "")
+    source = data.get("source") or {}
 
-    # Extract all components
-    incident_details = {
-        "title": details.get("title", "Unknown Incident"),
-        "description": details.get("description", ""),
-        "affected_systems": details.get("affected_systems", []),
-        "reporter_priority": details.get("reporter_priority", "UNKNOWN"),
-    }
+    reasons = list(checked.get("problems") or []) + list(plan.get("problems") or [])
+    if severity.get("is_split_decision"):
+        reasons.append(
+            "the voters do not agree on the severity: " + str(severity.get("vote_summary", ""))
+        )
+    judged = (details.get("expect") or {}).get("failed") or []
+    if judged:
+        reasons.append("the judge doubts the details: " + ", ".join(str(j) for j in judged))
 
-    severity_assessment = {
-        "final_severity": severity.get("final_severity", "SEV5"),
-        "confidence_score": severity.get("confidence_score", 0.0),
-        "is_split_decision": severity.get("is_split_decision", False),
-        "vote_summary": severity.get("vote_summary", ""),
-    }
-
-    impact_assessment = {
-        "customer_impact": {
-            "level": customer.get("customer_impact_level", "UNKNOWN"),
-            "affected_count": customer.get("affected_customer_count_estimate", ""),
-            "revenue_impact": customer.get("revenue_impact_estimate", ""),
-            "customer_facing": customer.get("customer_facing", False),
-        },
-        "system_impact": {
-            "level": system.get("system_impact_level", "UNKNOWN"),
-            "affected_services": system.get("affected_services", []),
-            "degradation": system.get("degradation_percentage", ""),
-            "cascading_risk": system.get("cascading_failure_risk", ""),
-        },
-    }
-
-    team_assignment = {
-        "assigned_teams": team.get("assigned_teams", []),
-        "primary_system": team.get("primary_system", "unknown"),
-        "urgency_level": team.get("urgency_level", ""),
-        "escalation_path": team.get("escalation_path", []),
-    }
-
-    response_plan = {
-        "immediate_actions": plan.get("immediate_actions", []),
-        "investigation_steps": plan.get("investigation_steps", []),
-        "communication_plan": plan.get("communication_plan", ""),
-        "escalation_criteria": plan.get("escalation_criteria", []),
-        "estimated_tte": plan.get("estimated_tte", "TBD"),
-    }
-
-    # Executive summary (if present, empty object if not — schema requires object type)
-    executive_summary = {}
-    if summary.get("executive_summary"):
-        executive_summary = {
-            "summary": summary.get("executive_summary", ""),
-            "business_impact": summary.get("business_impact_summary", ""),
-            "response_status": summary.get("response_status", ""),
-            "stakeholders": summary.get("key_stakeholders", []),
+    if reasons:
+        status = "needs_person"
+    elif teams.get("page_now"):
+        status = "page_now"
+    else:
+        status = "ticket"
+    incident_id = str(source.get("incident_id") or "")
+    return [
+        {
+            "triage_id": f"triage-{incident_id}",
+            "incident_id": incident_id,
+            "component": str(checked.get("component") or ""),
+            "severity": str(severity.get("final_severity") or ""),
+            "teams": list(teams.get("assigned_teams") or []),
+            "channel": str(teams.get("channel") or ""),
+            "status": status,
+            "reasons": reasons,
+            "symptom": str(details.get("symptom") or ""),
+            "executive_summary": str(summary.get("summary") or ""),
+            "past_incident_id": str(plan.get("past_incident_id") or ""),
+            "first_steps": list(plan.get("steps") or []),
+            "respond_within_minutes": int(teams.get("respond_within_minutes") or 1440),
         }
-
-    # Build complete triage output
-    result = {
-        "triage_id": f"triage-{timestamp}" if timestamp else "unknown",
-        "timestamp": timestamp,
-        "incident": incident_details,
-        "severity": severity_assessment,
-        "impact": impact_assessment,
-        "teams": team_assignment,
-        "response": response_plan,
-        "executive_summary": executive_summary,
-        "metadata": {
-            "workflow_version": "1.0.0",
-            "requires_executive_notification": team.get("requires_executive_notification", False),
-            "triage_completed": True,
-        },
-    }
-
-    # Return as list (required by framework)
-    return [result]
+    ]

@@ -70,11 +70,11 @@ Version variables work with prompt store references. Thus you can use one versio
 - name: classify_severity
   versions:
     range: [1, 3]
-  prompt: $incident_triage.Classify_Severity
+  prompt: $triage.Classify_Severity
 ```
 
 ```markdown
-{# In prompt_store/incident_triage.md #}
+{# In prompt_store/triage.md #}
 
 {prompt Classify_Severity}
 You are classifier {{ i }} of {{ version.length }}.

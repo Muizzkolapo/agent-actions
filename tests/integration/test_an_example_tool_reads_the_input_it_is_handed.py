@@ -62,56 +62,91 @@ def test_each_contract_report_names_its_contract_and_clauses(tmp_path):
         assert all(o["clause_title"] != "Unknown" for o in report["total_obligations"])
 
 
+def _policy() -> dict:
+    return json.loads(
+        (EXAMPLES / "incident_triage" / "seed_data" / "oncall_policy.json").read_text()
+    )
+
+
 def test_an_incident_is_routed_by_the_severity_it_was_given():
     module = _tool("incident_triage", "assign_team_based_on_impact")
-    seeds = EXAMPLES / "incident_triage" / "agent_workflow" / "incident_triage" / "seed_data"
     # A record tool is handed one key per observed action, and its seeds under `seed`.
     assigned = module.assign_team_based_on_impact(
         {
-            "aggregate_severity": {"final_severity": "SEV1"},
-            "assess_system_impact": {"affected_services": ["database cluster"]},
-            "seed": {
-                "team_roster": json.loads((seeds / "team_roster.json").read_text()),
-                "service_catalog": json.loads((seeds / "service_catalog.json").read_text()),
-            },
+            "aggregate_severity": {"final_severity": "SEV1", "security": "compromise"},
+            "check_details": {"team": "edge-oncall"},
+            "seed": {"oncall_policy": _policy()},
         }
     )
-    assert "SEV1" in assigned["response_message"]
-    assert "SEV3" not in assigned["response_message"]
+    assert assigned["assigned_teams"] == ["security-oncall", "edge-oncall"]
+    assert assigned["page_now"] is True
+    assert assigned["response_message"].startswith("SEV1: Page")
+    ticket = module.assign_team_based_on_impact(
+        {
+            "aggregate_severity": {"final_severity": "SEV3", "security": "none"},
+            "check_details": {"team": "data-oncall"},
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert ticket["assigned_teams"] == ["data-oncall"]
+    assert ticket["page_now"] is False
+
+
+def test_the_severity_is_the_policy_of_the_majority_facts():
+    module = _tool("incident_triage", "aggregate_severity_votes")
+    down = {"outage": "down", "customer_facing": True, "security": "none"}
+    degraded = {"outage": "degraded", "customer_facing": True, "security": "none"}
+    voted = module.aggregate_severity_votes(
+        {
+            "assess_impact_1": down,
+            "assess_impact_2": down,
+            "assess_impact_3": degraded,
+            "extract_incident_details": {"environment": "production"},
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert voted["final_severity"] == "SEV1"
+    assert voted["votes"] == ["SEV1", "SEV1", "SEV2"]
+    assert voted["is_split_decision"] is True
+    test_system = module.aggregate_severity_votes(
+        {
+            "assess_impact_1": down,
+            "assess_impact_2": down,
+            "assess_impact_3": down,
+            "extract_incident_details": {"environment": "test"},
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert test_system["final_severity"] == "SEV4"
 
 
 def test_a_triage_is_formatted_from_what_each_action_answered():
     module = _tool("incident_triage", "format_incident_triage")
     # One key per observed action; one whose guard skipped the record is there as None.
-    (triage,) = module.format_incident_triage(
-        {
-            "extract_incident_details": {"title": "Checkout down", "affected_systems": ["api"]},
-            "aggregate_severity": {"final_severity": "SEV2", "confidence_score": 0.8},
-            "assess_customer_impact": {"customer_impact_level": "HIGH"},
-            "assess_system_impact": {"affected_services": ["payments"]},
-            "assign_response_team": {
-                "assigned_teams": ["backend-oncall"],
-                "requires_executive_notification": True,
-            },
-            "generate_response_plan": {"immediate_actions": ["roll back"]},
-            "generate_executive_summary": None,
-            "source": {"timestamp": "2024-05-01T10:00:00Z"},
-        }
-    )
-    assert triage["incident"]["title"] == "Checkout down"
-    assert triage["severity"] == {
-        "final_severity": "SEV2",
-        "confidence_score": 0.8,
-        "is_split_decision": False,
-        "vote_summary": "",
+    answered = {
+        "source": {"incident_id": "INC-1"},
+        "extract_incident_details": {"symptom": "Checkout fails."},
+        "check_details": {"component": "web_proxy", "problems": []},
+        "aggregate_severity": {"final_severity": "SEV2", "is_split_decision": False},
+        "assign_response_team": {
+            "assigned_teams": ["edge-oncall"],
+            "channel": "#edge-incidents",
+            "page_now": True,
+            "respond_within_minutes": 15,
+        },
+        "check_plan": {"past_incident_id": "PI-1", "steps": ["Roll back."], "problems": []},
+        "generate_executive_summary": None,
     }
-    assert triage["impact"]["customer_impact"]["level"] == "HIGH"
-    assert triage["impact"]["system_impact"]["affected_services"] == ["payments"]
-    assert triage["teams"]["assigned_teams"] == ["backend-oncall"]
-    assert triage["response"]["immediate_actions"] == ["roll back"]
-    assert triage["metadata"]["requires_executive_notification"] is True
-    assert triage["timestamp"] == "2024-05-01T10:00:00Z"
-    assert triage["executive_summary"] == {}
+    (triage,) = module.format_incident_triage(answered)
+    assert triage["triage_id"] == "triage-INC-1"
+    assert triage["status"] == "page_now"
+    assert triage["teams"] == ["edge-oncall"]
+    assert triage["first_steps"] == ["Roll back."]
+    assert triage["executive_summary"] == ""
+    answered["check_plan"] = {"past_incident_id": "", "steps": [], "problems": ["no fit"]}
+    (failed,) = module.format_incident_triage(answered)
+    assert failed["status"] == "needs_person"
+    assert failed["reasons"] == ["no fit"]
 
 
 def test_bisac_codes_are_validated_against_what_review_classification_answered():

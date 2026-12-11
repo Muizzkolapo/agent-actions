@@ -1,0 +1,113 @@
+"""Checks of the model's output: plain Python, no network, no model.
+
+Each check reads what the model wrote and the text it says it copied, and names each
+problem. format_incident_triage sends an incident with a problem to a person.
+"""
+
+import re
+from typing import Any
+
+from agent_actions import udf_tool
+
+
+def _flat(text: str) -> str:
+    # One form for a text match: lower case, one kind of quote mark, single spaces.
+    text = text.lower().replace("’", "'").replace("‘", "'").replace('\\"', '"')
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@udf_tool()
+def check_details(data: dict[str, Any]) -> dict[str, Any]:
+    """The quote must be in the ticket and the error in the log. The policy picks the team."""
+    source = data.get("source") or {}
+    details = data.get("extract_incident_details") or {}
+    policy = (data.get("seed") or {}).get("oncall_policy") or {}
+    components = policy.get("components") or {}
+
+    problems = []
+    quote = _flat(str(details.get("ticket_quote") or ""))
+    if not quote or quote not in _flat(str(source.get("ticket") or "")):
+        problems.append("the ticket quote is not in the ticket")
+    error = _flat(str(details.get("log_error") or ""))
+    if error and error not in _flat(str(source.get("log") or "")):
+        problems.append("the log error is not in the log")
+    component = str(details.get("component") or "")
+    if component not in components:
+        problems.append(f"unknown component: {component or 'none'}")
+    team = (components.get(component) or {}).get("team", "platform-oncall")
+    return {"component": component, "team": str(team), "problems": problems}
+
+
+@udf_tool()
+def check_plan(data: dict[str, Any]) -> dict[str, Any]:
+    """Keep the plan only when its past incident was found and each step is copied from it."""
+    plan = data.get("generate_response_plan") or {}
+    matches = (data.get("generate_response_plan__past") or {}).get("matches") or []
+    found = {str(m.get("id")): _flat(str(m.get("text") or "")) for m in matches}
+    past_id = str(plan.get("past_incident_id") or "")
+    steps = [str(s).strip() for s in plan.get("steps") or [] if str(s).strip()]
+
+    problems = []
+    if not plan.get("fits"):
+        problems.append("no past incident fits this incident")
+    elif past_id not in found:
+        problems.append(
+            f"the plan cites {past_id or 'no past incident'}, which the search did not find"
+        )
+    elif not steps:
+        problems.append("the plan has no step")
+    else:
+        problems += [f"not in {past_id}: {s}" for s in steps if _flat(s) not in found[past_id]]
+    ok = not problems
+    return {
+        "past_incident_id": past_id if ok else "",
+        "steps": steps if ok else [],
+        "problems": problems,
+    }
+
+
+@udf_tool()
+def golden_check(data: dict[str, Any]) -> dict[str, Any]:
+    """Compare what the workflow made for an incident with its golden record.
+
+    The golden record (seed_data/golden_incidents.json, set by hand: data/README.md) gives
+    the component, the severity and the first team. Only this tool reads it: no prompt sees it.
+    """
+    triage = data.get("format_triage_output") or {}
+    incident_id = str(triage.get("incident_id") or "")
+    golden = next(
+        (
+            g
+            for g in (data.get("seed") or {}).get("golden") or []
+            if g.get("incident_id") == incident_id
+        ),
+        None,
+    )
+    if golden is None:
+        return {
+            "incident_id": incident_id,
+            "component_match": False,
+            "severity_match": False,
+            "team_match": False,
+            "matches_golden": False,
+            "differences": ["no golden record for this incident"],
+        }
+    teams = list(triage.get("teams") or [])
+    got = {
+        "component": triage.get("component", ""),
+        "severity": triage.get("severity", ""),
+        "team": teams[0] if teams else "",
+    }
+    differences = [
+        f"{key}: {got[key] or 'none'}, golden {golden[key]}"
+        for key in got
+        if got[key] != golden[key]
+    ]
+    return {
+        "incident_id": incident_id,
+        "component_match": got["component"] == golden["component"],
+        "severity_match": got["severity"] == golden["severity"],
+        "team_match": got["team"] == golden["team"],
+        "matches_golden": not differences,
+        "differences": differences,
+    }

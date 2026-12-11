@@ -1,0 +1,8 @@
+name: golden_check
+fields:
+  - {id: incident_id, type: string, required: true}
+  - {id: component_match, type: boolean, required: true}
+  - {id: severity_match, type: boolean, required: true}
+  - {id: team_match, type: boolean, required: true}
+  - {id: matches_golden, type: boolean, required: true}
+  - {id: differences, type: array, items: {type: string}, required: true}
