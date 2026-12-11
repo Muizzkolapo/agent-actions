@@ -1,347 +1,115 @@
-# Review Analyzer
+# review_analyzer
 
-Multi-model pipeline that scores product review quality via parallel consensus voting, drafts merchant responses, and extracts product insights -- a context engineering showcase for agac.
+Reads product reviews, finds the problems that each one states, and drafts a reply from
+the shop to each unhappy customer. The shop posts a reply only after a person approves.
+It runs on a local model with no API key, or on OpenAI.
 
-<p align="center"><img src="docs/flow.png" width="700"/></p>
+The model reports facts; tools decide. The model writes the sentiment of a review and
+its problems, and quotes the words that state each problem. A tool keeps a problem only
+when its quote is in the review. The policy in `seed_data/review_policy.json` says which
+reviews get a reply: no model decides it. The model drafts the reply, and `expect` rules
+check it: the length, no promise that only a person can make, and a judge. A tool sets
+the status, a tool compares each result with a golden record, and a person approves or
+rejects each review last. A file tool also counts the problems of each category for the
+product team.
 
-## What You'll Learn
-
-- **Multi-vendor model selection** -- choosing Groq, OpenAI, or Anthropic per action based on the task's cost/quality tradeoff
-- **Parallel consensus voting** -- running 3 independent scorer versions with context isolation so no scorer can anchor on another
-- **Guard-based conditional execution** -- skipping expensive LLM calls for records that fail a quality threshold
-- **Progressive context disclosure** -- using `observe`, `drop`, and `passthrough` to control exactly which fields each action sees
-- **Seed data injection** -- loading a shared evaluation rubric from JSON so scoring criteria live outside prompts
-- **Version consumption with merge pattern** -- fanning out to 3 parallel versions and deterministically merging them back
-
-## The Problem
-
-E-commerce platforms receive thousands of product reviews daily. Most are low quality -- vague praise, single-sentence complaints, or suspected fakes. Merchants need a system that (1) objectively scores review quality without being biased by the reviewer's star rating, (2) generates thoughtful merchant responses only for reviews worth responding to, and (3) extracts structured product insights for the product team. This pipeline solves all three with minimal token waste.
-
-## How It Works
-
-### 1. extract_claims
-
-**Model**: Groq (`llama-3.1-8b-instant`) -- fast and cheap, because extraction doesn't need expensive reasoning.
-
-Pulls factual claims, product aspects, and sentiment signals from the raw review text. The critical design decision is the `drop` directive on `star_rating`:
-
-```yaml
-context_scope:
-  observe:
-    - source.review_text
-    - source.review_title
-    - source.product_name
-    - source.product_category
-  drop:
-    - source.star_rating          # Excluded: avoid anchoring bias
-    - source.verified_purchase
-  passthrough:
-    - source.review_id            # Flows to output, zero tokens
-    - source.reviewer_name
-    - source.review_date
-    - source.product_name
-    - source.product_category
+```mermaid
+flowchart LR
+  E[extract_review_facts] --> C[check_facts]
+  C --> N[count_problems<br/>one call per file]
+  C --> R[draft_reply<br/>needs a reply]
+  R --> F[format_review_output] --> G[golden_check] --> H[approve_reply<br/>HITL]
 ```
 
-If the LLM sees a 5-star rating, it unconsciously biases extraction toward positive framing. Dropping `star_rating` forces the model to work from the text alone. `passthrough` fields like `review_id` flow into the output record without ever entering the LLM's context window. Zero tokens, zero cost -- but the data is preserved for downstream actions.
+## 1. Run it
 
-### 2. score_quality (x3 parallel)
-
-**Model**: Ollama (`qwen3:8b`) -- parallel voting compensates for the weaker model, keeping cost near zero.
-
-Three independent scorers evaluate each review against the same rubric. The entire fan-out is two lines of YAML:
-
-```yaml
-versions:
-  param: scorer_id
-  range: [1, 2, 3]
-```
-
-Each scorer is context-isolated -- it sees the extracted claims and the seed rubric, but never another scorer's output. That prevents herding (scorer 2 anchoring on scorer 1's number). The prompt template uses version metadata to shift each scorer's focus:
-
-```
-You are quality scorer {{ i }} of {{ version.length }}...
-
-{% if version.first %}
-**Your focus**: Prioritize HELPFULNESS.
-{% elif version.last %}
-**Your focus**: Prioritize AUTHENTICITY.
-{% else %}
-**Your focus**: Prioritize SPECIFICITY.
-{% endif %}
-```
-
-The context scope also continues to drop `star_rating`, keeping the scoring unbiased end to end:
-
-```yaml
-context_scope:
-  observe:
-    - extract_claims.factual_claims
-    - extract_claims.product_aspects
-    - extract_claims.sentiment_signals
-    - source.review_text
-    - seed.rubric
-  drop:
-    - source.star_rating          # Still excluded from scoring
-```
-
-### 3. aggregate_scores
-
-**Kind**: Tool (`aggregate_quality_scores`) -- deterministic math, no LLM needed.
-
-Merges the three parallel scorer outputs into a single weighted consensus score via the `version_consumption` directive:
-
-```yaml
-kind: tool
-impl: aggregate_quality_scores
-version_consumption:
-  source: score_quality           # Declarative fan-in
-  pattern: merge                  #   from parallel versions
-context_scope:
-  observe:
-    - score_quality_1.*
-    - score_quality_2.*
-    - score_quality_3.*
-  passthrough:
-    - extract_claims.*
-```
-
-Weighted averaging is deterministic -- an LLM would add latency, cost, and the possibility of arithmetic hallucination. The `merge` pattern collects all three versioned outputs (`score_quality_1`, `score_quality_2`, `score_quality_3`) into a single context so the tool function can access them all.
-
-### 4. generate_response
-
-**Model**: OpenAI (`gpt-6-luna`) -- needs reasoning for nuanced, empathetic merchant replies.
-
-Drafts a professional merchant response, but only for reviews that scored high enough. The guard prevents wasting tokens on junk reviews:
-
-```yaml
-guard:
-  condition: 'aggregate_scores.consensus_score >= 6'
-  on_false: "filter"              # LLM never fires for junk reviews
-```
-
-The context scope is deliberately curated. The response writer sees the original review, extracted claims, and aggregate score -- but NOT the individual scorer reasoning. Clean context, better output:
-
-```yaml
-context_scope:
-  observe:
-    - source.review_text
-    - source.review_title
-    - extract_claims.factual_claims
-    - extract_claims.product_aspects
-    - extract_claims.sentiment_signals
-    - aggregate_scores.consensus_score
-    - aggregate_scores.strengths
-    - aggregate_scores.weaknesses
-  drop:
-    - score_quality.*             # Does NOT see individual scorer reasoning
-```
-
-### 5. extract_product_insights
-
-**Model**: OpenAI (`gpt-6-luna`) -- needs reasoning for structured extraction against known categories.
-
-Classifies actionable feedback into product improvement categories defined in the seed data. Runs in **parallel** with `generate_response` -- both depend only on `aggregate_scores`:
-
-```yaml
-dependencies: [aggregate_scores]  # Same as generate_response
-guard:
-  condition: 'aggregate_scores.consensus_score >= 6'
-  on_false: "filter"
-context_scope:
-  observe:
-    - source.review_text
-    - extract_claims.factual_claims
-    - extract_claims.product_aspects
-    - seed.rubric.product_feedback_categories
-```
-
-Notice it reaches into a specific nested field of the seed data (`seed.rubric.product_feedback_categories`) rather than loading the entire rubric. The insights extractor doesn't need scoring weights, so why send them?
-
-### 6. format_output
-
-**Kind**: Tool (`format_analysis_output`) -- deterministic packaging, no LLM needed.
-
-Fans in from both parallel branches (`generate_response` and `extract_product_insights`) and assembles the complete output record:
-
-```yaml
-dependencies: [generate_response, extract_product_insights]
-kind: tool
-impl: format_analysis_output
-context_scope:
-  observe:
-    - generate_response.*
-    - extract_product_insights.*
-    - extract_claims.*
-    - aggregate_scores.*
-    - source.*
-```
-
-## Key Patterns Explained
-
-### Multi-Vendor Model Selection
-
-Each action uses the model best suited to its task. The workflow sets a default vendor and overrides per action:
-
-```yaml
-defaults:
-  model_vendor: openai
-  model_name: gpt-6-luna
-
-actions:
-  - name: extract_claims
-    model_vendor: groq                # Fast, cheap extraction
-    model_name: llama-3.1-8b-instant
-    api_key: GROQ_API_KEY
-
-  - name: score_quality
-    model_vendor: ollama_local        # Parallel voting compensates for weaker model
-    model_name: qwen3:8b
-
-  - name: generate_response           # Uses default (OpenAI) -- needs reasoning
-  - name: extract_product_insights    # Uses default (OpenAI) -- needs reasoning
-```
-
-Not every step needs the same model. Extraction is high-volume, low-complexity -- Groq's small Llama handles it at a fraction of the cost. Scoring runs three parallel voters, so the consensus compensates for a weaker local model -- Ollama Local's Llama 3.2 keeps that cost at zero. Response generation and product insight extraction need reasoning, so they stay on the OpenAI default. Match the model to the task.
-
-### Parallel Consensus Voting
-
-Three independent scorers produce three opinions. None can see the others:
-
-```yaml
-- name: score_quality
-  versions:
-    param: scorer_id
-    range: [1, 2, 3]
-
-- name: aggregate_scores
-  version_consumption:
-    source: score_quality
-    pattern: merge
-```
-
-The `versions` block creates three parallel instances. `merge` in `aggregate_scores` collects all three into a single context for deterministic aggregation. Think of it as an ensemble method: if two out of three scorers flag a review as low quality, the consensus score reflects that regardless of the third.
-
-### Progressive Context Disclosure
-
-Every action gets a precisely scoped context window using three directives:
-
-| Directive     | Effect                                              | Token cost |
-|---------------|-----------------------------------------------------|------------|
-| `observe`     | Field is included in the LLM context                | Tokens consumed |
-| `drop`        | Field is explicitly excluded, even if it exists      | Zero |
-| `passthrough` | Field flows to the output record, never enters LLM  | Zero |
-
-Example from `extract_claims`:
-
-```yaml
-context_scope:
-  observe:
-    - source.review_text          # LLM sees this
-    - source.product_name         # LLM sees this
-  drop:
-    - source.star_rating          # LLM never sees this
-  passthrough:
-    - source.review_id            # Forwarded to output, zero tokens
-```
-
-Uncontrolled context is the #1 cause of poor LLM output. Drop `star_rating` and you prevent anchoring bias. Pass through `review_id` and you preserve traceability without burning tokens. Each action's context should be a deliberate editorial decision, not a dump of everything available.
-
-### Guard-Based Conditional Execution
-
-Guards prevent expensive actions from running on records that don't meet a threshold:
-
-```yaml
-- name: generate_response
-  dependencies: [aggregate_scores]
-  guard:
-    condition: 'aggregate_scores.consensus_score >= 6'
-    on_false: "filter"
-```
-
-When `consensus_score` is below 6, the action is skipped entirely. No prompt assembled, no API call, no tokens consumed. The threshold of 6 comes from the seed data (`evaluation_rubric.json`), so business logic stays outside the YAML config.
-
-Both `generate_response` and `extract_product_insights` share the same guard. They run in parallel for records that pass the gate. Records that don't? Both skipped.
-
-### Retry and Expectations
-
-All LLM actions inherit retry from defaults -- transient API errors (rate limits, timeouts) are retried up to 2 times with backoff:
-
-```yaml
-defaults:
-  retry:
-    enabled: true
-    max_attempts: 2
-```
-
-`score_quality` also carries an expectation. If the LLM returns null scores or missing fields, the block fails and the framework regenerates automatically:
-
-```yaml
-expect:
-  max_iterations: 2
-  expectations:
-    - { type: no_null_fields }
-```
-
-`no_null_fields` is a built-in record-scoped rule: it checks every field of the
-record at once rather than one named field, so it needs no field list. The
-repair policy and `on_exhausted` come from the workflow's `defaults.expect`.
-
-## Quick Start
-
-Install the CLI:
+Offline, with no model and no key (a mock answers each model call):
 
 ```bash
-pip install agent-actions-cli
+agac sandbox check -w review_analyzer
 ```
 
-Set your environment variables (or copy `.env.sample` to `.env`):
+On a local model: install [Ollama](https://ollama.com/download), then:
 
 ```bash
-export OPENAI_API_KEY=...
-export GROQ_API_KEY=...
-# Ollama must be running locally (no API key needed)
+bash use_model.sh local                        # pulls gemma4:e2b (7.5 GB) once
+agac run -w review_analyzer --wait
+python agent_workflow/review_analyzer/report.py
 ```
 
-Run the agent:
+The run stops at `approve_reply` and prints `HITL approval UI ready at:
+http://localhost:3001`. Open it, approve or reject each review, and submit. On a Mac with
+an M2 Pro chip, the run of 14 reviews took about 40 seconds.
 
-```bash
-agac run -w review_analyzer
-```
+`bash use_model.sh openai` switches to `gpt-6-luna` (put `OPENAI_API_KEY` in `.env`), and
+`bash use_model.sh status` shows the current model. The script changes only the lines
+marked `# use_model`. `AGAC_OLLAMA_MODEL` sets another model, and `OLLAMA_HOST` another
+server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](https://docs.ollama.com/gpu).
 
-By default the workflow processes 2 records (`record_limit: 2` in the config). Remove or increase that setting to process the full dataset.
+## 2. The steps
 
-Input reviews go in `agent_workflow/review_analyzer/agent_io/staging/reviews.json`. Results appear in `agent_workflow/review_analyzer/agent_io/target/run_results.json`.
+| Step | Kind | What it does |
+|---|---|---|
+| `extract_review_facts` | LLM | The product, the sentiment, and each problem with its category and a quote. The schema limits the category to the names of the policy (`enum`). An `llm_judge` rule judges the problems |
+| `check_facts` | tool | Keeps a problem only when its quote is in the review. The review needs a reply when it is negative and keeps a problem |
+| `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote |
+| `draft_reply` | LLM, guard | Drafts the reply for a review that needs one. The guard skips the others, and they go on. `expect` rules: 25 to 110 words, no promise of a refund, replacement, discount or voucher (`no_forbidden_phrases`), and a judge |
+| `format_review_output` | tool | `reply_ready`, `no_reply`, or `needs_person` when a check failed, with the reasons |
+| `golden_check` | tool | Compares the sentiment, the problems and "reply or not" with the golden record |
+| `approve_reply` | HITL | The support lead reads all of the above and approves or rejects the reply |
 
-## Project Structure
+The problem categories (`seed_data/review_policy.json`):
 
-```
-review_analyzer/
-├── README.md
-├── docs/                              # Pipeline diagram
-├── agent_actions.yml                     # Top-level config
-├── agent_workflow/
-│   └── review_analyzer/
-│       ├── agent_config/
-│       │   └── review_analyzer.yml       # Workflow definition (actions, guards, context)
-│       ├── agent_io/
-│       │   ├── staging/
-│       │   │   └── reviews.json          # Input reviews
-│       │   └── target/                   # Output results
-│       └── seed_data/
-│           └── evaluation_rubric.json    # Scoring rubric and feedback categories
-├── prompt_store/
-│   └── review_analyzer.md               # All prompt templates
-├── schema/
-│   └── review_analyzer/
-│       ├── extract_claims.yml
-│       ├── score_quality.yml
-│       ├── aggregate_scores.yml
-│       ├── generate_response.yml
-│       ├── extract_product_insights.yml
-│       └── format_output.yml
-└── tools/
-    └── review_analyzer/
-        ├── aggregate_quality_scores.py
-        └── format_analysis_output.py
-```
+| Category | Meaning |
+|---|---|
+| `arrived_damaged` | The product arrived broken, dented or not working |
+| `build_or_durability` | The product, or a part of it, is flimsy, broke, stopped working or came loose |
+| `poor_performance` | The product works, but does its main job badly |
+| `comfort_or_ease_of_use` | The product is hard to set up, hard to use or not comfortable |
+| `not_as_described` | The product is not what the listing says |
+| `compatibility` | The product does not work with another device, system or software |
+| `customer_support` | The support of the maker or the shop did not help |
+
+To change a category, change it in the policy and in the `enum` of
+`schema/review_analyzer/review_facts.yml`. The two lists must be the same.
+
+## 3. Outputs
+
+`output/review_analyzer.db` gets three tables: `reviews` (one row per review), `problems`
+(one row per category) and `golden` (the match with the golden record, and each
+difference). `report.py` writes `reviews.csv` (with empty columns for the person who
+decides) and `eval.md`.
+
+## 4. Data and results
+
+The 14 reviews come from Amazon Reviews Polarity (Apache-2.0), a public set of Amazon
+product reviews. They are reviews of home electronics and appliances: 9 negative and 5
+positive, and 3 of the positive reviews state a problem. A person labelled the problems of
+each review. The sentiment is the label of the source. Only `golden_check` reads the
+golden records (`seed_data/golden_reviews.json`); no prompt sees them. `data/README.md`
+gives the source.
+
+Gemma 4 E2B is small. Its JSON is always valid, because agac sends Ollama the schema. With
+no `enum`, it wrote the meaning of a category in place of its name, and `check_facts`
+dropped 11 of 14 reviews. With the `enum`, two runs matched 9 and 10 of the 14 golden
+records. The misses in the last run:
+
+1. R-054061 (a dented coffee maker that "still makes pretty good coffee"): Gemma calls it
+   positive, so there is no reply. The source labels it negative.
+2. R-378226 (a vacuum that "does not even turn on" after less than a month): Gemma files
+   it as `arrived_damaged`, not `build_or_durability`.
+3. R-386718 (a printer with no Vista driver): Gemma finds `compatibility`, and misses
+   `customer_support` ("Online support is terrible").
+4. R-171756 (a vacuum with no documentation): Gemma adds `customer_support`.
+
+Each reply passed its rules and the judge. Read the replies and the reasons in
+`output/reviews.csv`. This is why a person approves each reply.
+
+## 5. Use your own reviews
+
+1. Put reviews in `agent_workflow/review_analyzer/agent_io/staging/` (JSON with
+   `review_id`, `title` and `text`).
+2. Set the problem categories and the reply length in `seed_data/review_policy.json`, and
+   the same categories in the `enum` of `schema/review_analyzer/review_facts.yml`.
+3. Write golden records for a sample in `seed_data/golden_reviews.json`.
+4. Run `agac run -w review_analyzer --wait --fresh`, then `report.py`, and read `eval.md`.

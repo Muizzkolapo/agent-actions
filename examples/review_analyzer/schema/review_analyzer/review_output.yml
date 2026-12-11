@@ -1,0 +1,10 @@
+name: review_output
+fields:
+  - {id: review_id, type: string, required: true}
+  - {id: product, type: string, required: true}
+  - {id: sentiment, type: string, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}
+  - {id: quotes, type: array, items: {type: string}, required: true}
+  - {id: reply, type: string, required: true}
+  - {id: status, type: string, required: true}
+  - {id: reasons, type: array, items: {type: string}, required: true}

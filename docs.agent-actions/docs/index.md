@@ -39,7 +39,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Split contracts into clauses and analyze the risk of each clause in parallel. Then aggregate the findings into one report and write an executive summary.
 
-**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: A multi-model workflow for product reviews. It extracts claims, scores the quality by parallel consensus, writes draft responses for merchants and shows product insights.
+**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: Find the problems in real product reviews on a local model. A tool checks each quoted problem, expect rules check each draft reply, a file tool counts the problems of each category, and a person approves each reply.
 
 **[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Add genre classifications, marketing copy, SEO keywords and reading recommendations to raw book metadata. The example shows human-in-the-loop review for editorial decisions with high stakes.
 

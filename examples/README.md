@@ -6,7 +6,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 
 | Example | Actions | Vendors | Key Patterns |
 |---------|---------|---------|--------------|
-| [review_analyzer](./review_analyzer) | 8 | Groq, Ollama, OpenAI | Parallel consensus voting (3 scorers), version merge, guards, progressive context (observe/drop/passthrough), seed data |
+| [review_analyzer](./review_analyzer) | 7 | Ollama (local), OpenAI | Public reviews with golden records, problems with quotes that a tool checks, a schema `enum`, reply rules (`no_forbidden_phrases`, `llm_judge`), a FILE tool aggregate, `outputs:` tables, HITL last, `sandbox check` |
 | [incident_triage](./incident_triage) | 11 | Groq, Ollama, OpenAI | Parallel severity voting (3 classifiers), conditional escalation (SEV1/SEV2 guard), multi-seed data, parallel impact branches |
 | [product_listing_enrichment](./product_listing_enrichment) | 6 | Gemini, OpenAI | Strict LLM/Tool alternation, progressive context (drop raw_specs after distillation), guard-based skip, seed data |
 | [support_resolution](./support_resolution) | 7 | Ollama | `json_mode: false`, `output_field` (no schema needed), works with any model including local 3B, guard as cost control |
@@ -38,14 +38,14 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 
 | Pattern | Examples |
 |---------|----------|
-| Parallel voting + merge | review_analyzer, incident_triage |
+| Parallel voting + merge | incident_triage |
 | Guards (conditional execution) | All except contract_reviewer |
-| Multi-vendor model selection | review_analyzer, incident_triage, product_listing_enrichment, book_catalog_enrichment |
+| Multi-vendor model selection | incident_triage, product_listing_enrichment, book_catalog_enrichment |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards (expect) |
 | Seed data injection | All |
 | Progressive context (observe/drop/passthrough) | All |
-| Map-Reduce + FILE granularity | contract_reviewer |
-| HITL (human-in-the-loop) review | book_catalog_enrichment |
+| Map-Reduce + FILE granularity | contract_reviewer, review_analyzer |
+| HITL (human-in-the-loop) review | book_catalog_enrichment, review_analyzer |
 | Grounded retrieval (anti-hallucination) | book_catalog_enrichment |
 | Non-JSON mode + output_field | support_resolution |
 | Loop, router and join | question_rounds |

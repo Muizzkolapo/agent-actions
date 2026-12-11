@@ -1,240 +1,201 @@
-################################################################################
-# Product Review Analyzer
-################################################################################
-# A context engineering showcase: each action gets its own model, its own
-# context window, its own schema, and its own pre-check gate.
+# review_analyzer: find the problems in each product review, and draft a reply that a
+# person approves before the shop posts it.
 #
-# Patterns demonstrated:
-#   - Multi-vendor model selection (Groq, OpenAI, Anthropic)
-#   - Parallel consensus voting (3 independent scorers)
-#   - Pre-check guards (skip LLM calls for low-quality records)
-#   - Progressive context disclosure (observe / drop / passthrough)
-#   - Batch-native processing with record-level granularity
-#   - Schema enforcement on every LLM output
-#   - Version consumption with merge pattern
-#   - Seed data injection (evaluation rubric)
+# The pattern: the model reports facts, tools decide. The model writes the sentiment and
+# the problems of the review, each with a quote. A tool keeps a problem only when its quote
+# is in the review, and the policy (seed_data/review_policy.json) says which reviews get a
+# reply. The model drafts the reply, and expect rules check it. A tool sets the status,
+# and a person approves it last.
 #
-# Workflow:
-#   1. Extract claims & aspects  (Groq — cheap, fast)
-#   2. Score quality x3 parallel (OpenAI — balanced)
-#   3. Aggregate scores           (Tool — deterministic)
-#   4. Generate merchant response (Anthropic — best reasoning, guarded)
-#   5. Extract product insights   (OpenAI — structured extraction)
-#   6. Format final output        (Tool — deterministic)
-################################################################################
+#   extract_review_facts   LLM: product, sentiment, problems with quotes (expect, llm_judge)
+#   check_facts            tool: keep each problem whose quote is in the review; reply or not
+#   count_problems         tool, one file: the reviews of each problem category (an aggregate)
+#   draft_reply            LLM, only reviews that need a reply (guard, skip); expect rules:
+#                          the length, no promise that only a person makes, an llm_judge
+#   format_review_output   tool: the status (reply_ready, no_reply, needs_person) and reasons
+#   golden_check           tool: compare each result with its golden record
+#   approve_reply          HITL, the last step: a person approves or rejects each review
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w review_analyzer --wait`. This is the default.
+# On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the same command.
+# Offline: `agac run -w review_analyzer --sandbox --wait` swaps each LLM action to the mock.
+
 name: review_analyzer
-description: "Product review analysis with multi-model context engineering, parallel consensus scoring, and pre-check quality gates"
-version: "1.0.0"
+description: "Find the problems in product reviews and draft replies that a person approves"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
-  is_operational: true
   run_mode: online
-  model_name: gemini-flash-lite-latest
-  model_vendor: gemini
-  api_key: GEMINI_API_KEY
-  batch_max_workers: 6
-  context_scope:
-    seed:
-      rubric: $file:evaluation_rubric.json
-  retry:
-    enabled: true
-    max_attempts: 2
-  expect:
-    repair: auto
-    structural: auto
-    max_iterations: 3
-    on_exhausted: return_last
-
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
+  context_scope:
+    seed:
+      review_policy: $file:review_policy.json     # seed_data/review_policy.json
+  # A rate limit or a timeout is sent again once.
+  retry:
+    enabled: true
+    max_attempts: 2
 
 actions:
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 0: NORMALIZE RAW KAGGLE DATA
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Transforms raw Kaggle review records into the schema the pipeline expects.
-  # Maps categories, parses dates/ratings, renames fields.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: normalize_review
-    kind: tool
-    impl: normalize_review
-    intent: "Transform raw Kaggle review data into the analyzer pipeline's expected schema"
-    schema: normalize_review
+  # The facts first. The model reads the review once. Each problem carries a quote, so a
+  # tool can check it. expect: with repair: auto, an answer that fails a rule is sent
+  # again with the reason. llm_judge: a second model call judges the problems.
+  # severity: warn records the verdict; format_review_output sends a review with a failed
+  # verdict to a person.
+  - name: extract_review_facts
+    intent: "Write the product, the sentiment and each problem of the review with a quote"
+    prompt: $review_analyzer.Extract_Review_Facts
+    schema: review_facts
     context_scope:
-      observe:
-        - source.*
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 1: EXTRACT CLAIMS & ASPECTS
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Uses a cheap, fast model — extraction doesn't need expensive reasoning.
-  # Drops star_rating so downstream scoring isn't anchored by the user's number.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: extract_claims
-    dependencies: [normalize_review]
-    intent: "Extract factual claims, product aspects, and sentiment signals from review text"
-    schema: extract_claims
-    prompt: $review_analyzer.Extract_Claims
-    context_scope:
-      observe:
-        - normalize_review.review_text                    # ← LLM sees only the review body
-        - normalize_review.review_title                   #    and title — nothing else
-        - normalize_review.product_name
-        - normalize_review.product_category
-      drop:
-        - normalize_review.star_rating                    # ← Excluded: avoid anchoring bias
-        - normalize_review.verified_purchase
-      passthrough:
-        - normalize_review.review_id                      # ← Flows to output, zero tokens
-        - normalize_review.reviewer_name
-        - normalize_review.review_date
-        - normalize_review.product_name
-        - normalize_review.product_category
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 2: SCORE REVIEW QUALITY (3 independent parallel scorers)
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Three scorers evaluate independently. Each sees the extracted claims
-  # and the rubric, but NEVER each other's scores. This is context isolation:
-  # biased reviewers = useless pipeline.
-  #
-  # Two lines of YAML = 3 parallel LLM calls.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: score_quality
-    dependencies: [extract_claims]
-    intent: "Independently score review quality against rubric criteria"
-    schema: score_quality
-    prompt: $review_analyzer.Score_Quality
+      observe: [source.review_id, source.title, source.text]
     expect:
+      repair: auto
       max_iterations: 2
       expectations:
-        - { type: no_null_fields }
-    versions:
-      param: scorer_id                          # ← 3 parallel scorers
-      range: [1, 2, 3]
-    context_scope:
-      observe:
-        - extract_claims.factual_claims           # ← Scorers see extracted claims
-        - extract_claims.product_aspects
-        - extract_claims.sentiment_signals
-        - normalize_review.review_text                    # ← And original review text
-        - seed.rubric                            # ← And the scoring rubric
-      drop:
-        - normalize_review.star_rating                    # ← Still excluded from scoring
+        - id: known_sentiment
+          type: accepted_values
+          field: sentiment
+          params: {values: [positive, negative]}
+        - id: problems_are_stated
+          type: llm_judge
+          field: problems
+          severity: warn
+          params:
+            rule: "Each problem is a fault of the product that the review states, and its category fits the quote."
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 3: AGGREGATE QUALITY SCORES
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Deterministic tool merges 3 parallel scores into weighted consensus.
-  # No LLM needed — math doesn't hallucinate.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: aggregate_scores
-    dependencies: [score_quality]
+  # A tool checks the model: a problem stays only when its category is in the policy and
+  # its quote is in the review, word for word. The policy says which reviews get a reply.
+  - name: check_facts
+    dependencies: [extract_review_facts]
     kind: tool
-    impl: aggregate_quality_scores
-    intent: "Compute weighted consensus score from 3 independent quality scorers"
-    schema: aggregate_scores
-    version_consumption:
-      source: score_quality                     # ← Declarative fan-in
-      pattern: merge                            #    from parallel versions
+    impl: check_facts
+    intent: "Keep each problem whose quote is in the review, and say if the review needs a reply"
+    schema: facts_check
     context_scope:
       observe:
-        - score_quality_1.*
-        - score_quality_2.*
-        - score_quality_3.*
-      passthrough:
-        - extract_claims.*
+        - source.title
+        - source.text
+        - extract_review_facts.sentiment
+        - extract_review_facts.problems
+        - seed.review_policy
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 4: GENERATE MERCHANT RESPONSE (guarded, different vendor)
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Guard: only fires for reviews scoring >= 6 (quality threshold from rubric).
-  # Low-quality reviews are filtered — no tokens burned, no latency spent.
-  #
-  # Uses Anthropic Claude for response generation — better reasoning for
-  # nuanced, empathetic merchant replies. Different model for different task.
-  #
-  # Context: sees the review and extracted insights but NOT individual scorer
-  # reasoning. Clean context = better output.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: generate_response
-    dependencies: [aggregate_scores]
-    intent: "Draft a professional merchant response for high-quality reviews"
-    schema: generate_response
-    prompt: $review_analyzer.Generate_Response
-    # model_vendor: anthropic                   # ← Uncomment for better reasoning
-    # model_name: claude-sonnet-5-5
-    # api_key: ANTHROPIC_API_KEY
-    guard:
-      condition: 'aggregate_scores.consensus_score >= 6'         # ← Pre-check gate: skip low quality
-      on_false: "filter"                        #    LLM never fires for junk reviews
-    context_scope:
-      observe:
-        - normalize_review.review_text                    # ← Sees the original review
-        - normalize_review.review_title
-        - extract_claims.factual_claims                 # ← Sees extracted claims
-        - extract_claims.product_aspects
-        - extract_claims.sentiment_signals
-        - aggregate_scores.consensus_score      # ← Sees the score
-        - aggregate_scores.strengths
-        - aggregate_scores.weaknesses
-      drop:
-        - score_quality.*                       # ← Does NOT see individual scorer reasoning
-      passthrough:
-        - normalize_review.review_id                      # ← Metadata flows through untouched
-        - normalize_review.reviewer_name
-        - normalize_review.product_name
-        - normalize_review.product_category
-        - normalize_review.review_date
-        - aggregate_scores.consensus_score
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 5: EXTRACT PRODUCT INSIGHTS
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Runs in parallel with generate_response (independent dependency).
-  # Classifies actionable product feedback using seed_data categories.
-  # Same guard — no point analyzing junk reviews for insights.
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: extract_product_insights
-    dependencies: [aggregate_scores]
-    intent: "Classify actionable product feedback into improvement categories"
-    schema: extract_product_insights
-    prompt: $review_analyzer.Extract_Product_Insights
-    guard:
-      condition: 'aggregate_scores.consensus_score >= 6'         # ← Same gate — skip junk
-      on_false: "filter"
-    context_scope:
-      observe:
-        - normalize_review.review_text
-        - extract_claims.factual_claims
-        - extract_claims.product_aspects
-        - seed.rubric.product_feedback_categories
-      passthrough:
-        - normalize_review.review_id
-        - normalize_review.product_name
-        - aggregate_scores.consensus_score
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # STEP 6: FORMAT FINAL OUTPUT
-  # ═══════════════════════════════════════════════════════════════════════════
-  # Deterministic tool packages everything into the final structure.
-  # Fan-in from two parallel branches (response + insights).
-  # ═══════════════════════════════════════════════════════════════════════════
-  - name: format_output
-    dependencies: [generate_response, extract_product_insights]
+  # An aggregate: one tool call reads every review of the file and writes one row for
+  # each problem category, for the product team. A file tool gets the observed fields as
+  # flat keys (review_id, sentiment, problems, kept). A FileUDFResult row with
+  # source_index None belongs to no single review. The rows go to the table `problems`.
+  - name: count_problems
+    dependencies: [check_facts]
     kind: tool
-    impl: format_analysis_output
-    intent: "Package review analysis, merchant response, and product insights into final output"
-    schema: format_output
+    impl: count_problems
+    granularity: file
+    intent: "Count the reviews of each problem category, with an example quote"
+    schema: problem_counts
+    context_scope:
+      observe: [source.review_id, check_facts.sentiment, check_facts.problems, check_facts.kept]
+
+  # Guard: only a review that needs a reply gets one. skip, not filter: a skipped review
+  # goes on to format_review_output, which formats every review.
+  # expect: the rules check the draft. A promise that only a person makes fails the
+  # no_person_promise rule, and repair sends the draft again with the reason.
+  - name: draft_reply
+    dependencies: [check_facts]
+    intent: "Draft the reply of the shop to a review that names a problem"
+    prompt: $review_analyzer.Draft_Reply
+    schema: reply
+    guard:
+      condition: 'check_facts.needs_reply == true'
+      on_false: skip
+    context_scope:
+      observe: [source.title, source.text, check_facts.kept, check_facts.needs_reply]
+    expect:
+      repair: auto
+      expectations:
+        - id: reply_length
+          type: word_count_between
+          field: reply
+          params: {min: 25, max: 110}
+        - id: no_person_promise
+          type: no_forbidden_phrases
+          field: reply
+          params:
+            phrases: [refund, replacement, replace it, free of charge, discount, voucher, compensat, guarantee]
+        - id: reply_names_the_problems
+          type: llm_judge
+          field: reply
+          severity: warn
+          params:
+            rule: "The reply names each problem of the review, does not blame the customer, and asks the customer to contact support."
+
+  # The decision: a tool reads every check and sets the status. No model decides it.
+  - name: format_review_output
+    dependencies: [draft_reply]
+    kind: tool
+    impl: format_review_output
+    intent: "Set the status of each review from its checks"
+    schema: review_output
     context_scope:
       observe:
-        - generate_response.*
-        - extract_product_insights.*
-        - extract_claims.*
-        - aggregate_scores.*
-        - normalize_review.*
+        - source.review_id
+        - extract_review_facts.*
+        - check_facts.*
+        - draft_reply.*      # a wildcard: None when the guard skipped it
+
+  # The golden check: a tool compares each result with its golden record
+  # (seed_data/golden_reviews.json, set by hand: data/README.md). No prompt sees them.
+  - name: golden_check
+    dependencies: [format_review_output]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the result of each review with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_reviews.json
+      observe: [format_review_output.*, seed.golden]
+
+  # The last step, HITL: the support lead reads each review (the problems, the draft reply,
+  # the status and its reasons, the golden check) and approves or rejects it in a browser.
+  # A sandbox run approves each record and opens no browser. For your own reviews, with no
+  # golden records, remove golden_check from this step.
+  - name: approve_reply
+    dependencies: [golden_check]
+    kind: hitl
+    granularity: file
+    intent: "The support lead approves each reply before the shop posts it"
+    hitl:
+      instructions: "Read the problems, the reply, the status and its reasons. Approve the reply, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - format_review_output.*
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each review becomes one row of the table `reviews` in output/review_analyzer.db, each
+# problem category one row of `problems`, and each golden check one row of `golden`.
+outputs:
+  - action: format_review_output
+    connection: shop
+    table: reviews
+    key: [review_id]
+  - action: count_problems
+    connection: shop
+    table: problems
+    key: [category]
+  - action: golden_check
+    connection: shop
+    table: golden
+    key: [review_id]
