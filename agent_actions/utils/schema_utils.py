@@ -24,32 +24,6 @@ def is_compiled_schema(schema: dict[str, Any]) -> bool:
     return False
 
 
-def is_inline_schema_shorthand(schema_value: Any) -> bool:
-    """Check if a schema value is in inline shorthand format (e.g. ``{"field": "string!"}``)."""
-    if not isinstance(schema_value, dict):
-        return False
-
-    if is_compiled_schema(schema_value):
-        return False
-
-    if not schema_value:
-        return False
-
-    valid_types = {"string", "number", "integer", "boolean", "array", "object"}
-    for value in schema_value.values():
-        if not isinstance(value, str):
-            # Non-string values cause AttributeError in downstream .endswith("!")
-            # calls. Reject here so callers get False, not a crash.
-            return False
-        check_type = value.rstrip("!")
-        if check_type.startswith("array[") and check_type.endswith("]"):
-            check_type = "array"
-        if check_type not in valid_types:
-            return False
-
-    return True
-
-
 def bare_array_fields(schema: dict[str, Any]) -> list[str]:
     """Shorthand fields typed ``array`` with no item type, which compile to an array of strings."""
     return [

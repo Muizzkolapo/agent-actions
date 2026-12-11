@@ -174,39 +174,6 @@ def resolve_project_root(explicit_root: Path | None = None) -> Path:
     return explicit_root or Path.cwd()
 
 
-def get_project_name(project_root: Path) -> str | None:
-    """Return the project name from project configuration, or ``None`` if not set.
-
-    Reads ``project_name`` from ``agent_actions.yml``.  Returns ``None``
-    (with a warning) when the key is absent — for backward compatibility
-    with projects created before this field was introduced.
-
-    Args:
-        project_root: Resolved project root directory.
-
-    Returns:
-        Project name string, or ``None`` if not configured.
-    """
-    try:
-        config = load_project_config(project_root)
-    except (OSError, ConfigValidationError) as exc:
-        logger.debug("Could not load project_name from project config: %s", exc)
-        return None
-
-    if not config:
-        # No config file found — not an error, just no project config.
-        return None
-
-    name = config.get("project_name")
-    if not name:
-        logger.debug(
-            "No 'project_name' in agent_actions.yml — "
-            "add 'project_name: <name>' or re-run 'agac init'."
-        )
-        return None
-    return str(name)
-
-
 def get_tool_dirs(project_root: Path) -> list[str]:
     """Resolve tool directory names from project configuration.
 
@@ -322,20 +289,6 @@ def get_required_by_default(project_root: Path) -> bool:
         )
         return False
     return bool(config.get("required_by_default", False))
-
-
-def get_seed_data_paths(project_root: Path) -> list[Path]:
-    """The shared seed folders ``seed_data_paths`` lists, each one inside the project and present.
-
-    A folder that is missing, absolute, or outside the project root once symlinks
-    are followed is a configuration error, never skipped.
-    """
-    folders: list[Path] = []
-    for entry, resolved in _listed_seed_entries(project_root):
-        if not resolved.is_dir():
-            raise _missing_listed_folder(entry, project_root)
-        folders.append(resolved)
-    return folders
 
 
 def _listed_seed_entries(project_root: Path) -> Iterator[tuple[str, Path]]:

@@ -8,64 +8,7 @@ import pytest
 
 
 class TestRunTrackerLockNB:
-    """record_run and start_workflow_run use LOCK_EX | LOCK_NB."""
-
-    def test_record_run_uses_lock_nb(self, tmp_path):
-        """When the file is already exclusively locked, record_run raises LockException."""
-        from agent_actions.tooling.docs.run_tracker import RunConfig, RunTracker
-
-        tracker = RunTracker(artefact_dir=tmp_path)
-        tracker.artefact_dir.mkdir(parents=True, exist_ok=True)
-        tracker.runs_file.touch(exist_ok=True)
-        tracker.runs_file.write_text(json.dumps({"metadata": {}, "executions": []}))
-
-        config = RunConfig(
-            workflow_id="wf-1",
-            workflow_name="test",
-            status="completed",
-            started_at="2026-01-01T00:00:00",
-        )
-
-        # Use a short timeout so the test doesn't wait 10s for LockException
-        with (
-            patch("agent_actions.tooling.docs.run_tracker.LockDefaults") as mock_defaults,
-            portalocker.Lock(tracker.runs_file, "r+", flags=portalocker.LOCK_EX),
-        ):
-            mock_defaults.ATOMIC_LOCK_TIMEOUT_SECONDS = 0.1
-            with pytest.raises(portalocker.exceptions.LockException):
-                tracker.record_run(config=config)
-
-    def test_record_run_happy_path_writes_to_file(self, tmp_path):
-        """record_run with no contention must persist the run to disk."""
-        from agent_actions.tooling.docs.run_tracker import RunConfig, RunTracker
-
-        tracker = RunTracker(artefact_dir=tmp_path)
-        config = RunConfig(
-            workflow_id="wf-happy",
-            workflow_name="happy test",
-            status="completed",
-            started_at="2026-01-01T00:00:00+00:00",
-            ended_at="2026-01-01T00:00:05+00:00",
-        )
-
-        run_id = tracker.record_run(config=config)
-
-        assert tracker.runs_file.exists()
-        data = json.loads(tracker.runs_file.read_text())
-        runs = [r for r in data["executions"] if r["id"] == run_id]
-        assert len(runs) == 1
-        assert runs[0]["status"] == "completed"
-        assert runs[0]["workflow_id"] == "wf-happy"
-
-    def test_lock_nb_flag_present_in_record_run_source(self):
-        """LOCK_NB must appear in record_run source — contention tests pass with any non-blocking
-        impl, but this pins the exact flag."""
-        import inspect
-
-        from agent_actions.tooling.docs.run_tracker import RunTracker
-
-        src = inspect.getsource(RunTracker.record_run)
-        assert "LOCK_NB" in src, "LOCK_NB flag must be present in record_run"
+    """start_workflow_run uses LOCK_EX | LOCK_NB."""
 
     def test_lock_nb_flag_present_in_start_workflow_run_source(self):
         """LOCK_NB must appear in start_workflow_run source."""

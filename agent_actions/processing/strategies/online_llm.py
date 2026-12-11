@@ -203,7 +203,6 @@ class OnlineLLMStrategy:
         invocation_strategy: InvocationStrategy | None = None,
     ) -> None:
         self._agent_config = agent_config
-        self._agent_name = agent_name
         self._invocation_strategy = invocation_strategy or InvocationStrategyFactory.create(
             mode=RunMode.ONLINE,
             agent_config=agent_config,

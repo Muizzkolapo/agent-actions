@@ -34,10 +34,6 @@ class BatchJobManager:
         self._registry_manager = registry_manager
         self._storage_backend = storage_backend
 
-    def set_registry_manager(self, registry_manager: BatchRegistryManager) -> None:
-        """Set the registry manager (for lazy initialization)."""
-        self._registry_manager = registry_manager
-
     def _check_status(
         self,
         batch_id: str,

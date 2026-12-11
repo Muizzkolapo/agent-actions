@@ -671,7 +671,6 @@ Both paths share:
 | `batch/infrastructure/registry.py` | Thread-safe batch job registry |
 | `batch/infrastructure/context.py` | Context map save/load |
 | `batch/infrastructure/batch_client_resolver.py` | Cached provider resolution |
-| `batch/infrastructure/batch_data_loader.py` | JSON/JSONL input loading |
 | `config/vendor.py` | All vendor config Pydantic models |
 
 ### Provider shared

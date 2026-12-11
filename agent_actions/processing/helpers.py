@@ -20,19 +20,6 @@ from agent_actions.utils.transformation import PassthroughTransformer
 logger = logging.getLogger(__name__)
 
 
-def get_parse_error_marker(response: Any) -> str | None:
-    """Return ``_parse_error`` string if *response* contains a provider JSON parse failure.
-
-    Checks both dict and list-wrapped formats used by online providers.
-    Returns ``None`` when no parse error is present.
-    """
-    if isinstance(response, dict):
-        return response.get("_parse_error") or None
-    if isinstance(response, list) and response and isinstance(response[0], dict):
-        return response[0].get("_parse_error") or None
-    return None
-
-
 def _parse_failure(response: Any) -> bool:
     items = response if isinstance(response, list) else [response]
     return any(isinstance(item, dict) and item.get("_parse_error") for item in items)

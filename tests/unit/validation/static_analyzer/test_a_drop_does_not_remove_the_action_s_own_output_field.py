@@ -173,7 +173,6 @@ class TestDropStillRemovesWhatItForwards:
             dropped_refs={("up", "customer_id")},
         )
         assert schema.available_fields == {"verdict"}
-        assert not schema.has_field("customer_id")
         assert schema.drops_field("customer_id")
 
     def test_an_observed_field_that_is_also_dropped_is_not_available(self):

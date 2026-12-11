@@ -132,19 +132,22 @@ class TestCircuitBreaker:
 
     def test_second_eval_hits_cache(self):
         """After first semantic error, second call returns cached result without re-evaluation."""
+        from unittest.mock import patch
+
         gf = GuardFilter()
         condition = "status == unquoted"
         data = {"status": "active"}
 
-        result1 = gf.filter_item(FilterItemRequest(data=data, condition=condition))
-        assert result1.error_category == ErrorCategory.SEMANTIC
+        with patch.object(
+            gf, "_evaluate_guard_condition", wraps=gf._evaluate_guard_condition
+        ) as evaluate:
+            result1 = gf.filter_item(FilterItemRequest(data=data, condition=condition))
+            result2 = gf.filter_item(FilterItemRequest(data=data, condition=condition))
 
-        result2 = gf.filter_item(FilterItemRequest(data=data, condition=condition))
+        assert result1.error_category == ErrorCategory.SEMANTIC
         assert result2.error_category == ErrorCategory.SEMANTIC
         assert result2.error == result1.error
-
-        summary = gf.get_error_summary()
-        assert summary[condition] == 2
+        assert evaluate.call_count == 1
         gf.shutdown()
 
     def test_an_unregistered_function_call_is_classified_semantic_not_data(self):

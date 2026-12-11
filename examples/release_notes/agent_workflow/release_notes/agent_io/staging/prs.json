@@ -1,0 +1,22 @@
+[
+  {
+    "id": "pr-101",
+    "title": "Add CSV export to reports",
+    "description": "Users can now download any report as a CSV file from the report menu."
+  },
+  {
+    "id": "pr-102",
+    "title": "Fix login loop on Safari",
+    "description": "Users on Safari were sent back to the login page after signing in. Cookies now use SameSite=Lax."
+  },
+  {
+    "id": "pr-103",
+    "title": "Refactor the cache layer",
+    "description": "Move cache code into its own module. No behaviour change."
+  },
+  {
+    "id": "pr-104",
+    "title": "Dark mode for the dashboard",
+    "description": "The dashboard follows the system colour scheme."
+  }
+]

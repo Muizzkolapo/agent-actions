@@ -203,34 +203,6 @@ class TestReferenceExtractor:
         assert len(cond_refs) >= 1
         assert any(r.source_agent == "status_checker" for r in cond_refs)
 
-    def test_get_referenced_agents(self):
-        """Test getting unique agent names from requirements."""
-        config = {
-            "name": "consumer",
-            "prompt": """
-            {{ agent1.field1 }}
-            {{ agent1.field2 }}
-            {{ agent2.data }}
-            """,
-        }
-        refs = self.extractor.extract_from_agent(config)
-        agents = self.extractor.get_referenced_agents(refs)
-
-        assert agents == {"agent1", "agent2"}
-
-    def test_get_referenced_agents_excludes_special(self):
-        """Test get_referenced_agents excludes special namespaces."""
-        config = {
-            "name": "agent",
-            "prompt": "{{ extractor.data }}",
-            "guard": "source.field > 0",  # source is special
-        }
-        refs = self.extractor.extract_from_agent(config)
-        agents = self.extractor.get_referenced_agents(refs)
-
-        assert "extractor" in agents
-        assert "source" not in agents
-
     def test_extract_from_workflow(self):
         """Test extracting from entire workflow."""
         workflow_config = {

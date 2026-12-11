@@ -141,11 +141,6 @@ class ActionConfigValidationUtilities:
         return ActionConfigValidationUtilities._REQUIRED_ACTION_KEYS.copy()
 
     @staticmethod
-    def get_optional_action_keys() -> set[str]:
-        """Get set of optional action configuration keys."""
-        return ActionConfigValidationUtilities._OPTIONAL_ACTION_KEYS.copy()
-
-    @staticmethod
     def get_all_known_action_keys() -> set[str]:
         """Get all known action keys (required + optional)."""
         return (

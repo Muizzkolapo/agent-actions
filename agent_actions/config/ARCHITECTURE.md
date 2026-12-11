@@ -16,7 +16,7 @@ This document maps the moving parts of `agent_actions/config/` — the module th
           │                   │                       │
     schema.py             paths.py              di/container.py
     types.py              path_config.py        di/configurator.py
-    environment.py        project_paths.py      di/application.py
+                          project_paths.py      di/application.py
           │                   │                       │
           └─────────┬─────────┘                       │
                     │                                 │
@@ -29,7 +29,7 @@ The module has **four concerns**:
 
 | Concern | Files | What it does |
 |---------|-------|-------------|
-| Schema & validation | `schema.py`, `types.py`, `environment.py` | Pydantic models for workflow YAML, typed dicts for runtime config shapes, environment settings from `.env` |
+| Schema & validation | `schema.py`, `types.py` | Pydantic models for workflow YAML, typed dicts for runtime config shapes |
 | Path resolution | `paths.py`, `path_config.py`, `project_paths.py` | Discover project root, resolve standard paths, validate directory structure |
 | Defaults & constants | `defaults.py` | Zero-import default values grouped by domain (storage, locks, API, prompts) |
 | DI system | `di/container.py`, `di/configurator.py`, `di/application.py`, `factory.py`, `interfaces.py` | Lightweight DI container, service registration, `ActionRunner` creation |
@@ -95,12 +95,6 @@ This is the full path from a YAML file on disk to a running workflow. `ConfigMan
 │  │  infer_dependencies() from context_scope per agent      │     │
 │  │  Build dependency graph (operational agents only)       │     │
 │  │  topological_sort() → execution_order                   │     │
-│  └────────────────────────────────────────────────────────┘     │
-│                                                                  │
-│  Step 6: load_environment_config()                              │
-│  ┌────────────────────────────────────────────────────────┐     │
-│  │  Resolve .env at project root                           │     │
-│  │  EnvironmentConfig (pydantic-settings) loads env vars   │     │
 │  └────────────────────────────────────────────────────────┘     │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -243,25 +237,7 @@ An include entry changes its copy of the branch in three ways. `override:` repla
 
 ## Environment Settings
 
-`EnvironmentConfig` extends `pydantic_settings.BaseSettings` to load from `.env` and environment variables.
-
-```
-EnvironmentConfig
-  ├── API keys (SecretStr, validated ≥10 chars)
-  │   ├── openai_api_key
-  │   ├── anthropic_api_key
-  │   └── gemini_api_key
-  │
-  └── Runtime settings
-      └── agent_actions_env    (development/staging/production)
-
-model_config: extra="ignore"
-  Unknown env vars are silently ignored — EnvironmentConfig only
-  reads the keys it declares. Users can have arbitrary env vars
-  in .env without causing validation errors.
-```
-
-The `.env` file path is resolved by `ConfigManager._resolve_dotenv()` relative to the project root, not the working directory.
+`main_entrypoint()` in `cli/main.py` loads `.env` with python-dotenv before any command runs. It looks for the file at the project root that `find_project_root_dir_with_shadow()` finds, not in the working directory; with no project root it falls back to `load_dotenv()`. Providers read their keys from the environment.
 
 ---
 
@@ -273,13 +249,12 @@ The `.env` file path is resolved by `ConfigManager._resolve_dotenv()` relative t
 |------|------|
 | `schema.py` | `WorkflowConfig` (extra=forbid), `ActionConfig` (extra=forbid), `DefaultsConfig` (extra=forbid), `StorageConfig` (extra=forbid), `RetryConfig`, `ExpectConfig`, `HitlConfig`, `VersionConfig`; cross-validation (duplicates, dangling deps, cycles) |
 | `types.py` | `Granularity`, `RunMode` enums; `ActionConfigDict`, `ActionEntryDict`, `ContextScopeDict`, `GuardConfigDict`, `HitlConfigDict` typed dicts |
-| `environment.py` | `EnvironmentConfig` (pydantic-settings), API key validation, environment detection helpers |
 
 ### Path Resolution
 | File | Role |
 |------|------|
-| `paths.py` | `PathManager` — project root discovery with CWD-aware cache, standard path templates, boundary-guarded `clean_path()`, permission validation |
-| `path_config.py` | `find_project_root_dir()` (walk-up marker search), `load_project_config()` (YAML loader with search order), `resolve_project_root()`, `get_tool_dirs()`, `get_schema_path()`, `get_seed_data_path()`, `get_seed_data_paths()`, `seed_search_folders()`, `record_seed_search_folders()`, `resolve_seed_file()` |
+| `paths.py` | `PathManager` — project root discovery with CWD-aware cache, standard path templates, boundary-guarded `clean_path()` |
+| `path_config.py` | `find_project_root_dir()` (walk-up marker search), `load_project_config()` (YAML loader with search order), `resolve_project_root()`, `get_tool_dirs()`, `get_schema_path()`, `get_seed_data_path()`, `seed_search_folders()`, `record_seed_search_folders()`, `resolve_seed_file()` |
 | `project_paths.py` | `ProjectPathsFactory.create_project_paths()` — resolves all standard directories, validates required dirs, auto-creates optional dirs |
 
 ### Config Assembly
@@ -411,9 +386,9 @@ In `get_all_agent_configs_as_dicts()`, after all merging is done, `kind=="tool"`
 
 The cycle detection in `WorkflowConfig.validate_workflow_invariants()` uses an iterative DFS with explicit stack management (WHITE/GRAY/BLACK coloring). This avoids `RecursionError` on deep dependency chains. When a cycle is detected, the full cycle path is reconstructed from the stack for the error message.
 
-### 14. EnvironmentConfig loads from project root, not CWD
+### 14. `.env` loads from project root, not CWD
 
-`ConfigManager._resolve_dotenv()` resolves the `.env` file relative to the project root (or `find_project_root_dir()`), not the current working directory. This is important when running the CLI from a subdirectory — it still finds the project's `.env` file.
+`main_entrypoint()` loads the `.env` file at the project root it finds, not in the current working directory. This is important when running the CLI from a subdirectory — it still finds the project's `.env` file.
 
 ### 15. ProcessorRegistry is a module-level singleton
 
@@ -437,7 +412,7 @@ Both `ActionConfig` and `DefaultsConfig` have validators that accept `retry: fal
 
 ### 20. seed_data_path rejects path traversal; seed_data_paths refuses a bad folder
 
-`seed_search_folders()` lists every folder a `$file:` reference is looked for in: the workflow's own folder, the project folder, then each folder of `seed_data_paths`. `get_seed_data_paths()` resolves each listed entry against the project root with symlinks followed and raises `ConfigurationError` for an absolute path, a path outside the project, or a folder that does not exist; nothing is skipped in silence. `resolve_seed_file()` picks the first folder that holds the file, lets a workflow file win over a shared one, and raises `SeedFileError` when no folder has it or two shared folders do. The loader, preflight, the editor and `inspect context` all call these two. A run's records search through `record_seed_search_folders()`, the same list without re-reading the project file per record: the project root and the folders it names are kept per workflow file until a stat of the project file (`st_mtime_ns`, `st_ctime_ns`, `st_size`, `st_ino`) differs, while each folder's presence is checked on every call. A project file changed in the last two seconds is never kept (a same-size edit in one timestamp tick keeps its stat), nor is a root found without a marker file. Preflight, the editor and `inspect` keep calling `seed_search_folders()`, which reads everything afresh.
+`seed_search_folders()` lists every folder a `$file:` reference is looked for in: the workflow's own folder, the project folder, then each folder of `seed_data_paths`. It resolves each listed entry against the project root with symlinks followed and raises `ConfigurationError` for an absolute path, a path outside the project, or a folder that does not exist; nothing is skipped in silence. `resolve_seed_file()` picks the first folder that holds the file, lets a workflow file win over a shared one, and raises `SeedFileError` when no folder has it or two shared folders do. The loader, preflight, the editor and `inspect context` all call these two. A run's records search through `record_seed_search_folders()`, the same list without re-reading the project file per record: the project root and the folders it names are kept per workflow file until a stat of the project file (`st_mtime_ns`, `st_ctime_ns`, `st_size`, `st_ino`) differs, while each folder's presence is checked on every call. A project file changed in the last two seconds is never kept (a same-size edit in one timestamp tick keeps its stat), nor is a root found without a marker file. Preflight, the editor and `inspect` keep calling `seed_search_folders()`, which reads everything afresh.
 
 
 `get_seed_data_path()` in `path_config.py` rejects any `seed_data_path` containing `..`, `/`, or `\\`. These are interpreted as path traversal attempts and fall back to the default `"seed_data"` with a warning. The `seed_data_path` must be a simple directory name, not a path.

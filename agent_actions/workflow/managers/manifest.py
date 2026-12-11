@@ -8,14 +8,16 @@ import logging
 import os
 import socket
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 from agent_actions.errors import ConfigurationError
 from agent_actions.utils.atomic_write import atomic_json_write
-from agent_actions.workflow.managers.state import COMPLETED_STATUSES, ActionStatus
+from agent_actions.workflow.managers.state import TERMINAL_STATUSES, ActionStatus
+
+ActionDetails = Callable[[str], Mapping[str, Any]]
 
 logger = logging.getLogger(__name__)
 
@@ -176,155 +178,30 @@ class ManifestManager:
             raise KeyError(f"Action '{action_name}' not found in manifest")
         return self.target_dir / cast(str, action["output_dir"])
 
-    def get_dependency_directories(self, action_name: str) -> list[Path]:
-        """Return output directories for all dependencies of an action."""
-        action = self.manifest.get("actions", {}).get(action_name)
-        if not action:
-            return []
+    def _record_action_details(self, manifest: dict[str, Any], details: ActionDetails) -> None:
+        """Give each action the status and error the status file holds, and a finish time."""
+        now = datetime.now().isoformat()
+        for name, action in manifest.get("actions", {}).items():
+            held = details(name)
+            status = ActionStatus(held.get("status", ActionStatus.PENDING))
+            action["status"] = status
+            action["error"] = held.get("error_message") if status == ActionStatus.FAILED else None
+            if status in TERMINAL_STATUSES and action.get("completed_at") is None:
+                action["completed_at"] = now
 
-        dep_dirs = []
-        for dep_name in action.get("dependencies", []):
-            try:
-                dep_dirs.append(self.get_output_directory(dep_name))
-            except KeyError:
-                logger.warning(
-                    "Dependency '%s' for action '%s' not found in manifest",
-                    dep_name,
-                    action_name,
-                )
-        return dep_dirs
+    def mark_workflow_completed(self, action_details: ActionDetails | None = None) -> None:
+        """Mark the workflow completed; *action_details* gives each action its final state.
 
-    def get_previous_action_directory(self, action_name: str) -> Path | None:
-        """Return the output directory of the previous action, or None if first."""
-        execution_order = self.manifest.get("execution_order", [])
-        if action_name not in execution_order:
-            return None
-
-        idx = execution_order.index(action_name)
-        if idx == 0:
-            return None
-
-        prev_action = execution_order[idx - 1]
-        return self.get_output_directory(prev_action)
-
-    def get_parallel_actions(self, level: int) -> list[str]:
-        """Return all actions at a given execution level."""
-        levels = self.manifest.get("levels", [])
-        if level < 0 or level >= len(levels):
-            return []
-        return cast(list[str], levels[level])
-
-    def get_action_index(self, action_name: str) -> int | None:
-        """Return the execution index for an action, or None if not found."""
-        action = self.manifest.get("actions", {}).get(action_name)
-        if action:
-            return cast(int | None, action.get("index"))
-        return None
-
-    def is_action_completed(self, action_name: str) -> bool:
-        """Return True if action completed (including partial failures)."""
-        action = self.manifest.get("actions", {}).get(action_name)
-        return action is not None and action.get("status") in COMPLETED_STATUSES
-
-    def is_action_skipped(self, action_name: str) -> bool:
-        """Return True if action status is 'skipped'."""
-        action = self.manifest.get("actions", {}).get(action_name)
-        return action is not None and action.get("status") == ActionStatus.SKIPPED
-
-    def mark_action_started(self, action_name: str) -> None:
-        """Mark an action as started.
-
-        Raises:
-            KeyError: If action not found in manifest.
+        Without *action_details* every action keeps what the manifest holds.
         """
         with self._lock:
-            if action_name not in self.manifest.get("actions", {}):
-                raise KeyError(f"Cannot mark unknown action '{action_name}' as started")
-
             if self._manifest is None:
                 raise RuntimeError(
                     "ManifestManager._manifest is None; "
                     "initialize_manifest() or load_manifest() must be called first"
                 )
-            self._manifest["actions"][action_name]["status"] = ActionStatus.RUNNING
-            self._manifest["actions"][action_name]["started_at"] = datetime.now().isoformat()
-            self._save_manifest()
-
-    def mark_action_completed(
-        self,
-        action_name: str,
-        record_count: int | None = None,
-        status: ActionStatus = ActionStatus.COMPLETED,
-    ) -> None:
-        """Mark an action as completed (or completed_with_failures).
-
-        Raises:
-            KeyError: If action not found in manifest.
-        """
-        with self._lock:
-            if action_name not in self.manifest.get("actions", {}):
-                raise KeyError(f"Cannot mark unknown action '{action_name}' as completed")
-
-            if self._manifest is None:
-                raise RuntimeError(
-                    "ManifestManager._manifest is None; "
-                    "initialize_manifest() or load_manifest() must be called first"
-                )
-            self._manifest["actions"][action_name]["status"] = status
-            self._manifest["actions"][action_name]["completed_at"] = datetime.now().isoformat()
-            if record_count is not None:
-                self._manifest["actions"][action_name]["record_count"] = record_count
-            self._save_manifest()
-
-    def mark_action_skipped(self, action_name: str, reason: str | None = None) -> None:
-        """Mark an action as skipped.
-
-        Raises:
-            KeyError: If action not found in manifest.
-        """
-        with self._lock:
-            if action_name not in self.manifest.get("actions", {}):
-                raise KeyError(f"Cannot mark unknown action '{action_name}' as skipped")
-
-            if self._manifest is None:
-                raise RuntimeError(
-                    "ManifestManager._manifest is None; "
-                    "initialize_manifest() or load_manifest() must be called first"
-                )
-            self._manifest["actions"][action_name]["status"] = ActionStatus.SKIPPED
-            self._manifest["actions"][action_name]["completed_at"] = datetime.now().isoformat()
-            if reason:
-                self._manifest["actions"][action_name]["skip_reason"] = reason
-            self._save_manifest()
-
-    def mark_action_failed(self, action_name: str, error: str) -> None:
-        """Mark an action as failed.
-
-        Raises:
-            KeyError: If action not found in manifest.
-        """
-        with self._lock:
-            if action_name not in self.manifest.get("actions", {}):
-                raise KeyError(f"Cannot mark unknown action '{action_name}' as failed")
-
-            if self._manifest is None:
-                raise RuntimeError(
-                    "ManifestManager._manifest is None; "
-                    "initialize_manifest() or load_manifest() must be called first"
-                )
-            self._manifest["actions"][action_name]["status"] = ActionStatus.FAILED
-            self._manifest["actions"][action_name]["completed_at"] = datetime.now().isoformat()
-            self._manifest["actions"][action_name]["error"] = error
-            self._save_manifest()
-
-    def mark_workflow_completed(self) -> None:
-        """Mark the entire workflow as completed."""
-        with self._lock:
-            if self._manifest is None:
-                raise RuntimeError(
-                    "ManifestManager._manifest is None; "
-                    "initialize_manifest() or load_manifest() must be called first"
-                )
+            if action_details is not None:
+                self._record_action_details(self._manifest, action_details)
             self._manifest["status"] = "completed"
             self._manifest["completed_at"] = datetime.now().isoformat()
             self._save_manifest()
@@ -353,51 +230,22 @@ class ManifestManager:
             if swept:
                 self._save_manifest()
 
-    def mark_workflow_failed(self, error: str) -> None:
-        """Mark the entire workflow as failed."""
+    def mark_workflow_failed(
+        self, error: str, action_details: ActionDetails | None = None
+    ) -> None:
+        """Mark the workflow failed; *action_details* gives each action its final state."""
         with self._lock:
             if self._manifest is None:
                 raise RuntimeError(
                     "ManifestManager._manifest is None; "
                     "initialize_manifest() or load_manifest() must be called first"
                 )
+            if action_details is not None:
+                self._record_action_details(self._manifest, action_details)
             self._manifest["status"] = "failed"
             self._manifest["completed_at"] = datetime.now().isoformat()
             self._manifest["error"] = error
             self._save_manifest()
-
-    def get_completed_actions(self) -> list[str]:
-        """Return all completed action names (including partial failures)."""
-        completed = []
-        for action_name, action_data in self.manifest.get("actions", {}).items():
-            if action_data.get("status") in COMPLETED_STATUSES:
-                completed.append(action_name)
-        return completed
-
-    def get_upstream_actions(self, action_name: str) -> list[str]:
-        """Return all actions upstream (lower index) of the given action."""
-        current_idx = self.get_action_index(action_name)
-        if current_idx is None:
-            return []
-
-        upstream = []
-        for name, data in self.manifest.get("actions", {}).items():
-            if data.get("index", 999) < current_idx:
-                upstream.append(name)
-
-        upstream.sort(key=lambda n: self.manifest["actions"][n]["index"])
-        return upstream
-
-    def has_manifest(self) -> bool:
-        """Return True if a manifest file exists."""
-        return self.manifest_path.exists()
-
-    def clear_manifest(self) -> None:
-        """Remove the manifest file."""
-        with self._lock:
-            if self.manifest_path.exists():
-                self.manifest_path.unlink()
-            self._manifest = None
 
 
 __all__ = [

@@ -13,7 +13,6 @@ from typing import Any
 import pytest
 
 from agent_actions.llm.providers import client_base
-from agent_actions.processing.helpers import get_parse_error_marker
 
 from .one_answer_both_ways import action_config, batch, online, without_the_reason
 
@@ -55,7 +54,7 @@ def test_text_that_is_no_object_is_a_parse_error_holding_the_text(text, schema, 
     # Each mode words the parse error its own way.
     assert without_the_reason(in_batch) == without_the_reason(in_online)
     assert [record["raw_response"] for record in in_batch] == [text]
-    assert get_parse_error_marker(in_batch)
+    assert in_batch[0].get("_parse_error")
 
 
 @SCHEMAS
@@ -64,4 +63,4 @@ def test_an_object_or_a_list_of_objects_in_text_is_the_answer(text, schema, tmp_
     in_batch, in_online = _both(text, schema, tmp_path)
 
     assert in_batch == in_online
-    assert not get_parse_error_marker(in_batch)
+    assert not any(record.get("_parse_error") for record in in_batch)

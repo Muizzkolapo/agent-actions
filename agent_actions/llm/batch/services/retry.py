@@ -3,7 +3,6 @@
 Implementation is split across:
 - retry_ops.py: Retry-specific operations (submit a retry batch, merge its results)
 - retry_serialization.py: Serialize/deserialize BatchResult objects
-- retry_polling.py: Validation module import
 """
 
 import logging
@@ -24,8 +23,8 @@ class BatchRetryService:
     """Handles retry logic for batch processing.
 
     This is a thin facade — each method delegates to a focused operation
-    module. See module docstrings in retry_ops, retry_serialization, and
-    retry_polling for details.
+    module. See module docstrings in retry_ops and retry_serialization
+    for details.
     """
 
     def __init__(

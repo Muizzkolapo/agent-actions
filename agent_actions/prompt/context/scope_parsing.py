@@ -4,6 +4,11 @@ import functools
 import logging
 from collections.abc import Mapping
 
+from agent_actions.input.preprocessing.field_resolution.exceptions import InvalidReferenceError
+from agent_actions.input.preprocessing.field_resolution.reference_parser import (
+    ReferenceFormat,
+    ReferenceParser,
+)
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events.io_events import ContextFieldSkippedEvent
 from agent_actions.prompt.cache_point import PROMPT_EXTENSIONS
@@ -30,16 +35,6 @@ def parse_field_reference(field_ref: str) -> tuple[str, str]:
     Thin wrapper around ReferenceParser for backward compatibility.
     Raises ValueError on malformed input (preserving existing contract).
     """
-    # Lazy import: avoids circular dependency
-    # (scope_parsing -> field_resolution -> context_provider -> scope_builder -> scope_parsing)
-    from agent_actions.input.preprocessing.field_resolution.exceptions import (
-        InvalidReferenceError,
-    )
-    from agent_actions.input.preprocessing.field_resolution.reference_parser import (
-        ReferenceFormat,
-        ReferenceParser,
-    )
-
     try:
         parsed = ReferenceParser().parse(
             field_ref, format_hint=ReferenceFormat.SELECTOR, strict=True

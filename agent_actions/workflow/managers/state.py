@@ -246,11 +246,6 @@ class ActionStateManager:
         """Return True if action is in a terminal state (no further transitions)."""
         return self.get_status(action_name) in TERMINAL_STATUSES
 
-    def is_in_progress(self, action_name: str) -> bool:
-        """Return True if action has started but not reached a terminal state."""
-        status = self.get_status(action_name)
-        return status not in TERMINAL_STATUSES and status != ActionStatus.PENDING
-
     def get_pending_actions(self, agents: list[str]) -> list[str]:
         """Return actions that are not yet in a terminal state (runnable)."""
         return [agent for agent in agents if self.get_status(agent) not in TERMINAL_STATUSES]

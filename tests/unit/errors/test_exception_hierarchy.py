@@ -19,12 +19,6 @@ class TestPathManagerExceptionHierarchy:
         assert issubclass(ProjectRootNotFoundError, FileSystemError)
         assert issubclass(ProjectRootNotFoundError, AgentActionsError)
 
-    def test_path_manager_validation_error_is_path_manager_error(self):
-        from agent_actions.config.paths import PathManagerValidationError
-
-        assert issubclass(PathManagerValidationError, FileSystemError)
-        assert issubclass(PathManagerValidationError, AgentActionsError)
-
 
 class TestFieldResolutionExceptionHierarchy:
     def test_field_resolution_error_is_processing_error(self):

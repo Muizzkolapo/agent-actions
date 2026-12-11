@@ -45,19 +45,6 @@ class FilterResult:
 
 
 @dataclass
-class FilterMetrics:
-    """Metrics for filter operations."""
-
-    total_evaluations: int = 0
-    successful_evaluations: int = 0
-    failed_evaluations: int = 0
-    cache_hits: int = 0
-    cache_misses: int = 0
-    average_execution_time: float = 0.0
-    total_execution_time: float = 0.0
-
-
-@dataclass
 class FilterItemRequest:
     """Request parameters for filtering a single item."""
 
@@ -74,19 +61,13 @@ class GuardFilter:
         self,
         cache_size: int = 1000,
         default_timeout: float = DEFAULT_GUARD_TIMEOUT,
-        enable_metrics: bool = True,
     ):
         self.parser = WhereClauseParser()
         self.cache_size = cache_size
         self.default_timeout = default_timeout
-        self.enable_metrics = enable_metrics
-
-        if enable_metrics:
-            self.metrics = FilterMetrics()
 
         self.executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard_filter")
         self._semantic_error_cache: dict[str, str] = {}
-        self._error_counts: dict[str, int] = {}
         self._circuit_lock = threading.Lock()
 
     def filter_item(self, request: FilterItemRequest) -> FilterResult:
@@ -96,10 +77,6 @@ class GuardFilter:
 
         # Circuit breaker: skip eval for conditions that already failed semantically
         if request.condition in self._semantic_error_cache:
-            with self._circuit_lock:
-                self._error_counts[request.condition] = (
-                    self._error_counts.get(request.condition, 0) + 1
-                )
             return FilterResult(
                 success=False,
                 error=self._semantic_error_cache[request.condition],
@@ -122,17 +99,11 @@ class GuardFilter:
             matched = future.result(timeout=timeout)
             execution_time = time.time() - start_time
 
-            if self.enable_metrics:
-                self._update_metrics(True, execution_time, False)
-
             return FilterResult(success=True, matched=matched, execution_time=execution_time)
 
         except FutureTimeoutError:
             execution_time = time.time() - start_time
             error_msg = f"Guard condition evaluation took more than {timeout}s"
-
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
 
             return FilterResult(
                 success=False,
@@ -147,14 +118,11 @@ class GuardFilter:
             with self._circuit_lock:
                 first_occurrence = request.condition not in self._semantic_error_cache
                 self._semantic_error_cache[request.condition] = error_msg
-                self._error_counts[request.condition] = 1
                 if first_occurrence:
                     logger.warning("Guard condition error: %s", error_msg)
                     fire_event(
                         GuardEvaluationErrorEvent(guard_clause=request.condition, error=error_msg)
                     )
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
             return FilterResult(
                 success=False,
                 error=error_msg,
@@ -176,9 +144,6 @@ class GuardFilter:
                     error=str(e),
                 )
             )
-
-            if self.enable_metrics:
-                self._update_metrics(False, execution_time, False)
 
             return FilterResult(
                 success=False,
@@ -214,28 +179,6 @@ class GuardFilter:
             )
         return parse_result.ast.evaluate(data, functions)
 
-    def _update_metrics(self, success: bool, execution_time: float, cache_hit: bool):
-        """Update performance metrics."""
-        if not self.enable_metrics:
-            return
-
-        self.metrics.total_evaluations += 1
-        self.metrics.total_execution_time += execution_time
-
-        if success:
-            self.metrics.successful_evaluations += 1
-        else:
-            self.metrics.failed_evaluations += 1
-
-        if cache_hit:
-            self.metrics.cache_hits += 1
-        else:
-            self.metrics.cache_misses += 1
-
-        self.metrics.average_execution_time = (
-            self.metrics.total_execution_time / self.metrics.total_evaluations
-        )
-
     def get_cache_info(self) -> dict[str, Any]:
         """Get cache statistics."""
         parser_cache = self.parser.get_cache_info()
@@ -255,10 +198,6 @@ class GuardFilter:
             },
         }
 
-    def get_error_summary(self) -> dict[str, int]:
-        """Return {condition: count} for semantic errors encountered."""
-        return dict(self._error_counts)
-
     def clear_cache(self):
         """Clear all caches."""
         from ..parsing.ast_nodes import _reset_type_mismatch_warnings
@@ -267,7 +206,6 @@ class GuardFilter:
         self._cached_parse.cache_clear()
         with self._circuit_lock:
             self._semantic_error_cache.clear()
-            self._error_counts.clear()
         _reset_type_mismatch_warnings()
 
     def shutdown(self):

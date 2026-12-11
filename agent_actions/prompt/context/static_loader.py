@@ -2,7 +2,6 @@
 # Line-too-long: Descriptive error messages and contexts require long lines
 # Unused-argument: Interface consistency for _parse_file_path method
 # No-else-return: Code clarity - explicit return paths for different file types
-# Import-outside-toplevel: Import sys only when needed in get_cache_stats
 
 import csv
 import json
@@ -414,20 +413,6 @@ class StaticDataLoader:
                 cache_type="static_data", entries_removed=num_files, reason="manual clear"
             )
         )
-
-    def get_cache_stats(self) -> dict[str, Any]:
-        """Get cache statistics for debugging."""
-        import sys
-
-        # Estimate cache size
-        total_size = sum(sys.getsizeof(value) for value in self._cache.values())
-
-        return {
-            "cached_files": len(self._cache),
-            "cached_file_paths": list(self._cache.keys()),
-            "total_size_bytes": total_size,
-            "total_size_mb": round(total_size / 1024 / 1024, 2),
-        }
 
 
 _SHARED_LOADERS: dict[tuple[tuple[Path, str], ...], StaticDataLoader] = {}

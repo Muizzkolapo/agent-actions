@@ -59,9 +59,6 @@ INFERIOR = "inferior"
 INCONCLUSIVE = "inconclusive"
 
 
-CORRECTIONS = (CORRECTION, "holm")
-
-
 @dataclass(frozen=True)
 class MetricSettings:
     """What a ``compare:`` entry sets for one metric; ``None`` keeps the default."""

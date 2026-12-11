@@ -1,0 +1,8 @@
+name: note
+fields:
+  - id: headline
+    type: string
+    required: true
+  - id: body
+    type: string
+    required: true

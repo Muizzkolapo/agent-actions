@@ -100,10 +100,6 @@ class OutputSchema:
         supplying = [(ns, name) for ns, name in pool if name == field_name]
         return bool(supplying) and all(self._ref_dropped(ns, name) for ns, name in supplying)
 
-    def has_field(self, field_name: str) -> bool:
-        """Check if field is available in output."""
-        return field_name in self.available_fields
-
     def __repr__(self) -> str:
         return f"OutputSchema(fields={sorted(self.available_fields)}, dynamic={self.is_dynamic})"
 
@@ -123,14 +119,6 @@ class InputSchema:
     def all_fields(self) -> set[str]:
         """Get all input fields (required + optional)."""
         return self.required_fields | self.optional_fields
-
-    def requires_field(self, field_name: str) -> bool:
-        """Check if a field is required."""
-        return field_name in self.required_fields
-
-    def accepts_field(self, field_name: str) -> bool:
-        """Check if a field is accepted (required or optional)."""
-        return field_name in self.all_fields
 
     def __repr__(self) -> str:
         return (
