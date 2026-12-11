@@ -1,10 +1,23 @@
 """Authentication error formatter."""
 
+import re
 from typing import Any
+
+from agent_actions.errors import AgentActionsError, ExternalServiceError, RunInProgressError
 
 from ..docs_links import PROVIDER_CONFIGURATION
 from ..user_error import UserError
 from .base import ErrorFormatter
+
+# 401 or 403 as an HTTP status: after a word that names one ("HTTP 401", "status code
+# 403", "Error code: 401"), or before its reason phrase ("401 Unauthorized"). A count, a
+# line number, a pid or the digits inside an id or a decimal are not a status.
+_STATUS_CODE = re.compile(
+    r"""(?<![a-z])(?:http(?:/[\d.]+)?|status(?:[ _]code)?|code|error)[\s:=#'"(\[]*
+        (?:401|403)(?![\w.-])
+      | (?<![\w.-])(?:401|403)\s+(?:unauthorized|forbidden)""",
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 class AuthenticationErrorFormatter(ErrorFormatter):
@@ -21,6 +34,10 @@ class AuthenticationErrorFormatter(ErrorFormatter):
         if self._is_preflight_refusal(exc, root):
             return False
 
+        # A held run lock names the holder's pid, and a pid can hold "401" or "403".
+        if isinstance(exc, RunInProgressError) or isinstance(root, RunInProgressError):
+            return False
+
         message_lower = message.lower()
         auth_patterns = [
             "api key",
@@ -28,10 +45,14 @@ class AuthenticationErrorFormatter(ErrorFormatter):
             "unauthorized",
             "invalid key",
             "permission denied",
-            "401",
-            "403",
         ]
-        return any(pattern in message_lower for pattern in auth_patterns)
+        if any(pattern in message_lower for pattern in auth_patterns):
+            return True
+        # An error of the framework's own that no provider call caused holds no HTTP
+        # status, whatever numbers its message names.
+        if isinstance(root, AgentActionsError) and not isinstance(root, ExternalServiceError):
+            return False
+        return _STATUS_CODE.search(message) is not None
 
     def format(
         self, exc: Exception, root: Exception, message: str, context: dict[str, Any]
