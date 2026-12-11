@@ -386,8 +386,10 @@ class InitCommand:
         click.echo("\nNext steps:")
         click.echo(f"  cd {self.args.project_name}")
         if self.args.template == "sandbox":
-            click.echo("  agac sandbox check -w support_desk")
+            click.echo("  agac sandbox check -w support_desk          # offline, no model")
             click.echo("  agac run -w support_desk --sandbox --wait")
+            click.echo("  bash use_model.sh local                     # a local model, no key")
+            click.echo("  agac run -w support_desk --wait")
         else:
             click.echo("  agac run -a sample_agent")
 

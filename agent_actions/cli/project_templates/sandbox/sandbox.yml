@@ -1,21 +1,76 @@
-# The sandbox scenario: faults the offline mock makes on purpose in
-# `agac run --sandbox`. A real run does not read this file.
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
 #
-# Each fault heals on the second attempt of its record, so the run completes and
-# you see the recovery paths work: retry, repair and the batch retry.
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each ticket the facts that a good model writes (seed_data/golden_tickets.json):
+#    its category, its quote, and the sentence of the help article that answers it.
+#    A `match` reads the fields that the action observes.
+# 3. T-00888 gets a reply with a time that no article gives. check_reply fails it in
+#    both rounds of the loop, and decide sends it to a person.
 
 seed: 2
 
 actions:
-  # The first answer of each record breaks the reference_format rule.
-  # repair: auto sends it again with the reason, and the second answer passes.
-  classify:
-    break_rules: {rules: [matches_regex], rate: 1.0, heal_on_attempt: 2}
-
   # The first call of each rater gets a rate limit. retry: sends it again.
+  # Both raters give urgency 3, so they agree.
   score:
     errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+    pin: {urgency: 3}
+  # The first reply of each record is empty. repair: auto sends it again with the reason.
+  # A loop action has one name for each round: reply_round_iter<N>__<action>.
+  reply_round_iter1__draft_reply:
+    break_rules: {rules: [not_null], rate: 1.0, heal_on_attempt: 2}
 
-batch:
-  polls_until_complete: 1   # the first status check reports the batch in progress
-  drop_rate: 1.0            # the first batch leaves out every result; the retry batch gets them
+
+records:
+  - match: {read_ticket.ticket_id: T-00888}
+    actions:
+      ticket_facts: {pin: {"category": "billing", "quote": "I noticed an extra charge on my latest statement. Can you help me understand why?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/billing.md#1", "answer_facts": ["Each charge on your statement has an invoice under Settings > Billing > Invoices."], "covers_ask": true}}
+      reply_round_iter1__draft_reply: {pin: {reply: "We remove the extra charge within 3 days."}}
+      reply_round_iter2__draft_reply: {pin: {reply: "We remove the extra charge within 3 days."}}
+  - match: {read_ticket.ticket_id: T-00121}
+    actions:
+      ticket_facts: {pin: {"category": "billing", "quote": "Why did my annual subscription get charged again when I switched to a monthly plan?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/billing.md#2", "answer_facts": ["A switch from a yearly plan to a monthly plan starts at the end of the paid year."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-07249}
+    actions:
+      ticket_facts: {pin: {"category": "upgrade", "quote": "I’d like to change my plan from Basic to Pro. What’s the process?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/plans.md#1", "answer_facts": ["Open Settings > Plan and select the new plan."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-06461}
+    actions:
+      ticket_facts: {pin: {"category": "upgrade", "quote": "I’d like to know if I can upgrade mid-cycle without losing my current benefits."}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/plans.md#2", "answer_facts": ["You can upgrade at any time."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-04072}
+    actions:
+      ticket_facts: {pin: {"category": "cancellation", "quote": "Can you guide me on how to officially cancel my subscription?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/cancellation.md#1", "answer_facts": ["Open Settings > Plan and select Cancel subscription."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-05230}
+    actions:
+      ticket_facts: {pin: {"category": "cancellation", "quote": "Please make sure I won't be charged next month."}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/cancellation.md#1", "answer_facts": ["Open Settings > Plan and select Cancel subscription."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-10822}
+    actions:
+      ticket_facts: {pin: {"category": "api", "quote": "I keep getting a 401 error when trying to authenticate. What's going wrong?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/api.md#1", "answer_facts": ["A 401 error means that the request has no valid API key."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-11666}
+    actions:
+      ticket_facts: {pin: {"category": "api", "quote": "I've been hitting the API hard, and I think I've hit a rate limit. How do I check my usage?"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/api.md#2", "answer_facts": ["Each account can send 600 requests in each minute."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-03239}
+    actions:
+      ticket_facts: {pin: {"category": "technical", "quote": "The app crashes right after I open it. I can't even get to the main screen!"}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/app_problems.md#1", "answer_facts": ["Install the latest version of the app first."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-02393}
+    actions:
+      ticket_facts: {pin: {"category": "technical", "quote": "The calendar feature is not syncing with my events at all!"}}
+      answer_card: {pin: {"article_id": "", "answer_facts": [], "covers_ask": false}}
+  - match: {read_ticket.ticket_id: T-08634}
+    actions:
+      ticket_facts: {pin: {"category": "complaint", "quote": "I've reached out multiple times and still no one has addressed my concerns."}}
+      answer_card: {pin: {"article_id": "knowledge/help_center/contact.md#1", "answer_facts": ["We reply to each ticket within one working day."], "covers_ask": true}}
+  - match: {read_ticket.ticket_id: T-09447}
+    actions:
+      ticket_facts: {pin: {"category": "complaint", "quote": "I thought I could count on you, but this has been a huge letdown."}}
+      answer_card: {pin: {"article_id": "", "answer_facts": [], "covers_ask": false}}

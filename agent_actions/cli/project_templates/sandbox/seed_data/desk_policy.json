@@ -1,0 +1,30 @@
+{
+  "category_desk": {
+    "billing": "billing",
+    "cancellation": "billing",
+    "technical": "engineering",
+    "api": "engineering",
+    "upgrade": "support",
+    "complaint": "support"
+  },
+  "teams": {
+    "billing": {
+      "name": "billing team",
+      "sla_hours": 8
+    },
+    "engineering": {
+      "name": "engineering team",
+      "sla_hours": 24
+    },
+    "support": {
+      "name": "support team",
+      "sla_hours": 24
+    }
+  },
+  "ready_rules": {
+    "max_urgency": 4,
+    "max_rater_gap": 1
+  },
+  "reply_min_words": 8,
+  "reply_max_words": 120
+}

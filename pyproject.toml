@@ -116,6 +116,9 @@ exclude = [
     "agent_actions/cli/project_templates/**/*.db-*",
     "agent_actions/cli/project_templates/**/.agac/",
     "agent_actions/cli/project_templates/**/artefact/",
+    "agent_actions/cli/project_templates/**/output/*.csv",
+    "agent_actions/cli/project_templates/**/output/*.md",
+    "!agent_actions/cli/project_templates/**/output/README.md",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -129,6 +132,9 @@ exclude = [
     "agent_actions/cli/project_templates/**/*.db-*",
     "agent_actions/cli/project_templates/**/.agac/",
     "agent_actions/cli/project_templates/**/artefact/",
+    "agent_actions/cli/project_templates/**/output/*.csv",
+    "agent_actions/cli/project_templates/**/output/*.md",
+    "!agent_actions/cli/project_templates/**/output/README.md",
 ]
 
 [dependency-groups]

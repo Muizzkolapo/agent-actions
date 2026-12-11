@@ -100,7 +100,7 @@ The command gets the examples from GitHub. Thus the package stays small.
 
 ### The Sandbox Template {/* #sandbox-template */}
 
-`agac init <project-name> --template sandbox` creates a small project with one workflow, `support_desk`. The workflow uses each feature once, and a [sandbox run](../../guides/sandbox.md) runs it offline in a few seconds, with no API key:
+`agac init <project-name> --template sandbox` creates a small project with one workflow, `support_desk`. The workflow answers support tickets from a help centre, and says which tickets a person must answer. A [sandbox run](../../guides/sandbox.md) runs it offline in a few seconds, with no API key:
 
 ```bash
 agac init my_sandbox --template sandbox
@@ -112,21 +112,27 @@ The project has these files, together with the standard folders:
 
 ```
 my_sandbox/
-├── agent_actions.yml                   # with the knowledge base help_center
+├── README.md                           # how to run it, what it produces, how to adapt it
+├── agent_actions.yml                   # the knowledge base help_center and the connection desk
 ├── agent_workflow/support_desk/
 │   ├── agent_config/support_desk.yml   # the workflow, with a comment on each part
-│   └── agent_io/staging/tickets.json   # six tickets, two of them spam
-├── branches/reply_round.yml            # one round of the loop; draft_reply retrieves help articles
-├── knowledge/help_center/              # three help articles: billing, refunds, account access
+│   ├── agent_io/staging/tickets.json   # 14 tickets, two of them spam
+│   └── report.py                       # writes output/decisions.csv, summary.md and eval.md
+├── branches/reply_round.yml            # one round of the loop: write the reply, check it
+├── data/                               # where the tickets come from, and build_tickets.py
+├── knowledge/help_center/              # six help articles for a made-up product
+├── output/                             # support_desk.db and the report files
 ├── prompt_store/support_desk.md
 ├── schema/support_desk/                # the output schemas
-├── seed_data/teams.json
+├── seed_data/desk_policy.json          # the desks, the hours to answer and the limits
+├── seed_data/golden_tickets.json       # the golden record of each ticket
 ├── tools/support_desk/support_tools.py # the tool actions: plain Python, no network
-├── sandbox.yml                         # the scenario: faults that heal
+├── use_model.sh                        # switch between Gemma on a local Ollama and OpenAI
+├── sandbox.yml                         # the scenario: faults that heal, and pinned facts
 └── sandbox_expected.yml                # what a sandbox run must produce
 ```
 
-The template ships in the package, so it needs no network. The workflow names a real vendor (`openai`), so it is also a start for real runs. A sandbox run sends each LLM action to the mock. See [The starter project](../../guides/sandbox.md#starter-project) for the features of the workflow and [`agac sandbox check`](./sandbox.md) for the check.
+The template ships in the package, so it needs no network. The workflow uses Gemma 4 E2B on a local Ollama by default. `bash use_model.sh local` pulls the model once. A sandbox run sends each LLM action to the mock. See [The starter project](../../guides/sandbox.md#starter-project) for the features of the workflow and [`agac sandbox check`](./sandbox.md) for the check.
 
 ## example
 

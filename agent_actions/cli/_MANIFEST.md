@@ -167,7 +167,7 @@
 | `RunCommand.execute()` | `tools/{workflow}/*.py` | Reads | `user_code` |
 | `InitCommand.execute()` | `agent_actions.yml` | Writes | `project_name` |
 | `InitCommand.execute()`, `_install_example()` | `.gitignore` | Writes the file, or adds the line `.agac/` (`config.init.ignore_derived_state`) | — |
-| `InitCommand.execute()` | `agent_config/support_desk.yml`, `prompt_store/support_desk.md`, `schema/support_desk/`, `tools/support_desk/`, `seed_data/teams.json`, `branches/reply_round.yml`, `knowledge/help_center/*.md`, `agent_io/staging/tickets.json`, `sandbox.yml`, `sandbox_expected.yml` | Writes (copied from `project_templates/sandbox/`) | `--template sandbox` |
+| `InitCommand.execute()` | `agent_config/support_desk.yml`, `prompt_store/support_desk.md`, `schema/support_desk/`, `tools/support_desk/`, `seed_data/desk_policy.json`, `seed_data/golden_tickets.json`, `branches/reply_round.yml`, `knowledge/help_center/*.md`, `agent_io/staging/tickets.json`, `agent_workflow/support_desk/report.py`, `data/`, `output/README.md`, `use_model.sh`, `README.md`, `sandbox.yml`, `sandbox_expected.yml` | Writes (copied from `project_templates/sandbox/`) | `--template sandbox` |
 | `check()` (`sandbox check`) | `sandbox_expected.<workflow>.yml` or `sandbox_expected.yml`, or the file `--expected` names | Reads, Validates | `--expected` |
 | `check()` (`sandbox check`) | `agent_io/store/{workflow}.sandbox.db`, `agent_io/sandbox/` | Clears and writes through the run (`--fresh`), then reads while the run holds the lock, only when the run wrote the status file; never the real store | — |
 | `SchemaCommand.execute()` | `agent_config/{workflow}.yml` | Reads | — |

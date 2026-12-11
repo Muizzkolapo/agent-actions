@@ -1,10 +1,17 @@
 project_name: __PROJECT_NAME__
 default_agent_config:
-  model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
+  model_name: gemma4:e2b
+  model_vendor: ollama_local
 schema_path: schema
 tool_path: ["tools"]
 seed_data_path: seed_data
+
+# Databases that a workflow's `outputs:` block writes to. support_desk writes the tables
+# decisions and golden here.
+connections:
+  desk:
+    type: sqlite
+    path: output/support_desk.db
 
 # Knowledge bases: files that a retrieve entry searches for each record.
 # `agac knowledge build` indexes them; a run builds a missing or stale index itself.

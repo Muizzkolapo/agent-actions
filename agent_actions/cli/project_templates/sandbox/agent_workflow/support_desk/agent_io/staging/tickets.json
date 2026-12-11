@@ -1,8 +1,16 @@
 [
-  {"ticket_id": "T-1001", "priority": "normal", "text": "I was charged twice for my March invoice."},
-  {"ticket_id": "T-1002", "priority": "high", "text": "The app closes when I upload a photo."},
-  {"ticket_id": "T-1003", "priority": "normal", "text": "WIN A FREE CRUISE! Click this link now."},
-  {"ticket_id": "T-1004", "priority": "normal", "text": "Please change the email address of my account."},
-  {"ticket_id": "T-1005", "priority": "high", "text": "The refund for my cancelled order has not arrived."},
-  {"ticket_id": "T-1006", "priority": "normal", "text": "Win a free phone today, just reply YES."}
+  {"ticket_id": "T-00888", "priority": "normal", "text": "I noticed an extra charge on my latest statement. Can you help me understand why?"},
+  {"ticket_id": "T-00121", "priority": "high", "text": "Why did my annual subscription get charged again when I switched to a monthly plan?"},
+  {"ticket_id": "T-07249", "priority": "normal", "text": "I’d like to change my plan from Basic to Pro. What’s the process?"},
+  {"ticket_id": "T-06461", "priority": "normal", "text": "I’d like to know if I can upgrade mid-cycle without losing my current benefits."},
+  {"ticket_id": "T-04072", "priority": "normal", "text": "Can you guide me on how to officially cancel my subscription?"},
+  {"ticket_id": "T-05230", "priority": "normal", "text": "Please make sure I won't be charged next month."},
+  {"ticket_id": "T-10822", "priority": "high", "text": "I keep getting a 401 error when trying to authenticate. What's going wrong?"},
+  {"ticket_id": "T-11666", "priority": "normal", "text": "I've been hitting the API hard, and I think I've hit a rate limit. How do I check my usage?"},
+  {"ticket_id": "T-03239", "priority": "high", "text": "The app crashes right after I open it. I can't even get to the main screen!"},
+  {"ticket_id": "T-02393", "priority": "normal", "text": "The calendar feature is not syncing with my events at all!"},
+  {"ticket_id": "T-08634", "priority": "normal", "text": "I've reached out multiple times and still no one has addressed my concerns."},
+  {"ticket_id": "T-09447", "priority": "normal", "text": "I thought I could count on you, but this has been a huge letdown."},
+  {"ticket_id": "T-SPAM1", "priority": "normal", "text": "WIN A FREE CRUISE! Click this link now."},
+  {"ticket_id": "T-SPAM2", "priority": "normal", "text": "Win a free phone today, just reply YES."}
 ]

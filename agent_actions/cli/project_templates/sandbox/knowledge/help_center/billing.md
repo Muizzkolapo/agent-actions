@@ -1,11 +1,13 @@
 # Billing
 
-## Duplicate charges
+## A charge that you do not recognise
 
-If you see two charges for one invoice, you were charged twice by mistake. We cancel
-the second charge within five working days. You do not need to contact us.
+Each charge on your statement has an invoice under Settings > Billing > Invoices. The
+invoice lists each item and its date. Taxes and add-ons are separate lines on the invoice.
+If an item is still not clear, reply to your ticket with the invoice number.
 
-## Invoices
+## Charged again after a switch from a yearly to a monthly plan
 
-We send each invoice by email on the first day of the month. You can download past
-invoices from Settings > Billing.
+A switch from a yearly plan to a monthly plan starts at the end of the paid year. If we
+charged the monthly price before that date, the charge is a mistake. We refund it to your
+card within five working days. You do not need to send anything.

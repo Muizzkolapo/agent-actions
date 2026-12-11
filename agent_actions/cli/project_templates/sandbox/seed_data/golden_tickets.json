@@ -1,0 +1,16 @@
+[
+  {"ticket_id": "T-00888", "source_row": 888, "category": "billing", "team": "billing", "spam": false, "answered_by": "knowledge/help_center/billing.md#1"},
+  {"ticket_id": "T-00121", "source_row": 121, "category": "billing", "team": "billing", "spam": false, "answered_by": "knowledge/help_center/billing.md#2"},
+  {"ticket_id": "T-07249", "source_row": 7249, "category": "upgrade", "team": "support", "spam": false, "answered_by": "knowledge/help_center/plans.md#1"},
+  {"ticket_id": "T-06461", "source_row": 6461, "category": "upgrade", "team": "support", "spam": false, "answered_by": "knowledge/help_center/plans.md#2"},
+  {"ticket_id": "T-04072", "source_row": 4072, "category": "cancellation", "team": "billing", "spam": false, "answered_by": "knowledge/help_center/cancellation.md#1"},
+  {"ticket_id": "T-05230", "source_row": 5230, "category": "cancellation", "team": "billing", "spam": false, "answered_by": "knowledge/help_center/cancellation.md#1"},
+  {"ticket_id": "T-10822", "source_row": 10822, "category": "api", "team": "engineering", "spam": false, "answered_by": "knowledge/help_center/api.md#1"},
+  {"ticket_id": "T-11666", "source_row": 11666, "category": "api", "team": "engineering", "spam": false, "answered_by": "knowledge/help_center/api.md#2"},
+  {"ticket_id": "T-03239", "source_row": 3239, "category": "technical", "team": "engineering", "spam": false, "answered_by": "knowledge/help_center/app_problems.md#1"},
+  {"ticket_id": "T-02393", "source_row": 2393, "category": "technical", "team": "engineering", "spam": false, "answered_by": null},
+  {"ticket_id": "T-08634", "source_row": 8634, "category": "complaint", "team": "support", "spam": false, "answered_by": "knowledge/help_center/contact.md#1"},
+  {"ticket_id": "T-09447", "source_row": 9447, "category": "complaint", "team": "support", "spam": false, "answered_by": null},
+  {"ticket_id": "T-SPAM1", "source_row": null, "category": null, "team": null, "spam": true, "answered_by": null},
+  {"ticket_id": "T-SPAM2", "source_row": null, "category": null, "team": null, "spam": true, "answered_by": null}
+]

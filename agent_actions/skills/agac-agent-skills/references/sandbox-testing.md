@@ -152,19 +152,19 @@ takes `--scenario`, `-u` and `-e` as `agac run` does. It prints one row per stat
 | Exit | Meaning |
 |------|---------|
 | 0 | Each stated value holds |
-| 1 | One or more values do not hold; the `FAIL` rows name each: `classify__similar filtered: expected 2, got 1`. Also when the run wrote no result: `run: wrote no result (the run stopped with exit code 1)` |
-| 2 | The file is missing, is not YAML, has an unknown key or an action entry with no value (`classify: {}`). These are checked before the run. Also when the file names an action the workflow does not have: this is found after the run, and only when the run wrote a result. Also when the check could not run (outside a project, or an unexpected error; one `Error:` line) |
+| 1 | One or more values do not hold; the `FAIL` rows name each: `ticket_facts__similar filtered: expected 3, got 2`. Also when the run wrote no result: `run: wrote no result (the run stopped with exit code 1)` |
+| 2 | The file is missing, is not YAML, has an unknown key or an action entry with no value (`ticket_facts: {}`). These are checked before the run. Also when the file names an action the workflow does not have: this is found after the run, and only when the run wrote a result. Also when the check could not run (outside a project, or an unexpected error; one `Error:` line) |
 | 130 | Interrupted (Ctrl-C) |
 
 ```yaml
 # sandbox_expected.yml: only what you state is checked
 exit_code: 0                              # the exit code of the run
-scenario: {errors: 8, rules_broken: 4, batch_results_dropped: 4}   # the SANDBOX scenario line
+scenario: {errors: 24, rules_broken: 12}  # the SANDBOX scenario line
 actions:                                  # names as agac dispositions shows them
-  classify__similar: {status: completed, success: 4, filtered: 2}
-  score_1: {success: 4}                   # each version by its own name
-  reply_round_iter2__draft_reply: {success: 2, sent_elsewhere: 2}  # each loop iteration
-  tag_reply: {records: 4}
+  ticket_facts__similar: {status: completed, success: 12, filtered: 2}
+  score_1: {success: 12}                  # each version by its own name
+  reply_round_iter2__draft_reply: {success: 1, sent_elsewhere: 11}  # each loop iteration
+  tag_reply: {records: 12}
 ```
 
 `exit_code` is one of 0, 1, 3, 4, 5 (the exit codes of `agac run`). Per action: `status`
@@ -187,23 +187,35 @@ file states, so a stale sandbox output can never pass.
 
 ## The starter project
 
-`agac init my_sandbox --template sandbox` creates the workflow `support_desk`, which uses each
-feature once and passes `agac sandbox check -w support_desk` offline in a few seconds:
+`agac init my_sandbox --template sandbox` creates the workflow `support_desk`. It answers
+support tickets from a help centre, and says which tickets a person must answer. It passes
+`agac sandbox check -w support_desk` offline in a few seconds. The model writes facts and
+copies answers; tools check them and decide:
 
 | Action | Feature |
 |--------|---------|
 | `read_ticket` | Tool action (pure Python, no network) |
-| `classify` | Guard (filters spam), `expect:` with `repair: auto`, `llm_judge` with `severity: warn`, retrieve from an earlier action (`retrieve.similar` searches the records of `read_ticket`; step `classify__similar`) |
+| `ticket_facts` | Guard (filters spam), `expect:` with `repair: auto`, `llm_judge` with `severity: warn`, retrieve from an earlier action (`retrieve.similar` searches the records of `read_ticket`; step `ticket_facts__similar`) |
+| `check_facts` | Tool: the quote must be in the ticket; the policy seed picks the desk |
 | `score` → `merge_scores` | Versions (`score_1`, `score_2`) and their merge |
-| `reply_round` | Loop of `branches/reply_round.yml`: write, then check |
-| `by_queue` → `assigned` | Router and join |
-| `approve_reply` | HITL (auto-approved in a sandbox run) |
-| `tag_reply` | `run_mode: batch`, guarded on the HITL status |
-| `retrieve.help` (on `draft_reply`) | Help-article retrieval from the knowledge base `help_center` (real search in a sandbox run; steps `reply_round_iter1__draft_reply__help` and `reply_round_iter2__draft_reply__help`; see `knowledge-retrieval.md`) |
+| `answer_card` → `check_card` | Help-article retrieval from the knowledge base `help_center` (real search in a sandbox run; step `answer_card__help`; see `knowledge-retrieval.md`). The tool keeps the copied sentences only when each one is in the article |
+| `reply_round` | Loop of `branches/reply_round.yml`: write the reply from the checked sentences, then check it with a tool |
+| `by_desk` → `assigned` | Router with three branches, and the join |
+| `decide` | Tool: `ready_to_send` or `needs_person`, with the reasons |
+| `tag_reply` | LLM action: tags for each reply |
+| `golden_check` | Tool: compares each result with its golden record (`seed_data/golden_tickets.json`). No prompt reads the golden records |
+| `approve_reply` | HITL, the last step: a person reads the decision, the tags and the golden check (auto-approved in a sandbox run) |
 
-Its `sandbox.yml` breaks `classify`'s regex rule once per record (repair heals it), gives each
-rater one rate limit (retry heals it) and drops half the first batch results (the retry batch
-gets them). Copy its patterns into a new workflow, or change it and run the check.
+The workflow writes the tables `decisions` and `golden` to `output/support_desk.db` with an
+`outputs:` block. It uses Gemma 4 E2B on a local Ollama by default (`ollama_local`,
+`gemma4:e2b`); `bash use_model.sh local` pulls it, and `bash use_model.sh openai` switches to
+OpenAI.
+
+Its `sandbox.yml` gives each rater one rate limit (retry heals it), breaks the `not_null` rule
+of the first reply round once per record (repair heals it), and pins the facts of each ticket
+from its golden record with `records[].match`, so the tool checks pass. One ticket gets a reply
+with a time that no article gives, so `decide` sends it to a person. Copy its patterns into a
+new workflow, or change it and run the check.
 
 ## Testing recipes
 

@@ -1,0 +1,6 @@
+name: card_check
+fields:
+  - {id: answerable, type: boolean, required: true}
+  - {id: article_id, type: string, required: true}
+  - {id: facts, type: array, items: {type: string}, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}

@@ -370,7 +370,7 @@ A scenario can hold each batch for a time (`batch.complete_after_seconds`). Then
 
 ## The Starter Project {/* #starter-project */}
 
-`agac init <project-name> --template sandbox` creates a small project that uses each feature once. Use it to learn the features, to see a sandbox run that completes, or as a start for your own workflow:
+`agac init <project-name> --template sandbox` creates a project with one workflow, `support_desk`. It answers support tickets from a help centre and says which ones a person must answer. It uses each feature once and runs offline with no key:
 
 ```bash
 agac init my_sandbox --template sandbox
@@ -378,26 +378,32 @@ cd my_sandbox
 agac sandbox check -w support_desk
 ```
 
-The workflow `support_desk` triages six support tickets. It has these actions:
+It reads 14 tickets: 12 from a public dataset and 2 invented spam tickets. The model writes facts and copies answers; tools check them and set the status.
 
 | Action | Feature |
 |--------|---------|
-| `read_ticket` | A tool action. Plain Python in `tools/support_desk/`, with no network. It marks spam, picks a queue and gives each ticket canonical `keywords` |
-| `classify` | A guard that filters the two spam tickets. An `expect:` block with `repair: auto` and an `llm_judge` rule with `severity: warn`. Retrieval from an earlier action: the `retrieve` entry `similar` searches the records of `read_ticket` for tickets like this one, and the prompt lists their ids. Its step is `classify__similar`. It takes the guard of `classify`, so the step filters the spam tickets before `classify`. T-1001 and T-1005 find each other through the keyword `billing`. See [Retrieve from an earlier action](./knowledge.md#retrieve-from-an-earlier-action) |
-| `score`, `merge_scores` | Versions: two raters, `score_1` and `score_2`, and the merge of the two (`version_consumption`) |
-| `reply_round` | A loop: write a reply, then check it. A high-priority reply passes its check in round 2 |
-| `by_queue`, `assigned` | A router that sends each ticket to `billing_team` or `support_team`, and the join of the two branches |
-| `approve_reply` | A HITL action. A sandbox run approves each record |
-| `tag_reply` | A batch action (`run_mode: batch`), with a guard on the HITL status |
-| `draft_reply` (in `reply_round`) | Help-article retrieval: the `retrieve` entry `help` of `draft_reply` searches the knowledge base `help_center` (the files in `knowledge/help_center/`) with the text of the ticket. The prompt puts the matches between `<doc>` tags and asks for their ids in `citations`. Its step in round 1 is `reply_round_iter1__draft_reply__help`, and in round 2 `reply_round_iter2__draft_reply__help`. The search runs for real in a sandbox run. The step has the dependencies of `draft_reply`, so the spam tickets are not searched. See [Knowledge Bases and Retrieval](./knowledge.md) |
+| `read_ticket` | A tool action (plain Python, no network): masks emails and long numbers, marks spam, gives each ticket `keywords` |
+| `ticket_facts` | A guard that filters spam, `expect:` with `repair: auto`, an `llm_judge` rule with `severity: warn`, and [retrieval from an earlier action](./knowledge.md#retrieve-from-an-earlier-action): step `ticket_facts__similar` searches the records of `read_ticket` |
+| `check_facts` | A tool: the quote must be in the ticket; the policy seed picks the desk |
+| `score`, `merge_scores` | Versions (`score_1`, `score_2`) and their merge (`version_consumption`) |
+| `answer_card`, `check_card` | [Retrieval from a knowledge base](./knowledge.md): step `answer_card__help` searches `knowledge/help_center/`, for real also in a sandbox run. The tool keeps a copied sentence only when it is in the article |
+| `reply_round` | A loop: `draft_reply` writes the reply, and the tool `check_reply` fails a number that no article gives |
+| `by_desk`, `assigned` | A router with three branches, and the join |
+| `decide` | A tool: `ready_to_send` or `needs_person`, with the reasons |
+| `tag_reply` | An LLM action |
+| `golden_check` | A tool that compares each result with its golden record. No prompt reads the golden records |
+| `approve_reply` | HITL, the last step. It reads `tag_reply` and `golden_check`. A sandbox run approves each record |
 
-Its `sandbox.yml` makes faults that heal, so the run completes:
+An `outputs:` block writes the tables `decisions` and `golden` to `output/support_desk.db` (not in a sandbox run).
 
-- `break_rules` breaks the `matches_regex` rule of `classify` in the first answer of each record. The repair round passes.
-- `errors` gives a rate limit to the first call of each rater. `retry:` sends the call again.
-- `batch` reports the batch of `tag_reply` in progress once and leaves out all of its results. The retry batch gets them.
+`sandbox.yml` makes faults that heal, and pins what a good model writes:
 
-The workflow names `model_vendor: openai`. A sandbox run sends each LLM action to the mock, so the project needs no key. To run it with a real model, set `OPENAI_API_KEY` and run it without `--sandbox`. With no key, a real run stops at preflight, before the first action.
+- `errors`: a rate limit on the first call of each rater; `retry:` heals it.
+- `break_rules`: breaks `draft_reply`'s `not_null` rule once per record; repair heals it.
+- `records`: pins the facts of each ticket from its golden record, so the tool checks pass on mock answers.
+- T-00888 gets a reply with a time that no article gives, so `decide` sends it to a person.
+
+For a real run, the workflow uses Gemma 4 E2B on a local [Ollama](https://ollama.com/download) (`ollama_local`, `gemma4:e2b`): `bash use_model.sh local` pulls it once, and `bash use_model.sh openai` switches to `gpt-6-luna`. The project README tells the rest.
 
 ## Check the Result of a Sandbox Run {/* #sandbox-check */}
 
@@ -412,10 +418,10 @@ The file is `sandbox_expected.<workflow>.yml` at the project root, else `sandbox
 ```yaml
 # sandbox_expected.yml
 exit_code: 0
-scenario: {errors: 8, rules_broken: 4, batch_results_dropped: 4}
+scenario: {errors: 24, rules_broken: 12}
 actions:
-  classify__similar: {status: completed, success: 4, filtered: 2}   # the guard of classify filters two records here
-  billing_team: {success: 2, sent_elsewhere: 2}            # the router sends two records here
+  ticket_facts__similar: {status: completed, success: 12, filtered: 2}   # the guard of ticket_facts filters two records here
+  billing_team: {success: 4, sent_elsewhere: 8}                          # the router sends four records here
 ```
 
 The mock and the scenario decide in the same way for the same input. Thus each value is the same in each run, also with `-e parallel`, and the file can state it exactly. To write the file for your workflow, run the workflow in the sandbox, read the counts with `agac dispositions -w my_workflow --sandbox`, and write the counts that matter. A key that is not in the file is not checked.

@@ -1,0 +1,5 @@
+name: facts_check
+fields:
+  - {id: quote_found, type: boolean, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}
+  - {id: desk, type: string, required: true}
