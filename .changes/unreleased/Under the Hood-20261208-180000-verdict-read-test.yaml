@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "A new integration test shows that an action below a checked action reads its verdict at run time. A guard on `<action>.expect.overall_pass == false` with `on_false: skip` runs a fix action only for the records that failed. With `<action>.expect` under `context_scope.observe`, the fix prompt reads `<action>.expect.failed` and each outcome's `detail`. A record that passed skips the fix and still reaches the action below it. The test runs in the sandbox, with no API key."
+time: 2026-12-08T18:00:00Z
