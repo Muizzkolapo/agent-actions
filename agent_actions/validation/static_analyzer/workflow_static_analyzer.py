@@ -78,10 +78,6 @@ class WorkflowStaticAnalyzer(
             print(result.format_report())
             raise ValueError("Static type checking failed")
 
-        # From workflow file
-        analyzer = WorkflowStaticAnalyzer.from_workflow_file("workflow.yml")
-        result = analyzer.analyze()
-
     What it checks:
         1. All referenced actions exist in the workflow
         2. Referenced actions are declared in dependencies
@@ -458,30 +454,6 @@ class WorkflowStaticAnalyzer(
             for req in requirements
             if not (req.location == "guard" and req.source_agent in promoted)
         ]
-
-    @classmethod
-    def from_workflow_file(
-        cls,
-        workflow_path: str,
-        udf_registry: dict[str, Any] | None = None,
-        schema_loader: Any | None = None,
-    ) -> "WorkflowStaticAnalyzer":
-        """Create analyzer from workflow file path.
-
-        Args:
-            workflow_path: Path to workflow YAML file
-            udf_registry: UDF_REGISTRY for tool schema lookup
-            schema_loader: SchemaLoader for external schemas
-
-        Returns:
-            Configured WorkflowStaticAnalyzer
-        """
-        import yaml
-
-        with open(workflow_path, encoding="utf-8") as f:
-            config = yaml.safe_load(f)
-
-        return cls(config, udf_registry=udf_registry, schema_loader=schema_loader)
 
 
 def analyze_workflow(

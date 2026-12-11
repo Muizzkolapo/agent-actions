@@ -71,7 +71,6 @@ class HitlServer:
         self.shutdown_requested = False
         self._server: Any = None
         self._lock = threading.Lock()
-        self._active_port = port  # Updated when an available port is found
         self.session_id = secrets.token_urlsafe(16)
         if self.state_file:
             self._load_state_from_disk()
@@ -569,7 +568,6 @@ class HitlServer:
         """
         # Try to find available port
         actual_port = self._find_available_port()
-        self._active_port = actual_port
 
         url = f"http://localhost:{actual_port}"
         click.echo(f"\n  HITL approval UI ready at: {url}\n")

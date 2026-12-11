@@ -2,10 +2,6 @@
 
 from agent_actions.utils.constants import SPECIAL_NAMESPACES
 
-from .context_provider import (
-    EvaluationContext,
-    EvaluationContextProvider,
-)
 from .exceptions import (
     DependencyValidationError,
     FieldResolutionError,
@@ -32,9 +28,6 @@ __all__ = [
     "ReferenceParser",
     "ParsedReference",
     "ReferenceFormat",
-    # Context
-    "EvaluationContextProvider",
-    "EvaluationContext",
     # Validation
     "ReferenceValidator",
     "SPECIAL_NAMESPACES",

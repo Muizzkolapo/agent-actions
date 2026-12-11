@@ -18,9 +18,6 @@ from agent_actions.validation.orchestration.action_entry_validation_orchestrator
     ActionEntryValidationContext,
 )
 from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
-from agent_actions.validation.preflight.vendor_compatibility_validator import (
-    VendorCompatibilityValidator as PreflightVendorCheck,
-)
 
 BATCH_REFUSAL = "does not support run_mode: batch."
 
@@ -89,14 +86,3 @@ def test_preflight_does_not_refuse_the_action(vendor):
 
     refused = sorted(e.location.agent_name for e in result.errors if BATCH_REFUSAL in e.message)
     assert refused == ["classify_local"]
-
-
-@pytest.mark.parametrize("vendor", ["tool", "hitl"])
-def test_the_preflight_feature_check_does_not_list_batch(vendor):
-    check = PreflightVendorCheck()
-
-    check.validate_vendor_config(
-        {"model_vendor": vendor, "json_mode": False}, "review_step", "batch"
-    )
-
-    assert [e for e in check.get_errors() if "batch" in str(e)] == []

@@ -6,13 +6,11 @@ Logger-propagation handling lives in ``tests/unit/tooling/conftest.py``.
 import json
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
 from agent_actions.tooling.docs.run_tracker import (
     ActionCompleteConfig,
-    RunConfig,
     RunTracker,
     _empty_runs_data,
     retry,
@@ -21,21 +19,6 @@ from agent_actions.tooling.docs.run_tracker import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_run_config(**overrides) -> RunConfig:
-    defaults = {
-        "workflow_id": "wf_test",
-        "workflow_name": "Test Workflow",
-        "status": "success",
-        "started_at": "2026-01-01T00:00:00",
-        "ended_at": "2026-01-01T00:01:00",
-        "duration_seconds": 60.0,
-        "actions_completed": 3,
-        "actions_total": 5,
-    }
-    defaults.update(overrides)
-    return RunConfig(**defaults)
 
 
 def _seed_runs_file(runs_file: Path, data: dict | None = None) -> None:
@@ -152,109 +135,6 @@ class TestRunTrackerInit:
         custom = tmp_path / "custom"
         tracker = RunTracker(artefact_dir=custom, project_root=tmp_path)
         assert tracker.artefact_dir == custom
-
-
-# ---------------------------------------------------------------------------
-# RunTracker.record_run
-# ---------------------------------------------------------------------------
-
-
-class TestRecordRun:
-    def test_creates_runs_file_if_missing(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path / "artefact")
-        config = _make_run_config()
-        run_id = tracker.record_run(config=config)
-
-        assert tracker.runs_file.exists()
-        assert run_id.startswith("run_wf_test_")
-
-    def test_creates_artefact_dir_if_missing(self, tmp_path):
-        artefact = tmp_path / "deep" / "nested" / "artefact"
-        tracker = RunTracker(artefact_dir=artefact)
-        tracker.record_run(config=_make_run_config())
-        assert artefact.exists()
-
-    def test_run_record_fields(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        config = _make_run_config(
-            error_message="some error",
-            metadata={"key": "value"},
-        )
-        run_id = tracker.record_run(config=config)
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert len(data["executions"]) == 1
-        rec = data["executions"][0]
-        assert rec["id"] == run_id
-        assert rec["workflow_id"] == "wf_test"
-        assert rec["status"] == "success"
-        assert rec["error_message"] == "some error"
-        assert rec["metadata"] == {"key": "value"}
-        assert rec["duration_seconds"] == 60.0
-
-    def test_duration_calculated_from_timestamps_when_none(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        config = _make_run_config(
-            duration_seconds=None,
-            started_at="2026-01-01T00:00:00",
-            ended_at="2026-01-01T00:02:30",
-        )
-        tracker.record_run(config=config)
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert data["executions"][0]["duration_seconds"] == 150.0
-
-    def test_multiple_runs_prepended(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        id1 = tracker.record_run(config=_make_run_config(workflow_id="first"))
-        id2 = tracker.record_run(config=_make_run_config(workflow_id="second"))
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert len(data["executions"]) == 2
-        # Most recent first
-        assert data["executions"][0]["id"] == id2
-        assert data["executions"][1]["id"] == id1
-
-    def test_max_100_executions(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        # Seed with 100 existing runs
-        existing = _empty_runs_data()
-        for i in range(100):
-            existing["executions"].append({"id": f"old_{i}", "workflow_id": "old"})
-        _seed_runs_file(tracker.runs_file, existing)
-
-        tracker.record_run(config=_make_run_config())
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert len(data["executions"]) == 100
-        # Newest is first
-        assert data["executions"][0]["id"].startswith("run_wf_test_")
-
-    def test_no_error_message_field_when_none(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        tracker.record_run(config=_make_run_config(error_message=None))
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert "error_message" not in data["executions"][0]
-
-    def test_no_metadata_field_when_none(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        tracker.record_run(config=_make_run_config(metadata=None))
-
-        with open(tracker.runs_file) as f:
-            data = json.load(f)
-
-        assert "metadata" not in data["executions"][0]
 
 
 # ---------------------------------------------------------------------------
@@ -713,35 +593,6 @@ class TestCalculateWorkflowMetrics:
         # Should not crash; status is not "success" or "failed"
         assert metrics["wf1"]["successful_runs"] == 0
         assert metrics["wf1"]["failed_runs"] == 0
-
-
-# ---------------------------------------------------------------------------
-# RunTracker._load_runs_data_from_file (corrupted / empty)
-# ---------------------------------------------------------------------------
-
-
-class TestLoadRunsDataFromFile:
-    def test_empty_file_returns_empty_structure(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-        f = MagicMock()
-        f.seek = MagicMock()
-        f.read = MagicMock(return_value="")
-
-        import io
-
-        buf = io.StringIO("")
-        result = tracker._load_runs_data_from_file(buf)
-        assert result["executions"] == []
-        assert result["metadata"]["total_runs"] == 0
-
-    def test_corrupted_json_returns_empty_structure(self, tmp_path):
-        tracker = RunTracker(artefact_dir=tmp_path)
-
-        import io
-
-        buf = io.StringIO("{invalid json")
-        result = tracker._load_runs_data_from_file(buf)
-        assert result["executions"] == []
 
 
 # ---------------------------------------------------------------------------

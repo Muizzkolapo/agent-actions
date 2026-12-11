@@ -147,7 +147,7 @@ wrap_vendor_error()
 RetryService.execute()
      │
      ├── is_retriable_error() = True  → exponential backoff → retry
-     │     └── exhausted? → RetryResult(exhausted=True) or RetryExhaustedException
+     │     └── exhausted? → RetryResult(exhausted=True)
      │
      └── is_retriable_error() = False → re-raise immediately
 ```

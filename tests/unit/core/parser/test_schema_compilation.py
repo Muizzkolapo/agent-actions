@@ -322,23 +322,6 @@ class TestSchemaUtilsShared:
 
         assert is_compiled_schema(schema) is expected
 
-    @pytest.mark.parametrize(
-        "schema,expected",
-        [
-            pytest.param({"field1": "string", "field2": "number"}, True, id="basic_shorthand"),
-            pytest.param({"required": "string!"}, True, id="required_marker"),
-            pytest.param({"tags": "array[string]"}, True, id="array_type"),
-            pytest.param({"name": "foo", "fields": []}, False, id="compiled_format"),
-            pytest.param("schema_name", False, id="non_dict"),
-            pytest.param({"field1": {"type": "string"}}, False, id="dict_values_nested_schema"),
-        ],
-    )
-    def test_is_inline_schema_shorthand(self, schema, expected):
-        """Test is_inline_schema_shorthand detection."""
-        from agent_actions.utils.schema_utils import is_inline_schema_shorthand
-
-        assert is_inline_schema_shorthand(schema) is expected
-
 
 class TestCompileActionSchemasWarning:
     """Compile-time warning for unrecognized dict schemas."""

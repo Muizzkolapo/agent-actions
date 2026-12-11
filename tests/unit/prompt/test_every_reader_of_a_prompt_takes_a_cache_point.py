@@ -18,7 +18,6 @@ from agent_actions.prompt.context.scope_parsing import extract_action_names_from
 from agent_actions.prompt.handler import PromptLoader, _refuse_unexpanded_load_prompt
 from agent_actions.prompt.render_workflow import render_pipeline_with_templates
 from agent_actions.prompt.service import PromptPreparationService
-from agent_actions.validation.prompt_ast import PromptASTAnalyzer, scan_prompt_fields_ast
 from agent_actions.validation.prompt_required_field_validator import _unguarded_refs
 from agent_actions.validation.static_analyzer.reference_extractor import ReferenceExtractor
 from agent_actions.validation.static_analyzer.workflow_static_analyzer import analyze_workflow
@@ -35,8 +34,6 @@ def _references(prompt: str) -> list[tuple[str, str]]:
 
 READERS = {
     "staged source reads": _source_fields_every_render_reads,
-    "prompt variables": lambda prompt: PromptASTAnalyzer().extract_variables(prompt),
-    "prompt fields": scan_prompt_fields_ast,
     "unguarded references": lambda prompt: _unguarded_refs(prompt, {}),
     "upstream actions": extract_action_names_from_template,
     "field references": _references,
@@ -50,10 +47,6 @@ def test_a_reader_finds_what_it_finds_without_the_tag(reader):
 
     assert found
     assert found == reader(WITHOUT_POINT)
-
-
-def test_the_prompt_syntax_check_passes_a_prompt_with_the_tag():
-    assert PromptASTAnalyzer().validate_template_syntax(WITH_POINT) == (True, None)
 
 
 def test_the_load_prompt_check_reads_a_prompt_with_the_tag():

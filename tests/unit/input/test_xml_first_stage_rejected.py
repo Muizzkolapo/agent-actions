@@ -1,6 +1,6 @@
 """XML first-stage input is rejected with a clear error, not a broken record.
 
-XmlLoader.process returns an ET.Element (the parse tree), not rows, so batch XML fell to a
+An XML loader returned an ET.Element (the parse tree), not rows, so batch XML fell to a
 {content: <ET.Element>} fallback (unwrapped, unstamped) and online XML emitted an element that
 failed cryptically at the storage boundary. XML first-stage is unused and has no validated row
 shape, so both branches fail loud with an actionable message instead of a broken record.

@@ -192,7 +192,16 @@ def _install_example(
     click.echo(f"Created project from example '{name}': {dest}")
     click.echo("\nNext steps:")
     click.echo(f"  cd {dest_name}")
-    click.echo("  agac run")
+    workflows = sorted(p.stem for p in dest.glob("agent_workflow/*/agent_config/*.y*ml"))
+    for workflow in workflows or ["<workflow>"]:
+        click.echo(f"  agac run -w {workflow} --sandbox --wait")
+    click.echo(
+        "\n--sandbox answers every LLM action with an offline mock, so no API key is needed."
+        "\nDrop it to call the models the workflow sets."
+        "\n--wait carries on until any batch the workflow sends has finished."
+    )
+    if (dest / "README.md").is_file():
+        click.echo("Read README.md first: it says what the example shows and any setup step.")
 
 
 def _print_available_examples() -> None:
@@ -389,7 +398,12 @@ class InitCommand:
             click.echo("  agac sandbox check -w support_desk")
             click.echo("  agac run -w support_desk --sandbox --wait")
         else:
-            click.echo("  agac run -a sample_agent")
+            click.echo("  Add a workflow: agent_workflow/<name>/agent_config/<name>.yml")
+            click.echo("  agac run -w <name>")
+            click.echo(
+                "\nTo start from a project that runs now, with no API key: "
+                f"agac init {self.args.project_name} --template sandbox --force"
+            )
 
 
 class _InitGroup(click.Group):

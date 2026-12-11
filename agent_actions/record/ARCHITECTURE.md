@@ -9,11 +9,11 @@ This document maps the moving parts of `agent_actions/record/` — the module th
 ```
                         agent_actions/record/
                               │
-          ┌───────────┬───────┼───────────┬──────────────┐
-          │           │       │           │              │
-     envelope.py   state.py  tracking.py  disposition.py  lifecycle_read.py
-     (assembly)   (enum +    (FILE mode) (state →        (load-time
-                   sets)      provenance)  disposition)    validation)
+          ┌───────────┬───────┼───────────┐
+          │           │       │           │
+     envelope.py   state.py  tracking.py  lifecycle_read.py
+     (assembly)   (enum +    (FILE mode)  (load-time
+                   sets)      provenance)  validation)
                                     │
                               reasons.py
                               (string constants)
@@ -278,25 +278,12 @@ The source_guid is a record's stable identity across pipeline stages. Checkpoint
 
 ---
 
-## State to Disposition Mapping
+## Dispositions
 
-`disposition.py` maps lifecycle states to storage dispositions. This is the bridge between the record module and the storage backend.
-
-```
-RecordState          →  Disposition
-─────────────────────────────────────
-PROCESSED            →  SUCCESS
-GUARD_SKIPPED        →  UNPROCESSED
-CASCADE_SKIPPED      →  UNPROCESSED
-FAILED               →  FAILED
-EXHAUSTED            →  EXHAUSTED
-ACTIVE               →  PASSTHROUGH
-```
-
-A guard skip answers nothing, so it is `UNPROCESSED`: the disposition gate never carries
-it, and the next run puts the record to the guard again.
-
-`derive_disposition()` reads `_state` from a record and returns the disposition string value. Raises `RecordEnvelopeError` if `_state` is missing or unrecognized.
+The record module does not write storage dispositions. The shared result collector
+(`processing/result_collector.py`) writes each record's disposition from its processing
+result. A guard skip answers nothing, so it is `UNPROCESSED`: the disposition gate never
+carries it, and the next run puts the record to the guard again.
 
 ---
 
@@ -350,7 +337,6 @@ UNPROCESSED, PARSE_ERROR, GUARD_FILTERED_ALL
 | `envelope.py` | `RecordEnvelope` (build, build_skipped, build_content, transition, can_transition), field category frozensets, `RecordEnvelopeError` |
 | `state.py` | `RecordState` enum, state sets (PROCESSABLE, SETTLED, RESETTABLE_DOWNSTREAM, CASCADE_BLOCKING, RETRIABLE), predicate functions |
 | `tracking.py` | `TrackedItem` dict subclass with hidden `_source_index` for FILE mode provenance; `is_input_position()` — the shared rule for whether a declared `source_index` names an input |
-| `disposition.py` | `derive_disposition()` — maps `_state` to storage `Disposition` value |
 | `lifecycle_read.py` | `validate_lifecycle()`, `validate_lifecycle_batch()`, `reset_for_downstream()` — load-time validation and downstream reset |
 | `reasons.py` | Canonical reason string constants for all lifecycle events |
 | `__init__.py` | Re-exports: `RecordEnvelope`, `RecordEnvelopeError`, `RecordState`, `TrackedItem`, `RECORD_FRAMEWORK_FIELDS`, `RECORD_LIFECYCLE_FIELDS` |
@@ -375,8 +361,6 @@ UNPROCESSED, PARSE_ERROR, GUARD_FILTERED_ALL
 
 8. **No migration path for missing _state.** `validate_lifecycle()` is fail-closed. Records without `_state` (pre-dating the lifecycle machine or written by external tools) cannot be migrated. The only remedy is `rm -rf agent_io/target/` and re-run from scratch.
 
-9. **derive_disposition() covers all states including ACTIVE.** ACTIVE maps to PASSTHROUGH, not to an error. This handles the edge case where a record is written to storage before processing completes (e.g., during incremental checkpointing).
+9. **CASCADE_SKIPPED can transition to CASCADE_SKIPPED.** Blocking states cannot be reset to ACTIVE, but `_is_legal_transition()` allows a cascade-blocking state to transition to `CASCADE_SKIPPED`. This enables cascade propagation: if an upstream record is FAILED, the downstream record becomes CASCADE_SKIPPED, and that cascade can continue further downstream.
 
-10. **CASCADE_SKIPPED can transition to CASCADE_SKIPPED.** Blocking states cannot be reset to ACTIVE, but `_is_legal_transition()` allows a cascade-blocking state to transition to `CASCADE_SKIPPED`. This enables cascade propagation: if an upstream record is FAILED, the downstream record becomes CASCADE_SKIPPED, and that cascade can continue further downstream.
-
-11. **reason constants must be used in production code.** `reasons.py` exists so that disposition writes, tombstone metadata, and telemetry events use consistent strings. Bare string literals for these values are a bug — they silently diverge from the canonical set and break downstream filtering or reporting.
+10. **reason constants must be used in production code.** `reasons.py` exists so that disposition writes, tombstone metadata, and telemetry events use consistent strings. Bare string literals for these values are a bug — they silently diverge from the canonical set and break downstream filtering or reporting.

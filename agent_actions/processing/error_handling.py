@@ -156,22 +156,3 @@ class ProcessorErrorHandlerMixin:
             file_operation=operation,
             **context_kwargs,
         )
-
-    def handle_transformation_error(
-        self, error: Exception, source_type: str, target_type: str, **context_kwargs
-    ) -> None:
-        """Handle a data transformation error.
-
-        Raises:
-            TransformationError: Always re-raised with contextual message.
-        """
-        from agent_actions.errors import TransformationError
-
-        self.handle_processing_error(
-            error,
-            f"Transformation from {source_type} to {target_type}",
-            TransformationError,
-            source_type=source_type,
-            target_type=target_type,
-            **context_kwargs,
-        )

@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # AI Assistant Skills
 
-A skill is a folder of instructions that an AI coding assistant reads when a task needs it. agent-actions ships four skills. They teach Claude Code or OpenAI Codex how to build, run and check agent-actions workflows. Thus you do not explain the framework again in each session.
+A skill is a folder of instructions that an AI coding assistant reads when a task needs it. agent-actions ships four skills. They teach Claude Code or OpenAI Codex how to design, build, run and check agent-actions workflows. Thus you do not explain the framework again in each session.
 
 ## Install the Skills
 
@@ -23,12 +23,12 @@ The command copies all four skills. It does not replace a skill that is already 
 
 | Skill | Use it to | The assistant loads it for |
 |-------|-----------|----------------------------|
+| [`agac-workflow-design`](./agac-workflow-design.md) | Design a workflow before you write its YAML, or review a design | Design a workflow, plan a pipeline, which action kind, tool or LLM, route or guard, versions or loop, where to check quality, batch or online, "how should I build this" |
 | [`agac-agent-skills`](./agac-agent-skills.md) | Build, run, inspect and debug a workflow, and test it offline | Workflow YAML, tools, context scope, guards, versions, branches, routes, loops, schemas, prompts, HITL, the sandbox, knowledge bases |
 | [`agac-operations`](./agac-operations.md) | Run a large workflow safely, recover it without paying twice, and check its output counts | Batch or online mode, resume, `--rerun`, `retry --all`, exit codes, cost, memory, context window limits, "the run succeeded but the output is wrong" |
 | [`agac-expectations`](./agac-expectations.md) | Declare output-quality rules, and calibrate them before they may block records | `expect:`, `llm_judge`, votes, repair, `on_exhausted`, the rule types, verdicts |
-| [`agac-blind-verification`](./agac-blind-verification.md) | Check outputs with verifiers that never see the reference | Blind verification, majority vote, consensus, display ids, extraction QA, label checks |
 
-Start with `agac-agent-skills`. It names the other three skills, and the assistant moves to them when the task needs them.
+Start with `agac-workflow-design` for a new workflow, and with `agac-agent-skills` to write or fix one. Each skill names the other four, and the assistant moves to them when the task needs them.
 
 ## How an Assistant Uses a Skill
 

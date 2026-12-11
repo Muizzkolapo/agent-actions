@@ -54,7 +54,6 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         try:
             from groq import APIConnectionError, Groq, InternalServerError
 
-            self._groq_module = Groq
             self.client = Groq(api_key=api_key)
             self._transient_errors = (APIConnectionError, InternalServerError)
         except ImportError as e:

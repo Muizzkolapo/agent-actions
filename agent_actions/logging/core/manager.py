@@ -88,11 +88,6 @@ class EventManager:
         """Mark the manager as initialized after handlers are registered."""
         self._initialized = True
 
-    @property
-    def is_initialized(self) -> bool:
-        """Check if the manager has been initialized with handlers."""
-        return self._initialized
-
     def register(self, handler: EventHandler) -> None:
         """Register an event handler."""
         with self._fire_lock:
@@ -130,11 +125,6 @@ class EventManager:
         """Get a context value, checking thread-local overlay then global context."""
         with self._fire_lock:
             return self._effective_context().get(key, default)
-
-    def clear_context(self) -> None:
-        """Clear all context values."""
-        with self._fire_lock:
-            self._context.clear()
 
     @contextmanager
     def context(self, **kwargs: Any) -> Iterator[None]:

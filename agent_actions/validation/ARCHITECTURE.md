@@ -365,7 +365,6 @@ schema is never valid output.
 | `prompt_validator.py` | Prompt file validation (IDs, blocks, size, duplicates) |
 | `path_validator.py` | File/directory path validation with configurable options |
 | `project_validator.py` | Project name and directory validation |
-| `prompt_ast.py` | Jinja2 AST parsing for template variable extraction |
 
 ### Action entry validators (Phase 1, orchestrated)
 | File | Role |
@@ -397,8 +396,6 @@ schema is never valid output.
 | `static_analyzer/reference_extractor.py` | Extracts field references from prompts, guards, context_scope |
 | `static_analyzer/schema_extractor.py` | Extracts output schemas from action configs and tool UDFs |
 | `static_analyzer/schema_structure_validator.py` | Pre-flight schema structure checks |
-| `static_analyzer/field_flow_analyzer.py` | Field-level data flow analysis |
-| `static_analyzer/conflict_detector.py` | Detects field naming conflicts |
 | `static_analyzer/errors.py` | StaticTypeError, StaticTypeWarning, StaticValidationResult, FieldLocation |
 
 ### Preflight (Phase 2, resource resolution)
@@ -407,8 +404,6 @@ schema is never valid output.
 | `preflight/resolution_service.py` | WorkflowResolutionService: API keys, seed files, vendor compat |
 | `preflight/vendor_compatibility_validator.py` | VALID_VENDORS from CLIENT_REGISTRY, capability checks |
 | `preflight/key_verifier.py` | Optional API key probing (--verify-keys) |
-| `preflight/path_validator.py` | Preflight path validation |
-| `preflight/error_formatter.py` | Human-readable preflight error formatting |
 
 ### Output validation (Phase 3)
 | File | Role |

@@ -538,8 +538,3 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             stale.unlink(missing_ok=True)
         cls.discard_partial_writes()
         logger.debug("AgacBatchClient state reset")
-
-    @classmethod
-    def get_batch_state(cls, batch_id: str) -> MockBatchState | None:
-        """Get internal state of a batch (for testing/debugging)."""
-        return cls._state_for(batch_id)

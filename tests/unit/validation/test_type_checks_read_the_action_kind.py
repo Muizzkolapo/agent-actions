@@ -5,9 +5,6 @@ import pytest
 from agent_actions.validation.orchestration.action_entry_validation_orchestrator import (
     ActionEntryValidationOrchestrator,
 )
-from agent_actions.validation.preflight.vendor_compatibility_validator import (
-    VendorCompatibilityValidator,
-)
 
 
 def _entry(name: str, kind: str, **overrides) -> dict:
@@ -49,19 +46,3 @@ def test_an_action_without_a_model_name_is_still_refused():
     errors, _ = _check(entry)
 
     assert errors == ["agent entry summarize in 'wf' missing required key(s): model_name."]
-
-
-def test_a_tool_with_no_vendor_is_not_asked_for_one():
-    check = VendorCompatibilityValidator()
-
-    check.validate_vendor_config({"agent_type": "fetch", "kind": "tool", "model_vendor": ""})
-
-    assert check.get_errors() == []
-
-
-def test_an_llm_action_with_no_vendor_is_asked_for_one():
-    check = VendorCompatibilityValidator()
-
-    check.validate_vendor_config({"agent_type": "tool", "kind": "llm", "model_vendor": ""})
-
-    assert check.get_errors() == ["model_vendor is required for non-tool agents"]

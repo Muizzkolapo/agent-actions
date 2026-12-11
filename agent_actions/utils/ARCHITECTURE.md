@@ -187,31 +187,12 @@ Used by batch infrastructure (registry, context maps, recovery state) and HITL r
 |----------|-------------|
 | `get_path_manager()` | Thread-safe singleton (double-checked locking) for `PathManager` |
 | `set_path_manager(pm)` | DI injection point for scoped instances |
-| `derive_workflow_root(path)` | Find workflow root from a path inside a workflow |
 | `resolve_relative_to(path, base)` | Safe relative resolution (avoids silent discard on absolute paths) |
 | `find_project_root()` | Walk up looking for `agent_actions.yml` |
-
-### derive_workflow_root — 3-strategy resolution
-
-```
-Input: any path inside a workflow (e.g. agent_io/target/extract/data.json)
-
-Strategy 1 (fast path):
-  Find "agent_io" in path parts → truncate to parent
-  /project/agent_io/target/extract → /project
-
-Strategy 2 (walk-up):
-  Resolve path, walk up checking for agent_config/ sibling directory
-
-Strategy 3 (fallback):
-  Return path itself (if dir) or path.parent (if file) + log warning
-  Never blindly chains .parent — bounded by the walk-up termination
-```
 
 ### path_safety.py
 
 - `assert_path_contained(child, parent)` — resolves symlinks, raises `ValueError` on traversal escape
-- `sanitize_path_component(name)` — replaces separators/null bytes, truncates with hash suffix if > 200 bytes
 
 ---
 
@@ -295,7 +276,7 @@ get_existing_content(record, is_first_stage=False)
 ### Path and filesystem
 | File | Role |
 |------|------|
-| `path_utils.py` | PathManager singleton, `derive_workflow_root`, path resolution |
+| `path_utils.py` | PathManager singleton, path resolution |
 | `path_safety.py` | Containment assertion, path component sanitization |
 | `path_security.py` | Path security validation |
 | `file_handler.py` | Recursive file/folder discovery (stdlib only) |
@@ -344,14 +325,12 @@ get_existing_content(record, is_first_stage=False)
 
 5. **atomic_write requires the parent directory to exist.** `tempfile.mkstemp(dir=path.parent)` will raise `FileNotFoundError` if `path.parent` does not exist. Callers must ensure the directory exists before calling.
 
-6. **derive_workflow_root fallback is intentionally conservative.** The third strategy returns `path` itself (or `path.parent`) rather than walking up indefinitely. This prevents silent misidentification of a random ancestor as the workflow root when neither `agent_io` nor `agent_config/` markers are found.
+6. **Passthrough strategy order is load-bearing.** `PrecomputedStructuredStrategy` must precede `ContextScopeStructuredStrategy` because pre-computed fields carry ancestry-resolved data. Reordering the strategy list changes which passthrough source wins.
 
-7. **Passthrough strategy order is load-bearing.** `PrecomputedStructuredStrategy` must precede `ContextScopeStructuredStrategy` because pre-computed fields carry ancestry-resolved data. Reordering the strategy list changes which passthrough source wins.
+7. **get_existing_content synthesizes source namespace for first-stage.** When `is_first_stage=True` and the record has no `"content"` key, it builds `{"source": {non-framework fields}}`. This is the only place where raw input records are promoted into the namespaced content model. Bypassing this function with `record.get("content")` will lose the source namespace on first-stage records.
 
-8. **get_existing_content synthesizes source namespace for first-stage.** When `is_first_stage=True` and the record has no `"content"` key, it builds `{"source": {non-framework fields}}`. This is the only place where raw input records are promoted into the namespaced content model. Bypassing this function with `record.get("content")` will lose the source namespace on first-stage records.
+8. **json_repair empty-container guard.** `json_repair` aggressively "repairs" arbitrary prose into `{}` or `[]`. The guard in `parse_llm_json` rejects empty results from `json_repair` to prevent downstream code from treating garbage input as a valid empty response.
 
-9. **json_repair empty-container guard.** `json_repair` aggressively "repairs" arbitrary prose into `{}` or `[]`. The guard in `parse_llm_json` rejects empty results from `json_repair` to prevent downstream code from treating garbage input as a valid empty response.
+9. **VersionIdGenerator uses class-level state.** The `OrderedDict` registry and `RLock` live on the class, not on instances. All callers share the same registry. `clear()` must be called between test runs to avoid cross-test contamination.
 
-10. **VersionIdGenerator uses class-level state.** The `OrderedDict` registry and `RLock` live on the class, not on instances. All callers share the same registry. `clear()` must be called between test runs to avoid cross-test contamination.
-
-11. **Content.py lazy imports are load-order sensitive.** `get_existing_content` imports from `agent_actions.record.envelope` inside the function body. This breaks a circular dependency (`record` imports from `utils`, `utils/content.py` imports from `record`). Moving these to top-level imports would cause an `ImportError` at startup.
+10. **Content.py lazy imports are load-order sensitive.** `get_existing_content` imports from `agent_actions.record.envelope` inside the function body. This breaks a circular dependency (`record` imports from `utils`, `utils/content.py` imports from `record`). Moving these to top-level imports would cause an `ImportError` at startup.

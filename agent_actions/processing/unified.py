@@ -1,9 +1,10 @@
 """Unified record processing pipeline.
 
-Provides the shared skeleton that all processing paths (online LLM, FILE tool,
-HITL, batch result) pass through. Each path supplies a ProcessingStrategy
-that controls the actual invocation step; everything else (guard filtering,
-enrichment, result collection) is handled uniformly by UnifiedProcessor.
+Provides the shared skeleton that the processing paths (online LLM, FILE tool,
+HITL) pass through. Each path supplies a ProcessingStrategy that controls the
+actual invocation step; everything else (guard filtering, enrichment, result
+collection) is handled uniformly by UnifiedProcessor. Batch results skip the
+strategy and enter at ``enrich_and_collect``.
 """
 
 from __future__ import annotations
@@ -45,7 +46,6 @@ class ProcessingStrategy(Protocol):
     - Prompt rendering and LLM calls (online)
     - Tool invocation with TrackedItem wrapping (FILE tool)
     - HITL state management and decision broadcast (FILE HITL)
-    - Batch result reconciliation (batch)
 
     The strategy receives only records that passed the guard filter and
     cascade filter (upstream-failed records are quarantined by the processor).

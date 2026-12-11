@@ -2,7 +2,6 @@
 
 # super-init-not-called: ProcessorErrorHandlerMixin doesn't require __init__ call
 # unnecessary-pass: Required for abstract methods to satisfy ABC contract
-import asyncio
 import functools
 import logging
 import time
@@ -48,12 +47,7 @@ T = TypeVar("T")
 
 @retry(max_attempts=3, delay=0.5, exceptions=(IOError, OSError))
 def read_file_with_retry(file_path: str) -> str:
-    """Read a file's content with automatic retry on I/O errors.
-
-    Extracted as a module-level function so that callers that cannot
-    inherit ``BaseLoader`` (e.g. ``BatchDataLoader``) can still reuse
-    the retry-wrapped file reading logic.
-    """
+    """Read a file's content with automatic retry on I/O errors."""
     with open(file_path, encoding="utf-8") as f:
         return f.read()
 
@@ -75,39 +69,15 @@ class BaseLoader(ProcessorErrorHandlerMixin, IDataLoader, ABC, Generic[T]):
             self.handle_file_error(e, "read", file_path)
             raise
 
-    async def load_file_async(self, file_path: str) -> str:
-        """Safely load a file's content asynchronously.
-
-        Note: unlike the sync load_file(), this path does not retry on IOError/OSError.
-        Use load_file() via asyncio.to_thread() if retry behavior is required.
-        """
-        import aiofiles  # type: ignore[import-untyped]
-
-        try:
-            async with aiofiles.open(file_path, encoding="utf-8") as f:
-                return str(await f.read())
-        except Exception as e:
-            self.handle_file_error(e, "read", file_path)
-            raise
-
     @abstractmethod
     def process(self, content: Any, file_path: str | None = None) -> T:
         """Load and parse content from a file or in-memory input."""
         pass
 
-    async def process_async(self, content: Any, file_path: str | None = None) -> T:
-        """Async version of process method."""
-        return await asyncio.to_thread(self.process, content, file_path)
-
     def load_data(self, file_path: str) -> T:
         """Implementation of IDataLoader interface."""
         content = self.load_file(file_path)
         return self.process(content, file_path)
-
-    async def load_data_async(self, file_path: str) -> T:
-        """Async implementation of IDataLoader interface."""
-        content = await self.load_file_async(file_path)
-        return await self.process_async(content, file_path)
 
     @abstractmethod
     def supports_filetype(self, file_extension: str) -> bool:

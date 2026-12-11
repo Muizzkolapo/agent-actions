@@ -155,11 +155,6 @@ def stubs(action: str) -> bool:
     return followed is not None and followed.stubs(action)
 
 
-def stubbed_tools() -> list[str]:
-    followed = scenario()
-    return followed.stubbed() if followed is not None else []
-
-
 def stub_notice() -> str | None:
     """The line that names the stubbed tool actions, and where a preset took the stubs from.
 

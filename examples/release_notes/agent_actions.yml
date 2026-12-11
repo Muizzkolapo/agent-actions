@@ -1,0 +1,3 @@
+project_name: release_notes
+schema_path: schema
+tool_path: ["tools"]

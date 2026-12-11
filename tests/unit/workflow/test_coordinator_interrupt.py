@@ -202,7 +202,7 @@ class TestInterruptedRunRecordsTerminalStatus:
             levels=[["agent_a"], ["agent_b"]],
             action_configs={name: {} for name in EXECUTION_ORDER},
         )
-        manifest.mark_action_started("agent_a")
+        manifest.manifest["actions"]["agent_a"]["status"] = ActionStatus.RUNNING
         wf.services.support.manifest_manager = manifest
 
         with pytest.raises(KeyboardInterrupt):
@@ -211,6 +211,31 @@ class TestInterruptedRunRecordsTerminalStatus:
         written = json.loads((tmp_path / "logs" / ".manifest.json").read_text())
         assert written["actions"]["agent_a"]["status"] == ActionStatus.INTERRUPTED
         assert written["actions"]["agent_b"]["status"] == ActionStatus.PENDING
+        assert written["status"] == "failed"
+
+    def test_an_action_that_finished_before_the_interrupt_reads_as_finished(self, tmp_path):
+        status_file = tmp_path / ".agent_status.json"
+        state_manager = ActionStateManager(status_file, EXECUTION_ORDER)
+        state_manager.update_status("agent_a", ActionStatus.COMPLETED)
+        wf = _build_workflow(state_manager)
+
+        manifest = ManifestManager(tmp_path)
+        manifest.initialize_manifest(
+            workflow_name="test_workflow",
+            execution_order=EXECUTION_ORDER,
+            levels=[["agent_a"], ["agent_b"]],
+            action_configs={name: {} for name in EXECUTION_ORDER},
+        )
+        wf.services.support.manifest_manager = manifest
+        state_manager.update_status("agent_b", ActionStatus.RUNNING)
+
+        with patch("agent_actions.workflow.execution_events.fire_event"):
+            wf.event_logger.handle_workflow_interrupt(KeyboardInterrupt())
+
+        written = json.loads((tmp_path / "logs" / ".manifest.json").read_text())
+        assert written["actions"]["agent_a"]["status"] == ActionStatus.COMPLETED
+        assert written["actions"]["agent_a"]["completed_at"] is not None
+        assert written["actions"]["agent_b"]["status"] == ActionStatus.INTERRUPTED
         assert written["status"] == "failed"
 
     def test_status_survives_an_interrupt_raised_by_an_event_handler(self, tmp_path):

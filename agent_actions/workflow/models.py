@@ -112,7 +112,3 @@ class WorkflowServices:
 
     core: CoreServices
     support: SupportServices
-
-
-# Backward-compatible alias
-AgentLogParams = ActionLogParams

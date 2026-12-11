@@ -38,7 +38,7 @@ def _reset_mismatch_dedup():
 
 
 def _evaluate(item, clause, behavior="filter"):
-    evaluator = GuardEvaluator(GuardFilter(enable_metrics=False))
+    evaluator = GuardEvaluator(GuardFilter())
     return evaluator.evaluate(item, {"scope": "item", "clause": clause, "behavior": behavior})
 
 
@@ -166,7 +166,7 @@ class TestOperandOrderAndOperatorScope:
 @pytest.mark.usefixtures("_enable_log_propagation", "_reset_mismatch_dedup")
 class TestWarningDeduplication:
     def test_same_mismatch_across_records_warns_once(self, caplog):
-        evaluator = GuardEvaluator(GuardFilter(enable_metrics=False))
+        evaluator = GuardEvaluator(GuardFilter())
         guard = {"scope": "item", "clause": "review.approved == true", "behavior": "filter"}
         with caplog.at_level(logging.WARNING):
             for value in ("true", "false", "true"):
