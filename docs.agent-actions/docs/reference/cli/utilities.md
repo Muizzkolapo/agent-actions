@@ -92,7 +92,7 @@ agac init my_project -f
 To start from an example, do these steps:
 
 1. Run `agac init list` to see the available examples.
-2. Run `agac init example <name>` to create a fully working project. You can run the project immediately.
+2. Run `agac init example <name>` to create a fully working project. The command prints how to run it with no API key: `agac run -w <workflow> --sandbox --wait`. Read the README of the example first: some examples need a setup step.
 
 :::note[Start from an Example]
 The command gets the examples from GitHub. Thus the package stays small.

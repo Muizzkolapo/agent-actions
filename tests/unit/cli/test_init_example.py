@@ -57,6 +57,9 @@ _FAKE_EXAMPLES = {
         "agent_actions.yml": "name: contract_reviewer\n",
         "README.md": "# Contract Reviewer\nA sample example.\n",
         "tools/__init__.py": "",
+        "agent_workflow/contract_reviewer/agent_config/contract_reviewer.yml": (
+            "name: contract_reviewer\n"
+        ),
     },
     "book_catalog": {
         "agent_actions.yml": "name: book_catalog\n",
@@ -250,6 +253,15 @@ class TestInitSubcommands:
         assert result.exit_code == 0, result.output
         assert (tmp_path / "my_proj").is_dir()
 
+    def test_init_next_steps_name_no_workflow_the_project_lacks(self, tmp_path: Path) -> None:
+        result = CliRunner().invoke(init, ["my_proj", "-o", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert not list((tmp_path / "my_proj").glob("agent_workflow/*/agent_config/*.yml"))
+        assert "sample_agent" not in result.output
+        assert "agent_workflow/<name>/agent_config/<name>.yml" in result.output
+        assert "agac run -w <name>" in result.output
+        assert "--template sandbox" in result.output
+
     def test_init_no_args_shows_usage(self) -> None:
         runner = CliRunner()
         result = runner.invoke(init, [])
@@ -373,8 +385,42 @@ class TestExampleProjectSetup:
             f"Created project from example 'contract_reviewer': {dest}\n"
             "\nNext steps:\n"
             "  cd my_proj\n"
-            "  agac run\n"
+            "  agac run -w contract_reviewer --sandbox --wait\n"
+            "\n--sandbox answers every LLM action with an offline mock, so no API key is needed.\n"
+            "Drop it to call the models the workflow sets.\n"
+            "--wait carries on until any batch the workflow sends has finished.\n"
+            "Read README.md first: it says what the example shows and any setup step.\n"
         )
+
+    def test_next_steps_name_each_workflow_of_the_example(self, tmp_path: Path) -> None:
+        tarball = _make_tarball(
+            {
+                "pair": {
+                    "agent_actions.yml": "name: pair\n",
+                    "agent_workflow/first/agent_config/first.yml": "name: first\n",
+                    "agent_workflow/second/agent_config/second.yml": "name: second\n",
+                }
+            }
+        )
+
+        def mock_req(url: str) -> bytes:
+            if "/tarball/" in url:
+                return tarball
+            return _mock_github_request(url)
+
+        with patch("agent_actions.cli.init._github_request", side_effect=mock_req):
+            result = CliRunner().invoke(example, ["install", "pair", "-o", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert (
+            "  agac run -w first --sandbox --wait\n  agac run -w second --sandbox --wait\n"
+        ) in result.output
+
+    def test_next_steps_without_a_workflow_print_a_placeholder(self, tmp_path: Path) -> None:
+        with patch("agent_actions.cli.init._github_request", side_effect=_mock_github_request):
+            result = CliRunner().invoke(example, ["install", "book_catalog", "-o", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert "  agac run -w <workflow> --sandbox --wait\n" in result.output
+        assert "  agac run\n" not in result.output
 
     @pytest.mark.parametrize(("group", "prefix", "logger_name"), _INSTALL_COMMANDS)
     def test_unparseable_config_is_left_alone_with_a_warning(
