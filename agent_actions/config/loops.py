@@ -22,6 +22,7 @@ from agent_actions.errors import ConfigurationError
 from agent_actions.input.context.normalizer import DIRECTIVE_REGISTRY
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY, PICK, builtin_tool
 from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
+from agent_actions.utils.constants import VERDICT_KEY
 
 LOOP_KEYS = ("loop", "include", "max_iterations", "inputs", "feedback", "until", "result")
 LOOP_ORIGIN_KEY = "_loop"
@@ -418,6 +419,15 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
     members = {
         name for name, action in by_name.items() if loop_of(action) and "_include" in action
     }
+    from agent_actions.config.includes import actions_with_expect
+
+    # Resolved only for a workflow whose `until` reads a verdict: it loads the defaults.
+    reads_a_verdict = any(
+        path.split(".")[1:2] == [VERDICT_KEY]
+        for pick in picks
+        for path in clause_paths(str((loop_of(pick) or {})["until"]))
+    )
+    checked = actions_with_expect(data, project_root) if reads_a_verdict else None
     for pick in picks:
         settings = loop_of(pick)
         assert settings is not None
@@ -425,8 +435,11 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
         first = instance_name(pick["name"], 1)
         for path in clause_paths(settings["until"]):
             local, field = path.split(".", 1)
-            schema = by_name.get(f"{first}__{local}", {}).get("schema")
-            declared = _declared_fields(schema)
+            read = by_name.get(f"{first}__{local}")
+            declared = _declared_fields((read or {}).get("schema"))
+            if read is not None and _reads_verdict(field, declared, read["name"], checked):
+                _check_verdict_read(path, local, settings["until"], where, read["name"], checked)
+                continue
             if declared is not None and field.split(".", 1)[0] not in declared:
                 raise ConfigurationError(
                     f"{where}: 'until: {settings['until']}' reads '{path}', but the schema of "
@@ -440,6 +453,43 @@ def finish_loops(data: Any, workflow_file: str, project_root: Path | None = None
             pick["schema"] = {**_without_rules(schema), "name": f"{pick['name']}_result"}
     _refuse_file_granularity(data, members, workflow_file, project_root)
     _refuse_outside_reads(by_name, members, workflow_file)
+
+
+def _reads_verdict(
+    field: str, declared: list[str] | None, action: str, checked: set[str] | None
+) -> bool:
+    """Whether *field* of *action* is its verdict, not a schema field named like it.
+
+    A schema may declare a field named ``expect`` when the action has no ``expect`` block.
+    """
+    if field.split(".", 1)[0] != VERDICT_KEY:
+        return False
+    is_schema_field = declared is not None and VERDICT_KEY in declared
+    return not (is_schema_field and (checked is None or action not in checked))
+
+
+def _check_verdict_read(
+    path: str, local: str, until: str, where: str, action: str, checked: set[str] | None
+) -> None:
+    """Refuse an ``until`` that reads a verdict key no verdict has, or of an unchecked action."""
+    from agent_actions.expectations.types import SuiteResult
+
+    keys = list(SuiteResult(suite_name="").to_record_dict())
+    key = path.split(".")[2] if path.count(".") >= 2 else ""
+    if key not in keys:
+        raise ConfigurationError(
+            f"{where}: 'until: {until}' reads '{path}'. A verdict holds "
+            f"{', '.join(keys)}: read one of them, as "
+            f"'{local}.{VERDICT_KEY}.overall_pass == true'.",
+            context={"until": until, "field": path},
+        )
+    if checked is not None and action not in checked:
+        raise ConfigurationError(
+            f"{where}: 'until: {until}' reads the verdict of '{local}', but '{local}' has no "
+            f"expect: block, so it writes none. Add an expect: block to '{local}', or read a "
+            "field of its schema.",
+            context={"until": until, "field": path},
+        )
 
 
 def _without_rules(schema: dict[str, Any]) -> dict[str, Any]:

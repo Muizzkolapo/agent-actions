@@ -485,6 +485,26 @@ def inherited_granularities(data: Any, project_root: Path | None = None) -> dict
     return found
 
 
+def actions_with_expect(data: Any, project_root: Path | None = None) -> set[str] | None:
+    """The actions of *data* that run with an ``expect`` block once they inherit the defaults.
+
+    A terminal action runs with none, as the expander gives it none. None when the load
+    refuses the defaults: it reports them itself.
+    """
+    levels = _Levels.load(data, project_root)
+    if levels is None:
+        return None
+    found = set()
+    for action in data.get("actions") or []:
+        if not isinstance(action, dict) or not isinstance(action.get("name"), str):
+            continue
+        defaults = levels.of(action)
+        terminal = action.get("terminal", defaults.get("terminal"))
+        if not terminal and _resolved_expect(action, defaults) is not None:
+            found.add(action["name"])
+    return found
+
+
 def _refuse_unknown_dependencies(data: dict[str, Any], inclusions: Sequence[Inclusion]) -> None:
     """Refuse a dependency, inside an ``as:`` include, on a name nothing in the include gives.
 

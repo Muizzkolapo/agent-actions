@@ -58,7 +58,7 @@ actions:
 | `max_iterations` | Required. How many times the branch may run for a record, from 1 to 10. |
 | `inputs` | Binds the inputs of the branch to actions of the workflow, as on an include. Every iteration reads the same actions. |
 | `feedback` | Maps an input of the branch to an action of the branch. In iteration 2 and later, the input is that action of the previous iteration. In iteration 1 it is none. The action must be listed under `outputs:` of the branch. |
-| `until` | A guard condition on the fields of the branch actions, written with their short names (`check.passed == true`). It may read only actions that run up to `result`, and only fields their schemas declare. It cannot read the [`expect` verdict](../validation/expectations.md#where-results-land) of an action (`write.expect.overall_pass`), because the verdict is not a schema field: let an action of the branch write the result of the check as a field, as `check` does above. |
+| `until` | A guard condition on the fields of the branch actions, written with their short names (`check.passed == true`). It may read only actions that run up to `result`, and only fields their schemas declare. It may also read the [`expect` verdict](../validation/expectations.md#where-results-land) of an action that has an `expect:` block: `write.expect.overall_pass == true`. See [A loop on an `expect` verdict](#loop-on-verdict). |
 | `result` | The action of the branch whose output the loop name holds. It must be listed under `outputs:` of the branch. |
 
 ## How a Record Goes Through {/* #loop-iterations */}
@@ -75,6 +75,49 @@ A feedback input is the action of the previous iteration that it names. A prompt
 A guard cannot read a feedback input, since iteration 1 could not evaluate it; read it in the prompt or the tool instead.
 
 Prompts get no iteration number.
+
+## A Loop on an `expect` Verdict {/* #loop-on-verdict */}
+
+When the rules of the writer decide, the branch needs no check action. `until` reads the verdict that the `expect:` block of the writer attaches:
+
+```yaml
+# branches/answer_round.yml
+branch: answer_round
+description: Write an answer and check it
+inputs:
+  spec: the topic of the record
+  prior: the answer of the previous iteration
+outputs: [write]
+actions:
+  - name: write
+    intent: Write the answer
+    prompt: $faq.Answer              # {% if prior %}The answer before was: {{ prior.answer }}{% endif %}
+    schema: answer
+    dependencies: [spec]
+    context_scope: { observe: [spec.topic, prior.*] }
+    expect:
+      repair: none
+      expectations:
+        - id: answer_length
+          type: word_count_between
+          field: answer
+          params: { min: 20, max: 120 }
+```
+
+```yaml
+  - loop: round
+    include: answer_round
+    max_iterations: 3
+    inputs: { spec: spec }
+    feedback: { prior: write }
+    until: write.expect.overall_pass == true
+    result: write
+```
+
+- Use `repair: none`, or a repair with `on_exhausted: return_last` (the default). The record then keeps its output and a failed verdict, and the next iteration runs it. With `on_exhausted: fail`, a record that fails its rules has no output, so it never runs again.
+- A loop iteration runs the full prompt again with the previous answer. An `expect` repair sends the failed rules and their hints to the model inside one action. You can use the two together: the repair makes the attempts of one iteration, and the loop starts again from the previous answer.
+- The line of each iteration counts the records that failed their checks in that iteration. The summary line of the run counts a record by the last iteration that ran for it, for each action of the branch: a record that passed in a later iteration is not counted.
+- To read the verdict in the prompt of the next iteration (`prior.expect.outcomes`), observe the full key `prior.expect`. See [Where results land](../validation/expectations.md#where-results-land).
 
 ## What the Load Makes of It {/* #loop-expansion */}
 
@@ -94,6 +137,7 @@ The load, and so `agac inspect` and `agac run`, refuse:
 - a `feedback` input the branch does not declare, or one also bound under `inputs:`, or one whose action the branch does not list under `outputs:`;
 - a `result` the branch does not list under `outputs:`, or one with versions;
 - an `until` that does not parse, is a UDF, reads no field, reads anything but a field of an action that runs up to `result`, or reads a field its schema does not declare;
+- an `until` that reads the verdict of an action with no `expect:` block, or a verdict key other than `overall_pass`, `failed`, `skipped` and `outcomes`;
 - an action that starts the branch and has a guard of its own (put the condition on the next action), and a guard or version source that reads a feedback input;
 - an action of the branch that runs at File granularity: a loop runs each record on its own;
 - an action outside the loop that reads an iteration's action (`round_iter2__check`) instead of the loop name;

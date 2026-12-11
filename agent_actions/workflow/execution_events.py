@@ -253,18 +253,42 @@ class WorkflowEventLogger:
         Read from the store, as the action counts beside it are read from the status
         file: a batch workflow finishes over several runs, and the line must count what
         the earlier runs collected.
+
+        A record of a loop counts once for each action of the branch, by the last
+        iteration that ran for it: a record that failed in one iteration and passed in a
+        later one did not fail its checks. The loop name repeats the verdict of the
+        result action, so it is not counted again.
         """
+        from agent_actions.config.loops import instance_name, is_loop_pick, loop_of
+
         backend = self._storage_backend()
         if backend is None:
             return 0
-        return sum(
-            1
-            for name in self.execution_order
+        executor = getattr(self.services.core, "action_executor", None)
+        runner = getattr(getattr(executor, "deps", None), "action_runner", None)
+        configs = getattr(runner, "action_configs", None) or {}
+        failed = 0
+        # (loop, branch action, record) -> (iteration, whether its checks failed there)
+        last: dict[tuple[str, str, str], tuple[int, bool]] = {}
+        for name in self.execution_order:
+            config = configs.get(name)
+            loop = loop_of(config)
+            if loop is not None and is_loop_pick(config):
+                continue
             for row in backend.get_disposition(
                 name, disposition=DISPOSITION_SUCCESS, snapshots=False
-            )
-            if row.get("reason") == EXPECTATIONS_FAILED
-        )
+            ):
+                failed_here = row.get("reason") == EXPECTATIONS_FAILED
+                if loop is None:
+                    failed += failed_here
+                    continue
+                # The name without its iteration, so each variant of a versioned action
+                # counts on its own.
+                iteration = instance_name(loop["name"], loop["iteration"])
+                key = (loop["name"], name.removeprefix(f"{iteration}__"), row["record_id"])
+                if key not in last or loop["iteration"] > last[key][0]:
+                    last[key] = (loop["iteration"], failed_here)
+        return failed + sum(1 for _, failed_last in last.values() if failed_last)
 
     def _final_actions_left_empty(self) -> list[str]:
         """Actions nothing reads that completed or were skipped holding no record.
