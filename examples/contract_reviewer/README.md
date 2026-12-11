@@ -1,222 +1,116 @@
-# Contract Reviewer
+# contract_reviewer
 
-<p align="center"><img src="docs/flow.png" width="700"/></p>
+Reviews contracts: it finds 8 kinds of clause that a company checks before it signs, and
+sends a contract to a lawyer only when the policy says so. A person approves each review.
+It runs on a local model with no API key, or on OpenAI.
 
-## What You'll Learn
+The pattern is map, then reduce. agac splits each contract into parts (`chunk_config`),
+so a small model with a short context can read a long contract. The model reads one part
+at a time and reports each clause kind that the part states, with a quote. A tool keeps a
+clause only when its quote is in the part, and a second model call confirms that the
+quote answers the question of its kind. A file tool joins the parts of each contract
+again, and the policy in `seed_data/contract_policy.json` sets the flags and the status:
+no model decides them. The model writes a short memo from the flags, a tool compares each
+contract with the labels of lawyers, and a person approves or rejects each review last.
 
-This is the **only example** in the repository that demonstrates the **Map-Reduce pattern** and **FILE granularity**. You'll learn how to:
-
-- **Split one input record into many** (the "map" step) using a Tool action that returns a list.
-- **Process each fragment independently** with per-record LLM actions.
-- **Collect all fragments back into one** (the "reduce" step) using a Tool action with `granularity: File`, which receives every record from the file at once instead of one at a time.
-
----
-
-## The Problem
-
-A legal team needs to review contracts before signing. Each contract contains many clauses -- payment, IP, liability, termination -- and each clause carries different risk. Reviewing a whole contract in a single LLM call works poorly. The model loses focus. The output is unstructured. And you can't selectively deep-dive into the dangerous parts.
-
-The Map-Reduce pattern solves this naturally:
-
-1. **Map** -- split the contract into individual clauses so each one is analyzed in isolation with full attention.
-2. **Process** -- run each clause through a risk-analysis prompt that scores it against seed-data criteria.
-3. **Reduce** -- aggregate all clause-level results into a single contract-level risk report.
-4. **Summarize** -- generate a plain-language executive summary from the aggregated report.
-
----
-
-## How It Works
-
-The workflow contains four actions executed in sequence. Here's what each one does and which YAML settings matter.
-
-### 1. `split_into_clauses` (Tool)
-
-Parses the contract's `full_text` field and emits **one record per clause**. One contract goes in, N clause records come out.
-
-- **Kind**: `tool` -- Python function, no LLM call.
-- **Impl**: `split_contract_by_clause` -- regex finds numbered headings (`1. DEFINITIONS`, `Section 2: ...`, etc.) and slices the text.
-- **Output fields**: `clause_number`, `clause_title`, `clause_text`
-- **Context scope**: observes only `source.full_text`, `source.contract_id`, and `source.title`; passes through metadata (`contract_id`, `title`, `parties`) so downstream actions can reference the contract.
-
-### 2. `analyze_clause` (LLM / Gemini)
-
-Analyzes **each** clause against the risk criteria from seed data. The default granularity is `Record`, so the framework invokes this action once per clause.
-
-- **Model**: `gemini-flash-lite-latest` via Gemini (the workflow default); the config has a commented-out option to switch to `claude-sonnet-5-5` via Anthropic for stronger legal reasoning.
-- **Prompt**: classify risk as high/medium/low, extract obligations and deadlines, recommend an action (accept, negotiate, reject, or flag_for_legal).
-- **Seed data**: `risk_criteria.json` is injected through `context_scope.observe`, giving the model a rubric with concrete indicators for each risk level.
-- **Output fields**: `risk_level`, `risk_score`, `risk_indicators`, `obligations`, `deadlines`, `reasoning`, `recommended_action`
-
-### 3. `aggregate_risk_summary` (Tool, FILE granularity)
-
-The reduce step. Collects **all** clause-level analyses into a single contract-level risk report. FILE granularity is essential here -- without it, the framework passes records one at a time and the tool can't compute cross-clause aggregates.
-
-- **Kind**: `tool` -- Python function.
-- **Granularity**: `File` -- input is a `list[dict]` of every record, not a single record.
-- **Impl**: `aggregate_clause_analyses` -- counts risk levels, computes average risk scores, collects obligations and deadlines, builds a prioritized negotiation list.
-- **Output fields**: `overall_risk_level`, `overall_risk_score`, `risk_distribution`, `high_risk_clauses`, `total_obligations`, `key_deadlines`, `negotiation_priority`
-
-### 4. `generate_executive_summary` (LLM / Gemini)
-
-Plain-language summary for VP/C-level stakeholders. It deliberately **doesn't** see individual clause analyses -- only the aggregated report -- keeping context tight.
-
-- **Model**: `gemini-flash-lite-latest` via Gemini (the workflow default).
-- **Context scope**: observes only `aggregate_risk_summary.*`; explicitly drops `analyze_clause.*` and `split_into_clauses.*`.
-- **Output fields**: `executive_summary`, `risk_verdict`, `top_concerns`, `recommended_next_steps`, `approval_conditions`, `estimated_negotiation_effort`
-
----
-
-## Key Patterns Explained
-
-### Map-Reduce Pattern
-
-Split a large document into pieces, process each piece independently, then combine the results. In AGAC: a Tool action returns a list (the map step), normal per-record actions process each element, and a `granularity: File` action merges everything back (the reduce step).
-
-**Map step** -- the tool returns a Python `list[dict]`, and the framework automatically fans out one record per list element:
-
-```yaml
-- name: split_into_clauses
-  kind: tool
-  impl: split_contract_by_clause
-  intent: "Split contract full_text into individual numbered clauses"
-  schema: split_into_clauses
-  context_scope:
-    observe:
-      - source.full_text
-      - source.contract_id
-      - source.title
-    passthrough:
-      - source.contract_id
-      - source.title
-      - source.parties
+```mermaid
+flowchart LR
+  S[contract] -- chunk_config --> F[find_clauses<br/>one call per part]
+  F --> Q[check_quotes] --> K[confirm_clauses<br/>parts with a clause]
+  K --> A[assemble_contract<br/>one call per file]
+  A --> M[write_memo] & G[golden_check]
+  M & G --> H[approve_review<br/>HITL]
 ```
 
-After this action, the workflow has N records (one per clause) where before it had 1. Every subsequent action (until the reduce step) runs once per clause.
+## 1. Run it
 
-**Reduce step** -- the `granularity: File` setting tells the framework to batch all records from the same file back into a single call:
-
-```yaml
-- name: aggregate_risk_summary
-  dependencies: [analyze_clause]
-  kind: tool
-  impl: aggregate_clause_analyses
-  intent: "Aggregate all clause analyses into a unified contract risk report"
-  schema: aggregate_risk_summary
-  granularity: File
-  context_scope:
-    observe:
-      - analyze_clause.*
-      - split_into_clauses.clause_number
-      - split_into_clauses.clause_title
-      - source.contract_id
-      - source.title
-      - source.parties
-```
-
-### FILE Granularity
-
-By default, every action uses `granularity: Record` -- one record at a time. Set `granularity: File`, and the action receives **all records from the input file in a single call**.
-
-This matters whenever your logic needs a cross-record view: computing averages, counting distributions, sorting by priority, producing one output from many inputs. Without it, the aggregation tool would see one clause at a time and could never build a contract-level summary.
-
-A FILE granularity tool in Python receives a `list[dict]`, one item per record, holding the observed fields as flat keys. Every observed field is under its bare name: the wildcard's (`risk_level`) and the ones named one by one beside it (`clause_title`, `contract_id`). Only a real collision, such as a wildcard field with the same name as a named field, gives a key its action's name (`other_action.clause_number`, when `other_action` has a field of that name in its own schema). A tool that builds a new row returns a `FileUDFResult`:
-
-```python
-from agent_actions import FileUDFResult, udf_tool
-from agent_actions.config.types import Granularity
-
-@udf_tool(granularity=Granularity.FILE)
-def aggregate_clause_analyses(data: list[dict[str, Any]]) -> FileUDFResult:
-    # data contains ALL clause records at once
-    contract_id = data[0].get("contract_id", "unknown")
-    high = [r for r in data if r.get("risk_level") == "high"]
-    # ... aggregate logic ...
-    # source_index: None — no single input produced this row
-    return FileUDFResult(outputs=[{"source_index": None, "data": single_summary_dict}])
-```
-
-The framework handles all metadata propagation (`source_guid`, lineage) automatically — tools just return business data.
-
-### Retry and Expectations
-
-All LLM actions inherit retry from defaults -- transient API errors (rate limits, timeouts) are retried up to 2 times with backoff:
-
-```yaml
-defaults:
-  retry:
-    enabled: true
-    max_attempts: 2
-```
-
-`analyze_clause` also carries an expectation. If the LLM returns null values for `risk_score` or other required fields, the block fails and the framework regenerates automatically:
-
-```yaml
-expect:
-  max_iterations: 2
-  expectations:
-    - { type: no_null_fields }
-```
-
-`no_null_fields` is a built-in record-scoped rule: it checks every field of the
-record at once rather than one named field, so it needs no field list. The
-repair policy and `on_exhausted` come from the workflow's `defaults.expect`.
-
----
-
-## Quick Start
-
-Install the CLI:
+Offline, with no model and no key (a mock answers each model call):
 
 ```bash
-pip install agent-actions-cli
+agac sandbox check -w contract_reviewer
 ```
 
-Copy the environment sample and fill in your API keys:
+On a local model: install [Ollama](https://ollama.com/download), then:
 
 ```bash
-cp .env.sample .env
-# Edit .env with your GEMINI_API_KEY
+bash use_model.sh local                        # pulls gemma4:e2b (7.5 GB) once
+agac run -w contract_reviewer --wait
+python agent_workflow/contract_reviewer/report.py
 ```
 
-Run the workflow:
+The run stops at `approve_review` and prints `HITL approval UI ready at:
+http://localhost:3001`. Open it, approve or reject each review, and submit. On a Mac with
+an M2 Pro chip, the run of 6 contracts (32 parts) took about 2 minutes.
 
-```bash
-agac run -w contract_reviewer
-```
+`bash use_model.sh openai` switches to `gpt-6-luna` (put `OPENAI_API_KEY` in `.env`), and
+`bash use_model.sh status` shows the current model. The script changes only the lines
+marked `# use_model`. `AGAC_OLLAMA_MODEL` sets another model, and `OLLAMA_HOST` another
+server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](https://docs.ollama.com/gpu).
 
-By default the workflow processes 2 records (`record_limit: 2` in the config). Remove or increase that setting to process the full dataset.
+## 2. The steps
 
-The sample input (`agent_io/staging/contracts.json`) includes three contracts of varying risk levels. After the run completes, check the output database for per-clause analyses, aggregated risk summaries, and executive summaries.
+| Step | Kind | What it does |
+|---|---|---|
+| `find_clauses` | LLM, one call per part | `chunk_config` splits `source.text` into parts of about 2,800 characters, with 300 of overlap. The model reports each clause kind of the part, with a quote. The schema limits the kind to the names of the policy (`enum`). An `llm_judge` rule |
+| `check_quotes` | tool | Keeps a clause only when its quote is in the part |
+| `confirm_clauses` | LLM, guard | For each kept quote: does it answer the question of its kind, yes or no? It sees the quote and the question, not the part. The guard skips a part with no kept clause |
+| `assemble_contract` | tool, one call per file | Joins the parts of each contract into one row. A clause stays only when it was confirmed. The policy gives the flags, the notes and the status. The row names all the parts in `source_index`, so it keeps the identity of the contract |
+| `write_memo` | LLM | A short memo for the owner of the contract, from the flags only. `expect`: the length, and a judge |
+| `golden_check` | tool | Compares the clauses and the status with the CUAD labels |
+| `approve_review` | HITL | The legal lead reads all of the above and approves or rejects the review |
 
----
+The clause kinds and their review (`seed_data/contract_policy.json`). Each kind is
+defined by its question in CUAD:
 
-## Project Structure
+| Clause kind | Review |
+|---|---|
+| `non_compete`, `exclusivity`, `minimum_commitment` | `lawyer`: the contract gets `lawyer_review` |
+| `renewal_term`, `termination_for_convenience`, `anti_assignment`, `cap_on_liability`, `audit_rights` | `note`: a line in the notes |
+| no `cap_on_liability` | a note |
 
-```
-contract_reviewer/
-├── README.md
-├── docs/
-├── agent_actions.yml
-├── agent_workflow/
-│   └── contract_reviewer/
-│       ├── agent_config/
-│       │   └── contract_reviewer.yml
-│       ├── agent_io/
-│       │   ├── staging/
-│       │   │   └── contracts.json
-│       │   └── target/
-│       └── seed_data/
-│           └── risk_criteria.json
-├── prompt_store/
-│   └── contract_reviewer.md
-├── schema/
-│   └── contract_reviewer/
-│       ├── split_into_clauses.yml
-│       ├── analyze_clause.yml
-│       ├── aggregate_risk_summary.yml
-│       └── generate_executive_summary.yml
-└── tools/
-    └── contract_reviewer/
-        ├── split_contract_by_clause.py
-        └── aggregate_clause_analyses.py
-```
+A contract with no lawyer flag gets `standard`, or `check_by_hand` when a quote was
+dropped, because the dropped quote can hide a clause. To change a kind, change it in the
+policy and in the `enum` of `schema/contract_reviewer/clause_findings.yml`.
+
+## 3. Outputs
+
+`output/contract_reviewer.db` gets two tables: `contracts` (one row per contract) and
+`golden` (the match with the CUAD labels, and each difference). `report.py` writes
+`contracts.csv` (with empty columns for the person who decides) and `eval.md`.
+
+## 4. Data and results
+
+The 6 contracts come from CUAD v1 (CC BY 4.0): commercial contracts from public SEC
+filings, labelled by lawyers. They are a sponsorship, an agency, an outsourcing, a
+distributor, a second sponsorship and an IP agreement, of 7,500 to 15,500 characters.
+The golden record of each contract is the CUAD label of the 8 kinds: present or not.
+Nobody labelled them for this example. Only `golden_check` reads the golden records
+(`seed_data/golden_contracts.json`); no prompt sees them. `data/README.md` gives the
+source.
+
+Gemma 4 E2B is small. With no confirmation step, it found 15 of the 21 labelled clauses,
+but 10 of its 25 clauses were wrong. For example, it filed "This Agreement shall be
+governed by ... the laws" as a cap on liability. The quote check cannot catch that,
+because the quote is real. With `confirm_clauses`, two runs gave:
+
+1. Recall: 13 of 21 labelled clauses found.
+2. Precision: 13 of 14, then 13 of 15 reported clauses are labelled.
+3. Status: 3 of 6 contracts get the golden status. The misses are clauses that Gemma
+   did not find: the exclusivity of C-SYKES ("appoints SHPS as the exclusive provider"),
+   and the minimum commitment of C-TICKETS ("a guaranteed minimum of 3,000,000
+   Impressions per month").
+4. C-KNOWLABS gets `check_by_hand`: some of its quotes were not in the contract.
+
+A missed clause is the costly error here, so a person approves each review. Read the
+lawyer flags, the notes, the dropped quotes and the unconfirmed clauses in
+`output/contracts.csv`.
+
+## 5. Use your own contracts
+
+1. Put contracts in `agent_workflow/contract_reviewer/agent_io/staging/` (JSON with
+   `contract_id`, `title` and `text`).
+2. Set the clause kinds, their questions and their review in
+   `seed_data/contract_policy.json`, and the same names in the `enum` of
+   `schema/contract_reviewer/clause_findings.yml`.
+3. Write golden records for a sample in `seed_data/golden_contracts.json`.
+4. Run `agac run -w contract_reviewer --wait --fresh`, then `report.py`, and read `eval.md`.

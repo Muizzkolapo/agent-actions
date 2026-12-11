@@ -79,7 +79,7 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | Example | Pattern | Key Features |
 |---|---|---|
 | [Review Analyzer](examples/review_analyzer) | Parallel consensus | 3 independent scorers, vote aggregation, guard on quality threshold |
-| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | Split clauses, analyze each, aggregate risk summary |
+| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | `chunk_config` splits real contracts into parts, quoted clauses are checked and confirmed, a file tool joins each contract, a person approves each review |
 | [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM generates copy, tool fetches pricing, LLM optimizes |
 | [Book Catalog Enrichment](examples/book_catalog_enrichment) | Multi-step enrichment | BISAC classification, marketing copy, SEO metadata, reading level |
 | [Incident Triage](examples/incident_triage) | Parallel consensus | Severity classification, impact assessment, team assignment, response plan |

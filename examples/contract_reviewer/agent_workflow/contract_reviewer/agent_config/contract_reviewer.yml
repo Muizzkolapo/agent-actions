@@ -1,155 +1,201 @@
-################################################################################
-# Contract Reviewer Workflow (Map-Reduce Pattern)
-################################################################################
-# Description: Splits contracts into clauses, analyzes each for risk,
-#              aggregates findings, and generates an executive summary.
+# contract_reviewer: find the clauses of each contract that need a review, and send a
+# contract to a lawyer only by the policy. A person approves each review last.
 #
-# Showcases:
-#   - Map-Reduce: split document -> process per-clause -> aggregate per-file
-#   - FILE granularity aggregation (sees ALL clauses at once)
-#   - Context scoping with observe/passthrough/drop
-#   - Seed data enrichment (risk criteria reference)
-################################################################################
+# The pattern: map, then reduce. agac splits each contract into parts (chunk_config), and
+# the model reads one part at a time: it reports each clause kind that the part states,
+# with a quote. A tool keeps a clause only when its quote is in the part. A file tool joins
+# the parts of each contract again, and the policy (seed_data/contract_policy.json) says
+# which clauses need a lawyer. No model decides it.
+#
+#   find_clauses         LLM, one call per part: the clause kinds and quotes (chunk_config,
+#                        a schema enum, an llm_judge rule)
+#   check_quotes         tool: keep each clause whose quote is in the part
+#   confirm_clauses      LLM: for each kept quote, yes or no: does it answer the question
+#                        of its kind? (guard: only a part with a kept clause)
+#   assemble_contract    tool, one call per file: join the parts of each contract; the
+#                        flags and the status from the policy
+#   write_memo           LLM: a short memo for the contract owner (expect rules)
+#   golden_check         tool: compare each contract with its golden record (CUAD labels)
+#                        (beside write_memo; approve_review reads both)
+#   approve_review       HITL, the last step: a person approves or rejects each review
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w contract_reviewer --wait`. This is the
+# default. On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the same
+# command. Offline: `agac run -w contract_reviewer --sandbox --wait` swaps each LLM action
+# to the mock.
 
 name: contract_reviewer
-description: "Map-Reduce contract review: split into clauses, analyze risk per clause, aggregate into unified risk report"
-version: "1.0.0"
+description: "Find the clauses of each contract that need a review; a person approves each review"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
-  is_operational: true
   run_mode: online
-  model_vendor: gemini
-  model_name: gemini-flash-lite-latest
-  api_key: GEMINI_API_KEY
-  batch_max_workers: 4
-
-  context_scope:
-    seed:
-      risk_criteria: $file:risk_criteria.json
-  expect:
-    repair: auto
-    structural: auto
-    max_iterations: 3
-    on_exhausted: return_last
-  retry:
-    enabled: true
-    max_attempts: 2
-
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
+  context_scope:
+    seed:
+      contract_policy: $file:contract_policy.json     # seed_data/contract_policy.json
+  # A rate limit or a timeout is sent again once.
+  retry:
+    enabled: true
+    max_attempts: 2
 
 actions:
-
-  # ==========================================================================
-  # STAGE 1: MAP — Split contract into individual clauses
-  # ==========================================================================
-  # Tool action that parses the full_text and emits one record per clause.
-  # This is the "map" step: one contract in, N clauses out.
-  # ==========================================================================
-  - name: split_into_clauses
-    kind: tool
-    impl: split_contract_by_clause
-    intent: "Split contract full_text into individual numbered clauses"
-    schema: split_into_clauses
+  # The map. chunk_config splits the text of each contract into parts of about 2,800
+  # characters, with 300 characters of overlap, so a clause at a boundary is in one part
+  # whole. Each part is a record, with source.chunk_index and source.chunk_count. The model
+  # reads one part, so a small model with a short context can read a long contract.
+  # The schema limits clause_kind to the names of the policy (enum).
+  - name: find_clauses
+    intent: "Report each clause kind that this part of the contract states, with a quote"
+    prompt: $contract_reviewer.Find_Clauses
+    schema: clause_findings
+    chunk_config:
+      field: source.text
+      chunk_size: 2800
+      chunk_overlap: 300
+      split_method: chars
     context_scope:
-      observe:
-        - source.full_text
-        - source.contract_id
-        - source.title
-      passthrough:
-        - source.contract_id
-        - source.title
-        - source.parties
-
-  # ==========================================================================
-  # STAGE 2: PROCESS — Analyze each clause for risk and obligations
-  # ==========================================================================
-  # LLM action using Anthropic for better legal reasoning.
-  # Runs per-clause (Record granularity). Each clause is analyzed independently
-  # against the risk criteria from seed data.
-  # ==========================================================================
-  - name: analyze_clause
-    dependencies: [split_into_clauses]
-    intent: "Analyze a single contract clause for risk level, obligations, and deadlines"
-    schema: analyze_clause
-    prompt: $contract_reviewer.Analyze_Clause
+      observe: [source.contract_id, source.title, source.text, source.chunk_index, source.chunk_count]
     expect:
+      repair: auto
       max_iterations: 2
       expectations:
-        - { type: no_null_fields }
-    # model_vendor: anthropic                   # Uncomment for stronger legal analysis
-    # model_name: claude-sonnet-5-5
-    # api_key: ANTHROPIC_API_KEY
-    context_scope:
-      observe:
-        - split_into_clauses.clause_number
-        - split_into_clauses.clause_title
-        - split_into_clauses.clause_text
-        - seed.risk_criteria
-      passthrough:
-        - split_into_clauses.clause_number
-        - split_into_clauses.clause_title
-        - source.contract_id
-        - source.title
-        - source.parties
+        - id: findings_are_stated
+          type: llm_judge
+          field: findings
+          severity: warn
+          params:
+            rule: "Each quote is a clause of the contract that answers the question of its clause kind, not a heading or a reference to another section."
 
-  # ==========================================================================
-  # STAGE 3: REDUCE — Aggregate all clause analyses into unified risk report
-  # ==========================================================================
-  # FILE granularity tool: sees ALL clause records at once.
-  # Combines clause-level analyses into a single contract-level risk report.
-  # This is the "reduce" step: N clauses in, one summary out.
-  # ==========================================================================
-  - name: aggregate_risk_summary
-    dependencies: [analyze_clause]
+  # A tool checks the model: a clause stays only when its quote is in the part, word for word.
+  - name: check_quotes
+    dependencies: [find_clauses]
     kind: tool
-    impl: aggregate_clause_analyses
-    intent: "Aggregate all clause analyses into a unified contract risk report"
-    schema: aggregate_risk_summary
-    granularity: File
+    impl: check_quotes
+    intent: "Keep each clause whose quote is in the part of the contract"
+    schema: quote_check
+    context_scope:
+      observe: [source.text, find_clauses.findings]
+
+  # The confirmation: a second model call reads each kept quote with the question of its
+  # kind, and answers yes or no. It does not see the part, so it judges the quote alone.
+  # A part with no kept clause skips this step (guard, skip).
+  - name: confirm_clauses
+    dependencies: [check_quotes]
+    intent: "Answer, for each kept quote, if it answers the question of its clause kind"
+    prompt: $contract_reviewer.Confirm_Clauses
+    schema: confirmation
+    guard:
+      condition: 'check_quotes.kept_count > 0'
+      on_false: skip
+    context_scope:
+      observe: [check_quotes.kept, check_quotes.kept_count]
+
+  # The reduce. One tool call reads every part of the file. It writes one row for each
+  # contract, and names the parts of the contract in source_index, so the row keeps the
+  # identity of the contract. The policy gives the flags and the status.
+  # A file tool gets the observed fields as flat keys: contract_id, title, chunk_index,
+  # chunk_count, kept, dropped, answers and contract_policy. A clause stays only when
+  # confirm_clauses answered yes.
+  - name: assemble_contract
+    dependencies: [confirm_clauses]
+    kind: tool
+    impl: assemble_contract
+    granularity: file
+    intent: "Join the parts of each contract; the flags and the status from the policy"
+    schema: contract_review
     context_scope:
       observe:
-        - analyze_clause.*
-        - split_into_clauses.clause_number
-        - split_into_clauses.clause_title
         - source.contract_id
         - source.title
-        - source.parties
+        - source.chunk_index
+        - source.chunk_count
+        - check_quotes.kept
+        - check_quotes.dropped
+        - confirm_clauses.*      # a wildcard: None when the guard skipped the part
+        - seed.contract_policy
 
-  # ==========================================================================
-  # STAGE 4: SUMMARIZE — Generate human-readable executive risk summary
-  # ==========================================================================
-  # LLM action that takes the aggregated risk report and produces a
-  # narrative executive summary. Does NOT see individual clause analyses
-  # to keep the context focused and the summary high-level.
-  # ==========================================================================
-  - name: generate_executive_summary
-    dependencies: [aggregate_risk_summary]
-    intent: "Generate a human-readable executive risk summary from the aggregated report"
-    schema: generate_executive_summary
-    prompt: $contract_reviewer.Generate_Executive_Summary
+  # The memo for the contract owner. It reads the flags of the tool, not the contract, so it
+  # can say only what the checks found. expect: the length, and a judge.
+  - name: write_memo
+    dependencies: [assemble_contract]
+    intent: "Write a short memo for the owner of the contract from its flags"
+    prompt: $contract_reviewer.Write_Memo
+    schema: memo
     context_scope:
       observe:
-        - aggregate_risk_summary.*
-      drop:                                   # Keep summary high-level
-        - analyze_clause.clause_number
-        - analyze_clause.clause_text
-        - analyze_clause.clause_title
-        - analyze_clause.deadlines
-        - analyze_clause.obligations
-        - analyze_clause.reasoning
-        - analyze_clause.recommended_action
-        - analyze_clause.risk_criteria
-        - analyze_clause.risk_indicators
-        - analyze_clause.risk_level
-        - analyze_clause.risk_score
-        - split_into_clauses.clause_number
-        - split_into_clauses.clause_text
-        - split_into_clauses.clause_title
-        - split_into_clauses.contract_id
-        - split_into_clauses.full_text
-        - split_into_clauses.title
+        - assemble_contract.title
+        - assemble_contract.status
+        - assemble_contract.lawyer_flags
+        - assemble_contract.notes
+    expect:
+      repair: auto
+      expectations:
+        - id: memo_length
+          type: word_count_between
+          field: memo
+          params: {min: 20, max: 150}
+        - id: memo_is_faithful
+          type: llm_judge
+          field: memo
+          severity: warn
+          params:
+            rule: "The memo states only the flags and the notes that it was given, and adds no clause, term or legal advice."
+
+  # The golden check: a tool compares each contract with its golden record: the CUAD labels
+  # of seed_data/golden_contracts.json (data/README.md). No prompt sees them.
+  - name: golden_check
+    dependencies: [assemble_contract]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the clauses and the status of each contract with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_contracts.json
+      observe: [assemble_contract.contract_id, assemble_contract.clauses, assemble_contract.status, seed.golden, seed.contract_policy]
+
+  # The last step, HITL: the legal lead reads each review (the clauses with their quotes,
+  # the status, the memo and the golden check) and approves or rejects it in a browser.
+  # A sandbox run approves each record and opens no browser. For your own contracts, with
+  # no golden records, remove golden_check from this step.
+  - name: approve_review
+    dependencies: [write_memo, golden_check]      # a fan-in: the memo and the golden check
+    kind: hitl
+    granularity: file
+    intent: "The legal lead approves each contract review"
+    hitl:
+      instructions: "Read the clauses, the status and the memo. Approve the review, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - assemble_contract.*
+        - write_memo.memo
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each contract becomes one row of the table `contracts` in output/contract_reviewer.db,
+# and each golden check one row of the table `golden`.
+outputs:
+  - action: assemble_contract
+    connection: legal
+    table: contracts
+    key: [contract_id]
+  - action: golden_check
+    connection: legal
+    table: golden
+    key: [contract_id]

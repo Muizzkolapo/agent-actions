@@ -37,7 +37,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Incident triage](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/incident_triage)**: Classify the severity, assess the impact, assign teams and generate response plans. Parallel evaluators aggregate their results by consensus.
 
-**[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Split contracts into clauses and analyze the risk of each clause in parallel. Then aggregate the findings into one report and write an executive summary.
+**[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Review real contracts on a local model. agac splits each contract into parts, the model reports the clauses of each part with quotes, a tool checks each quote and a second call confirms it, a file tool joins each contract again, and a policy decides which contracts go to a lawyer.
 
 **[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: A multi-model workflow for product reviews. It extracts claims, scores the quality by parallel consensus, writes draft responses for merchants and shows product insights.
 

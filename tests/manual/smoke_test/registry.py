@@ -77,14 +77,16 @@ EXAMPLES: list[Example] = [
         name="contract_reviewer",
         path="examples/contract_reviewer",
         workflow="contract_reviewer",
-        actions=4,
+        actions=7,
         checks=[
             PipelineCompleted(),
             OutputStructure(),
             LineageCheck(),
             PromptTraceCheck(),
             SchemaConformance(),
-            ExpectationCheck(action="analyze_clause"),
+            GuardCheck(action="confirm_clauses", behavior="skip"),
+            ExpectationCheck(action="find_clauses"),
+            ExpectationCheck(action="write_memo"),
         ],
     ),
     Example(
