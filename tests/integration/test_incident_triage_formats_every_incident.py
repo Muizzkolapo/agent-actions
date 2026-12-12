@@ -32,7 +32,9 @@ def test_every_incident_reaches_the_triage_output(tmp_path):
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     formatted = [row["content"]["format_triage_output"] for row in rows]
     assert len(formatted) == len(incidents) > 1
     paged = {"SEV1", "SEV2"}
@@ -52,7 +54,9 @@ def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
 
     seed = root / "seed_data" / "golden_incidents.json"
     golden = {g["incident_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     assert rows
     for row in rows:
         check = row["content"]["golden_check"]

@@ -25,13 +25,24 @@ OUT = Path("output")
 PAGE = {"SEV1", "SEV2"}
 
 
+def json_list(stdout: str) -> list:
+    """The JSON list that `agac records` prints last; log lines may come before it."""
+    lines = stdout.splitlines()
+    starts = [i for i, line in enumerate(lines) if line in ("[", "[]")]
+    return json.loads("\n".join(lines[starts[-1] :])) if starts else []
+
+
 def records(action: str, sandbox: bool) -> dict[str, dict]:
     """The content of each record of one action, by incident id."""
     cmd = ["agac", "records", "-w", WORKFLOW, "-A", action] + (["--sandbox"] if sandbox else [])
-    run = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        run = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        sys.exit("agac not found: activate the environment where agent-actions is installed")
     if run.returncode != 0:
+        print(f"{' '.join(cmd)} failed:\n{run.stderr.strip()}", file=sys.stderr)
         return {}
-    rows = json.loads(run.stdout[run.stdout.index("[") :]) if "[" in run.stdout else []
+    rows = json_list(run.stdout)
     out = {}
     for row in rows:
         content = row.get("content") or {}
