@@ -1,10 +1,23 @@
 default_agent_config:
-  api_key: GEMINI_API_KEY
-  chunk_config:
-    chunk_overlap: 500
-    chunk_size: 4000
-  model_name: gemini-flash-lite-latest
-  prompt_debug: False
+  model_name: gemma4:e2b
+  model_vendor: ollama_local
 schema_path: schema
 tool_path: ["tools"]
 seed_data_path: seed_data
+
+# The database that the workflow's `outputs:` block writes to: the tables triage and golden.
+connections:
+  oncall:
+    type: sqlite
+    path: output/incident_triage.db
+
+# The past incidents that generate_response_plan searches for each incident. Each line of
+# the file is one past incident, and one search result with its incident_id as the id.
+knowledge:
+  past_incidents:
+    sources:
+      - path: knowledge/past_incidents.jsonl
+        text: [ticket, diagnosis, resolution]
+        title: ticket
+        id: incident_id
+        metadata: [service]

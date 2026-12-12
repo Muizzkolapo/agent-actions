@@ -1,0 +1,90 @@
+[
+  {
+    "contract_id": "C-TICKETS",
+    "cuad_title": "TICKETSCOMINC_06_22_1999-EX-10.22-SPONSORSHIP AGREEMENT",
+    "clauses": [
+      "renewal_term",
+      "termination_for_convenience",
+      "anti_assignment",
+      "cap_on_liability",
+      "minimum_commitment"
+    ],
+    "evidence": {
+      "renewal_term": "Furthermore, for a thirty (30) day period, beginning thirty (30) days prior to the first anniversary of this Agreement, Tickets shall have the right to renew th",
+      "termination_for_convenience": "This Agreement shall commence on the Effective Date and shall remain in full force and effect until one (1) year subsequent to the Effective Date, provided howe",
+      "anti_assignment": "This Agreement may not be assigned by Tickets without MP3.com's written consent, which shall be promptly granted or denied and not unreasonably withheld, except",
+      "cap_on_liability": "Except for claims arising under section 6, in no event will either party be liable for any special, indirect, incidental or consequential damages.",
+      "minimum_commitment": "MP3.com agrees to deliver a guaranteed minimum of 3,000,000 Impressions per month for the term of this Agreement."
+    }
+  },
+  {
+    "contract_id": "C-ALCO",
+    "cuad_title": "ALCOSTORESINC_12_14_2005-EX-10.26-AGENCY AGREEMENT",
+    "clauses": [
+      "termination_for_convenience",
+      "audit_rights"
+    ],
+    "evidence": {
+      "termination_for_convenience": "So long as no default exists and is continuing hereunder or under the Lease, either party may terminate this Agreement at any time upon ____________ (______30__",
+      "audit_rights": "Such books and records shall be open for inspection and examination by Lessor and its respective representatives and/or accountants during the Company's normal "
+    }
+  },
+  {
+    "contract_id": "C-SYKES",
+    "cuad_title": "SYKESHEALTHPLANSERVICESINC_04_24_1998-EX-10.14-OUTSOURCING AGREEMENT",
+    "clauses": [
+      "renewal_term",
+      "exclusivity",
+      "anti_assignment",
+      "audit_rights"
+    ],
+    "evidence": {
+      "renewal_term": "Thereafter this Agreement will automatically be renewed for successive additional periods of one year, unless either party gives notice of cancellation on or be",
+      "exclusivity": "HPS agrees to outsource to SHPS, and hereby appoints SHPS as the exclusive provider of, Care Management Services to the Clients, subject to the terms and condit",
+      "anti_assignment": "This Agreement shall be binding on the parties and their respective successors and assigns, but neither party may, or shall have the power to, assign this Agree",
+      "audit_rights": "SHPS shall have the right, upon reasonable prior written notice, to examine, copy and audit such records. Such audit shall be conducted at the location where su"
+    }
+  },
+  {
+    "contract_id": "C-LUCID",
+    "cuad_title": "LUCIDINC_04_15_2011-EX-10.9-DISTRIBUTOR AGREEMENT",
+    "clauses": [
+      "renewal_term",
+      "termination_for_convenience",
+      "non_compete",
+      "exclusivity",
+      "cap_on_liability",
+      "minimum_commitment"
+    ],
+    "evidence": {
+      "renewal_term": "After the initial term, unless terminated, this Agreement will automatically renew for periods of one (1) calendar year each.",
+      "termination_for_convenience": "Either party may terminate this agreement by providing Ninety days Written Notice.",
+      "non_compete": "The Distributors will not develop, manufacture or sell any equipment or service, which in any way can be considered to be competitive to the equipment or servic",
+      "exclusivity": "Lucid appoints the Distributor and the Distributor accepts appointment as an exclusive authorized Lucid Distributor.",
+      "cap_on_liability": "If Lucid accepts Distributor's order and fails to deliver ordered products, Distributors sole remedy will be limited to refund of money paid to Lucid for any un",
+      "minimum_commitment": "The Distributor will employ as a minimum one full-time Lucid dedicated Product Manager sales professional, giving one hundred per cent of their time to the prom"
+    }
+  },
+  {
+    "contract_id": "C-GAINSCO",
+    "cuad_title": "GAINSCOINC_01_21_2010-EX-10.41-SPONSORSHIP AGREEMENT",
+    "clauses": [
+      "termination_for_convenience",
+      "non_compete",
+      "anti_assignment",
+      "cap_on_liability"
+    ],
+    "evidence": {
+      "termination_for_convenience": "Notwithstanding the provisions of Section 1 hereof, the Sponsor shall have the right at any time prior to December 31, 2010 to terminate this Agreement by givin",
+      "non_compete": "Subject to payment by the Sponsor of the sponsorship fee provided for herein, during the term of this Agreement Racing shall cause the Racing Team to provide fo",
+      "anti_assignment": "Neither party shall assign any of its rights or obligations hereunder without the prior written consent of the other party.",
+      "cap_on_liability": "Racing represents to the Sponsor that the Sponsor's aggregate obligation hereunder will not exceed the amount of the sponsorship fee set forth in Section 3 here"
+    }
+  },
+  {
+    "contract_id": "C-KNOWLABS",
+    "cuad_title": "KNOWLABS,INC_08_15_2005-EX-10-INTELLECTUAL PROPERTY AGREEMENT",
+    "clauses": [],
+    "evidence": {}
+  }
+]

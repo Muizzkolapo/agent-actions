@@ -1,0 +1,18 @@
+name: review_facts
+fields:
+  - {id: product, type: string, required: true}
+  - {id: sentiment, type: string, enum: [positive, negative], required: true}
+  - id: problems
+    type: array
+    required: true
+    items:
+      type: object
+      required: [category, quote]
+      properties:
+        # The names of problem_categories in seed_data/review_policy.json. Keep the two
+        # lists the same. The model can write only these names: Ollama and OpenAI hold
+        # the answer to the schema.
+        category:
+          type: string
+          enum: [arrived_damaged, build_or_durability, poor_performance, comfort_or_ease_of_use, not_as_described, compatibility, customer_support]
+        quote: {type: string}

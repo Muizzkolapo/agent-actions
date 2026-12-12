@@ -86,7 +86,7 @@ def test_the_workflows_are_listed_and_one_is_validated(session):
 
     is_error, inspected = session.call("inspect_workflow", workflow=WORKFLOW)
     assert not is_error, inspected
-    assert "validated" in inspected and "classify" in inspected
+    assert "validated" in inspected and "ticket_facts" in inspected
 
 
 def test_the_sandbox_run_is_read_back_as_json(session):
@@ -96,17 +96,17 @@ def test_the_sandbox_run_is_read_back_as_json(session):
     assert held["run_status"] == "SUCCESS"
 
     is_error, categories = session.call(
-        "records", workflow=WORKFLOW, action="classify", field="content.classify.category"
+        "records", workflow=WORKFLOW, action="ticket_facts", field="content.ticket_facts.category"
     )
     assert not is_error, categories
-    assert len(json.loads(categories.split("\n\n", 1)[1])) == 4
+    assert len(json.loads(categories.split("\n\n", 1)[1])) == 12
 
 
 def test_records_are_cut_to_the_limit_asked_for(session):
-    is_error, text = session.call("records", workflow=WORKFLOW, action="classify", limit=1)
+    is_error, text = session.call("records", workflow=WORKFLOW, action="ticket_facts", limit=1)
 
     assert not is_error, text
-    assert "4 records in all; the first 1 are shown" in text
+    assert "12 records in all; the first 1 are shown" in text
 
 
 def test_some_records_are_answered_again_through_the_server(session):
@@ -118,14 +118,13 @@ def test_some_records_are_answered_again_through_the_server(session):
         dry_run=True,
     )
     assert not is_error, counted
-    assert "2 of 4 record(s) of 'tag_reply' match" in counted
+    assert "3 of 12 record(s) of 'tag_reply' match" in counted
 
     is_error, ran = session.call(
         "run_workflow", workflow=WORKFLOW, rerun=["tag_reply"], where='source.priority == "high"'
     )
     assert not is_error, ran[-3000:]
-    # A batch action: the rerun pauses, and the wait collects its two records.
-    assert "✓ tag_reply 2 records" in " ".join(ran.split()), ran[-3000:]
+    assert "✓ tag_reply 3 records" in " ".join(ran.split()), ran[-3000:]
 
 
 def test_a_real_run_is_refused_and_writes_nothing_real(session, project):
@@ -200,7 +199,7 @@ def test_the_protocol_is_utf_8_whatever_the_locale_of_the_server(project):
         is_error, text = client.call(
             "run_workflow",
             workflow=WORKFLOW,
-            rerun=["classify"],
+            rerun=["ticket_facts"],
             where='source.priority == "hïgh"',
             dry_run=True,
         )
@@ -234,7 +233,7 @@ def test_a_record_a_guard_dropped_is_followed_to_the_guard(session):
 
 
 def test_one_action_is_shown_as_the_run_sees_it(session):
-    is_error, text = session.call("inspect_workflow", workflow=WORKFLOW, action="classify")
+    is_error, text = session.call("inspect_workflow", workflow=WORKFLOW, action="ticket_facts")
 
     assert not is_error, text
     assert "Guard        read_ticket.is_spam == false" in text

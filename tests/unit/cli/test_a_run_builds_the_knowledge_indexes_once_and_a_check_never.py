@@ -34,10 +34,10 @@ def project(tmp_path, monkeypatch):
     data = yaml.safe_load(workflow.read_text())
     actions = {a.get("name"): a for a in data["actions"]}
     # Beside the template's own entry `similar`, which searches the records of read_ticket.
-    actions["classify"]["context_scope"]["retrieve"]["help"] = {
+    actions["ticket_facts"]["context_scope"]["retrieve"]["help"] = {
         "from": "help_center",
         "query": ["read_ticket.text"],
-        "where": {"product": "read_ticket.queue"},
+        "where": {"product": "read_ticket.priority"},
         "top_k": 3,
     }
     actions["billing_team"]["context_scope"]["retrieve"] = {
@@ -66,12 +66,12 @@ def test_inspect_validates_the_steps_and_builds_no_index(project, knowledge):
 
     output = " ".join(result.output.split())
     assert result.exit_code == 0, result.output
-    assert "classify: retrieve 'help' from knowledge base help_center by keyword on" in output
+    assert "ticket_facts: retrieve 'help' from knowledge base help_center by keyword on" in output
     assert "billing_team__policy" in output
-    # The starter's own entry, on draft_reply in the loop: its steps are shown, by name.
+    # The starter's own entry, on answer_card: its step is shown, by name.
     assert (
-        "reply_round_iter1__draft_reply__help reply_round_iter1__draft_reply: retrieve 'help' "
-        "from knowledge base help_center by keyword on source.text, top 2"
+        "answer_card__help answer_card: retrieve 'help' "
+        "from knowledge base help_center by keyword on read_ticket.text, top 2"
     ) in output
     assert knowledge.ensured == []
     assert knowledge.hashed == []
@@ -112,7 +112,7 @@ def test_a_rerun_of_the_action_answers_its_retrieve_step_again(project, knowledg
     assert _agac("run", "-w", "support_desk", "--sandbox", "--wait").exit_code == 0
     searched = len(knowledge.searched)
 
-    result = _agac("run", "-w", "support_desk", "--sandbox", "--wait", "--rerun", "classify")
+    result = _agac("run", "-w", "support_desk", "--sandbox", "--wait", "--rerun", "ticket_facts")
 
     assert result.exit_code == 0, result.output
     assert len(knowledge.searched) > searched
@@ -120,7 +120,7 @@ def test_a_rerun_of_the_action_answers_its_retrieve_step_again(project, knowledg
 
 
 def test_a_scenario_cannot_stub_a_retrieve_step(project, knowledge):
-    (project / "sandbox.yml").write_text("actions:\n  classify__help: {stub: true}\n")
+    (project / "sandbox.yml").write_text("actions:\n  ticket_facts__help: {stub: true}\n")
 
     result = _agac("inspect", "-w", "support_desk", "--sandbox")
 

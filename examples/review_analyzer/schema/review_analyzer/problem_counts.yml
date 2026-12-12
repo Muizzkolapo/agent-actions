@@ -1,0 +1,7 @@
+name: problem_counts
+fields:
+  - {id: category, type: string, required: true}
+  - {id: reviews, type: integer, required: true}
+  - {id: negative_reviews, type: integer, required: true}
+  - {id: review_ids, type: array, items: {type: string}, required: true}
+  - {id: example_quote, type: string, required: true}

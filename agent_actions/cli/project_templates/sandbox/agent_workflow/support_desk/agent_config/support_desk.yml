@@ -1,73 +1,88 @@
-# support_desk: triage support tickets.
+# support_desk: answer support tickets from the help centre, and say which ones a person
+# must answer.
 #
-# A small workflow that uses each feature once, so that `agac sandbox check` can
-# test the wiring of all of them in a few seconds, offline:
+# The pattern: the model reads and writes, tools decide. The model first writes facts
+# (what the customer asks, and the answer facts from a help article). Tools check each
+# fact against its source. Only then does the model write a reply, from the checked facts
+# alone. A tool checks the reply and sets the status: ready_to_send, or needs_person with
+# the reasons.
 #
-#   read_ticket   tool action (plain Python, no model)
-#   classify      guard, expect rules with repair: auto, an llm_judge rule. It finds
-#                 similar tickets (context_scope.retrieve from read_ticket)
-#   score         versions: two raters run in parallel
-#   merge_scores  the merge of the two raters (version_consumption)
-#   reply_round   loop: write a reply, check it, write it again. Its draft_reply
-#                 retrieves help articles (context_scope.retrieve, branches/reply_round.yml)
-#   by_queue      router, with a join (assigned) after its two branches
-#   approve_reply HITL review (a sandbox run approves each record)
-#   tag_reply     batch action (run_mode: batch)
+#   read_ticket    tool: mask emails and long numbers, mark spam
+#   ticket_facts   LLM: category, what the customer asks, a quote. Guard, expect rules,
+#                  an llm_judge rule, and a search of similar tickets (retrieve)
+#   check_facts    tool: the quote must be in the ticket
+#   score          versions: two raters of the urgency, in parallel
+#   merge_scores   tool: the merge of the two raters (version_consumption)
+#   answer_card    LLM: copy the answer facts from a help article (retrieve)
+#   check_card     tool: the article was found, and each fact is in it
+#   reply_round    loop: write the reply from the card, check its numbers, write again
+#   by_desk        router: billing, engineering or support, then a join (assigned)
+#   decide         tool: the status and its reasons
+#   tag_reply      LLM: tags for each reply
+#   golden_check   tool: compare each result with its golden record
+#   approve_reply  HITL, the last step: a person approves or rejects each reply
 #
-# The vendor is real (openai), so the project is also a start for real runs.
-# `agac run --sandbox` swaps each LLM action to the offline mock: no key, no cost.
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w support_desk --wait`. This is the default.
+# On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the same command.
+# Offline: `agac run -w support_desk --sandbox --wait` swaps each LLM action to the mock.
 
 name: support_desk
-description: "Triage support tickets with each workflow feature once"
-version: "1.0.0"
+description: "Answer support tickets from the help centre; a person decides the rest"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
   run_mode: online
-  model_vendor: openai
-  model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first.
+  model_vendor: ollama_local                                  # use_model
+  model_name: gemma4:e2b                                      # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192}}     # use_model
+  # api_key: OPENAI_API_KEY                                   # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
   context_scope:
     seed:
-      teams: $file:teams.json        # seed_data/teams.json
+      desk_policy: $file:desk_policy.json     # seed_data/desk_policy.json
   # A rate limit or a timeout is sent again once.
   retry:
     enabled: true
     max_attempts: 2
 
 actions:
-  # Tool action: plain Python in tools/support_desk/. It marks spam and picks a queue.
+  # Tool action: plain Python in tools/support_desk/. No model sees an email address or a
+  # long number: the tool masks them first.
   - name: read_ticket
     kind: tool
     impl: read_ticket
-    intent: "Read the ticket, mark spam and pick its queue"
+    intent: "Mask the identifiers, mark spam and find the keywords"
     schema: ticket
     context_scope:
       observe: [source.*]
 
+  # The facts first. The model reads the ticket once and writes what it asks, in one
+  # sentence, with the words of the customer that show it.
   # Guard: a spam ticket is filtered here and goes no further.
-  # expect: three rules check each answer. With repair: auto, a record that fails a
-  # rule is sent again with the reason, up to max_iterations answers in all.
-  # llm_judge: a model judges the summary. severity: warn records the verdict and
-  # does not block the record.
-  - name: classify
+  # expect: with repair: auto, an answer that fails a rule is sent again with the reason.
+  # llm_judge: a second model call judges the facts. severity: warn records the verdict;
+  # decide sends a ticket with a failed verdict to a person.
+  - name: ticket_facts
     dependencies: [read_ticket]
-    intent: "Classify the ticket and summarise it"
-    prompt: $support_desk.Classify
-    schema: classification
+    intent: "Write what the customer asks, and quote the words that show it"
+    prompt: $support_desk.Ticket_Facts
+    schema: ticket_facts
     guard:
       condition: 'read_ticket.is_spam == false'
       on_false: filter
     context_scope:
       observe: [read_ticket.ticket_id, read_ticket.text]
-      # Retrieval from an earlier action: each ticket searches the tickets that read_ticket
-      # read, by their text and canonical keywords. It never finds itself. The prompt reads
-      # the matches as retrieve.similar. The search runs for real in a sandbox run.
+      # Retrieval from an earlier action: each ticket searches the other tickets by their
+      # text and keywords. It never finds itself. The prompt reads them as retrieve.similar.
       retrieve:
         similar:
           from: read_ticket
@@ -79,29 +94,39 @@ actions:
       repair: auto
       max_iterations: 2
       expectations:
+        # The keys of `category_desk` in seed_data/desk_policy.json: change both together.
         - id: known_category
           type: accepted_values
           field: category
-          params: {values: [billing, technical, account]}
-        - id: reference_format
-          type: matches_regex
-          field: reference
-          params: {pattern: '^REF-[0-9]{4}$'}
-          hint: "REF- and then four digits, for example REF-0042"
-        - id: summary_is_faithful
+          params: {values: [billing, technical, api, upgrade, cancellation, complaint]}
+        - id: one_sentence
+          type: word_count_between
+          field: customer_asks
+          params: {min: 3, max: 30}
+        - id: asks_is_faithful
           type: llm_judge
-          field: summary
+          field: customer_asks
           severity: warn
           params:
-            rule: "The summary states only what the ticket says."
+            rule: "customer_asks states only what the ticket says, and adds no fact."
+
+  # A tool checks the model: the quote must be in the ticket, word for word. It also
+  # picks the desk from the category, by the policy (seed_data/desk_policy.json).
+  - name: check_facts
+    dependencies: [ticket_facts]
+    kind: tool
+    impl: check_facts
+    intent: "Check that the quote is in the ticket, and pick the desk"
+    schema: facts_check
+    context_scope:
+      observe: [read_ticket.text, ticket_facts.quote, ticket_facts.category, seed.desk_policy]
 
   # Versions: the action runs once per value of `rater`, as score_1 and score_2.
   - name: score
-    dependencies: [classify]
+    dependencies: [ticket_facts]
     intent: "Rate how urgent the ticket is"
     prompt: $support_desk.Score
     schema: score
-    # An answer that is cut off or empty is asked again (try: --scenario chaos).
     expect:
       repair: auto
       expectations:
@@ -112,90 +137,179 @@ actions:
       param: rater
       range: [1, 2]
     context_scope:
-      observe: [read_ticket.text, classify.category]
+      observe: [read_ticket.text, read_ticket.priority, ticket_facts.category]
 
   # The merge: one record that reads both raters.
   - name: merge_scores
     dependencies: [score]
     kind: tool
     impl: merge_scores
-    intent: "Take the higher of the two urgency ratings"
+    intent: "Take the higher urgency, and say if the raters agree"
     schema: merged_score
     version_consumption:
       source: score
       pattern: merge
     context_scope:
-      observe: [score_1.urgency, score_2.urgency]
+      observe: [score_1.urgency, score_2.urgency, seed.desk_policy]
+
+  # The answer facts. The model copies sentences from a help article that answers the
+  # ask. It does not write a reply yet.
+  - name: answer_card
+    dependencies: [ticket_facts]
+    intent: "Copy the facts that answer the customer from a help article"
+    prompt: $support_desk.Answer_Card
+    schema: answer_card
+    # An answer that is cut off or empty is asked again (try: --scenario chaos).
+    expect:
+      repair: auto
+      expectations:
+        - id: covers_ask_is_set
+          type: not_null
+          field: covers_ask
+    context_scope:
+      observe: [read_ticket.ticket_id, ticket_facts.customer_asks]
+      # Retrieval: search the help_center knowledge base (agent_actions.yml) with the
+      # ticket text. The prompt reads the matches as retrieve.help. No model call.
+      retrieve:
+        help:
+          from: help_center
+          query: read_ticket.text
+          top_k: 2
+
+  # A tool checks the card: the article was in the search results, and each fact is a
+  # sentence of that article.
+  - name: check_card
+    dependencies: [answer_card]
+    kind: tool
+    impl: check_card
+    intent: "Keep the card only when each fact is in its article"
+    schema: card_check
+    context_scope:
+      observe: [answer_card.*, answer_card__help.matches]
 
   # Loop: run branches/reply_round.yml (write, then check) up to two times.
   # A record leaves the loop when its check passes.
   - loop: reply_round
     include: reply_round
     max_iterations: 2
-    inputs: {ticket: read_ticket, rating: merge_scores}
+    inputs: {ticket: read_ticket, card: check_card}
     feedback: {prior: check_reply}
     until: check_reply.passed == true
     result: check_reply
 
-  # Router: each record goes to one branch, by the queue that read_ticket picked.
-  - route: by_queue
-    on: read_ticket.queue
+  # Router: each record goes to one desk, by the desk that check_facts picked.
+  - route: by_desk
+    on: check_facts.desk
     cases:
       billing: [billing_team]
+      engineering: [engineering_team]
     default: [support_team]
 
   - name: billing_team
-    dependencies: [merge_scores]
+    dependencies: [check_facts]
     kind: tool
-    impl: assign_team
-    intent: "Assign the billing team"
+    impl: billing_desk
+    intent: "Send the ticket to the billing team"
     schema: assignment
     context_scope:
-      observe: [read_ticket.*, merge_scores.urgency, seed.teams]
+      observe: [check_facts.desk, seed.desk_policy]
+
+  - name: engineering_team
+    dependencies: [check_facts]
+    kind: tool
+    impl: engineering_desk
+    intent: "Send the ticket to engineering with a bug note"
+    schema: assignment
+    context_scope:
+      observe: [check_facts.desk, ticket_facts.customer_asks, ticket_facts.quote, seed.desk_policy]
 
   - name: support_team
-    dependencies: [merge_scores]
+    dependencies: [check_facts]
     kind: tool
-    impl: assign_team
-    intent: "Assign the support team"
+    impl: support_desk
+    intent: "Send the ticket to the support team"
     schema: assignment
     context_scope:
-      observe: [read_ticket.*, merge_scores.urgency, seed.teams]
+      observe: [check_facts.desk, seed.desk_policy]
 
-  # Join: the two branches meet again under one name.
+  # Join: the three desks meet again under one name.
   - join: assigned
-    of: [billing_team, support_team]
+    of: [billing_team, engineering_team, support_team]
 
-  # HITL: a person approves each reply in a browser. A sandbox run approves each
-  # record and opens no browser.
-  - name: approve_reply
-    dependencies: [assigned, reply_round]
-    kind: hitl
-    granularity: file
-    intent: "A person approves each reply before it goes out"
-    hitl:
-      instructions: "Approve the reply, or reject it with a comment."
-      timeout: 300
+  # The decision: a tool reads every check and sets the status. No model decides it.
+  - name: decide
+    dependencies: [assigned, reply_round, merge_scores, check_facts, check_card]
+    kind: tool
+    impl: decide
+    intent: "Set the status of the ticket from its checks"
+    schema: decision
     context_scope:
-      observe: [assigned.*, reply_round.reply]
+      observe:
+        - read_ticket.ticket_id
+        - ticket_facts.*
+        - check_facts.problems
+        - merge_scores.*
+        - check_card.problems
+        - reply_round.*
+        - assigned.*
+        - seed.desk_policy
 
-  # Batch action: the requests go to the provider as one batch. Run with --wait to
-  # wait for the batch in the same command. Only an approved reply is tagged.
+  # Tags for each reply, for the help centre.
   - name: tag_reply
-    dependencies: [approve_reply]
-    run_mode: batch
-    intent: "Tag the approved reply for the help centre"
+    dependencies: [decide]
+    intent: "Tag the reply for the help centre"
     prompt: $support_desk.Tag
     schema: tags
-    # An answer that is cut off or empty is asked again (try: --scenario chaos).
     expect:
       repair: auto
       expectations:
         - id: tags_is_set
           type: not_null
           field: tags
-    guard:
-      condition: 'approve_reply.hitl_status == "approved"'
-      on_false: filter
     context_scope:
-      observe: [reply_round.reply, approve_reply.hitl_status, classify.category]
+      observe: [decide.reply, decide.category]
+
+  # The golden check: a tool compares what the run made for each ticket with its golden
+  # record (seed_data/golden_tickets.json, set by hand: data/README.md). Only this tool
+  # reads the golden records. No prompt sees them, so they cannot leak into an answer.
+  - name: golden_check
+    dependencies: [decide]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the result of each ticket with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_tickets.json
+      observe: [decide.*, seed.golden, seed.desk_policy]
+
+  # The last step, HITL: a person reads everything that the run made for each ticket (the
+  # status and its reasons, the reply, its tags, and the golden check), and approves or
+  # rejects the reply in a browser. A sandbox run approves each record and opens no browser.
+  # For your own tickets, with no golden records, remove golden_check from this step.
+  - name: approve_reply
+    dependencies: [tag_reply, golden_check]
+    kind: hitl
+    granularity: file
+    intent: "A person approves each reply before it goes out"
+    hitl:
+      instructions: "Read the status, its reasons and the golden check. Approve the reply, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - decide.*
+        - tag_reply.tags
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each decision becomes one row of the table `decisions` in output/support_desk.db, and
+# each golden check one row of the table `golden`.
+outputs:
+  - action: decide
+    connection: desk
+    table: decisions
+    key: [ticket_id]
+  - action: golden_check
+    connection: desk
+    table: golden
+    key: [ticket_id]

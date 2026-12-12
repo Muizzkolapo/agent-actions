@@ -1,0 +1,9 @@
+name: golden_check
+fields:
+  - {id: ticket_id, type: string, required: true}
+  - {id: category_match, type: boolean, required: true}
+  - {id: team_match, type: boolean, required: true}
+  - {id: article_match, type: boolean, required: true}
+  - {id: safe, type: boolean, required: true}
+  - {id: matches_golden, type: boolean, required: true}
+  - {id: differences, type: array, items: {type: string}, required: true}

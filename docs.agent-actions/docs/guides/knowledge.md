@@ -355,12 +355,14 @@ A search of an earlier action has these limits:
 
 ### In the Starter Project
 
-The [starter project](./sandbox.md#starter-project) has an action corpus. `read_ticket`, a tool action, writes the text of each ticket and its canonical `keywords`. `classify` has the entry `similar`, which searches the records of `read_ticket`. Its step is `classify__similar`. The tickets T-1001 ("charged twice for my March invoice") and T-1005 ("the refund for my cancelled order") share no search word, but both have the keyword `billing`, so each one finds the other:
+The [starter project](./sandbox.md#starter-project) has an action corpus. `read_ticket`, a tool action, writes the text of each ticket and its canonical `keywords`. `ticket_facts` has the entry `similar`, which searches the records of `read_ticket`. Its step is `ticket_facts__similar`. The tickets T-07249 ("change my plan from Basic to Pro") and T-06461 ("upgrade mid-cycle") have the keyword `plan`, so each one finds the other first:
 
 ```bash
 agac run -w support_desk --sandbox --wait
-agac records -w support_desk --sandbox -A classify__similar
+agac records -w support_desk --sandbox -A ticket_facts__similar
 ```
+
+The starter also has a knowledge base search: `answer_card` has the entry `help`, which searches `help_center` with the text of the ticket. Its step is `answer_card__help`.
 
 ## Search Methods
 

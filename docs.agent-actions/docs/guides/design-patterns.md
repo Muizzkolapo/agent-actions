@@ -269,17 +269,17 @@ A branch can return several records for each input. The system then pairs each o
 
 ## Map-Reduce
 
-This pattern splits a large input into chunks, processes each chunk in parallel, and then aggregates the results. The pattern scales to documents of any size.
+This pattern splits a large input into parts, processes each part, and then joins the results again. A small model with a short context can then read a long document.
 
 ```mermaid
 flowchart TD
-    DOC[contract] --> C1[clause_1]
-    DOC --> C2[clause_2]
-    DOC --> C3[clause_3]
-    C1 --> P1[analyze_risk]
-    C2 --> P2[analyze_risk]
-    C3 --> P3[analyze_risk]
-    P1 --> AGG[aggregate_risk_summary]
+    DOC[contract] --> C1[part 1]
+    DOC --> C2[part 2]
+    DOC --> C3[part 3]
+    C1 --> P1[find_clauses]
+    C2 --> P2[find_clauses]
+    C3 --> P3[find_clauses]
+    P1 --> AGG[assemble_contract]
     P2 --> AGG
     P3 --> AGG
 
@@ -290,7 +290,7 @@ flowchart TD
 
 ```yaml
 name: contract_reviewer
-description: "Analyze contract clauses for risk and obligations"
+description: "Find the clauses of each contract that need a review"
 
 defaults:
   json_mode: true
@@ -298,64 +298,46 @@ defaults:
   model_name: gpt-6-luna
 
 actions:
-  - name: split_into_clauses
-    kind: tool
-    impl: split_contract_by_clause
-    intent: "Split contract into individual clauses for analysis"
-    schema:
-      clause_text: string
-      clause_number: integer
-    context_scope:
-      observe:
-        - source.contract_text
-
-  - name: analyze_clause
-    intent: "Analyze clause"
-    dependencies: [split_into_clauses]
+  # The map: chunk_config splits source.text into parts. Each part is a record, with
+  # source.chunk_index and source.chunk_count. No split tool is needed.
+  - name: find_clauses
+    intent: "Report each clause kind that this part of the contract states, with a quote"
+    chunk_config:
+      field: source.text
+      chunk_size: 2800
+      chunk_overlap: 300
+      split_method: chars
     prompt: |
-      Analyze this contract clause for risk, obligations, and deadlines.
+      This is part {{ source.chunk_index | int + 1 }} of {{ source.chunk_count }}.
+      Report each clause about renewal, exclusivity or a cap on liability, and copy its words.
 
-      Clause: {{ split_into_clauses.clause_text }}
-      Clause number: {{ split_into_clauses.clause_number }}
-
-      Identify:
-      - Risk level (high/medium/low) and why
-      - Obligations for each party
-      - Any deadlines or time-sensitive terms
-      - Unusual or non-standard language
+      {{ source.text }}
     schema:
-      risk_level: string
-      risk_reasoning: string
-      obligations: array
-      deadlines: array
-      unusual_terms: array
+      findings: array
     context_scope:
-      observe:
-        - split_into_clauses.clause_text
-        - split_into_clauses.clause_number
+      observe: [source.contract_id, source.text, source.chunk_index, source.chunk_count]
 
-  - name: aggregate_risk_summary
-    dependencies: [analyze_clause]
+  # The reduce: one call receives every part of the input file.
+  - name: assemble_contract
+    dependencies: [find_clauses]
     kind: tool
-    impl: aggregate_clause_analyses
+    impl: assemble_contract
     granularity: file
-    intent: "Combine clause analyses into unified risk report"
-    schema:
-      risk_report: object
+    intent: "Join the parts of each contract into one row"
+    schema: contract_review
     context_scope:
-      observe:
-        - analyze_clause.*
+      observe: [source.contract_id, find_clauses.findings]
 ```
 
-The aggregate action sets `granularity: file`. Thus one call receives every analyzed clause of the input file. A tool action without this setting runs one time for each record.
+The reduce action sets `granularity: file`. Thus one call receives every part of the input file, each with the observed fields as flat keys. A tool action without this setting runs one time for each record. The tool returns a `FileUDFResult` with one output for each contract. The `source_index` of the output lists all the parts of that contract, so the output keeps the identity of the contract. See [`examples/contract_reviewer`](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer) for the full workflow: a tool checks each quote against its part, a second model call confirms each clause, and the policy in seed data decides which contracts need a lawyer.
 
 **Advantages:**
 - It can process inputs of any size.
-- Parallel processing of the clauses decreases latency.
+- Each part fits the context of a small model.
 
 **Limitations:**
-- Clause boundaries can split important cross-references.
-- The aggregation must reconcile clauses that interact with each other.
+- A part boundary can split a clause. An overlap between the parts reduces this.
+- The reduce must merge a clause that two parts report.
 
 **Use cases:** Contract review, legal document analysis, research paper summarization
 
@@ -936,13 +918,13 @@ For advanced routing, see [Dispatch Tool](../reference/prompts/dispatch).
 
 ## Tool + LLM Hybrid
 
-This pattern uses deterministic tools together with LLM reasoning. Tools do the API calls, the calculations and the data transformations. LLMs understand and generate the text.
+This pattern uses deterministic tools together with LLM reasoning. The LLM reads the text and reports facts. The tools check the facts, do the calculations and make the decisions. A tool is always the same for the same input, so a check in a tool does not drift.
 
 ```mermaid
 flowchart LR
-    A["generate_description<br/><small>LLM</small>"] --> B["fetch_pricing<br/><small>Tool</small>"] --> C["write_marketing_copy<br/><small>LLM</small>"] --> D["format_listing<br/><small>Tool</small>"]
+    A["extract_listing_facts<br/><small>LLM</small>"] --> B["check_facts<br/><small>Tool</small>"] --> C["write_listing<br/><small>LLM</small>"] --> D["check_listing<br/><small>Tool</small>"] --> E["format_listing<br/><small>Tool</small>"]
 
-    class B,D tool
+    class B,D,E tool
     class A,C llm
     classDef default rx:8,ry:8
     classDef tool fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,rx:8,ry:8
@@ -951,93 +933,88 @@ flowchart LR
 
 ```yaml
 name: product_listing_enrichment
-description: "Enrich product listings with AI descriptions and real market data"
+description: "Turn product text into a checked listing; a person approves each listing"
 
 defaults:
   json_mode: true
-  model_vendor: openai
-  model_name: gpt-6-luna
+  model_vendor: ollama_local
+  model_name: gemma4:e2b
   context_scope:
     seed:
-      brand_voice: $file:brand_voice.json
-      marketplace_rules: $file:marketplace_rules.json
+      listing_policy: $file:listing_policy.json
 
 actions:
-  # LLM: Understand product specs and generate description
-  - name: generate_description
-    intent: "Generate product description from raw specs"
-    schema:
-      product_title: string
-      description: string
-      key_features: array
-      target_buyer: string
-      search_keywords: array
-    prompt: $prompts.generate_description
+  # LLM: report the facts. The category is a number on the candidate list of the
+  # product, so the model cannot misspell it.
+  - name: extract_listing_facts
+    prompt: $product_listing_enrichment.Extract_Listing_Facts
+    schema: listing_facts
     context_scope:
-      observe:
-        - source.product_specs
-        - source.product_images_description
-        - seed.brand_voice
+      observe: [source.title, source.description, source.candidate_categories]
 
-  # Tool: Fetch real competitive pricing (deterministic, no hallucination)
-  - name: fetch_pricing
-    dependencies: [generate_description]
+  # Tool: keep a fact only when the text states it; map the number to the category.
+  - name: check_facts
+    dependencies: [extract_listing_facts]
     kind: tool
-    impl: fetch_competitor_prices
-    intent: "Look up current competitor pricing for similar products"
-    schema:
-      competitor_prices: array
-      price_range: string
+    impl: check_facts
+    schema: facts_check
     context_scope:
       observe:
-        - generate_description.search_keywords
-        - generate_description.product_title
-        - source.product_category
+        - source.title
+        - source.description
+        - source.candidate_categories
+        - extract_listing_facts.brand
+        - extract_listing_facts.category_number
+        - extract_listing_facts.attributes
 
-  # LLM: Write marketing copy informed by real market position
-  - name: write_marketing_copy
-    dependencies: [fetch_pricing]
-    intent: "Write compelling marketing copy with competitive positioning"
-    schema:
-      headline: string
-      selling_points: array
-      price_positioning: string
-      comparison_angle: string
-    prompt: $prompts.write_marketing_copy
+  # LLM: write the listing from the kept facts only. It does not see the product text,
+  # so it cannot copy a claim of the seller. Expect rules hold the marketplace rules.
+  - name: write_listing
+    dependencies: [check_facts]
+    prompt: $product_listing_enrichment.Write_Listing
+    schema: listing
     context_scope:
-      observe:
-        - generate_description.*
-        - fetch_pricing.competitor_prices
-        - fetch_pricing.price_range
-        - seed.brand_voice
-      drop:
-        - source.product_specs    # Already distilled into description
+      observe: [check_facts.brand, check_facts.category, check_facts.attributes]
+    expect:
+      repair: auto
+      expectations:
+        - {id: three_bullets, type: item_count, field: bullets, params: {equals: 3}}
+        # Whole words only, so that a name such as "Bestway" is not a claim.
+        - id: no_claims_in_title
+          type: matches_regex
+          field: title
+          params: &claims
+            pattern: '(?i)(?<!\w)(best|authentic|guarantee|free shipping)(?!\w)'
+            negate: true
+        - {id: no_claims_in_bullets, type: matches_regex, field: bullets, params: *claims}
 
-  # Tool: Format for marketplace requirements (deterministic)
+  # Tool: each number of the listing must be in the product text.
+  - name: check_listing
+    dependencies: [write_listing]
+    kind: tool
+    impl: check_listing
+    schema: listing_check
+    context_scope:
+      observe: [source.title, source.description, check_facts.brand, write_listing.title, write_listing.bullets]
+
+  # Tool: the status comes from the checks. No model decides it.
   - name: format_listing
-    dependencies: [write_marketing_copy]
+    dependencies: [check_listing]
     kind: tool
-    impl: format_for_marketplace
-    intent: "Format listing to meet marketplace character limits and requirements"
-    schema:
-      formatted_listing: object
+    impl: format_listing
+    schema: listing_output
     context_scope:
-      observe:
-        - write_marketing_copy.*
-        - generate_description.*
-        - fetch_pricing.*
-        - seed.marketplace_rules
-      passthrough:
-        - source.product_id
-        - source.product_category
+      observe: [source.product_id, extract_listing_facts.*, check_facts.*, write_listing.*, check_listing.*]
 ```
 
+The full example also has `golden_check` and a HITL step: see [product_listing_enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment).
+
 **Advantages:**
-- Deterministic operations are always correct.
+- Deterministic checks and decisions give the same result each time.
 - The LLM does the work that it does best (language). Tools do the data work.
 
 **Limitations:**
-- Tools must be stateless.
+- A tool checks only what it can match. A true fact in the wrong field (a product name as the brand) passes a text check.
 - Error handling covers two paradigms.
 
 **Use cases:** E-commerce enrichment, API integration, data validation, report generation

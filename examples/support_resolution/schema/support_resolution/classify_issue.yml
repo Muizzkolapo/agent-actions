@@ -1,0 +1,6 @@
+name: classify_issue
+fields:
+  - id: issue_type
+    type: string
+    required: true
+    enum: [bug, feature_request, question, account_issue, performance]

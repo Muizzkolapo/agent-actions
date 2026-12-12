@@ -1,0 +1,49 @@
+{
+  "about": "The on-call policy of a made-up web shop. Edit it to change who is paged and when.",
+  "components": {
+    "web_proxy": {"means": "Nginx, Apache, Traefik, HAProxy or an ingress controller: the proxy that serves web requests", "team": "edge-oncall"},
+    "certificates": {"means": "TLS certificates and private keys", "team": "edge-oncall"},
+    "database": {"means": "MySQL, MariaDB, PostgreSQL or MongoDB", "team": "data-oncall"},
+    "search": {"means": "Elasticsearch or Kibana", "team": "data-oncall"},
+    "queue": {"means": "RabbitMQ or another message broker", "team": "platform-oncall"},
+    "containers": {"means": "Kubernetes, Docker or OpenShift: pods, nodes, images and the scheduler", "team": "platform-oncall"},
+    "dns": {"means": "DNS servers and name resolution, such as CoreDNS or BIND", "team": "platform-oncall"},
+    "ci": {"means": "Jenkins or another build and deploy pipeline", "team": "platform-oncall"}
+  },
+  "teams": {
+    "edge-oncall": {"channel": "#edge-incidents"},
+    "data-oncall": {"channel": "#data-incidents"},
+    "platform-oncall": {"channel": "#platform-incidents"},
+    "security-oncall": {"channel": "#security-incidents"}
+  },
+  "security_team": "security-oncall",
+  "facts": {
+    "environment": {
+      "production": "the system that shoppers and staff use",
+      "test": "a dev, test or staging system"
+    },
+    "outage": {
+      "down": "the service fails for every request",
+      "degraded": "some requests fail or are slow, or a part of the service stopped",
+      "none": "no request fails yet: a warning, a risk or a test environment"
+    },
+    "customer_facing": "true when shoppers or outside users see the fault; false when only staff, internal systems or a test environment do",
+    "security": {
+      "compromise": "a secret, key or account may be in the wrong hands, or an attack is in progress",
+      "weakness": "a setting shows internal details or makes an attack easier, but nothing is leaked yet",
+      "none": "no security problem"
+    }
+  },
+  "severity_rules": [
+    {"when": {"security": "compromise"}, "severity": "SEV1"},
+    {"when": {"environment": "test"}, "severity": "SEV4"},
+    {"when": {"outage": "down", "customer_facing": true}, "severity": "SEV1"},
+    {"when": {"outage": "degraded", "customer_facing": true}, "severity": "SEV2"},
+    {"when": {"outage": "down", "customer_facing": false}, "severity": "SEV2"},
+    {"when": {"outage": "degraded", "customer_facing": false}, "severity": "SEV3"},
+    {"when": {"security": "weakness"}, "severity": "SEV3"}
+  ],
+  "default_severity": "SEV4",
+  "page_severities": ["SEV1", "SEV2"],
+  "respond_within_minutes": {"SEV1": 5, "SEV2": 15, "SEV3": 240, "SEV4": 1440}
+}

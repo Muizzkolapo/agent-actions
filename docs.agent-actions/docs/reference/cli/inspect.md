@@ -38,13 +38,15 @@ the whole workflow. The command exits 0 on success. It exits with a non-zero cod
 ```bash
 $ agac inspect -w review_analyzer
 
-review_analyzer  ● validated                              5 actions
+review_analyzer  ● validated                              7 actions
 
-  ✓  fetch_reviews
-  ✓  analyze_sentiment
-  ✓  extract_topics
-  ✓  generate_summary
-  ✓  write_report
+  ✓  extract_review_facts
+  ✓  check_facts
+  ✓  count_problems
+  ✓  draft_reply
+  ✓  format_review_output
+  ✓  golden_check
+  ✓  approve_reply
 ```
 
 The preflight validation checks these items:

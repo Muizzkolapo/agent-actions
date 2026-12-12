@@ -1,0 +1,16 @@
+name: clause_findings
+fields:
+  - id: findings
+    type: array
+    required: true
+    items:
+      type: object
+      required: [clause_kind, quote]
+      properties:
+        # The names of clause_kinds in seed_data/contract_policy.json. Keep the two lists
+        # the same. The model can write only these names: Ollama and OpenAI hold the answer
+        # to the schema.
+        clause_kind:
+          type: string
+          enum: [renewal_term, termination_for_convenience, non_compete, exclusivity, anti_assignment, cap_on_liability, minimum_commitment, audit_rights]
+        quote: {type: string}

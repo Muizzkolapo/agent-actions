@@ -107,6 +107,10 @@ class TestNoPrintInLibraryCode:
             # print to the user's terminal.
             if "/skills/agac-agent-skills/scripts/" in line:
                 continue
+            # The starter project that `agac init --template sandbox` copies: its scripts
+            # (report.py, data/build_tickets.py) run in the user's project and print there.
+            if "/cli/project_templates/" in line:
+                continue
             parts = line.split(":", 2)
             if len(parts) >= 2 and _is_inside_docstring(parts[0], int(parts[1])):
                 continue

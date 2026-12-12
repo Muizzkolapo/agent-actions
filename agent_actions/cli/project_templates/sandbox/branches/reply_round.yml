@@ -1,41 +1,41 @@
 # One round of the reply_round loop: write a reply, then check it.
 branch: reply_round
-description: Write a reply to the ticket, then check it
+description: Write a reply from the checked answer card, then check it
 inputs:
   ticket: the ticket that read_ticket read
-  rating: the merged urgency rating
+  card: the checked answer card (check_card)
   prior: the check of the previous round (none in the first round)
 outputs: [check_reply]
 actions:
+  # The reply reads only the ticket and the checked facts. It never reads the help
+  # articles, so it cannot take a policy from an article that the check refused.
   - name: draft_reply
-    intent: Write a reply to the ticket, and fix what the last check found
+    intent: Write a reply from the checked facts, and fix what the last check found
     prompt: $support_desk.Draft_Reply
     schema: reply
-    # An answer that is cut off or empty is asked again (try: --scenario chaos).
     expect:
       repair: auto
       expectations:
         - id: reply_is_set
           type: not_null
           field: reply
-    dependencies: [ticket, rating]
+        # A one-word reply ("escalate") passed every check on a small local model. This
+        # rule asks for a new reply; check_reply fails it if the last one is still short.
+        - id: reply_is_a_reply
+          type: word_count_between
+          field: reply
+          params: {min: 8, max: 120}   # reply_min_words and reply_max_words in seed_data/desk_policy.json
+    dependencies: [ticket, card]
     context_scope:
-      observe: [ticket.ticket_id, ticket.text, rating.urgency, prior.*]
-      # Retrieval: search the help_center knowledge base (agent_actions.yml) with the
-      # ticket text. The prompt reads the matches as retrieve.help. The search runs for
-      # real in a sandbox run; it makes no model call.
-      retrieve:
-        help:
-          from: help_center
-          query: source.text
-          top_k: 2
+      observe: [ticket.ticket_id, ticket.text, card.answerable, card.facts, prior.*]
 
-  # A tool stands in for a real reviewer: a high-priority reply passes in round 2.
+  # A tool checks the reply: each number must come from the card or the ticket, and
+  # the reply must be short. The citation comes from the card, not from the model.
   - name: check_reply
     kind: tool
     impl: check_reply
-    intent: Check the reply and say why it fails
+    intent: Check the numbers and the length of the reply
     schema: reply_check
     dependencies: [draft_reply]
     context_scope:
-      observe: [draft_reply.reply, ticket.priority, prior.*]
+      observe: [draft_reply.reply, ticket.ticket_id, ticket.text, card.*, prior.*, seed.desk_policy]

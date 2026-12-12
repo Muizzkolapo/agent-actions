@@ -45,7 +45,6 @@ _NOT_REACHABLE = "is not reachable from action"
 # Blocks the loader refuses for a reason other than the two this test is about,
 # by page and the actions shown.
 _REFERENCE = "docs.agent-actions/docs/reference"
-_PATTERNS = "examples/incident_triage/docs/PATTERNS.md"
 _WRONG_FORM = "shows the wrong form beside the right one"
 _NOT_LOADED = {
     "docs.agent-actions/docs/guides/troubleshooting.md::generate_report+generate_report": (
@@ -60,8 +59,6 @@ _NOT_LOADED = {
     "docs.agent-actions/docs/guides/prompt-evaluation.md::write_answer": (
         "selects an endpoint that another block declares"
     ),
-    f"{_PATTERNS}::validate_data+validate_data+use_validated": _WRONG_FORM,
-    f"{_PATTERNS}::inject_data+inject_data": _WRONG_FORM,
 }
 # Pages with a block that lists actions and is not YAML until its template is rendered.
 _TEMPLATED = {

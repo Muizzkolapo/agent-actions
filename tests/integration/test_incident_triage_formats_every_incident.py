@@ -1,50 +1,65 @@
 """The incident_triage example formats every incident, whatever its severity (1519).
 
 Its executive summary is guarded to SEV1/SEV2. With `on_false: filter` an incident the
-guard turned away never reached `format_triage_output`, and when the guard turned away
-every incident, as it does under the mock provider, that action was skipped and the run
-produced no triage output. The guard skips instead, so each incident is formatted.
+guard turned away never reached `format_triage_output`, so a run with no SEV1 or SEV2
+incident produced no triage output. The guard skips instead: each incident is
+formatted, and only a SEV1 or SEV2 incident has a summary. The sandbox run uses the
+example's own scenario (sandbox.yml), which gives the incidents each severity.
 """
 
 from __future__ import annotations
 
 import json
-import re
 import shutil
 
-from agent_actions.storage import get_storage_backend
 from tests._support.agac_cli import REPO, run_agac
+
+_RUN_OUTPUT = shutil.ignore_patterns(
+    "store", "target", "sandbox", ".agac", "*.db", "*.csv", "eval.md"
+)
 
 
 def test_every_incident_reaches_the_triage_output(tmp_path):
     root = tmp_path / "incident_triage"
-    shutil.copytree(REPO / "examples" / "incident_triage", root)
-    workflow = root / "agent_workflow" / "incident_triage"
-    config = workflow / "agent_config" / "incident_triage.yml"
-    config.write_text(
-        re.sub(
-            r"(?m)^(\s*)model_vendor: \S+", r"\1model_vendor: agac-provider", config.read_text()
-        )
+    shutil.copytree(REPO / "examples" / "incident_triage", root, ignore=_RUN_OUTPUT)
+    staging = root / "agent_workflow" / "incident_triage" / "agent_io" / "staging"
+    incidents = json.loads((staging / "incidents.json").read_text(encoding="utf-8"))
+
+    result = run_agac(root, "run", "-w", "incident_triage", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(
+        root, "records", "-w", "incident_triage", "-A", "format_triage_output", "--sandbox"
     )
-    incidents = json.loads(next((workflow / "agent_io" / "staging").glob("*.json")).read_text())
+    assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    result = run_agac(root, "run", "-w", "incident_triage", "--fresh")
-    output = result.stdout + result.stderr
-
-    assert result.returncode == 0, output
-    assert "Upstream dependency" not in output, output
-    backend = get_storage_backend(str(workflow), "incident_triage")
-    backend.initialize()
-    try:
-        (path,) = backend.list_target_files("format_triage_output")
-        records = backend.read_target("format_triage_output", path)
-        summaries = backend.get_disposition("generate_executive_summary")
-    finally:
-        backend.close()
-    formatted = [r["content"]["format_triage_output"] for r in records]
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
+    formatted = [row["content"]["format_triage_output"] for row in rows]
     assert len(formatted) == len(incidents) > 1
+    paged = {"SEV1", "SEV2"}
+    assert {t["severity"] in paged for t in formatted} == {True, False}
     for triage in formatted:
-        assert triage["triage_id"].startswith("triage-")
-        # The mock provider never answers SEV1/SEV2, so no summary was written.
-        assert triage["executive_summary"] == {}
-    assert {row["disposition"] for row in summaries} == {"unprocessed"}
+        assert triage["triage_id"] == f"triage-{triage['incident_id']}"
+        assert bool(triage["executive_summary"]) == (triage["severity"] in paged)
+
+
+def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
+    root = tmp_path / "incident_triage"
+    shutil.copytree(REPO / "examples" / "incident_triage", root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "incident_triage", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(root, "records", "-w", "incident_triage", "-A", "approve_page", "--sandbox")
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+
+    seed = root / "seed_data" / "golden_incidents.json"
+    golden = {g["incident_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
+    assert rows
+    for row in rows:
+        check = row["content"]["golden_check"]
+        g = golden[check["incident_id"]]
+        want = {"component": g["component"], "severity": g["severity"], "team": g["team"]}
+        assert {k: check["golden_" + k] for k in want} == want

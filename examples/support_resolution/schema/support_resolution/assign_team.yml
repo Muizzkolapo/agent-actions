@@ -1,0 +1,6 @@
+name: assign_team
+fields:
+  - id: assigned_team
+    type: string
+    required: true
+    enum: [backend, frontend, billing, platform, docs, support]

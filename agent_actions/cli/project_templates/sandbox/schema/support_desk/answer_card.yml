@@ -1,0 +1,5 @@
+name: answer_card
+fields:
+  - {id: article_id, type: string, required: true}
+  - {id: answer_facts, type: array, items: {type: string}, required: true}
+  - {id: covers_ask, type: boolean, required: true}

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "T-281",
+    "title": "Enterprise Cloud Feedback System - URGENT",
+    "body": "User is experiencing persistent issues with the enterprise cloud-based customer feedback system where survey responses intermittently fail to save. This requires a detailed investigation and manual adjustment of data submission settings, along with a potential inspection of server-side processing workflows.",
+    "labels": [
+      "software"
+    ]
+  },
+  {
+    "id": "T-249",
+    "title": "Hardware Token Malfunction - MFA Assistance Needed",
+    "body": "Hi,\n\nI'm having trouble with my multi-factor authentication. My hardware token seems to be malfunctioning, and I'm unable to authenticate. Could I get a replacement token? This is quite urgent as I need access to my accounts.\n\nThanks\n\nAlex",
+    "labels": [
+      "hardware"
+    ]
+  },
+  {
+    "id": "T-057",
+    "title": "Fwd: URGENT - Assistance Required - Issue Accessing Shared Network Drive",
+    "body": "Hi IT Team, I'm experiencing an issue with accessing the shared network drive. Despite using the correct credentials and having the necessary permissions, I'm unable to map the drive. Could you please assist? Thank you. ---------- Forwarded message --------- From: John Doe <john.doe@acme.co> Date: Mon, Oct 16, 2023 at 9:30 AM Subject: URGENT - Assistance Required - Issue Accessing Shared Network Drive To: it.support@acme.co <it.support@acme.co> Hello IT Support, I've been trying to map the shared network drive on my computer, but I keep encountering an error message stating that access is denied. I've double-checked my credentials and confirmed with my manager that I have the appropriate permissions. Could you please look into this matter at your earliest convenience? Thank you. John Doe IT Specialist Acme Co. 1234 Elm Street, Suite 100 Springfield, IL 62701 (o) 217-555-0199 acme.co",
+    "labels": [
+      "network"
+    ]
+  },
+  {
+    "id": "T-356",
+    "title": "Intermittent API Authentication Failures",
+    "body": "Hi there, I'm experiencing persistent issues with our enterprise cloud-based application where specific API endpoints intermittently fail to authenticate. This requires a detailed investigation and manual adjustment of the API authentication settings. Could you also inspect the token management protocols? Your assistance would be greatly appreciated! Thank you!! Alex Johnson | Cloud Solutions Specialist Acme Co. ● Remote ● He/Him/His",
+    "labels": [
+      "software"
+    ]
+  },
+  {
+    "id": "T-442",
+    "title": "Re: [Acme IT] Re: Ticket #12345 - Data Visualization Platform Issue",
+    "body": "This is a follow-up to your previous request #12345 \"Data Visualization Platform Issue\" Hi IT team, It seems I'm having persistent issues with our enterprise cloud-based data visualization platform. Specific chart types intermittently fail to render correctly, and it's requiring me to manually adjust chart configuration settings. I might also need to inspect data source compatibility. I spoke with @Alex Johnson and @Jamie Lee in Data Analytics, and they suggested reaching out to you for a detailed investigation. Can you assist? Thanks! Jordan",
+    "labels": [
+      "software"
+    ]
+  },
+  {
+    "id": "T-437",
+    "title": "Assistance Required for Troubleshooting Persistent Slow Internet Connection on Specific Workstation",
+    "body": "Hi, I'm experiencing persistent slow internet connection on my workstation. Despite having the correct network configuration and a recent router firmware update, the speed remains inconsistent. I suspect there might be an issue with the Network Interface Card that needs a physical inspection. Could you please assist with this? Thank you for your help! -- Alex Johnson | IT Support Specialist Acme Co.",
+    "labels": [
+      "network"
+    ]
+  },
+  {
+    "id": "T-450",
+    "title": "Hello, I'm having issues with email signatures not displaying correctly in our cloud email client. Please help.",
+    "body": "Hey @ITSupport, I've been experiencing persistent issues with our enterprise cloud-based email client where specific email signatures intermittently fail to display correctly. This requires me to manually adjust the signature settings each time. Could you please investigate this issue in detail? It might also be worth inspecting the email formatting and client compatibility. Thanks!",
+    "labels": [
+      "software"
+    ]
+  },
+  {
+    "id": "T-036",
+    "title": "Virtual Backgrounds Not Loading in Video Conferencing Software",
+    "body": "I'm having persistent issues with my video conferencing software where the virtual backgrounds fail to load correctly. It seems to require a detailed investigation and manual adjustment of the software settings. Could you also check if there are any updates needed for my graphics drivers?",
+    "labels": [
+      "software"
+    ]
+  },
+  {
+    "id": "T-306",
+    "title": "Instructions for Multi-Factor Authentication Setup",
+    "body": "Hello,\n\nI am reaching out to request detailed instructions on setting up multi-factor authentication (MFA) for accessing our internal document management system. I understand the importance of securing our data and want to ensure that I follow the correct procedure.\n\nCould you please provide a step-by-step guide or direct me to the relevant resources? If there are any specific apps or devices required, kindly let me know.\n\nThanks,\nAlex Johnson\n--\nRegards, Alex Johnson",
+    "labels": [
+      "security"
+    ]
+  },
+  {
+    "id": "T-016",
+    "title": "Google Calendar Setup Instructions",
+    "body": "Hi team, I'm trying to set up a personal Google Calendar to better manage my individual tasks, but I'm not sure where to start. Could you provide me with some step-by-step instructions or point me to a guide? Thanks a bunch! :)",
+    "labels": [
+      "training"
+    ]
+  },
+  {
+    "id": "T-132",
+    "title": "Hi! Can you please provide instructions for submitting a new article on the intranet?",
+    "body": "Hi! Can you please provide instructions for submitting a new article or announcement on the company intranet? Thank you!",
+    "labels": [
+      "communication"
+    ]
+  },
+  {
+    "id": "T-065",
+    "title": "Access Denied Errors on Shared Network Drive",
+    "body": "Hey team! I'm running into some issues with access denied errors when trying to open files on our shared network drive. I've double-checked my permissions, and everything seems to be in order. Not urgent, but would appreciate some help when you get a chance. Thanks!",
+    "labels": [
+      "network"
+    ]
+  }
+]
