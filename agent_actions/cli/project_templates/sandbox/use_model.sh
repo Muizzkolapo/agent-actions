@@ -21,6 +21,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 CONFIG=agent_workflow/support_desk/agent_config/support_desk.yml
 MODEL=${AGAC_OLLAMA_MODEL:-gemma4:e2b}
+# Ollama lists an untagged model as <name>:latest.
+case "${MODEL##*/}" in *:*) ;; *) MODEL=$MODEL:latest ;; esac
 HOST=${OLLAMA_HOST:-http://localhost:11434}
 case "$HOST" in http://* | https://*) ;; *) HOST=http://$HOST ;; esac
 DOCS=https://docs.ollama.com/faq
@@ -33,7 +35,7 @@ set_line() {
   mv "$tmp" "$CONFIG"
 }
 
-pad() { printf '%-60s' "$1"; }
+pad() { printf '%-59s ' "$1"; }
 
 server_up() { curl -s -o /dev/null --max-time 2 "$HOST/api/tags"; }
 

@@ -2,3 +2,4 @@ name: merged_score
 fields:
   - {id: urgency, type: integer, required: true, minimum: 1, maximum: 5}
   - {id: raters_agree, type: boolean, required: true}
+  - {id: raters, type: integer, required: true}

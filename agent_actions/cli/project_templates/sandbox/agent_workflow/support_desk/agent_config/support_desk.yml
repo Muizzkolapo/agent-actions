@@ -94,6 +94,7 @@ actions:
       repair: auto
       max_iterations: 2
       expectations:
+        # The keys of `category_desk` in seed_data/desk_policy.json: change both together.
         - id: known_category
           type: accepted_values
           field: category
@@ -280,7 +281,7 @@ actions:
     context_scope:
       seed:
         golden: $file:golden_tickets.json
-      observe: [decide.*, seed.golden]
+      observe: [decide.*, seed.golden, seed.desk_policy]
 
   # The last step, HITL: a person reads everything that the run made for each ticket (the
   # status and its reasons, the reply, its tags, and the golden check), and approves or

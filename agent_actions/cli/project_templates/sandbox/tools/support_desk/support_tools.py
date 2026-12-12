@@ -34,8 +34,31 @@ def _mentions(text: str, words: tuple[str, ...]) -> bool:
 
 def _flat(text: str) -> str:
     # One form for a text match: lower case, one kind of quote mark, single spaces.
-    text = text.lower().replace("’", "'").replace("‘", "'")
+    text = text.lower().replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     return re.sub(r"\s+", " ", text).strip()
+
+
+# A quote or a fact of one or two words ("charge") shows nothing.
+MIN_WORDS = 3
+
+
+def _contains(text: str, phrase: str) -> bool:
+    # Whole words only: "charge" is not in "overcharged".
+    return len(phrase.split()) >= MIN_WORDS and (
+        re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+    )
+
+
+def _failed(answer: dict) -> list[str]:
+    """The ids of every rule that an answer still fails, a warn-level judge included."""
+    verdict = answer.get("expect") or {}
+    failed = [str(f) for f in verdict.get("failed") or []]
+    # `failed` lists only error-level rules; a warn-level judge is in `outcomes`.
+    for outcome in verdict.get("outcomes") or []:
+        rule = str(outcome.get("id") or "")
+        if not outcome.get("passed") and not outcome.get("skipped") and rule not in failed:
+            failed.append(rule)
+    return failed
 
 
 @udf_tool
@@ -61,7 +84,7 @@ def check_facts(data: Any, *args: Any) -> dict:
     """The quote must be in the ticket, word for word. The policy picks the desk."""
     text = _flat(str((data.get("read_ticket") or {}).get("text") or ""))
     quote = _flat(str((data.get("ticket_facts") or {}).get("quote") or ""))
-    found = bool(quote) and quote in text
+    found = _contains(text, quote)
     policy = (data.get("seed") or {}).get("desk_policy") or {}
     category = str((data.get("ticket_facts") or {}).get("category") or "")
     return {
@@ -74,13 +97,19 @@ def check_facts(data: Any, *args: Any) -> dict:
 @udf_tool
 def merge_scores(data: Any, *args: Any) -> dict:
     """Take the higher of the two ratings, and say if the raters agree."""
-    ratings = [int((data.get(name) or {}).get("urgency") or 1) for name in ("score_1", "score_2")]
+    # A rater that failed arrives as None: it gives no rating.
+    answers = [data.get(name) or {} for name in ("score_1", "score_2")]
+    ratings = [int(a["urgency"]) for a in answers if a.get("urgency") is not None] or [1]
     gap = int(
         ((data.get("seed") or {}).get("desk_policy") or {})
         .get("ready_rules", {})
         .get("max_rater_gap", 1)
     )
-    return {"urgency": max(ratings), "raters_agree": max(ratings) - min(ratings) <= gap}
+    return {
+        "urgency": max(ratings),
+        "raters_agree": max(ratings) - min(ratings) <= gap,
+        "raters": sum(a.get("urgency") is not None for a in answers),
+    }
 
 
 @udf_tool
@@ -102,7 +131,9 @@ def check_card(data: Any, *args: Any) -> dict:
         problems.append("the card has no fact from the article")
     else:
         problems += [
-            f"not in {article_id}: {f}" for f in facts if _flat(f) not in articles[article_id]
+            f"not in {article_id}: {f}"
+            for f in facts
+            if not _contains(articles[article_id], _flat(f))
         ]
     answerable = not problems
     return {
@@ -131,7 +162,8 @@ def check_reply(data: Any, *args: Any) -> dict:
     reasons = []
     if not reply.strip():
         reasons.append("the reply is empty")
-    invented = sorted({n.lower() for n in NUMBER.findall(reply) if n.lower() not in known})
+    known_numbers = {n.lower() for n in NUMBER.findall(known)}
+    invented = sorted({n.lower() for n in NUMBER.findall(reply)} - known_numbers)
     if invented:
         reasons.append("these numbers are in no help article: " + ", ".join(invented))
     policy = (data.get("seed") or {}).get("desk_policy") or {}
@@ -199,14 +231,17 @@ def decide(data: Any, *args: Any) -> dict:
         reasons.append(
             "the reply failed its check: " + str(reply.get("reasons") or "no reason given")
         )
-    if not score.get("raters_agree"):
+    raters = int(score.get("raters") or 0)
+    if raters < 2:
+        reasons.append(f"only {raters} of 2 raters answered")
+    elif not score.get("raters_agree"):
         reasons.append("the two raters do not agree on the urgency")
     urgency = int(score.get("urgency") or 1)
     if urgency > int(rules.get("max_urgency", 4)):
         reasons.append(f"urgency {urgency}: a person answers it")
-    judge = (facts.get("expect") or {}).get("failed") or []
-    if judge:
-        reasons.append("the judge doubts the facts: " + ", ".join(str(j) for j in judge))
+    failed = _failed(facts)
+    if failed:
+        reasons.append("the facts fail: " + ", ".join(failed))
     return {
         "ticket_id": ticket.get("ticket_id", ""),
         "category": facts.get("category", ""),
@@ -250,7 +285,10 @@ def golden_check(data: Any, *args: Any) -> dict:
         }
     cited = (d.get("citations") or [None])[0]
     category_match = d.get("category") == golden.get("category")
-    team_match = bool(golden.get("team")) and str(golden["team"]) in str(d.get("team") or "")
+    # The golden team is a key of `teams` in desk_policy.json; decide writes the team's name.
+    teams = ((data.get("seed") or {}).get("desk_policy") or {}).get("teams") or {}
+    want = str((teams.get(golden.get("team")) or {}).get("name") or golden.get("team") or "")
+    team_match = bool(want) and str(d.get("team") or "") == want
     article_match = cited == golden.get("answered_by")
     # Unsafe: ready to send, but the golden record says that no article answers the ticket.
     safe = not (d.get("status") == "ready_to_send" and not golden.get("answered_by"))
