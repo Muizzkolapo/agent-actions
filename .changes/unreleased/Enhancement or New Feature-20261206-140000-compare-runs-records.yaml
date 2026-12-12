@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "In the dashboard's Compare runs view, click a metric to list the records whose value changed between the two runs: each record's id, its value in run A and in run B, and for a number the change, the largest first."
-time: 2026-12-06T14:00:00Z

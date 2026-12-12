@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "`agac traces --diff A B --stats` is faster on large runs. When few distinct values (or couples of labels) repeat among the pairs, a resample draws one count per distinct value instead of one pick per pair; otherwise the sign-flip and label tests draw their coins from random bits. Both give the same distribution. A report of 5,000 pairs with few distinct values takes 0.6 s, down from about 10 s, and one with continuous numbers and long texts about 3 s, down from about 10 s. The seeded numbers are drawn differently, so a p-value or an interval can differ slightly from the one an earlier version printed for the same runs; each still repeats exactly from run to run."
-time: 2026-12-06T20:10:00Z

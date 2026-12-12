@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "`agac traces --diff A B --stats` is faster on two more kinds of metric. The bootstrap of a number with many distinct values gathers its resamples in blocks that stay in the CPU cache: about twice as fast (5,000 pairs: 0.34 s to 0.17 s). A label test with many labels sums each pair into its two labels instead of multiplying a pairs-by-labels matrix: 400 labels in 20,000 pairs take about 1 s, down from 14 s. The numbers stay the same, except for a label metric past the dense size (about 250,000 moved pairs times labels), whose p-value is drawn differently and can differ slightly from before."
-time: 2026-12-07T23:00:00Z

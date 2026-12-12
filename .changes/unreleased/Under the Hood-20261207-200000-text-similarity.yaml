@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "A text metric of `agac traces --diff A B --stats` reads its `median_similarity` (in the JSON `detail`) from at most 500 pairs: every pair up to 500, and past that a seeded sample of 500. Comparing long texts with difflib was most of the time of a large report: 5,000 pairs with long texts now take about 1.8 s, down from 3.2 s. The value repeats exactly from run to run."
-time: 2026-12-07T20:00:00Z

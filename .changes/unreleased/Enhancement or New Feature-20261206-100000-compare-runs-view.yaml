@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "The `agac docs` dashboard has a Compare runs view on its Runs screen. Pick a workflow, an action and two runs (a run id, `current` or `previous`), and it shows the same metric table as `agac traces --diff A B --stats`: each metric with its effect, its 95% interval drawn around zero, its corrected p-value, and its change and margin verdict. The action's `compare:` block applies. The `agac docs` server computes the comparison from the workflow's store (`GET /api/compare`), reads a run only from the store, never from a file, and answers a comparison that cannot run with the reason."
-time: 2026-12-06T10:00:00Z

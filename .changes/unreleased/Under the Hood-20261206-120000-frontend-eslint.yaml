@@ -1,3 +1,0 @@
-kind: Under the Hood
-body: "`npm run lint` in the docs frontend checks the source again. The frontend now has `eslint` 9, `eslint-config-next` and an `eslint.config.mjs` flat config with the Next.js core-web-vitals and TypeScript presets. Lint reports nothing on the current code. A new Docs Frontend workflow runs the lint on pull requests that change the frontend. The out-of-date `pnpm-lock.yaml` is removed: `package-lock.json` is the frontend's only lockfile. The CI check for signed commits now fails when a commit has no `Signed-off-by`: before, it passed without checking."
-time: 2026-12-06T12:00:00Z
