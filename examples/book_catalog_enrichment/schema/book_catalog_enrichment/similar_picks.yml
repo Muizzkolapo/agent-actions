@@ -1,0 +1,11 @@
+name: similar_picks
+fields:
+  - id: picks
+    type: array
+    required: true
+    items:
+      type: object
+      required: [number, reason]
+      properties:
+        number: {type: integer}
+        reason: {type: string}

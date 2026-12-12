@@ -1,0 +1,22 @@
+# What a sandbox run of contract_reviewer must produce, with sandbox.yml as its scenario.
+# `agac sandbox check -w contract_reviewer` runs the workflow in the sandbox and compares.
+#
+# The mock and the scenario decide the same way for the same input, so each number
+# here is the same in each run. A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 32                 # each first call of find_clauses: 6 contracts in 32 parts
+  rules_broken: 6            # each first memo; the repair round fixes it
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  find_clauses: {status: completed, success: 32}       # one record for each part
+  check_quotes: {status: completed, success: 32}
+  confirm_clauses: {status: completed, success: 13, guard_skipped: 19}  # only a part with a kept clause
+  assemble_contract: {status: completed, success: 32}  # each part it read; it writes 6 rows
+  write_memo: {status: completed, success: 6}
+  golden_check: {status: completed, success: 6}
+  approve_review: {status: completed, success: 6}

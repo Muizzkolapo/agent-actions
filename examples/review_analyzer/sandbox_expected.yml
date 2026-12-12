@@ -1,0 +1,22 @@
+# What a sandbox run of review_analyzer must produce, with sandbox.yml as its scenario.
+# `agac sandbox check -w review_analyzer` runs the workflow in the sandbox and compares.
+#
+# The mock and the scenario decide the same way for the same input, so each number
+# here is the same in each run. A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 14                 # each first call of extract_review_facts: 14 reviews
+  rules_broken: 9            # each first draft of the 9 replies; the repair round fixes it
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  extract_review_facts: {status: completed, success: 14}
+  check_facts: {status: completed, success: 14}
+  count_problems: {status: completed, success: 7}       # one row for each problem category
+  draft_reply: {status: completed, success: 9, guard_skipped: 5}  # negative with a problem
+  format_review_output: {status: completed, success: 14}
+  golden_check: {status: completed, success: 14}
+  approve_reply: {status: completed, success: 14}

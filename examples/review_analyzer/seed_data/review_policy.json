@@ -1,0 +1,15 @@
+{
+  "about": "The review policy of a made-up shop that sells home electronics and appliances. Edit it to change what counts as a problem and when the shop replies.",
+  "problem_categories": {
+    "arrived_damaged": "the product arrived broken, dented or not working",
+    "build_or_durability": "the product, or a part of it, is flimsy, broke, stopped working or came loose",
+    "poor_performance": "the product works, but does its main job badly",
+    "comfort_or_ease_of_use": "the product is hard to set up, hard to use or not comfortable",
+    "not_as_described": "the product is not what the listing says",
+    "compatibility": "the product does not work with another device, system or software",
+    "customer_support": "the support of the maker or the shop did not help"
+  },
+  "reply_when": "the review is negative and names at least one problem",
+  "reply_min_words": 25,
+  "reply_max_words": 110
+}

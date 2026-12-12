@@ -1,0 +1,28 @@
+{
+  "about": "The main classes of the Library of Congress Classification (LCC), from the LCC outline of the Library of Congress. A library files each book under one class.",
+  "classes": {
+    "A": "General works: encyclopedias, dictionaries, prizes, museums",
+    "B": "Philosophy, psychology, religion",
+    "C": "Auxiliary sciences of history: archives, genealogy, collected biography",
+    "D": "World history, except the Americas",
+    "E": "History of the Americas: the United States as a whole",
+    "F": "History of the Americas: local United States history, Canada, Latin America",
+    "G": "Geography, anthropology, folklore, customs, recreation, sports",
+    "H": "Social sciences: economics, business, sociology",
+    "J": "Political science",
+    "K": "Law",
+    "L": "Education",
+    "M": "Music",
+    "N": "Fine arts: architecture, sculpture, drawing, painting, prints",
+    "P": "Language and literature: novels, poems, plays, literary criticism",
+    "Q": "Science: mathematics, astronomy, physics, chemistry, biology",
+    "R": "Medicine and public health",
+    "S": "Agriculture, fisheries",
+    "T": "Technology: engineering, building, photography, crafts",
+    "U": "Military science",
+    "V": "Naval science: navies, ships, seamanship",
+    "Z": "Bibliography, library science, books and printing"
+  },
+  "note_rule": "A catalog note of 30 to 80 words for a library reader: what the book is about, in plain words, from the description only. No praise, no opinion and no claim that the description does not make.",
+  "max_similar": 2
+}

@@ -1,0 +1,8 @@
+name: book_class
+fields:
+  - id: lcc_class
+    type: string
+    required: true
+    enum: [A, B, C, D, E, F, G, H, J, K, L, M, N, P, Q, R, S, T, U, V, Z]
+  - {id: evidence, type: string, required: true}
+  - {id: topics, type: array, items: {type: string}, required: true}

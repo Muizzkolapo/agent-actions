@@ -1,0 +1,48 @@
+{
+  "about": "The contract review policy of a made-up company. Each clause kind has the question that defines it, from the CUAD dataset (CC BY 4.0), and the review that it gets. Edit it to change which clauses need a lawyer.",
+  "clause_kinds": {
+    "renewal_term": {
+      "question": "What is the renewal term after the initial term expires? This includes automatic extensions and unilateral extensions with prior notice.",
+      "review": "note",
+      "why": "the contract renews: put the notice date in the calendar"
+    },
+    "termination_for_convenience": {
+      "question": "Can a party terminate this contract without cause (solely by giving a notice and allowing a waiting period to expire)?",
+      "review": "note",
+      "why": "a party can end the contract without cause"
+    },
+    "non_compete": {
+      "question": "Is there a restriction on the ability of a party to compete with the counterparty or operate in a certain geography or business or technology sector?",
+      "review": "lawyer",
+      "why": "a party may not compete or work in a market"
+    },
+    "exclusivity": {
+      "question": "Is there an exclusive dealing commitment with the counterparty? This includes a commitment to procure all requirements from one party, or a prohibition on licensing or selling to third parties, or on working with other parties.",
+      "review": "lawyer",
+      "why": "a party must deal only with the other party"
+    },
+    "anti_assignment": {
+      "question": "Is consent or notice required of a party if the contract is assigned to a third party?",
+      "review": "note",
+      "why": "an assignment of the contract needs consent or notice"
+    },
+    "cap_on_liability": {
+      "question": "Does the contract include a cap on liability upon the breach of a party's obligation? This includes time limitation for the counterparty to bring claims or maximum amount for recovery.",
+      "review": "note",
+      "why": "the liability of a party is limited"
+    },
+    "minimum_commitment": {
+      "question": "Is there a minimum order size or minimum amount or units per-time period that one party must buy from the counterparty under the contract?",
+      "review": "lawyer",
+      "why": "a party must buy or deliver a minimum amount"
+    },
+    "audit_rights": {
+      "question": "Does a party have the right to audit the books, records, or physical locations of the counterparty to ensure compliance with the contract?",
+      "review": "note",
+      "why": "a party can audit the books or records of the other"
+    }
+  },
+  "when_missing": {
+    "cap_on_liability": "no cap on liability was found: check what a breach can cost"
+  }
+}

@@ -1,0 +1,6 @@
+name: golden_check
+fields:
+  - {id: book_id, type: string, required: true}
+  - {id: golden_class, type: string, required: true}
+  - {id: golden_number, type: string, required: true}
+  - {id: matches_golden, type: boolean, required: true}

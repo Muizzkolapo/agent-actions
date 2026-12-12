@@ -1,0 +1,23 @@
+# What a sandbox run of product_listing_enrichment must produce, with sandbox.yml as its
+# scenario. `agac sandbox check -w product_listing_enrichment` runs the workflow in the
+# sandbox and compares.
+#
+# The mock and the scenario decide the same way for the same input, so each number
+# here is the same in each run. A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 12                 # each first call of extract_listing_facts: 12 products
+  rules_broken: 12           # each first listing; the repair round fixes it
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  extract_listing_facts: {status: completed, success: 12}
+  check_facts: {status: completed, success: 12}
+  write_listing: {status: completed, success: 12}
+  check_listing: {status: completed, success: 12}
+  format_listing: {status: completed, success: 12}
+  golden_check: {status: completed, success: 12}
+  approve_listing: {status: completed, success: 12}

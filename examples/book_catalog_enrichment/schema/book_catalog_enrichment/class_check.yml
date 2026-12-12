@@ -1,0 +1,7 @@
+name: class_check
+fields:
+  - {id: lcc_class, type: string, required: true}
+  - {id: class_name, type: string, required: true}
+  - {id: evidence_found, type: boolean, required: true}
+  - {id: topics, type: array, items: {type: string}, required: true}
+  - {id: dropped_topics, type: array, items: {type: string}, required: true}
