@@ -54,8 +54,8 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 | `write_listing` | LLM | A title and three bullets from the kept facts only. `expect`: the title length (15 to 80 characters), three bullets, no claim phrase in the title (`no_forbidden_phrases`), and a judge |
 | `check_listing` | tool | The title names the brand, and each number of the title and the bullets is in the product text |
 | `format_listing` | tool | The status: `ready` when every check passed, else `needs_person` with the reasons |
-| `golden_check` | tool | Compares the brand and the category with the labels of the source |
-| `approve_listing` | HITL | The catalog lead reads all of the above and approves or rejects the listing |
+| `golden_check` | tool | Compares the brand and the category with the labels of the source, and passes the golden values on |
+| `approve_listing` | HITL | The catalog lead sees the result next to the golden values, and approves or rejects the listing |
 
 The candidate categories differ for each product, so a schema `enum` cannot hold them.
 The model gives the number of a category in place of its name, and a number cannot be

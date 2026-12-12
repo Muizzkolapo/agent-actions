@@ -180,11 +180,13 @@ actions:
     granularity: file
     intent: "The catalog lead approves each listing before it goes live"
     hitl:
-      instructions: "Read the category, the title, the bullets, the status and its reasons. Approve the listing, or reject it with a comment."
+      instructions: "Compare the brand and the category with the golden values. Read the title, the bullets, the status and its reasons. Approve the listing, or reject it with a comment."
       timeout: 600
     context_scope:
       observe:
         - format_listing.*
+        - golden_check.golden_brand
+        - golden_check.golden_category
         - golden_check.matches_golden
         - golden_check.differences
 

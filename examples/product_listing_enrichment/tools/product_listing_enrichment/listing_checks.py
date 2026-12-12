@@ -130,6 +130,8 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     if golden is None:
         return {
             "product_id": product_id,
+            "golden_brand": "",
+            "golden_category": "",
             "brand_match": False,
             "category_match": False,
             "matches_golden": False,
@@ -147,6 +149,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
         )
     return {
         "product_id": product_id,
+        # The golden values, so that the reviewer sees them next to the workflow's answer.
+        "golden_brand": str(golden["brand"]),
+        "golden_category": str(golden["category"]),
         "brand_match": brand_match,
         "category_match": category_match,
         "matches_golden": not differences,
