@@ -12,7 +12,7 @@ series_part: 3
 draft: true
 ---
 
-[agac (Agent-Actions)](https://github.com/Muizzkolapo/agent-actions) is an open-source framework for running LLM workflows over data. You declare the steps once in YAML, and agac runs them on every record, the same way each time, with checks, retries and lineage built in. A record is one item of input, such as one support ticket, one contract or one documentation page. Each step is an action: a model call with its own prompt, schema and model, or a Python function that makes no model call at all. The order of the actions is fixed before the run, and agac checks the whole workflow before it makes a single paid call. Its design comes from data engineering: agac treats each model call as one transformation in a data pipeline, with a schema, tests, lineage and reruns that never bill the same work twice.
+[agac (Agent-Actions)](https://github.com/Muizzkolapo/agent-actions) is an open-source framework for running LLM workflows over data. You declare the steps once in YAML, and agac runs them on every record in the same order and with the same prompts, with the checks that each step declares, and with retries and lineage built in. A record is one item of input, such as one support ticket, one contract or one documentation page. Each step is an action: a model call with its own prompt, schema and model, or a Python function that makes no model call at all. The order of the actions is fixed before the run, and agac checks the whole workflow before it makes a single paid call. Its design comes from data engineering: agac treats each model call as one transformation in a data pipeline, with a schema, checks and reruns that never bill the same work twice.
 
 {/* truncate */}
 
