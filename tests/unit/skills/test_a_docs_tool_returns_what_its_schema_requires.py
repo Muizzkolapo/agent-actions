@@ -162,18 +162,18 @@ def _both_corpora() -> list[Any]:
     ]
 
 
-def test_the_incident_triage_patterns_are_paired_with_their_schemas():
-    ids = {param.id for param in _pairs()}
-    page = "examples/incident_triage/docs/PATTERNS.md"
-    for tool in ("aggregate_severity_votes", "assign_team_based_on_impact"):
-        assert any(i.startswith(page) and i.endswith(f":{tool}") for i in ids), tool
-    assert any(i.startswith(page) and i.endswith(":format_incident_triage") for i in ids)
-
-
-def test_the_incident_triage_aggregator_module_is_paired_with_its_schema():
+def test_the_incident_triage_tool_modules_are_paired_with_their_schemas():
     ids = {param.id for param in _example_pairs()}
-    module = "incident_triage/tools/incident_triage/aggregate_severity_votes.py"
-    assert f"{module}:aggregate_severity_votes" in ids
+    tools = "incident_triage/tools/incident_triage"
+    for module, func in (
+        ("aggregate_severity_votes", "aggregate_severity_votes"),
+        ("assign_team_based_on_impact", "assign_team_based_on_impact"),
+        ("format_incident_triage", "format_incident_triage"),
+        ("triage_checks", "check_details"),
+        ("triage_checks", "check_plan"),
+        ("triage_checks", "golden_check"),
+    ):
+        assert f"{tools}/{module}.py:{func}" in ids, func
 
 
 def test_a_tool_that_leaves_out_a_required_field_is_found():

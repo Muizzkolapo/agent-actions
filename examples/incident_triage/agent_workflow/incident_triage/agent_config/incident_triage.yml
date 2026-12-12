@@ -1,205 +1,282 @@
-################################################################################
-# Incident Triage Workflow
-################################################################################
-# Description: Automated incident triage system that classifies severity,
-#              assesses impact, assigns teams, and generates initial response plan
+# incident_triage: triage each incident report, and page the team only when a person agrees.
 #
-# Showcases:
-#   - Parallel evaluation with multiple classifiers (loop pattern)
-#   - Aggregation and consensus patterns
-#   - Dynamic content injection (team assignment)
-#   - Conditional escalation based on severity
-#   - Guard-based skipping
-################################################################################
+# The pattern: the model reports facts, tools decide. The model writes the facts of the
+# report (the component, the symptom, quotes). Three voters answer the impact questions.
+# A tool takes the majority and gives the severity from the policy
+# (seed_data/oncall_policy.json). The plan copies steps from a past incident, and a tool
+# checks each copied step. A tool sets the status, and a person approves it last.
+#
+#   extract_incident_details   LLM: component, environment, symptom, quotes (expect rules,
+#                              llm_judge)
+#   check_details              tool: each quote is in the report; the team of the component
+#   assess_impact              versions: three voters answer the impact questions
+#   aggregate_severity         tool: the majority of each fact, the severity from the policy
+#   assign_response_team       tool: the teams, the channel, page or ticket
+#   generate_response_plan     LLM: copy the steps of a similar past incident (retrieve)
+#   check_plan                 tool: the past incident was found, each step is in it
+#   generate_executive_summary LLM, SEV1 and SEV2 only (guard, skip)
+#   format_triage_output       tool: the status (page_now, ticket, needs_person) and reasons
+#   golden_check               tool: compare each result with its golden record
+#   approve_page               HITL, the last step: a person approves or rejects each triage
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w incident_triage --wait`. This is the default.
+# On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the same command.
+# Offline: `agac run -w incident_triage --sandbox --wait` swaps each LLM action to the mock.
 
 name: incident_triage
-description: "Automated incident triage and team assignment workflow"
-version: "1.0.0"
+description: "Triage incident reports by facts and a policy; a person approves each page"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
-  is_operational: true
   run_mode: online
-  model_name: gemini-flash-lite-latest
-  model_vendor: gemini
-  api_key: GEMINI_API_KEY
-  batch_max_workers: 6
-  context_scope:
-    seed:
-      team_roster: $file:team_roster.json
-      service_catalog: $file:service_catalog.json
-      runbook_catalog: $file:runbook_catalog.json
-  retry:
-    enabled: true
-    max_attempts: 2
-  expect:
-    repair: auto
-    structural: auto
-    max_iterations: 3
-    on_exhausted: return_last
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
-
+  context_scope:
+    seed:
+      oncall_policy: $file:oncall_policy.json     # seed_data/oncall_policy.json
+  # A rate limit or a timeout is sent again once.
+  retry:
+    enabled: true
+    max_attempts: 2
 
 actions:
-  # ==========================================================================
-  # STAGE 1: EXTRACT KEY INFORMATION FROM INCIDENT REPORT
-  # ==========================================================================
+  # The facts first. The model reads the report once. The quotes let a tool check it.
+  # expect: with repair: auto, an answer that fails a rule is sent again with the reason.
+  # llm_judge: a second model call judges the symptom. severity: warn records the verdict;
+  # format_triage_output sends an incident with a failed verdict to a person.
   - name: extract_incident_details
-    intent: "Extract structured information from raw incident report"
-    schema: extract_incident_details
+    intent: "Write the component, the environment, the symptom and the quotes of the report"
     prompt: $incident_triage.Extract_Incident_Details
+    schema: incident_details
+    context_scope:
+      observe: [source.incident_id, source.ticket, source.log]
     expect:
+      repair: auto
       max_iterations: 2
       expectations:
-        - { type: no_null_fields }
-    context_scope:
-      observe:
-        - source.incident_report
-        - source.monitoring_data
-        - source.timestamp
+        # The values of these two rules are the keys of `components` and of
+        # `facts.environment` in seed_data/oncall_policy.json: change both together.
+        - id: known_component
+          type: accepted_values
+          field: component
+          params: {values: [web_proxy, certificates, database, search, queue, containers, dns, ci]}
+        - id: known_environment
+          type: accepted_values
+          field: environment
+          params: {values: [production, test]}
+        - id: one_sentence
+          type: word_count_between
+          field: symptom
+          params: {min: 4, max: 35}
+        - id: symptom_is_faithful
+          type: llm_judge
+          field: symptom
+          severity: warn
+          params:
+            rule: "The symptom states only what the incident report says, and adds no cause or fact."
 
-  # ==========================================================================
-  # STAGE 2: PARALLEL SEVERITY CLASSIFICATION (3 independent classifiers)
-  # ==========================================================================
-  - name: classify_severity
+  # A tool checks the model: each quote must be in the report, word for word. The policy
+  # picks the team of the component.
+  - name: check_details
     dependencies: [extract_incident_details]
-    intent: "Classify incident severity using multiple independent evaluators"
-    versions:
-      range: [1, 3]
-    schema: classify_severity
-    prompt: $incident_triage.Classify_Severity
-    expect:
-      max_iterations: 2
-      expectations:
-        - { type: no_null_fields }
+    kind: tool
+    impl: check_details
+    intent: "Check the quotes against the report, and pick the team of the component"
+    schema: details_check
     context_scope:
       observe:
-        - extract_incident_details.*
-        - source.incident_report
+        - source.ticket
+        - source.log
+        - extract_incident_details.component
+        - extract_incident_details.ticket_quote
+        - extract_incident_details.log_error
+        - seed.oncall_policy
 
-  # ==========================================================================
-  # STAGE 3: AGGREGATE SEVERITY CLASSIFICATIONS
-  # ==========================================================================
+  # Versions: three voters answer the same questions, as assess_impact_1, _2 and _3. They
+  # report facts, not a severity: the policy turns the facts into a severity.
+  - name: assess_impact
+    dependencies: [extract_incident_details]
+    intent: "Answer the impact questions: outage, customer-facing, security"
+    prompt: $incident_triage.Assess_Impact
+    schema: impact
+    versions:
+      param: voter
+      range: [1, 3]
+    context_scope:
+      observe:
+        - source.ticket
+        - source.log
+        - extract_incident_details.component
+        - extract_incident_details.symptom
+    # The enum of schema/incident_triage/impact.yml holds the outage and security values,
+    # and the structural gate sends an answer outside it again with the reason.
+    expect:
+      repair: auto
+
+  # The merge: one record that reads the three voters. The severity comes from the policy.
   - name: aggregate_severity
-    dependencies: [classify_severity]
+    dependencies: [assess_impact]
     kind: tool
     impl: aggregate_severity_votes
+    intent: "Take the majority of each fact, then the severity from the policy"
     schema: aggregate_severity
-    intent: "Aggregate severity classifications using weighted consensus"
     version_consumption:
-      source: classify_severity
+      source: assess_impact
       pattern: merge
     context_scope:
       observe:
-        - classify_severity_1.*
-        - classify_severity_2.*
-        - classify_severity_3.*
-      passthrough:
-        - extract_incident_details.*
+        - assess_impact_1.*
+        - assess_impact_2.*
+        - assess_impact_3.*
+        - extract_incident_details.environment
+        - seed.oncall_policy
 
-  # ==========================================================================
-  # STAGE 4: PARALLEL IMPACT ASSESSMENT
-  # ==========================================================================
-  - name: assess_customer_impact
-    dependencies: [aggregate_severity]
-    intent: "Assess impact on customers and revenue"
-    schema: assess_customer_impact
-    prompt: $incident_triage.Assess_Customer_Impact
-    context_scope:
-      observe:
-        - extract_incident_details.*
-        - aggregate_severity.*
-
-  - name: assess_system_impact
-    dependencies: [aggregate_severity]
-    intent: "Assess technical system impact and blast radius"
-    schema: assess_system_impact
-    prompt: $incident_triage.Assess_System_Impact
-    context_scope:
-      observe:
-        - extract_incident_details.*
-        - aggregate_severity.*
-
-  # ==========================================================================
-  # STAGE 5: INJECT DYNAMIC TEAM ASSIGNMENT (with seed data enrichment)
-  # ==========================================================================
   - name: assign_response_team
-    dependencies: [assess_customer_impact, assess_system_impact]
+    dependencies: [aggregate_severity, check_details]
     kind: tool
     impl: assign_team_based_on_impact
+    intent: "Pick the teams and the channel, and say if they are paged now"
     schema: assign_response_team
-    intent: "Dynamically assign response team based on affected systems and severity"
     context_scope:
       observe:
         - aggregate_severity.final_severity
-        - assess_system_impact.affected_services
-        - seed.team_roster
-        - seed.service_catalog
-      passthrough:
-        - aggregate_severity.*
-        - assess_customer_impact.*
-        - assess_system_impact.*
+        - aggregate_severity.security
+        - check_details.team
+        - seed.oncall_policy
 
-  # ==========================================================================
-  # STAGE 6: GENERATE INITIAL RESPONSE PLAN (enriched with runbooks)
-  # ==========================================================================
+  # The plan. The model copies the steps of a similar past incident. It writes no step of
+  # its own, so each step is one that an engineer used before.
   - name: generate_response_plan
-    dependencies: [assign_response_team]
-    intent: "Generate initial incident response plan with action items"
-    schema: generate_response_plan
+    dependencies: [extract_incident_details]
+    intent: "Copy the first steps of the past incident with the same fault"
     prompt: $incident_triage.Generate_Response_Plan
+    schema: response_plan
+    expect:
+      repair: auto
+      expectations:
+        - id: fits_is_set
+          type: not_null
+          field: fits
     context_scope:
       observe:
-        - assign_response_team.*
-        - extract_incident_details.*
-        - assess_customer_impact.customer_impact_level
-        - aggregate_severity.final_severity
-        - assess_system_impact.affected_services
+        - source.ticket
+        - extract_incident_details.component
+        - extract_incident_details.symptom
+      # Retrieval: search the past_incidents knowledge base (agent_actions.yml) with the
+      # ticket and the symptom. The prompt reads the matches as retrieve.past. No model call.
+      retrieve:
+        past:
+          from: past_incidents
+          query: [source.ticket, extract_incident_details.symptom]
+          top_k: 3
 
-  # ==========================================================================
-  # STAGE 7: EXECUTIVE NOTIFICATION (SEV1/SEV2 only)
-  # ==========================================================================
-  - name: generate_executive_summary
+  # A tool checks the plan: the past incident was in the search results, and each step is
+  # in that past incident, word for word.
+  - name: check_plan
     dependencies: [generate_response_plan]
-    intent: "Generate executive summary for high-severity incidents"
+    kind: tool
+    impl: check_plan
+    intent: "Keep the plan only when each step is copied from a past incident that was found"
+    schema: plan_check
+    context_scope:
+      observe: [generate_response_plan.*, generate_response_plan__past.matches]
+
+  # Guard: only a SEV1 or SEV2 incident gets a summary for the leaders. skip, not filter:
+  # a skipped incident goes on to format_triage_output, which formats every incident.
+  - name: generate_executive_summary
+    dependencies: [assign_response_team]
+    intent: "Write two sentences for the leaders about a SEV1 or SEV2 incident"
+    prompt: $incident_triage.Generate_Executive_Summary
+    schema: executive_summary
     guard:
       condition: 'aggregate_severity.final_severity == "SEV1" or aggregate_severity.final_severity == "SEV2"'
-      # skip, not filter: a filtered record never reaches the actions below, and
-      # every incident still needs its triage output.
-      on_false: "skip"
-    schema: generate_executive_summary
-    prompt: $incident_triage.Generate_Executive_Summary
+      on_false: skip
     context_scope:
       observe:
-        - aggregate_severity.*
-        - assess_customer_impact.*
-        - generate_response_plan.*
+        - aggregate_severity.final_severity
+        - aggregate_severity.customer_facing
+        - extract_incident_details.symptom
+        - assign_response_team.assigned_teams
+    expect:
+      repair: auto
+      expectations:
+        - id: two_sentences
+          type: word_count_between
+          field: summary
+          params: {min: 10, max: 70}
 
-  # ==========================================================================
-  # STAGE 8: FORMAT FINAL TRIAGE OUTPUT
-  # ==========================================================================
-  # NOTE: generate_executive_summary is guarded (SEV1/SEV2 only). For lower
-  # severity records its guard skips it (on_false: skip), so it calls no model
-  # and the record continues downstream. format_triage_output runs for every
-  # record and finds generate_executive_summary as None for non-SEV1/SEV2 ones.
-  # With on_false: filter those records would never reach it.
+  # The decision: a tool reads every check and sets the status. No model decides it.
   - name: format_triage_output
-    dependencies: [generate_response_plan, generate_executive_summary]
+    dependencies: [check_plan, generate_executive_summary]
     kind: tool
     impl: format_incident_triage
+    intent: "Set the status of each incident from its checks"
     schema: format_triage_output
-    intent: "Format complete triage output with all assessments"
     context_scope:
       observe:
+        - source.incident_id
         - extract_incident_details.*
+        - check_details.*
         - aggregate_severity.*
-        - assess_customer_impact.*
-        - assess_system_impact.*
         - assign_response_team.*
-        - generate_response_plan.*
-        - generate_executive_summary.*
-        - source.timestamp
+        - check_plan.*
+        - generate_executive_summary.*      # a wildcard: None when the guard skipped it
+
+  # The golden check: a tool compares each triage with its golden record
+  # (seed_data/golden_incidents.json, set by hand: data/README.md). No prompt sees them.
+  - name: golden_check
+    dependencies: [format_triage_output]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the triage of each incident with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_incidents.json
+      observe: [format_triage_output.*, seed.golden]
+
+  # The last step, HITL: the on-call lead reads each triage (the severity, the teams, the
+  # status and its reasons, the steps and the golden check) and approves or rejects it in a
+  # browser. A sandbox run approves each record and opens no browser. For your own
+  # incidents, with no golden records, remove golden_check from this step.
+  - name: approve_page
+    dependencies: [golden_check]
+    kind: hitl
+    granularity: file
+    intent: "The on-call lead approves each triage before a team is paged"
+    hitl:
+      instructions: "Compare the component, the severity and the first team with the golden values. Read the status and its reasons. Approve the triage, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - format_triage_output.*
+        - golden_check.golden_component
+        - golden_check.golden_severity
+        - golden_check.golden_team
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each triage becomes one row of the table `triage` in output/incident_triage.db, and each
+# golden check one row of the table `golden`.
+outputs:
+  - action: format_triage_output
+    connection: oncall
+    table: triage
+    key: [incident_id]
+  - action: golden_check
+    connection: oncall
+    table: golden
+    key: [incident_id]

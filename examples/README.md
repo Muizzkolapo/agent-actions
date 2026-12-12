@@ -7,7 +7,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 | Example | Actions | Vendors | Key Patterns |
 |---------|---------|---------|--------------|
 | [review_analyzer](./review_analyzer) | 8 | Groq, Ollama, OpenAI | Parallel consensus voting (3 scorers), version merge, guards, progressive context (observe/drop/passthrough), seed data |
-| [incident_triage](./incident_triage) | 11 | Groq, Ollama, OpenAI | Parallel severity voting (3 classifiers), conditional escalation (SEV1/SEV2 guard), multi-seed data, parallel impact branches |
+| [incident_triage](./incident_triage) | 14 | Ollama (local), OpenAI | Public incident data with golden records, 3 impact voters and a severity policy in seed data, retrieval from past incidents with a copy check, SEV1/SEV2 guard, `outputs:` tables, HITL last, `sandbox check` |
 | [product_listing_enrichment](./product_listing_enrichment) | 6 | Gemini, OpenAI | Strict LLM/Tool alternation, progressive context (drop raw_specs after distillation), guard-based skip, seed data |
 | [support_resolution](./support_resolution) | 7 | Ollama | `json_mode: false`, `output_field` (no schema needed), works with any model including local 3B, guard as cost control |
 | [contract_reviewer](./contract_reviewer) | 7 | Ollama (local), OpenAI | Public contracts with lawyer labels (CUAD) as golden records, map-reduce with `chunk_config: field:` and a FILE tool that keeps each contract's identity, a quote check and a confirmation step, a clause policy in seed data, `outputs:` tables, HITL last, `sandbox check` |

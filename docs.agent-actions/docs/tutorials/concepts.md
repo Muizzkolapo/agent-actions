@@ -161,22 +161,22 @@ Agent Actions has two types of dependencies:
 
 ```yaml
 # From the incident_triage example
-- name: classify_severity
+- name: assess_impact
   dependencies: [extract_incident_details]  # Must wait for extraction to complete
-  intent: "Classify incident severity"
-  prompt: $incident_triage.Classify_Severity
+  intent: "Answer the impact questions: outage, customer-facing, security"
+  prompt: $incident_triage.Assess_Impact
 ```
 
 **Example: Context dependency (through context_scope)**
 
 ```yaml
 # From the incident_triage example
-- name: classify_severity
+- name: assess_impact
   dependencies: [extract_incident_details]
   context_scope:
     observe:
-      - extract_incident_details.*  # Pull all fields from upstream action's output
-      - source.incident_report
+      - extract_incident_details.symptom  # A field of the upstream action's output
+      - source.ticket
 ```
 
 ```mermaid
