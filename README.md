@@ -81,7 +81,7 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | [Review Analyzer](examples/review_analyzer) | Facts, then a policy | Problems with quotes that a tool checks, a reply checked by expect rules, a per-category count, a person approves each reply |
 | [Contract Reviewer](examples/contract_reviewer) | Map-reduce | `chunk_config` splits real contracts into parts, quoted clauses are checked and confirmed, a file tool joins each contract, a person approves each review |
 | [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM reports facts, tools check them against the text, LLM writes the listing, a person approves |
-| [Book Catalog Enrichment](examples/book_catalog_enrichment) | Multi-step enrichment | BISAC classification, marketing copy, SEO metadata, reading level |
+| [Book Catalog Enrichment](examples/book_catalog_enrichment) | Grounded enrichment | Library of Congress class with a quote check, a catalog note, similar books from a catalog search, a person approves |
 | [Incident Triage](examples/incident_triage) | Facts, then a policy | Three voters report the impact, a policy sets the severity, steps come from past incidents, a person approves each page |
 | [Support Resolution](examples/support_resolution) | Non-JSON pipeline | Classify, route, and draft responses using `output_field` — works with any model including local Ollama |
 | [Ticket Triage Warehouse](examples/ticket_triage_warehouse) | Database in, tables out | Reads tickets from a database query, writes the results back as tables; runs offline on SQLite |

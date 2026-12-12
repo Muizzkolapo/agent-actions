@@ -1,0 +1,25 @@
+# What a sandbox run of book_catalog_enrichment must produce, with sandbox.yml as its
+# scenario. `agac sandbox check -w book_catalog_enrichment` runs the workflow in the
+# sandbox and compares.
+#
+# The mock and the scenario decide the same way for the same input, so each number
+# here is the same in each run. A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 12                 # each first call of classify_book: 12 books
+  rules_broken: 12           # each first note; the repair round fixes it
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  classify_book: {status: completed, success: 12}
+  check_class: {status: completed, success: 12}
+  find_similar: {status: completed, success: 12}
+  write_note: {status: completed, success: 12}
+  # The search finds candidates for 3 books. The guard skips the other 9.
+  pick_similar: {status: completed, success: 3, guard_skipped: 9}
+  assemble_entry: {status: completed, success: 12}
+  golden_check: {status: completed, success: 12}
+  approve_entry: {status: completed, success: 12}

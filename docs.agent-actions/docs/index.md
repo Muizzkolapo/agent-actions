@@ -41,7 +41,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: Find the problems in real product reviews on a local model. A tool checks each quoted problem, expect rules check each draft reply, a file tool counts the problems of each category, and a person approves each reply.
 
-**[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Add genre classifications, marketing copy, SEO keywords and reading recommendations to raw book metadata. The example shows human-in-the-loop review for editorial decisions with high stakes.
+**[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Classify real books under the Library of Congress classes, write a catalog note, and find similar books with a catalog search from which the model picks by number. Tools check each quote and each pick, a tool compares the class with the class that a library gave the book, and a person approves each entry.
 
 **[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Turn the title and the description of a real product into a listing: a category, a title and three bullets. The model reports facts, tools check each fact and each number against the product text, a tool compares the result with the labels of the source, and a person approves each listing.
 

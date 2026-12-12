@@ -14,7 +14,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 | [question_rounds](./question_rounds) | 6 (12 once unrolled) | agac-provider (offline mock) | `- loop:` (write → check up to 3 rounds, with the previous check as feedback), `- route:` on the loop's verdict, `- join:` |
 | [ticket_triage_warehouse](./ticket_triage_warehouse) | 3 | agac-provider (offline mock) | Input read from a database table, results written back as tables (`connections:`, `data_source: {type: database}`, `outputs:`), `--refresh-input`, FILE granularity digest |
 | [release_notes](./release_notes) | 7 | Offline mock (`agac-provider`) | The worked example of the `agac-workflow-design` skill: distil before writing, `- route:` and `- join:`, `expect:` rules with repair, a check tool across records (`agac.check_distinct`), a `terminal: true` sink |
-| [book_catalog_enrichment](./book_catalog_enrichment) | 14 | Ollama, Groq, OpenAI | HITL review, expectations, grounded recommendations (LLM → Tool search → LLM rank), 3-way parallel fan-out |
+| [book_catalog_enrichment](./book_catalog_enrichment) | 8 | Ollama (Gemma 4 E2B), OpenAI | Schema `enum` for the class, quote check, grounded recommendations (tool search → LLM picks by number), 2 parallel branches, guard skip, golden records from Open Library, HITL last |
 
 ## Quick Start
 
@@ -40,7 +40,7 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 |---------|----------|
 | Parallel voting + merge | incident_triage |
 | Guards (conditional execution) | All except product_listing_enrichment |
-| Multi-vendor model selection | incident_triage, product_listing_enrichment, book_catalog_enrichment |
+| Multi-vendor model selection | incident_triage, product_listing_enrichment |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards (expect) |
 | Seed data injection | All |
 | Progressive context (observe/drop/passthrough) | All |
