@@ -1,0 +1,29 @@
+# What a sandbox run of incident_triage must produce, with sandbox.yml as its scenario.
+# `agac sandbox check -w incident_triage` runs the workflow in the sandbox and compares.
+#
+# The mock and the scenario decide the same way for the same input, so each number
+# here is the same in each run. A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 36                 # each first call of the 3 voters: 12 incidents x 3 voters
+  rules_broken: 12           # each first plan has no `fits`; the repair round fixes it
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  extract_incident_details: {status: completed, success: 12}
+  check_details: {status: completed, success: 12}
+  assess_impact_1: {status: completed, success: 12}
+  assess_impact_2: {status: completed, success: 12}
+  assess_impact_3: {status: completed, success: 12}
+  aggregate_severity: {status: completed, success: 12}
+  assign_response_team: {status: completed, success: 12}
+  generate_response_plan__past: {status: completed, success: 12}
+  generate_response_plan: {status: completed, success: 12}
+  check_plan: {status: completed, success: 12}
+  generate_executive_summary: {status: completed, success: 6, guard_skipped: 6}  # SEV1 and SEV2 only
+  format_triage_output: {status: completed, success: 12}
+  golden_check: {status: completed, success: 12}
+  approve_page: {status: completed, success: 12}

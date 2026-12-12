@@ -82,7 +82,7 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | [Contract Reviewer](examples/contract_reviewer) | Map-reduce | Split clauses, analyze each, aggregate risk summary |
 | [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM generates copy, tool fetches pricing, LLM optimizes |
 | [Book Catalog Enrichment](examples/book_catalog_enrichment) | Multi-step enrichment | BISAC classification, marketing copy, SEO metadata, reading level |
-| [Incident Triage](examples/incident_triage) | Parallel consensus | Severity classification, impact assessment, team assignment, response plan |
+| [Incident Triage](examples/incident_triage) | Facts, then a policy | Three voters report the impact, a policy sets the severity, steps come from past incidents, a person approves each page |
 | [Support Resolution](examples/support_resolution) | One field per step | Six one-field model steps, the routing rules decide the team in code, a person approves each triage |
 | [Ticket Triage Warehouse](examples/ticket_triage_warehouse) | Database in, tables out | Reads tickets from a database query, writes the results back as tables; runs offline on SQLite |
 
