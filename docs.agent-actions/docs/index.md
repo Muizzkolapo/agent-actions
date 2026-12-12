@@ -41,7 +41,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: A multi-model workflow for product reviews. It extracts claims, scores the quality by parallel consensus, writes draft responses for merchants and shows product insights.
 
-**[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Add genre classifications, marketing copy, SEO keywords and reading recommendations to raw book metadata. The example shows human-in-the-loop review for editorial decisions with high stakes.
+**[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Classify real books under the Library of Congress classes, write a catalog note, and find similar books with a catalog search from which the model picks by number. Tools check each quote and each pick, a tool compares the class with the class that a library gave the book, and a person approves each entry.
 
 **[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Change raw product specifications into listings that are ready for a marketplace. The workflow uses a strict alternation of LLM actions and tool actions, conditional skips from guards, and seed data injection.
 

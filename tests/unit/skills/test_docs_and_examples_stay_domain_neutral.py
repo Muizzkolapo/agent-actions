@@ -17,15 +17,17 @@ _MORE = re.compile(r"\b(?:syllabus|multiple[- ]choice|thinkific)\b", re.IGNORECA
 
 _REPO = Path(__file__).resolve().parents[3]
 _SUFFIXES = {".md", ".mdx", ".py", ".yml", ".yaml", ".json"}
-# Real records of the book catalog example: subject categories and titles of books.
-_DATA = _REPO / "examples" / "book_catalog_enrichment" / "agent_workflow"
+# Real records of the book catalog example: subject categories, titles and descriptions
+# of books.
+_BOOKS = _REPO / "examples" / "book_catalog_enrichment"
+_DATA = (_BOOKS / "agent_workflow", _BOOKS / "seed_data")
 _PAGES = sorted(
     path
     for root in (_REPO / "docs.agent-actions" / "docs", _REPO / "examples")
     for path in root.rglob("*")
     if path.is_file()
     and path.suffix in _SUFFIXES
-    and not path.is_relative_to(_DATA)
+    and not any(path.is_relative_to(data) for data in _DATA)
     and "node_modules" not in path.parts
 )
 

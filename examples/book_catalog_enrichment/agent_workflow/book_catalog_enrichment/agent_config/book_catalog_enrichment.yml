@@ -1,341 +1,217 @@
-################################################################################
-# Book Catalog Enrichment Pipeline
-# Demonstrates: HITL review, tool actions, output expectations with repair,
-#   parallel branches with dependency merging, context_scope observe/passthrough,
-#   multi-model routing, and quality filtering with user views.
-################################################################################
+# book_catalog_enrichment: turn the title and the description of a book into a catalog
+# entry (a Library of Congress class, topics, a catalog note and similar books from the
+# catalog). A person approves each entry last.
+#
+# The pattern: the model reports facts, tools decide. The model picks the class from a
+# fixed list (a schema enum), quotes the sentence that shows it, and copies topics from
+# the description. A tool keeps the class only when the quote is in the description. Two
+# branches then run in parallel: the model writes a catalog note, and a tool searches the
+# catalog for books on the same topics, from which the model picks by number. A tool
+# joins the branches and sets the status, a tool compares the class with the class that a
+# library gave the book, and a person approves each entry last.
+#
+#   classify_book       LLM: the class (enum), a quote, topics (expect, llm_judge)
+#   check_class         tool: the quote and each topic are in the description
+#   write_note          LLM: a catalog note (expect: length, no praise words, llm_judge)
+#   find_similar        tool: search the catalog by the topics; up to 5 candidates
+#   pick_similar        LLM, guard: pick up to 2 candidates by number, with a reason
+#   assemble_entry      tool: join the branches; keep only real picks; the status
+#   golden_check        tool: compare the class with the library's class
+#   approve_entry       HITL, the last step: a person approves or rejects each entry
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w book_catalog_enrichment --wait`. This is
+# the default. On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the
+# same command. Offline: `agac run -w book_catalog_enrichment --sandbox --wait` swaps each
+# LLM action to the mock.
+
 name: book_catalog_enrichment
-description: "Enrich book catalog entries with BISAC classification, marketing descriptions, SEO keywords, recommendations, and quality scoring"
-version: "1.0.0"
+description: "Classify books, write catalog notes, find similar books; a person approves each entry"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
   run_mode: online
-  model_vendor: ollama_cloud
-  model_name: gpt-oss:120b-cloud
-  batch_max_workers: 12
-  api_key: OLLAMA_API_KEY
-  is_operational: true
-  record_limit: 3
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
   context_scope:
     seed:
-      book_catalog: $file:book_catalog.json
+      lcc: $file:lcc_classes.json     # seed_data/lcc_classes.json
+  # A rate limit or a timeout is sent again once.
   retry:
     enabled: true
     max_attempts: 2
-  expect:
-    repair: auto
-    structural: auto
-    max_iterations: 3
-    on_exhausted: return_last
 
 actions:
-  # ============================================================================
-  # STEP 1: CLASSIFY BOOK GENRE (BISAC)
-  # ============================================================================
-  - name: classify_genre
-    intent: "Classify book into BISAC categories based on title, author, and description"
-    schema: classify_genre
-    prompt: $book_catalog_enrichment.Classify_Book_Genre
+  # The class comes from a fixed list, so the schema holds it as an enum: the model must
+  # write a letter of the list, not a name or a meaning of the class.
+  - name: classify_book
+    intent: "Pick the Library of Congress class of the book, quote the evidence, copy its topics"
+    prompt: $book_catalog_enrichment.Classify_Book
+    schema: book_class
     context_scope:
-      observe:
-        - source.*
+      observe: [source.title, source.description]
     expect:
-      max_iterations: 3
+      repair: auto
+      max_iterations: 2
       expectations:
-        - { type: matches_regex, field: primary_bisac_code,
-            params: { pattern: '^[A-Z]{3}\d{6}$' },
-            hint: "nine characters: three letters then six digits, e.g. FIC000000" }
-  # ============================================================================
-  # STEP 1.5a: AI PRE-REVIEW OF CLASSIFICATION
-  # ============================================================================
-  - name: ai_review_classification
-    dependencies: [classify_genre]
-    intent: "AI reviews BISAC classification quality and flags issues for human"
-    schema: ai_review_classification
-    prompt: $book_catalog_enrichment.AI_Review_Classification
-    context_scope:
-      observe:
-        - classify_genre.primary_bisac_code
-        - classify_genre.primary_bisac_name
-        - classify_genre.secondary_bisac_codes
-        - classify_genre.classification_reasoning
-        - source.title
-        - source.authors
-        - source.description
+        - id: two_to_five_topics
+          type: item_count
+          field: topics
+          params: {min: 2, max: 5}
+        - id: evidence_shows_the_class
+          type: llm_judge
+          field: evidence
+          severity: warn
+          params:
+            rule: "The quote shows what the book is about, so that a librarian can see why it belongs in its class."
 
-  # ============================================================================
-  # STEP 1.5b: HUMAN REVIEW OF CLASSIFICATION (with AI assessment)
-  # ============================================================================
-  - name: review_classification
-    dependencies: [ai_review_classification]
-    kind: hitl
-    run_mode: online
-    intent: "Human reviews BISAC classification alongside AI assessment"
-    schema: review_classification
-    granularity: file
-    hitl:
-      port: 3001
-      timeout: 3600
-      instructions: |
-        **Human-AI Collaborative Review of BISAC Classification**
-
-        The AI has pre-reviewed this classification. Review both the original
-        classification and the AI's assessment, then approve or correct.
-
-        - If AI status is PASS with high confidence, a quick confirmation may suffice.
-        - If AI status is FLAG or REJECT, pay close attention to the issues found.
-    context_scope:
-      observe:
-        - classify_genre.primary_bisac_code
-        - classify_genre.primary_bisac_name
-        - classify_genre.secondary_bisac_codes
-        - classify_genre.classification_reasoning
-        - ai_review_classification.review_status
-        - ai_review_classification.confidence_score
-        - ai_review_classification.issues_found
-        - ai_review_classification.suggested_correction
-        - ai_review_classification.review_reasoning
-        - source.title
-        - source.authors
-        - source.description
-
-  # ============================================================================
-  # STEP 2: VALIDATE BISAC CODES
-  # ============================================================================
-  - name: validate_bisac
-    dependencies: [review_classification]
+  # A tool checks the model: the quote and each topic must be in the description, word
+  # for word. The class keeps its name from the seed.
+  - name: check_class
+    dependencies: [classify_book]
     kind: tool
-    impl: validate_bisac_codes
-    intent: "Validate and normalize BISAC classification codes"
-    schema: validate_bisac
-    granularity: Record
+    impl: check_class
+    intent: "Keep the class only when its quote is in the description; keep the topics that are"
+    schema: class_check
     context_scope:
       observe:
-        - review_classification.*
-
-  # ============================================================================
-  # STEP 3: WRITE MARKETING DESCRIPTION
-  # ============================================================================
-  - name: write_description
-    dependencies: [validate_bisac]
-    intent: "Write compelling marketing description for the book"
-    schema: write_description
-    prompt: $book_catalog_enrichment.Write_Marketing_Description
-    context_scope:
-      observe:
-        - validate_bisac.*
-      passthrough:
-        - source.isbn
-        - source.title
-        - source.authors
-        - source.publisher
-        - source.publish_year
-        - source.page_count
         - source.description
-    # Expect: regenerate until the marketing description is long enough
+        - classify_book.lcc_class
+        - classify_book.evidence
+        - classify_book.topics
+        - seed.lcc
+
+  # Branch 1: the catalog note. The rules of the note are expect rules: a failed rule sends
+  # the answer again with the reason.
+  - name: write_note
+    dependencies: [check_class]
+    intent: "Write a short catalog note from the description"
+    prompt: $book_catalog_enrichment.Write_Note
+    schema: catalog_note
+    context_scope:
+      observe: [source.title, source.description, check_class.class_name]
     expect:
-      max_iterations: 3
+      repair: auto
       expectations:
-        - { type: word_count_between, field: marketing_description,
-            params: { min: 50 },
-            hint: "write at least 50 words" }
+        - id: note_length
+          type: word_count_between
+          field: note
+          params: {min: 30, max: 80}
+        - id: no_praise
+          type: no_forbidden_phrases
+          field: note
+          params:
+            phrases: [masterpiece, must-read, must read, unforgettable, gripping, brilliant, stunning, captivating, "you will"]
+        - id: note_is_from_the_description
+          type: llm_judge
+          field: note
+          severity: warn
+          params:
+            rule: "The note states only what the description states, with no praise and no new claim."
 
-
-  # ============================================================================
-  # STEP 5: GENERATE SEO KEYWORDS
-  # ============================================================================
-  - name: generate_seo
-    dependencies: [write_description]
-    intent: "Generate SEO-optimized keywords and metadata"
-    schema: generate_seo
-    prompt: $book_catalog_enrichment.Generate_SEO_Keywords
-    context_scope:
-      observe:
-        - validate_bisac.*
-        - write_description.*
-        - source.title
-        - source.authors
-
-  # ============================================================================
-  # STEP 6a: GENERATE SEARCH CRITERIA FOR RECOMMENDATIONS
-  # ============================================================================
-  - name: generate_search_criteria
-    dependencies: [write_description]
-    intent: "Generate search criteria to find similar books in catalog"
-    schema: search_criteria
-    prompt: $book_catalog_enrichment.Generate_Search_Criteria
-    context_scope:
-      observe:
-        - validate_bisac.*
-        - write_description.*
-        - source.isbn
-        - source.title
-        - source.authors
-
-  # ============================================================================
-  # STEP 6b: RETRIEVE CANDIDATE BOOKS FROM CATALOG
-  # ============================================================================
-  - name: retrieve_candidates
-    dependencies: [generate_search_criteria]
+  # Branch 2, a grounded search: a tool finds real books of the catalog
+  # (seed_data/catalog.json) on the same topics. The model never names a book itself.
+  - name: find_similar
+    dependencies: [check_class]
     kind: tool
-    impl: search_book_catalog  # Abstraction layer - swap backend anytime
-    intent: "Search catalog for similar books (vector/SQL/JSON)"
-    schema: search_book_catalog
-    granularity: Record
+    impl: find_similar
+    intent: "Search the catalog for books on the same topics"
+    schema: similar_candidates
     context_scope:
-      observe:
-        - generate_search_criteria.*
+      seed:
+        catalog: $file:catalog.json
+      observe: [check_class.lcc_class, check_class.topics, seed.catalog]
 
-  # ============================================================================
-  # STEP 6c: RANK AND SELECT RECOMMENDATIONS
-  # ============================================================================
-  - name: generate_recommendations
-    dependencies: [retrieve_candidates]
-    intent: "Rank and select top recommendations from retrieved candidates"
-    schema: generate_recommendations
-    prompt: $book_catalog_enrichment.Rank_Recommendations
-    context_scope:
-      observe:
-        - validate_bisac.*
-        - write_description.*
-        - retrieve_candidates.*
-        - source.title
-        - source.authors
-
-  # ============================================================================
-  # STEP 7: ASSESS READING LEVEL
-  # ============================================================================
-  - name: assess_reading_level
-    dependencies: [write_description]
-    intent: "Assess reading difficulty and prerequisites"
-    schema: assess_reading_level
-    prompt: $book_catalog_enrichment.Assess_Reading_Level
-    context_scope:
-      observe:
-        - validate_bisac.*
-        - write_description.*
-        - source.title
-        - source.page_count
-
-  # ============================================================================
-  # STEP 8: SCORE CATALOG QUALITY (merges all parallel branches)
-  # ============================================================================
-  - name: score_quality
-    dependencies: [generate_recommendations, generate_seo, assess_reading_level]
-    intent: "Score the overall quality of the enriched catalog entry"
-    schema: score_quality
-    prompt: $book_catalog_enrichment.Score_Catalog_Quality
-    context_scope:
-      observe:
-        - generate_recommendations.*
-        - generate_seo.*
-        - write_description.*
-        - validate_bisac.*
-        - assess_reading_level.*
-        - source.isbn
-        - source.title
-      passthrough:
-        # Source metadata
-        - write_description.isbn
-        - write_description.title
-        - write_description.authors
-        - write_description.publisher
-        - write_description.publish_year
-        - write_description.page_count
-        - write_description.description
-        # Classification
-        - validate_bisac.bisac_codes
-        - validate_bisac.bisac_names
-        # Marketing
-        - write_description.marketing_description
-        - write_description.hook_sentence
-        - write_description.key_benefits
-        - write_description.target_audience
-        # SEO
-        - generate_seo.primary_keywords
-        - generate_seo.long_tail_keywords
-        - generate_seo.meta_title
-        - generate_seo.meta_description
-        # Recommendations
-        - generate_recommendations.similar_books
-        - generate_recommendations.reading_path
-        # Reading level
-        - assess_reading_level.reading_level
-        - assess_reading_level.years_experience_needed
-        - assess_reading_level.prerequisites
-        - assess_reading_level.estimated_reading_time
-
-  # ============================================================================
-  # STEP 9: FORMAT FINAL CATALOG ENTRY
-  # ============================================================================
-  - name: format_entry
-    dependencies: [score_quality]
-    kind: tool
-    impl: format_catalog_entry
-    intent: "Format all enriched data into final catalog entry"
-    schema: format_catalog_entry
-    granularity: Record
-    context_scope:
-      observe:
-        - score_quality.*
-        # score_quality only produces overall_score/dimension_scores/improvement_suggestions/
-        # ready_for_publication; the rest reached it only via context_scope.passthrough from
-        # an action score_quality does not itself passthrough as source, so they never land
-        # in score_quality's own output. Read straight from where each is produced instead --
-        # as a wildcard, not individually: a named-but-optional field a producer's schema does
-        # not guarantee (none of write_description/generate_seo/generate_recommendations/
-        # assess_reading_level mark these required) is refused at runtime if that one run's
-        # output happens to omit it; a wildcard observe has no such guarantee to enforce.
-        - write_description.*
-        - validate_bisac.*
-        - generate_seo.*
-        - generate_recommendations.*
-        - assess_reading_level.*
-        # isbn/title/authors/publisher/publish_year/page_count never land in
-        # write_description's own output either -- passthrough fills a sibling namespace,
-        # never the declaring action's own -- and its prompt never asks the LLM for them, so
-        # they come from source directly, which always has them.
-        - source.isbn
-        - source.title
-        - source.authors
-        - source.publisher
-        - source.publish_year
-        - source.page_count
-
-  # ============================================================================
-  # STEP 10: FILTER BY QUALITY
-  # ============================================================================
-  - name: filter_quality
-    dependencies: [format_entry]
-    kind: tool
-    impl: filter_by_quality
-    intent: "Filter entries that don't meet quality thresholds"
-    schema: filter_quality
-    granularity: Record
-    context_scope:
-      observe:
-        - format_entry.*
-
-  # ============================================================================
-  # STEP 11: SELECT USER VIEWS
-  # ============================================================================
-  - name: select_for_users
-    dependencies: [filter_quality]
-    kind: tool
-    impl: select_for_users
-    intent: "Build SEO, management, and developer views from the enriched entry"
-    schema: select_for_users
-    granularity: Record
+  # The model picks from the candidates by number, so it cannot name a book that is not
+  # in the catalog. With no candidate, the guard skips the step.
+  - name: pick_similar
+    dependencies: [find_similar]
+    intent: "Pick the candidates that a reader of this book would read next"
+    prompt: $book_catalog_enrichment.Pick_Similar
+    schema: similar_picks
     guard:
-      condition: 'filter_quality.passes_filter == true'
-      on_false: filter
+      condition: 'find_similar.candidate_count > 0'
+      on_false: skip
+    context_scope:
+      observe: [source.title, source.description, find_similar.candidates, find_similar.candidate_count]
+    expect:
+      repair: auto
+      expectations:
+        - id: at_most_two
+          type: item_count
+          field: picks
+          params: {max: 2}
+
+  # The decision: a tool joins the two branches, keeps a pick only when its number is a
+  # candidate, and sets the status from every check. No model decides it.
+  - name: assemble_entry
+    dependencies: [write_note, pick_similar]
+    kind: tool
+    impl: assemble_entry
+    intent: "Join the note and the picks into one entry, and set its status"
+    schema: catalog_entry
     context_scope:
       observe:
-        - filter_quality.*
-        - format_entry.*
+        - source.book_id
+        - source.title
+        - classify_book.*
+        - check_class.*
+        - write_note.*
+        - find_similar.*
+        - pick_similar.*
+
+  # The golden check: a tool compares the class with the class that a library gave the
+  # book (seed_data/golden_books.json: data/README.md). No prompt sees it.
+  - name: golden_check
+    dependencies: [assemble_entry]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the class of each entry with the library's class"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_books.json
+      observe: [assemble_entry.book_id, assemble_entry.lcc_class, seed.golden]
+
+  # The last step, HITL: the cataloguer reads each entry (the class and its quote, the
+  # topics, the note, the similar books, the status and its reasons, the golden check)
+  # and approves or rejects it in a browser. A sandbox run approves each record and opens
+  # no browser. For your own books, with no golden records, remove golden_check from this
+  # step.
+  - name: approve_entry
+    dependencies: [golden_check]
+    kind: hitl
+    granularity: file
+    intent: "The cataloguer approves each entry before it goes into the catalog"
+    hitl:
+      instructions: "Read the class and its quote, the topics, the note and the similar books. Approve the entry, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - assemble_entry.*
+        - golden_check.matches_golden
+        - golden_check.golden_class
+
+# Each entry becomes one row of the table `entries` in output/book_catalog_enrichment.db,
+# and each golden check one row of the table `golden`.
+outputs:
+  - action: assemble_entry
+    connection: catalog
+    table: entries
+    key: [book_id]
+  - action: golden_check
+    connection: catalog
+    table: golden
+    key: [book_id]
