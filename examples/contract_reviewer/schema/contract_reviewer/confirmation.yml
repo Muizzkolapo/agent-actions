@@ -1,0 +1,11 @@
+name: confirmation
+fields:
+  - id: answers
+    type: array
+    required: true
+    items:
+      type: object
+      required: [item, answer]
+      properties:
+        item: {type: integer}
+        answer: {type: string, enum: ["yes", "no"]}

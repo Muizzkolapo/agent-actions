@@ -1,0 +1,95 @@
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
+#
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each product the facts that a good model writes: the golden brand and
+#    category (seed_data/golden_products.json), attributes copied from the text, and a
+#    listing from those facts. A `match` reads the fields that the action observes:
+#    extract_listing_facts observes source.title, write_listing observes check_facts.brand.
+# 3. One product goes to a person, as with a good model that makes one mistake. P-0254:
+#    a bullet claims a battery life that the text does not give, so check_listing fails it.
+
+seed: 2
+
+actions:
+  # The first call of each product gets a rate limit. retry: sends it again.
+  extract_listing_facts:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  # The first listing of each product has two bullets. repair: auto sends it again.
+  write_listing:
+    break_rules: {rules: [item_count], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - match: {source.title: "Epson® C13S210111 SureColor F3070 Replacement Air Filter"}  # P-0690
+    actions:
+      extract_listing_facts: {pin: {"brand": "Epson", "category_number": 2, "attributes": [{"name": "model", "value": "C13S210111"}, {"name": "fits", "value": "Epson® SureColor F3070"}, {"name": "type", "value": "Printer Air Filter"}]}}
+  - match: {check_facts.brand: "Epson"}  # P-0690
+    actions:
+      write_listing: {pin: {"title": "Epson C13S210111 Printer Air Filter for SureColor F3070", "bullets": ["A printer air filter.", "Fits the Epson SureColor F3070.", "Model C13S210111."]}}
+  - match: {source.title: "Inflatable Spa Sunspa SUN3700684107121 800 L 6 persons"}  # P-1504
+    actions:
+      extract_listing_facts: {pin: {"brand": "Sunspa", "category_number": 3, "attributes": [{"name": "capacity", "value": "800 L"}, {"name": "seats", "value": "6 persons"}, {"name": "includes", "value": "1 filter"}]}}
+  - match: {check_facts.brand: "Sunspa"}  # P-1504
+    actions:
+      write_listing: {pin: {"title": "Sunspa Inflatable Spa, 800 L, 6 Persons", "bullets": ["Holds 800 L of water.", "Seats 6 persons.", "Includes 1 filter."]}}
+  - match: {source.title: "FAUCET REPAIR KIT"}  # P-1605
+    actions:
+      extract_listing_facts: {pin: {"brand": "Delta", "category_number": 8, "attributes": [{"name": "fits", "value": "single handle Delta faucets"}, {"name": "model", "value": "RP3614"}, {"name": "handle", "value": "Metal lever handle"}]}}
+  - match: {check_facts.brand: "Delta"}  # P-1605
+    actions:
+      write_listing: {pin: {"title": "Delta RP3614 Faucet Repair Kit for Single Handle Faucets", "bullets": ["Fits single handle Delta faucets.", "Model RP3614.", "For a metal lever handle model."]}}
+  - match: {source.title: "Women's Perfume Emir Metalico EDP 100 ml"}  # P-1540
+    actions:
+      extract_listing_facts: {pin: {"brand": "Emir", "category_number": 6, "attributes": [{"name": "fragrance", "value": "Metalico"}, {"name": "type", "value": "EDP (Eau de Parfum)"}, {"name": "capacity", "value": "100 ml"}]}}
+  - match: {check_facts.brand: "Emir"}  # P-1540
+    actions:
+      write_listing: {pin: {"title": "Emir Metalico Eau de Parfum, 100 ml", "bullets": ["Fragrance: Metalico.", "Type: Eau de Parfum.", "Capacity: 100 ml."]}}
+  - match: {source.title: "Sally Hansen Extra Strength Creme Bleach, 2 Count"}  # P-1378
+    actions:
+      extract_listing_facts: {pin: {"brand": "Sally Hansen", "category_number": 7, "attributes": [{"name": "type", "value": "Creme facial hair bleach"}, {"name": "formula", "value": "no-drip formula"}, {"name": "scent", "value": "Sweet almond scent"}]}}
+  - match: {check_facts.brand: "Sally Hansen"}  # P-1378
+    actions:
+      write_listing: {pin: {"title": "Sally Hansen Extra Strength Creme Facial Hair Bleach", "bullets": ["A creme facial hair bleach.", "No-drip formula.", "Sweet almond scent."]}}
+  - match: {source.title: "Dolce & Gabbana Red Cotton Men Jogger Sweatpants Pants"}  # P-0874
+    actions:
+      extract_listing_facts: {pin: {"brand": "Dolce & Gabbana", "category_number": 7, "attributes": [{"name": "color", "value": "Red"}, {"name": "material", "value": "100% Cotton"}, {"name": "closure", "value": "Drawstring closure"}]}}
+  - match: {check_facts.brand: "Dolce & Gabbana"}  # P-0874
+    actions:
+      write_listing: {pin: {"title": "Dolce & Gabbana Red Cotton Jogger Pants", "bullets": ["Color: red.", "Material: 100% cotton.", "Drawstring closure."]}}
+  - match: {source.title: "Linon Harris White Corner Breakfast Nook - Nook Only, Table is NOT included! 20.88D x 61.88W x 36.63H in"}  # P-1158
+    actions:
+      extract_listing_facts: {pin: {"brand": "Linon", "category_number": 8, "attributes": [{"name": "color", "value": "White"}, {"name": "weight capacity", "value": "500 lbs"}, {"name": "storage", "value": "hidden storage"}]}}
+  - match: {check_facts.brand: "Linon"}  # P-1158
+    actions:
+      write_listing: {pin: {"title": "Linon Harris White Corner Breakfast Nook Bench", "bullets": ["White painted finish.", "Holds up to 500 lbs.", "Seats open to reveal hidden storage."]}}
+  - match: {source.title: "Bulk Buys KA285-54 Super Jacks High Bounce Ball Set  54 Piece -Pack of 54"}  # P-1229
+    actions:
+      extract_listing_facts: {pin: {"brand": "Bulk Buys", "category_number": 4, "attributes": [{"name": "model", "value": "KA285-54"}, {"name": "pack", "value": "Pack of 54"}, {"name": "contents", "value": "11 jacks and 1 ball"}, {"name": "ages", "value": "For ages 3 and up"}]}}
+  - match: {check_facts.brand: "Bulk Buys"}  # P-1229
+    actions:
+      write_listing: {pin: {"title": "Bulk Buys KA285-54 Super Jacks Ball Set, Pack of 54", "bullets": ["Pack of 54 sets.", "Each set has 11 jacks and 1 ball.", "For ages 3 and up."]}}
+  - match: {source.title: "Extendable No Trip Gate (Metal) 60-107cm"}  # P-1410
+    actions:
+      extract_listing_facts: {pin: {"brand": "Clippasafe", "category_number": 7, "attributes": [{"name": "fits", "value": "openings from 60cm to 107cm"}, {"name": "height", "value": "72cm"}, {"name": "material", "value": "Metal"}, {"name": "opening", "value": "Can be opened with one hand"}]}}
+  - match: {check_facts.brand: "Clippasafe"}  # P-1410
+    actions:
+      write_listing: {pin: {"title": "Clippasafe Extendable No Trip Gate, Metal, 60-107cm", "bullets": ["Fits openings from 60cm to 107cm.", "The gate is 72cm high.", "Can be opened with one hand."]}}
+  - match: {source.title: "SanDisk SDSDQXP-064G-G46A 64GB Extreme PRO MicroSDXC"}  # P-0069
+    actions:
+      extract_listing_facts: {pin: {"brand": "SanDisk", "category_number": 8, "attributes": [{"name": "capacity", "value": "64GB"}, {"name": "type", "value": "Micro SDXC"}, {"name": "read speed", "value": "Up to 95MB/s"}, {"name": "speed class", "value": "U3"}]}}
+  - match: {check_facts.brand: "SanDisk"}  # P-0069
+    actions:
+      write_listing: {pin: {"title": "SanDisk Extreme PRO 64GB microSDXC Memory Card", "bullets": ["Capacity: 64GB.", "Read speed up to 95MB/s.", "UHS speed class U3."]}}
+  - match: {source.title: "Dell Latitude 5520 Laptop 15.6\" i5-1135G7 16GB 512GB SSD - Renewed"}  # P-0254
+    actions:
+      extract_listing_facts: {pin: {"brand": "Dell", "category_number": 4, "attributes": [{"name": "processor", "value": "Intel Core i5-1135G7"}, {"name": "memory", "value": "16GB RAM"}, {"name": "storage", "value": "512GB SSD"}]}}
+  - match: {check_facts.brand: "Dell"}  # P-0254
+    actions:
+      write_listing: {pin: {"title": "Dell Latitude 5520 Laptop, 15.6\", 16GB, 512GB SSD, Renewed", "bullets": ["Intel Core i5-1135G7 processor.", "16GB RAM and a 512GB SSD.", "Up to 12 hours of battery life."]}}
+  - match: {source.title: "Shimano Deore XT BL-M8100/BR-M8120 Disc Brake and Lever - Rear, Hydraulic, Post Mount, 4-Piston, Finned Pads, I-SPEC EV Clamp Band, Black"}  # P-0055
+    actions:
+      extract_listing_facts: {pin: {"brand": "Shimano", "category_number": 2, "attributes": [{"name": "model", "value": "BL-M8100/BR-M8120"}, {"name": "pistons", "value": "4-Piston"}, {"name": "mount", "value": "Post Mount"}, {"name": "includes", "value": "Includes the brake lever and disc brake caliper"}]}}
+  - match: {check_facts.brand: "Shimano"}  # P-0055
+    actions:
+      write_listing: {pin: {"title": "Shimano Deore XT BL-M8100/BR-M8120 Rear Hydraulic Disc Brake", "bullets": ["Includes the brake lever and disc brake caliper.", "4-piston caliper.", "Post mount."]}}

@@ -1,0 +1,75 @@
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
+#
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each review the facts that a good model writes: the golden sentiment
+#    and problems (seed_data/golden_reviews.json), each with a quote copied from the
+#    review, and a reply that obeys the rules. A `match` reads the fields that the action
+#    observes: both LLM actions observe source.title.
+# 3. One review goes to a person, as with a good model that makes one mistake. R-360575:
+#    one quote is not in the review, so check_facts drops that problem.
+
+seed: 2
+
+actions:
+  # The first call of each review gets a rate limit. retry: sends it again.
+  extract_review_facts:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  # The first draft of each reply makes a promise that only a person makes.
+  # repair: auto sends it again with the reason.
+  draft_reply:
+    break_rules: {rules: [no_forbidden_phrases], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - match: {source.title: "ARRIVED BROKEN"}  # R-315708
+    actions:
+      extract_review_facts: {pin: {"product": "toy balls", "sentiment": "negative", "problems": [{"category": "arrived_damaged", "quote": "One was BROKEN IN PIECES INSIDE THE BALL"}, {"category": "build_or_durability", "quote": "the other only worked for moments"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product arrived damaged and the product did not last. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Name of this vacuum should be the money eliminator."}  # R-378226
+    actions:
+      extract_review_facts: {pin: {"product": "vacuum cleaner", "sentiment": "negative", "problems": [{"category": "build_or_durability", "quote": "less than a month and it does not even turn on"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product did not last. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Dented"}  # R-054061
+    actions:
+      extract_review_facts: {pin: {"product": "coffee maker", "sentiment": "negative", "problems": [{"category": "arrived_damaged", "quote": "BIG dent on the right side"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product arrived damaged. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Only 1 side of bread toasts on mine, too!"}  # R-188979
+    actions:
+      extract_review_facts: {pin: {"product": "toaster", "sentiment": "negative", "problems": [{"category": "poor_performance", "quote": "it only toasts one side of the bread"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product does not do its job well. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Aerolatte to go , Milk Frother"}  # R-344703
+    actions:
+      extract_review_facts: {pin: {"product": "milk frother", "sentiment": "negative", "problems": [{"category": "build_or_durability", "quote": "without any warning the motor just goes out"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product did not last. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "False representation of product = cheating the customer"}  # R-125337
+    actions:
+      extract_review_facts: {pin: {"product": "battery", "sentiment": "negative", "problems": [{"category": "not_as_described", "quote": "the label on the battery received specifies it as a 450 mAh battery"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product is not what the listing says. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Mile Deep in Your Ear"}  # R-271451
+    actions:
+      extract_review_facts: {pin: {"product": "earbuds", "sentiment": "negative", "problems": [{"category": "comfort_or_ease_of_use", "quote": "they were painful to put into my ear"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product is hard to use. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Poor support--especially for Vista."}  # R-386718
+    actions:
+      extract_review_facts: {pin: {"product": "printer", "sentiment": "negative", "problems": [{"category": "compatibility", "quote": "This printer worked fine with XP, but it won't work with Vista"}, {"category": "customer_support", "quote": "Online support is terrible"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product does not work with your system and our support did not help you. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "definately not pet hair friendly"}  # R-360575
+    actions:
+      extract_review_facts: {pin: {"product": "vacuum cleaner", "sentiment": "negative", "problems": [{"category": "poor_performance", "quote": "it clogs with dog hair every week"}, {"category": "comfort_or_ease_of_use", "quote": "the tedious work of cleaning filters constantly is extremely annoying"}]}}
+      draft_reply: {pin: {reply: "Thank you for your review. We are sorry that the product does not do its job well and the product is hard to use. This is not the experience that we want for you. Please contact our support team with your order number, so that the team can look at the problem and help you."}}
+  - match: {source.title: "Great sound for a portable, love it in my office"}  # R-378628
+    actions:
+      extract_review_facts: {pin: {"product": "portable speaker", "sentiment": "positive", "problems": [{"category": "build_or_durability", "quote": "the stand is a little flimsy"}]}}
+  - match: {source.title: "Great sound, but eartips sometimes fall off"}  # R-290210
+    actions:
+      extract_review_facts: {pin: {"product": "earphones", "sentiment": "positive", "problems": [{"category": "build_or_durability", "quote": "the rubber ear tips on the earphones don't attach securely"}]}}
+  - match: {source.title: "Factory-Reconditioned Dyson DC14 Animal Upright Vacuum"}  # R-171756
+    actions:
+      extract_review_facts: {pin: {"product": "vacuum cleaner", "sentiment": "positive", "problems": [{"category": "comfort_or_ease_of_use", "quote": "the hose is a bit cumbersome"}]}}
+  - match: {source.title: "I LIKE 'EM!!!"}  # R-355798
+    actions:
+      extract_review_facts: {pin: {"product": "headphones", "sentiment": "positive", "problems": []}}
+  - match: {source.title: "This Hand Blender is the Bomb"}  # R-297367
+    actions:
+      extract_review_facts: {pin: {"product": "hand blender", "sentiment": "positive", "problems": []}}

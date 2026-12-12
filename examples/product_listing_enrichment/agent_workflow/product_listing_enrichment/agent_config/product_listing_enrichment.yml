@@ -1,221 +1,211 @@
-################################################################################
-# Product Listing Enrichment Pipeline
-################################################################################
-# A Tool + LLM Hybrid showcase: alternating between LLM reasoning and
-# deterministic tool operations. LLM does language (describe, write, optimize).
-# Tools do data (pricing, validation, formatting). Neither does the other's job.
+# product_listing_enrichment: turn the title and description of a product into a clean
+# listing (a category, a title and three bullets). A person approves each listing last.
 #
-# Patterns demonstrated:
-#   - Alternating LLM ↔ Tool actions (hybrid pipeline)
-#   - Seed data injection (brand voice, marketplace rules)
-#   - Progressive context disclosure (observe / drop / passthrough)
-#   - Guard-based conditional execution (skip SEO if compliance fails)
-#   - Schema enforcement on every action output
+# The pattern: the model reports facts, tools decide. The model writes the brand, picks
+# the category from the candidate list of the product by its number, and copies the
+# attributes from the text. A tool keeps each fact only when the text states it. The model
+# writes the listing from the kept facts only. Expect rules and a tool check it: each
+# number of the listing must be in the product text. A tool sets the status, a tool
+# compares each result with a golden record, and a person approves it last.
 #
-# Workflow:
-#   1. generate_description   (LLM)  — Describe product from raw specs
-#   2. fetch_competitor_prices (Tool) — Look up competitor pricing data
-#   3. write_marketing_copy    (LLM)  — Write compelling copy with positioning
-#   4. validate_compliance     (Tool) — Check copy against marketplace limits
-#   5. optimize_seo            (LLM)  — Optimize for search (guarded)
-#   6. format_listing          (Tool) — Package final marketplace listing
-################################################################################
+#   extract_listing_facts  LLM: brand, the number of the category, attributes (expect,
+#                          llm_judge)
+#   check_facts            tool: the brand and each attribute value are in the text; the
+#                          category from its number
+#   write_listing          LLM: title and three bullets from the kept facts (expect:
+#                          matches_regex, item_count, no_forbidden_phrases, llm_judge)
+#   check_listing          tool: the brand is in the title; each number is in the text
+#   format_listing         tool: the status (ready, needs_person) and the reasons
+#   golden_check           tool: compare the brand and the category with the golden record
+#   approve_listing        HITL, the last step: a person approves or rejects each listing
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `./use_model.sh local`
+# (it pulls Gemma 4 E2B once), then `agac run -w product_listing_enrichment --wait`. This
+# is the default. On OpenAI: `./use_model.sh openai`, put OPENAI_API_KEY in .env, then the
+# same command. Offline: `agac run -w product_listing_enrichment --sandbox --wait` swaps
+# each LLM action to the mock.
+
 name: product_listing_enrichment
-description: "Enrich raw product specs into marketplace-ready listings with competitive positioning, compliance validation, and SEO optimization"
-version: "1.0.0"
+description: "Turn product text into a checked listing; a person approves each listing"
+version: "2.0.0"
 
 defaults:
   json_mode: true
   granularity: Record
-  run_mode: batch
-  model_vendor: ollama_cloud
-  model_name: gpt-oss:120b-cloud
-  batch_max_workers: 12
-  api_key: OLLAMA_API_KEY
-  record_limit: 10
-  is_operational: true
-
-  context_scope:
-    seed:
-      brand_voice: $file:brand_voice.json
-      marketplace_rules: $file:marketplace_rules.json
-  expect:
-    repair: auto
-    structural: auto
-    max_iterations: 3
-    on_exhausted: return_last
-  retry:
-    enabled: true
-    max_attempts: 2
-
+  run_mode: online
+  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
   data_source:
     type: local
     folder: ./staging
     file_type: [json]
+  context_scope:
+    seed:
+      listing_policy: $file:listing_policy.json     # seed_data/listing_policy.json
+  # A rate limit or a timeout is sent again once.
+  retry:
+    enabled: true
+    max_attempts: 2
 
 actions:
-
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 0: NORMALIZE RAW KAGGLE DATA (Tool)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Transforms raw Kaggle product records into the schema the pipeline expects.
-  # Maps categories, parses prices, builds structured specs dict.
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: normalize_product
-    kind: tool
-    impl: normalize_product
-    intent: "Transform raw Kaggle product data into the enrichment pipeline's expected schema"
-    schema: normalize_product
+  # The facts first. The category list differs for each product, so a schema enum cannot
+  # hold it: the model writes the number of the category, and check_facts maps the number
+  # to the category. A number cannot be misspelled.
+  - name: extract_listing_facts
+    intent: "Write the brand, the number of the category and the attributes of the product"
+    prompt: $product_listing_enrichment.Extract_Listing_Facts
+    schema: listing_facts
     context_scope:
-      observe:
-        - source.*
-
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 1: GENERATE PRODUCT DESCRIPTION (LLM)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Transforms raw technical specs into a human-readable product description.
-  # The LLM interprets dimensions, materials, and features to craft language
-  # that a tool could never produce. Seed data brand_voice shapes the tone.
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: generate_description
-    dependencies: [normalize_product]
-    intent: "Generate a structured product description from raw technical specs and image context"
-    schema: generate_description
-    prompt: $product_listing_enrichment.Generate_Product_Description
+      observe: [source.product_id, source.title, source.description, source.candidate_categories]
     expect:
+      repair: auto
       max_iterations: 2
       expectations:
-        - { type: no_null_fields }
-    context_scope:
-      observe:
-        - normalize_product.raw_specs
-        - normalize_product.product_images_description
-        - normalize_product.product_name
-        - normalize_product.brand
-        - seed.brand_voice
-      passthrough:
-        - normalize_product.product_id
-        - normalize_product.product_category
-        - normalize_product.current_price
+        - id: two_to_six_attributes
+          type: item_count
+          field: attributes
+          params: {min: 2, max: 6}
+        - id: attributes_are_stated
+          type: llm_judge
+          field: attributes
+          severity: warn
+          params:
+            rule: "Each attribute value is a fact about the product that its text states, not a claim of the seller."
 
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 2: FETCH COMPETITOR PRICES (Tool)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Deterministic tool — no LLM needed for data lookup. Returns simulated
-  # competitor pricing based on category and current price. In production
-  # this would call a pricing API or database.
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: fetch_competitor_prices
-    dependencies: [generate_description]
+  # A tool checks the model: the brand and each attribute value must be in the text, word
+  # for word, and the category number must be on the list.
+  - name: check_facts
+    dependencies: [extract_listing_facts]
     kind: tool
-    impl: fetch_competitor_prices
-    intent: "Look up competitor pricing data for competitive positioning"
-    schema: fetch_competitor_prices
-    granularity: Record
+    impl: check_facts
+    intent: "Keep the facts that the text states; the category from its number"
+    schema: facts_check
     context_scope:
       observe:
-        - generate_description.search_keywords
-        - normalize_product.product_category
-        - normalize_product.current_price
+        - source.title
+        - source.description
+        - source.candidate_categories
+        - extract_listing_facts.brand
+        - extract_listing_facts.category_number
+        - extract_listing_facts.attributes
 
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 3: WRITE MARKETING COPY (LLM)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Now the LLM has both the product description AND competitor context.
-  # It writes copy that positions the product against the competition —
-  # something a tool cannot do. Note: source.raw_specs is dropped because
-  # generate_description already distilled that into readable language.
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: write_marketing_copy
-    dependencies: [fetch_competitor_prices]
-    intent: "Write compelling marketplace copy with competitive positioning"
-    schema: write_marketing_copy
-    prompt: $product_listing_enrichment.Write_Marketing_Copy
+  # The listing, from the kept facts only: the model does not see the product text, so it
+  # cannot copy a claim of the seller ("100% Authentic"). The rules of the marketplace are
+  # expect rules: the title length, three bullets, and no phrase of a claim that is not
+  # allowed. A failed rule sends the answer again with the reason.
+  - name: write_listing
+    dependencies: [check_facts]
+    intent: "Write the title and three bullets of the listing from the checked facts"
+    prompt: $product_listing_enrichment.Write_Listing
+    schema: listing
+    context_scope:
+      observe: [check_facts.brand, check_facts.category, check_facts.attributes]
     expect:
-      max_iterations: 2
+      repair: auto
       expectations:
-        - { type: no_null_fields }
-    context_scope:
-      observe:
-        - generate_description.*
-        - fetch_competitor_prices.competitor_prices
-        - fetch_competitor_prices.price_position
-        - seed.brand_voice
-        - seed.marketplace_rules
-      drop:
-        - normalize_product.raw_specs
-      passthrough:
-        - normalize_product.product_id
-        - normalize_product.product_category
-        - normalize_product.current_price
-        - normalize_product.brand
+        # title_length and three_bullets hold the limits of seed_data/listing_policy.json
+        # (title_rule, bullet_count): change both together.
+        - id: title_length
+          type: matches_regex
+          field: title
+          params: {pattern: '^.{15,80}$'}
+        - id: three_bullets
+          type: item_count
+          field: bullets
+          params: {equals: 3}
+        # Whole words only, so that a name such as "Bestway" or "Originals" is not a claim.
+        - id: no_claims_in_title
+          type: matches_regex
+          field: title
+          params: &claims
+            pattern: '(?i)(?<!\w)(best|#1|authentic|original|guarantee|guaranteed|cheapest|free shipping|lowest price)(?!\w)'
+            negate: true
+        - id: no_claims_in_bullets
+          type: matches_regex
+          field: bullets
+          params: *claims
+        - id: bullets_are_facts
+          type: llm_judge
+          field: bullets
+          severity: warn
+          params:
+            rule: "Each bullet states one fact from the attributes, and adds no claim, superlative or promise."
 
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 4: VALIDATE MARKETPLACE COMPLIANCE (Tool)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Deterministic character-count and field-presence checks. A tool does
-  # this perfectly — no LLM ambiguity on "is it 200 chars or 201?"
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: validate_compliance
-    dependencies: [write_marketing_copy]
+  # A tool checks the listing against the product text: the brand is in the title, and
+  # each number of the title and the bullets is in the text. A number that the model made
+  # up (a size, a count, a speed) fails the listing.
+  - name: check_listing
+    dependencies: [write_listing]
     kind: tool
-    impl: validate_marketplace_compliance
-    intent: "Check marketing copy against marketplace character limits and required fields"
-    schema: validate_compliance
-    granularity: Record
+    impl: check_listing
+    intent: "Check that the title has the brand and that each number of the listing is in the text"
+    schema: listing_check
     context_scope:
-      observe:
-        - write_marketing_copy.*
-        - normalize_product.brand
-        - seed.marketplace_rules
+      observe: [source.title, source.description, check_facts.brand, write_listing.title, write_listing.bullets]
 
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 5: OPTIMIZE SEO (LLM, guarded)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Only fires if compliance passed — no point optimizing copy that will
-  # be rejected. The LLM refines keywords and metadata for search ranking,
-  # a task that requires understanding user search intent.
-  # ══════════════════════════════════════════════════════════════════════════
-  - name: optimize_seo
-    dependencies: [validate_compliance]
-    intent: "Optimize listing for marketplace search ranking and discoverability"
-    schema: optimize_seo
-    prompt: $product_listing_enrichment.Optimize_SEO
-    guard:
-      condition: 'validate_compliance.compliance_passed == true'
-      on_false: "skip"
-    context_scope:
-      observe:
-        - write_marketing_copy.*
-        - validate_compliance.*
-        - normalize_product.product_category
-        - normalize_product.brand
-      passthrough:
-        - normalize_product.product_id
-        - normalize_product.current_price
-
-  # ══════════════════════════════════════════════════════════════════════════
-  # STEP 6: FORMAT MARKETPLACE LISTING (Tool)
-  # ══════════════════════════════════════════════════════════════════════════
-  # Final deterministic packaging. Assembles all upstream outputs into the
-  # marketplace-ready JSON structure. No creativity needed — just structure.
-  # ══════════════════════════════════════════════════════════════════════════
+  # The decision: a tool reads every check and sets the status. No model decides it.
   - name: format_listing
-    dependencies: [optimize_seo]
+    dependencies: [check_listing]
     kind: tool
-    impl: format_marketplace_listing
-    intent: "Package all enriched data into final marketplace-ready listing format"
-    schema: format_listing
-    granularity: Record
+    impl: format_listing
+    intent: "Set the status of each listing from its checks"
+    schema: listing_output
     context_scope:
       observe:
-        - generate_description.*
-        - write_marketing_copy.*
-        - validate_compliance.*
-        - optimize_seo.*
-        - fetch_competitor_prices.*
-        - normalize_product.product_id
-        - normalize_product.product_name
-        - normalize_product.brand
-        - normalize_product.current_price
-        - normalize_product.product_category
+        - source.product_id
+        - extract_listing_facts.*
+        - check_facts.*
+        - write_listing.*
+        - check_listing.*
+
+  # The golden check: a tool compares each listing with its golden record
+  # (seed_data/golden_products.json, the labels of the source: data/README.md). No prompt
+  # sees them.
+  - name: golden_check
+    dependencies: [format_listing]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the brand and the category of each listing with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_products.json
+      observe: [format_listing.product_id, format_listing.brand, format_listing.category, seed.golden]
+
+  # The last step, HITL: the catalog lead reads each listing (the category, the title, the
+  # bullets, the status and its reasons, the golden check) and approves or rejects it in a
+  # browser. A sandbox run approves each record and opens no browser. For your own
+  # products, with no golden records, remove golden_check from this step.
+  - name: approve_listing
+    dependencies: [golden_check]
+    kind: hitl
+    granularity: file
+    intent: "The catalog lead approves each listing before it goes live"
+    hitl:
+      instructions: "Compare the brand and the category with the golden values. Read the title, the bullets, the status and its reasons. Approve the listing, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - format_listing.*
+        - golden_check.golden_brand
+        - golden_check.golden_category
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each listing becomes one row of the table `listings` in
+# output/product_listing_enrichment.db, and each golden check one row of the table `golden`.
+outputs:
+  - action: format_listing
+    connection: catalog
+    table: listings
+    key: [product_id]
+  - action: golden_check
+    connection: catalog
+    table: golden
+    key: [product_id]

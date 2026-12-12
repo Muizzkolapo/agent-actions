@@ -37,13 +37,13 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Incident triage](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/incident_triage)**: Triage real incident reports on a local model. Three voters report the impact, a policy in seed data sets the severity, the plan copies steps from past incidents, and a person approves each page.
 
-**[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Split contracts into clauses and analyze the risk of each clause in parallel. Then aggregate the findings into one report and write an executive summary.
+**[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Review real contracts on a local model. agac splits each contract into parts, the model reports the clauses of each part with quotes, a tool checks each quote and a second call confirms it, a file tool joins each contract again, and a policy decides which contracts go to a lawyer.
 
-**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: A multi-model workflow for product reviews. It extracts claims, scores the quality by parallel consensus, writes draft responses for merchants and shows product insights.
+**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: Find the problems in real product reviews on a local model. A tool checks each quoted problem, expect rules check each draft reply, a file tool counts the problems of each category, and a person approves each reply.
 
 **[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Classify real books under the Library of Congress classes, write a catalog note, and find similar books with a catalog search from which the model picks by number. Tools check each quote and each pick, a tool compares the class with the class that a library gave the book, and a person approves each entry.
 
-**[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Change raw product specifications into listings that are ready for a marketplace. The workflow uses a strict alternation of LLM actions and tool actions, conditional skips from guards, and seed data injection.
+**[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Turn the title and the description of a real product into a listing: a category, a title and three bullets. The model reports facts, tools check each fact and each number against the product text, a tool compares the result with the labels of the source, and a person approves each listing.
 
 **[Support resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)**: Triage support tickets without JSON mode. The workflow classifies, assesses the severity, routes, summarizes and writes draft responses. It uses single-value output fields that work with any model, including local Ollama.
 

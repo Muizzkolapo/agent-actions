@@ -1,0 +1,9 @@
+name: golden_check
+fields:
+  - {id: product_id, type: string, required: true}
+  - {id: golden_brand, type: string, required: true}
+  - {id: golden_category, type: string, required: true}
+  - {id: brand_match, type: boolean, required: true}
+  - {id: category_match, type: boolean, required: true}
+  - {id: matches_golden, type: boolean, required: true}
+  - {id: differences, type: array, items: {type: string}, required: true}

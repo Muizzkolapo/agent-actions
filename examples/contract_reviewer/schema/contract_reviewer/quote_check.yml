@@ -1,0 +1,13 @@
+name: quote_check
+fields:
+  - id: kept
+    type: array
+    required: true
+    items:
+      type: object
+      required: [clause_kind, quote]
+      properties:
+        clause_kind: {type: string}
+        quote: {type: string}
+  - {id: dropped, type: array, items: {type: string}, required: true}
+  - {id: kept_count, type: integer, required: true}
