@@ -178,7 +178,6 @@ defaults:
   json_mode: true
   model_vendor: ollama_local
   model_name: gemma4:e2b              # local, no API cost
-  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
 
 actions:                                # two of the nine, the others as in the table above
   - name: classify_issue              # one field from a fixed list: local is enough
