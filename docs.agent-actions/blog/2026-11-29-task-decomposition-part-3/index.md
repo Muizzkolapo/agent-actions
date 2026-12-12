@@ -35,9 +35,10 @@ defaults:
   json_mode: true                    # every step returns JSON
   granularity: Record
   run_mode: online
-  model_vendor: ollama_local          # bash use_model.sh openai switches these lines
-  model_name: gemma4:e2b
-  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
   retry:
     enabled: true
     max_attempts: 2
