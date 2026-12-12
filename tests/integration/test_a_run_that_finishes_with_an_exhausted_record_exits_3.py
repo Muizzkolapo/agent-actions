@@ -81,7 +81,7 @@ actions:
 
 
 def _run(root: Path, provider: FakeEndpoint, *args: str) -> tuple[int, str]:
-    result = run_agac(root, "run", "-a", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
+    result = run_agac(root, "run", "-w", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
     return result.returncode, result.stdout + result.stderr
 
 
@@ -136,7 +136,7 @@ def test_a_retry_that_repairs_the_record_exits_0(tmp_path, provider):
     provider.statuses = [200, *[429] * MAX_ATTEMPTS, 200]
     _run(root, provider, "--fresh")
 
-    result = run_agac(root, "retry", "-a", WORKFLOW, env={"LAB_URL": provider.base_url})
+    result = run_agac(root, "retry", "-w", WORKFLOW, env={"LAB_URL": provider.base_url})
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _dispositions(root) == ["success", "success", "success"]
@@ -148,7 +148,7 @@ def test_a_retry_that_leaves_the_record_exhausted_exits_3(tmp_path, provider):
     _run(root, provider, "--fresh")
     provider.statuses = [429] * MAX_ATTEMPTS
 
-    result = run_agac(root, "retry", "-a", WORKFLOW, env={"LAB_URL": provider.base_url})
+    result = run_agac(root, "retry", "-w", WORKFLOW, env={"LAB_URL": provider.base_url})
 
     output = result.stdout + result.stderr
     assert result.returncode == RECORD_FAILURES, output

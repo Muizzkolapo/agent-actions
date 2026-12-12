@@ -79,7 +79,7 @@ def test_each_record_of_the_deeper_split_is_paired_with_its_split_and_its_source
 ):
     root = _project(tmp_path, branches)
 
-    result = run_agac(root, "run", "-a", probe.WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", probe.WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(probe._rows(root, "resplit")) == 12
@@ -90,7 +90,7 @@ def test_each_record_of_the_deeper_split_is_paired_with_its_split_and_its_source
 def test_a_split_and_its_own_split_pair_without_the_source(tmp_path, branches):
     root = _project(tmp_path, branches)
 
-    result = run_agac(root, "run", "-a", probe.WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", probe.WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert probe._joined(root) == _paired(left=False)

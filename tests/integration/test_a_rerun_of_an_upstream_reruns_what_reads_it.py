@@ -53,7 +53,7 @@ def _raw_rows(project, action):  # noqa: F811
 def test_a_rerun_of_the_edited_action_reruns_the_action_below(chained):  # noqa: F811
     _filter_the_first_page(chained)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--rerun", ACTION])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--rerun", ACTION])
 
     assert result.exit_code == 0, result.output
     assert len(_stored_guids(chained, ACTION)) == RECORDS - 1
@@ -65,7 +65,7 @@ def test_a_run_with_nothing_edited_runs_neither(chained):  # noqa: F811
     and only what a run stamps on a row shows that it was written again."""
     before = {action: _raw_rows(chained, action) for action in (ACTION, SECOND)}
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert {action: _raw_rows(chained, action) for action in (ACTION, SECOND)} == before
@@ -81,7 +81,7 @@ def test_a_repair_after_the_edit_touches_only_the_record_it_named(chained):  # n
     _filter_the_first_page(chained)
 
     result = CliRunner().invoke(
-        cli, ["retry", "-a", WORKFLOW, "--from", SECOND, "--record", named]
+        cli, ["retry", "-w", WORKFLOW, "--from", SECOND, "--record", named]
     )
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
@@ -93,13 +93,13 @@ def test_a_repair_after_the_edit_touches_only_the_record_it_named(chained):  # n
 
 
 def _after_a_repair_a_plain_run_names_the_edit_and_a_rerun_applies_it(chained):  # noqa: F811
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert f"{ACTION} was edited since it completed" in _unwrapped(result.output)
     assert len(_stored_guids(chained, ACTION)) == RECORDS, "the plain run applied the edit"
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--rerun", ACTION])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--rerun", ACTION])
 
     assert result.exit_code == 0, result.output
     assert len(_stored_guids(chained, ACTION)) == RECORDS - 1
@@ -110,7 +110,7 @@ def test_the_plain_run_after_a_repair_below_still_names_the_edit(chained):  # no
     named = _record_ids(chained, SECOND)[-1]
     _fail(chained, named, SECOND)
     _filter_the_first_page(chained)
-    assert CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", named]).exit_code == 0
+    assert CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", named]).exit_code == 0
 
     _after_a_repair_a_plain_run_names_the_edit_and_a_rerun_applies_it(chained)
 
@@ -122,7 +122,7 @@ def test_the_plain_run_after_a_repair_of_the_edited_action_still_names_the_edit(
     named = _record_ids(chained, ACTION)[-1]
     _fail(chained, named)
     _filter_the_first_page(chained)
-    assert CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", named]).exit_code == 0
+    assert CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", named]).exit_code == 0
 
     _after_a_repair_a_plain_run_names_the_edit_and_a_rerun_applies_it(chained)
 
@@ -132,7 +132,7 @@ def _unwrapped(output):
 
 
 def test_a_rerun_says_once_that_it_resets_the_action_below(chained):  # noqa: F811
-    result = run_agac(chained, "run", "-a", WORKFLOW, "--rerun", ACTION)
+    result = run_agac(chained, "run", "-w", WORKFLOW, "--rerun", ACTION)
 
     output = _unwrapped(result.stdout + result.stderr)
     assert result.returncode == 0, output

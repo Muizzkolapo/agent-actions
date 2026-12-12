@@ -95,7 +95,7 @@ def test_a_retried_record_is_traced_under_the_edit_while_the_stamp_names_the_old
     assert _trace_models(online) == {page: [MODEL] for page in EVERY_PAGE}
 
     _edit_model(online, EDITED_MODEL)
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert _status_details(online)["answered_under"]["model_name"] == MODEL
@@ -379,7 +379,7 @@ def test_a_retry_under_an_edit_then_reverted_still_names_the_mix(online, monkeyp
         patched.setattr(AgacClient, "call_json", staticmethod(beta_empty))
         assert _run("--fresh").exit_code == EXIT_RECORD_FAILURES
     _set_model(online, EDITED_MODEL)
-    assert CliRunner().invoke(cli, ["retry", "-a", WORKFLOW]).exit_code == 0
+    assert CliRunner().invoke(cli, ["retry", "-w", WORKFLOW]).exit_code == 0
     _set_model(online, MODEL)
 
     result = _run()

@@ -54,7 +54,7 @@ def inspect(tmp_path: Path, monkeypatch, isolated_user_tools):
         preflight = logging.getLogger("agent_actions.services.preflight_service")
         preflight.addHandler(warnings)
         try:
-            output = CliRunner().invoke(cli, ["inspect", *(args or ("-a", "wf"))]).output
+            output = CliRunner().invoke(cli, ["inspect", *(args or ("-w", "wf"))]).output
         finally:
             preflight.removeHandler(warnings)
         return output, warnings.messages
@@ -100,13 +100,13 @@ def test_the_workflow_view_names_the_instance_of_each_action(inspect):
 def test_the_action_detail_shows_the_name_map_of_its_instance(inspect):
     branches = {"round": _round()}
     actions = [A, _use("c"), _use("c2")]
-    output, _ = inspect(actions, branches, "detail", "action", "-a", "wf", "c2__review")
+    output, _ = inspect(actions, branches, "detail", "action", "-w", "wf", "c2__review")
     lines = [line.rstrip() for line in output.splitlines()]
 
     assert "  Branch       round as c2  (branches/round.yml)" in lines
     assert "  Names        write → c2__write, review → c2__review, spec → a" in lines
 
-    output, _ = inspect(actions, branches, "detail", "action", "-a", "wf", "c2__review", "--json")
+    output, _ = inspect(actions, branches, "detail", "action", "-w", "wf", "c2__review", "--json")
     assert json.loads(output[output.index("{") :])["branch"] == {
         "name": "round",
         "file": "branches/round.yml",

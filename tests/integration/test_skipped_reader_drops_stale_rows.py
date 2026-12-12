@@ -99,7 +99,7 @@ def _node_reason(root, action):
 
 
 def _run(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *extra])
     assert result.exit_code == 0, result.output
     return result
 
@@ -168,7 +168,7 @@ def test_a_reader_of_an_upstream_that_failed_but_kept_its_rows_keeps_its_own(cha
     config.write_text(config.read_text().replace("impl: flatten_pages", "impl: flatten_broken"))
     _add_guard_to(chained, SECOND, RESET_ONLY)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--rerun", ACTION])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--rerun", ACTION])
 
     assert f"Upstream dependency '{ACTION}' failed" in result.output, result.output
     assert _status(chained, ACTION) == "failed"

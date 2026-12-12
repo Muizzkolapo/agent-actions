@@ -242,7 +242,7 @@ def _table_row(output, action):
 def test_agac_dispositions_counts_a_record_sent_elsewhere_apart_from_filtered(split):
     root, _ = split
 
-    code, output = _agac(root, "dispositions", "-a", WORKFLOW)
+    code, output = _agac(root, "dispositions", "-w", WORKFLOW)
 
     assert code == 0, output
     header = _table_row(output, "Action")
@@ -271,7 +271,7 @@ def test_a_second_run_finds_every_action_complete_the_empty_branch_too(tmp_path,
     root = _make(tmp_path, run_mode, *EMPTY_BRANCH)
     _run_to_the_end(root, "--fresh")
 
-    code, output = _agac(root, "run", "-a", WORKFLOW)
+    code, output = _agac(root, "run", "-w", WORKFLOW)
 
     assert code == 0, output
     flat = " ".join(output.split())
@@ -285,7 +285,7 @@ def test_retry_selects_no_record_sent_elsewhere(split):
     root, _ = split
     before = {a: _dispositions(root, a) for a in ("left", "right")}
 
-    code, output = _agac(root, "retry", "-a", WORKFLOW)
+    code, output = _agac(root, "retry", "-w", WORKFLOW)
 
     assert code == 0, output
     assert "Nothing to retry" in " ".join(output.split()), output

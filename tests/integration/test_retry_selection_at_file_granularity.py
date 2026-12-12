@@ -64,7 +64,7 @@ def _at_file_granularity(project):  # noqa: F811
     # fixture writes a `tag.py` of its own, so the second one to run is served
     # the first one's module out of `sys.modules` and its UDF is never found.
     (project / "tools" / WORKFLOW / "file_tag.py").write_text(FILE_TOOL)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -84,7 +84,7 @@ def _under_review(project, monkeypatch):  # noqa: F811
     monkeypatch.setenv("AGAC_HITL_AUTO_APPROVE", "true")
     config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + HITL_ACTION)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -128,7 +128,7 @@ class TestTheContextScopeNeverSeesARecordTheRepairDidNotName:
         _unobservable(project, unnamed)
         _fail(project, selected, SECOND)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert retry.exit_code == 0, retry.output
         checked = {"unnamed": unnamed, "selected": selected}[which]
@@ -145,7 +145,7 @@ class TestAFileToolDecidesEveryRecordOfTheFileAgain:
         _unobservable(project, unnamed)
         _fail(project, selected, SECOND)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert retry.exit_code == EXIT_RECORD_FAILURES, retry.output
         assert _disposition(project, unnamed, SECOND) == "failed"

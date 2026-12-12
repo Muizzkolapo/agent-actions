@@ -170,7 +170,7 @@ def _run_to_the_end(project: Path, *, ends_with: int) -> str:
         result = run_agac(
             project,
             "run",
-            "-a",
+            "-w",
             WORKFLOW,
             "-u",
             "tools",
@@ -274,7 +274,7 @@ def test_a_retry_below_the_first_action_reads_the_retrys_workflow(tmp_path):
     (first_run,) = {run_id for _, run_id in _traces(project, "summarize")}
     marker.unlink()
 
-    result = run_agac(project, "retry", "-a", WORKFLOW)
+    result = run_agac(project, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _states(project, "ask") == ["processed"] * PAGES

@@ -18,9 +18,9 @@ from tests.integration import test_a_retry_answers_what_a_split_writes_below_it 
 
 
 def _quarantined(root: Path, workflow: str) -> str:
-    ran = run_agac(root, "run", "-a", workflow, "--fresh")
+    ran = run_agac(root, "run", "-w", workflow, "--fresh")
     assert ran.returncode == 0, ran.stdout + ran.stderr
-    shown = run_agac(root, "dispositions", "-a", workflow, "--quarantined", env={"COLUMNS": "200"})
+    shown = run_agac(root, "dispositions", "-w", workflow, "--quarantined", env={"COLUMNS": "200"})
     assert shown.returncode == 0, shown.stdout + shown.stderr
     return shown.stdout
 

@@ -110,7 +110,7 @@ def _dispositions(project: Path) -> list[str]:
 def test_a_bare_staged_column_is_refused_naming_source(tmp_path, mode):
     project = _project(tmp_path, "page_content == 'two'", mode)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -122,7 +122,7 @@ def test_a_bare_staged_column_is_refused_naming_source(tmp_path, mode):
 def test_inspect_refuses_it_too(tmp_path):
     project = _project(tmp_path, "page_content == 'two'")
 
-    result = run_agac(project, "inspect", "-a", WORKFLOW)
+    result = run_agac(project, "inspect", "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -132,7 +132,7 @@ def test_inspect_refuses_it_too(tmp_path):
 def test_the_spelling_it_names_runs_and_keeps_the_matching_record(tmp_path):
     project = _project(tmp_path, "source.page_content == 'two'")
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -159,7 +159,7 @@ def test_an_upstream_named_only_in_context_scope_is_not_told_to_read_source(tmp_
         extra=_SCOPE_ONLY_CONSUMER.format(condition=condition),
     )
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output

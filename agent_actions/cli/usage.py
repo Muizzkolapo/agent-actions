@@ -1,6 +1,6 @@
 """Usage command: the tokens each action's model calls used, and what they cost.
 
-    agac usage -a <workflow> [--run <id>] [--json]
+    agac usage -w <workflow> [--run <id>] [--json]
 
 Reads the sums the runs of a workflow stored (`llm.providers.usage_tracker`), so it
 answers while a run is going on and adds up the runs that submit and collect one batch.
@@ -227,8 +227,8 @@ def usage(agent: str, run: str | None, as_json: bool, project_root: Path | None 
     prices: block.
 
     Examples:
-        agac usage -a my_workflow
-        agac usage -a my_workflow --run run_my_workflow_1a2b3c4d
-        agac usage -a my_workflow --json
+        agac usage -w my_workflow
+        agac usage -w my_workflow --run run_my_workflow_1a2b3c4d
+        agac usage -w my_workflow --json
     """
     UsageCommand(agent, run, as_json).execute(project_root=project_root)

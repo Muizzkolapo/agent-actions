@@ -105,7 +105,7 @@ def test_the_staging_folder_is_not_walked_once_per_staged_file(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-not-used")
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
     assert "Step 1/2 first" in result.output, result.output
     missing = later_observe == "source.body"

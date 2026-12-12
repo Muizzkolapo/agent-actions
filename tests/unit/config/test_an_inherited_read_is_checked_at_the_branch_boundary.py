@@ -367,10 +367,10 @@ class TestAMalformedWorkflowGetsTheRefusalItGetsWithoutAnInclude:
         bad = {"context_scope": "bad"}
 
         code, included, _ = _run(
-            cli_project([A, include], workflow_defaults=bad), monkeypatch, "-a", "wf"
+            cli_project([A, include], workflow_defaults=bad), monkeypatch, "-w", "wf"
         )
         _, inline, _ = _run(
-            cli_project([A, B1], folder="inline", workflow_defaults=bad), monkeypatch, "-a", "wf"
+            cli_project([A, B1], folder="inline", workflow_defaults=bad), monkeypatch, "-w", "wf"
         )
 
         assert code != 0
@@ -400,7 +400,7 @@ class TestTheDocsCatalogShowsWhatInspectShows:
 
 
 def _inspected(root, monkeypatch, name: str) -> dict:
-    code, lines, _ = _run(root, monkeypatch, "action", "-a", "wf", name, "--json")
+    code, lines, _ = _run(root, monkeypatch, "action", "-w", "wf", name, "--json")
     assert code == 0, "\n".join(lines)
     output = "\n".join(lines)
     return json.loads(output[output.index("{") :])

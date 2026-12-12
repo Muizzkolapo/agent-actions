@@ -59,7 +59,7 @@ class TestAFileTheGuardSkipsWholeBesideAFileThatIsAnswered:
         collected = [_agac(project)]
         while collected[-1].status == "batch_submitted" and len(collected) < 3:
             collected.append(_agac(project))
-        shown = run_agac(project, "dispositions", "-a", WORKFLOW)
+        shown = run_agac(project, "dispositions", "-w", WORKFLOW)
         return SimpleNamespace(
             project=project,
             submitted=submitted,

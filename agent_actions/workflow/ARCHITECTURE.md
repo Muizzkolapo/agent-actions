@@ -7,7 +7,7 @@ This document maps the moving parts of `agent_actions/workflow/` — the module 
 ## High-Level Overview
 
 ```
-agac run -a my_workflow
+agac run -w my_workflow
     │
     ▼
 ┌──────────────────────────────────────────────────────────┐

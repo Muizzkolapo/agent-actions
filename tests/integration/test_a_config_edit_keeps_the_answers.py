@@ -244,7 +244,7 @@ def project(tmp_path):
 
 @pytest.fixture
 def completed(project):
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode == 0, result.printed
     assert _recap_saw(project) == SAW_THE_ID
     assert _ran(project) == {"recap": ITEMS, "after_recap": ITEMS, "bystander": ITEMS}
@@ -274,7 +274,7 @@ def test_an_edit_to_a_completed_action_keeps_its_answers_and_its_readers(
 ):
     _edit(completed, old, new)
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -292,7 +292,7 @@ def test_an_edit_to_a_completed_action_keeps_its_answers_and_its_readers(
 def test_an_edit_to_the_workflow_default_model_runs_nothing_again(completed):
     _edit(completed, "  model_name: gpt-4o-mini\n", "  model_name: gpt-4o\n")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -304,13 +304,13 @@ def test_an_action_stopped_partway_keeps_what_it_finished_and_answers_the_rest_u
     project,
 ):
     (project / FAULT).write_text(json.dumps({"item": "beta"}))
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode != 0, result.printed
     assert _ran(project).get("recap") == ["alpha"]
 
     (project / FAULT).unlink()
     _edit(project, SCOPE, WIDER_SCOPE)
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(project) == {"recap": ["beta", "gamma"], "after_recap": ITEMS}
@@ -321,14 +321,14 @@ def test_an_action_stopped_partway_keeps_what_it_finished_and_answers_the_rest_u
 def test_rerun_answers_the_action_and_its_readers_again_under_the_edit(completed):
     _edit(completed, SCOPE, WIDER_SCOPE)
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {"recap": ITEMS, "after_recap": ITEMS}
     assert _recap_saw(completed) == SAW_THE_TEXT
     assert _reader_echoed(completed) == SAW_THE_TEXT
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -336,14 +336,14 @@ def test_rerun_answers_the_action_and_its_readers_again_under_the_edit(completed
 
 
 def test_rerun_of_an_unedited_action_answers_it_and_its_readers_again(completed):
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {"recap": ITEMS, "after_recap": ITEMS}
 
 
 def test_rerun_names_an_action_the_workflow_does_not_have(completed):
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "no_such_action")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "no_such_action")
 
     assert result.returncode != 0
     assert f"--rerun: 'no_such_action' is not an action of {WORKFLOW}" in result.printed
@@ -361,7 +361,7 @@ def test_each_prompt_trace_row_records_the_config_it_was_answered_under(complete
         '    intent: "Say what the item is"\n',
         '    intent: "Say what the item is"\n    model_name: gpt-4o\n',
     )
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "summary")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "summary")
 
     assert result.returncode == 0, result.printed
     after = _statuses(completed)["summary"]["answered_under"]
@@ -392,7 +392,7 @@ SUMMARY_INTENT = '    intent: "Say what the item is"\n'
 def test_a_generation_setting_on_the_action_is_named_as_an_edit(completed, setting):
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    {setting}\n")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "summary was edited since it completed (generation settings)" in result.printed
@@ -403,7 +403,7 @@ def test_a_generation_setting_on_the_action_is_named_as_an_edit(completed, setti
 def test_a_project_default_max_tokens_names_only_the_llm_actions(completed):
     _project_default(completed, "max_tokens: 50")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "summary was edited since it completed (generation settings)" in result.printed
@@ -414,9 +414,9 @@ def test_a_project_default_max_tokens_names_only_the_llm_actions(completed):
 def test_rerun_restamps_the_generation_settings(completed):
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    temperature: 0.9\n")
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "summary")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "summary")
     assert result.returncode == 0, result.printed
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "was edited since" not in result.printed
@@ -425,7 +425,7 @@ def test_rerun_restamps_the_generation_settings(completed):
 def test_a_reworded_intent_is_not_an_edit(completed):
     _edit(completed, SUMMARY_INTENT, '    intent: "Name the item"\n')
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "was edited since" not in result.printed
@@ -454,7 +454,7 @@ def _edit_tools(root, old, new):
 def test_an_edit_to_a_tools_code_is_named_at_every_action_its_file_serves(completed):
     _edit_tools(completed, RECAP_RETURNS, 'return {"saw": item + ":edited"}')
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -468,10 +468,10 @@ def test_an_edit_to_a_tools_code_is_named_at_every_action_its_file_serves(comple
 def test_rerun_answers_under_the_edited_code_and_restamps_it(completed):
     _edit_tools(completed, RECAP_RETURNS, 'return {"saw": item + ":edited"}')
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "recap")
     assert result.returncode == 0, result.printed
     assert _recap_saw(completed) == [f"{item}:edited" for item in ITEMS]
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "recap was edited" not in result.printed
@@ -482,10 +482,10 @@ def test_rerun_answers_under_the_edited_code_and_restamps_it(completed):
 def test_an_edit_to_a_tool_file_no_action_uses_is_not_an_edit(project):
     unrelated = project / "tools" / WORKFLOW / "unrelated.py"
     unrelated.write_text(GUARD)
-    assert _agac(project, "run", "-a", WORKFLOW, "--fresh").returncode == 0
+    assert _agac(project, "run", "-w", WORKFLOW, "--fresh").returncode == 0
     unrelated.write_text(GUARD.replace("return True", "return False"))
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "was edited since" not in result.printed
@@ -494,10 +494,10 @@ def test_an_edit_to_a_tool_file_no_action_uses_is_not_an_edit(project):
 def test_an_edit_to_a_guard_udfs_code_is_named(project):
     (project / "tools" / WORKFLOW / "gate.py").write_text(GUARD)
     _edit(project, SUMMARY_INTENT, f'{SUMMARY_INTENT}    guard: "udf:summary_gate"\n')
-    assert _agac(project, "run", "-a", WORKFLOW, "--fresh").returncode == 0
+    assert _agac(project, "run", "-w", WORKFLOW, "--fresh").returncode == 0
     (project / "tools" / WORKFLOW / "gate.py").write_text(GUARD.replace("True", "1 == 1"))
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "summary was edited since it completed (tool/guard code)" in result.printed
@@ -505,12 +505,12 @@ def test_an_edit_to_a_guard_udfs_code_is_named(project):
 
 def test_an_action_stopped_partway_names_a_code_edit(project):
     (project / FAULT).write_text(json.dumps({"item": "beta"}))
-    assert _agac(project, "run", "-a", WORKFLOW, "--fresh").returncode != 0
+    assert _agac(project, "run", "-w", WORKFLOW, "--fresh").returncode != 0
     _ran(project)
 
     (project / FAULT).unlink()
     _edit_tools(project, RECAP_RETURNS, 'return {"saw": item + ":edited"}')
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "recap was edited since its last run started (tool/guard code)" in result.printed
@@ -533,7 +533,7 @@ SUMMARY_SCHEMA = "    schema: { said: string }\n"
 def test_an_output_setting_on_the_action_is_named_as_an_edit(completed, setting):
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    {setting}\n")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     label = "provider endpoint" if setting.startswith("base_url") else "output settings"
@@ -544,10 +544,10 @@ def test_an_output_setting_on_the_action_is_named_as_an_edit(completed, setting)
 
 def test_an_edit_to_a_plain_text_actions_output_field_is_named(project):
     _edit(project, SUMMARY_INTENT, f"{SUMMARY_INTENT}    json_mode: false\n")
-    assert _agac(project, "run", "-a", WORKFLOW, "--fresh").returncode == 0
+    assert _agac(project, "run", "-w", WORKFLOW, "--fresh").returncode == 0
     _edit(project, SUMMARY_INTENT, f"{SUMMARY_INTENT}    output_field: said\n")
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "summary was edited since it completed (output settings)" in result.printed
@@ -560,7 +560,7 @@ def test_an_edit_to_a_tools_granularity_is_named(completed):
         '    intent: "Reads nothing the edits touch"\n    granularity: file\n',
     )
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -579,7 +579,7 @@ def test_an_edit_to_a_tools_granularity_is_named(completed):
 def test_a_setting_that_changes_how_a_request_travels_is_not_an_edit(completed, setting):
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    {setting}\n")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert "was edited since" not in result.printed
@@ -588,7 +588,7 @@ def test_a_setting_that_changes_how_a_request_travels_is_not_an_edit(completed, 
 def test_an_edit_names_every_action_that_reads_the_output_it_left_standing(completed):
     _edit(completed, "observe: [vote_direct.*]", "observe: [vote_direct.*, stage_items.text]")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -603,7 +603,7 @@ def test_an_edit_names_every_action_that_reads_the_output_it_left_standing(compl
 def test_an_edit_to_an_action_nothing_reads_names_no_reader(completed):
     _edit(completed, "observe: [recap.*, stage_items.item_id]", "observe: [recap.*]")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert (
@@ -619,18 +619,18 @@ def test_rerun_given_more_than_once_answers_each_action_and_its_readers_again(co
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    temperature: 0.9\n")
 
     reruns = ["--rerun", "recap", "--rerun", "bystander", "--rerun", "summary"]
-    result = _agac(completed, "run", "-a", WORKFLOW, *reruns)
+    result = _agac(completed, "run", "-w", WORKFLOW, *reruns)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {"recap": ITEMS, "after_recap": ITEMS, "bystander": ITEMS}
     assert _recap_saw(completed) == SAW_THE_TEXT
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
     assert result.returncode == 0, result.printed
     assert "was edited since" not in result.printed
 
 
 def test_rerun_of_an_action_and_one_reading_it_answers_each_once(completed):
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "merge_direct", "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "merge_direct", "--rerun", "recap")
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {"recap": ITEMS, "after_recap": ITEMS}
@@ -638,7 +638,7 @@ def test_rerun_of_an_action_and_one_reading_it_answers_each_once(completed):
 
 def test_rerun_names_every_name_the_workflow_does_not_have(completed):
     reruns = ["--rerun", "recap", "--rerun", "nope", "--rerun", "nada"]
-    result = _agac(completed, "run", "-a", WORKFLOW, *reruns)
+    result = _agac(completed, "run", "-w", WORKFLOW, *reruns)
 
     assert result.returncode != 0
     assert f"--rerun: 'nope', 'nada' are not actions of {WORKFLOW}" in result.printed

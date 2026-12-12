@@ -72,12 +72,12 @@ def _faulted_check(tmp_path: Path, execution: str) -> tuple[Path, str]:
     site = project.parent / "pre_count_site"
     site.mkdir()
     (site / "sitecustomize.py").write_text(STAND_IN)
-    code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert code == EXIT_PAUSED, output
     assert _status(project)["finalize"]["status"] == "batch_submitted", output
 
     (project / FAULT).write_text("")
-    code, output = _agac(project, "run", "-a", WORKFLOW, "-e", execution)
+    code, output = _agac(project, "run", "-w", WORKFLOW, "-e", execution)
     (project / FAULT).unlink()
     assert code != 0 and ERROR in output, output
     return project, output
@@ -106,7 +106,7 @@ def test_the_run_history_records_the_action_failed_with_its_error(tmp_path, exec
 def test_status_shows_the_failed_action_with_its_error(tmp_path):
     project, _ = _faulted_check(tmp_path, "sequential")
 
-    code, output = _agac(project, "status", "-a", WORKFLOW)
+    code, output = _agac(project, "status", "-w", WORKFLOW)
 
     assert code == 0, output
     (line,) = [line for line in output.splitlines() if " finalize " in line]
@@ -117,9 +117,9 @@ def test_the_next_run_collects_the_batch_it_submitted(tmp_path):
     project, _ = _faulted_check(tmp_path, "sequential")
     batches = sorted((project / ".agac" / "batch_state").glob("*.json"))
 
-    code, output = _agac(project, "run", "-a", WORKFLOW)
+    code, output = _agac(project, "run", "-w", WORKFLOW)
     if "run again" in output.lower():
-        code, more = _agac(project, "run", "-a", WORKFLOW)
+        code, more = _agac(project, "run", "-w", WORKFLOW)
         output += more
 
     assert code == 0, output

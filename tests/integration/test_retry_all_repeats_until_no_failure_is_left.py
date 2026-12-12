@@ -116,7 +116,7 @@ actions:
 
 def _agac(root: Path, provider: FakeEndpoint, command: str, *args: str) -> tuple[int, str]:
     """The exit code and the output, as one line: the console wraps a long message."""
-    result = run_agac(root, command, "-a", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
+    result = run_agac(root, command, "-w", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

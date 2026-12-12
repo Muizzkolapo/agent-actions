@@ -256,7 +256,7 @@ def _source_of(root: Path, item: str) -> str:
 
 
 def _run(root: Path, *args: str):
-    return run_agac(root, "run", "-a", WORKFLOW, *args)
+    return run_agac(root, "run", "-w", WORKFLOW, *args)
 
 
 def _settle(root: Path):
@@ -328,7 +328,7 @@ def test_a_later_command_leaves_the_folded_record_unprocessed(tmp_path, command)
     root = _project(tmp_path)
     _run(root, "--fresh")
 
-    result = run_agac(root, command, "-a", WORKFLOW)
+    result = run_agac(root, command, "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == ["L-a|R-ab", "L-c|R-c"]
@@ -342,7 +342,7 @@ def test_agac_preview_and_dispositions_show_the_folded_record_unprocessed(tmp_pa
 
     preview = run_agac(root, "preview", "-w", WORKFLOW, "-A", "join", "-f", "json")
     summary = run_agac(
-        root, "dispositions", "-a", WORKFLOW, "--action", "join", env={"COLUMNS": "200"}
+        root, "dispositions", "-w", WORKFLOW, "--action", "join", env={"COLUMNS": "200"}
     )
 
     assert preview.returncode == 0, preview.stdout + preview.stderr

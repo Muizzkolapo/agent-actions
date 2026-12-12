@@ -46,7 +46,7 @@ def duplicated(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return root
 
@@ -109,7 +109,7 @@ class TestARetryChangesNothing:
         con.commit()
         con.close()
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", rid])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", rid])
 
         assert retry.exit_code == 0, retry.output
         assert _counts(duplicated) == before
@@ -139,7 +139,7 @@ class TestTheSameContentInTwoFiles:
             staging.joinpath(name).write_text(json.dumps([{"page_content": "shared"}] * 2))
         monkeypatch.chdir(root)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
         assert result.exit_code == 0, result.output
         return root
 
@@ -194,7 +194,7 @@ def _stage_two_colliding_files(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return root
 
@@ -211,7 +211,7 @@ def _retry_after_marking_failed(root, record_id):
     con.commit()
     con.close()
 
-    return CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", record_id])
+    return CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", record_id])
 
 
 class TestRetryingEitherSideOfACollision:

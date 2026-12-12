@@ -105,7 +105,7 @@ def test_a_run_is_refused_while_another_holds_the_workflow(tmp_path):
     root = _project(tmp_path)
 
     with _held(root, "one_run"):
-        result = _agac(root, "run", "-a", "one_run", "--fresh")
+        result = _agac(root, "run", "-w", "one_run", "--fresh")
 
     output = _output(result)
     assert result.returncode == 75, output
@@ -119,11 +119,11 @@ def test_a_run_is_refused_while_another_holds_the_workflow(tmp_path):
 
 def test_a_retry_is_refused_while_another_holds_the_workflow(tmp_path):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
 
     with _held(root, "one_run"):
-        result = _agac(root, "retry", "-a", "one_run")
+        result = _agac(root, "retry", "-w", "one_run")
 
     output = _output(result)
     assert result.returncode == 75, output
@@ -134,7 +134,7 @@ def test_a_pid_the_lock_file_does_not_hold_is_left_out_of_the_refusal(tmp_path):
     root = _project(tmp_path)
 
     with _held(root, "one_run", pid=""):
-        result = _agac(root, "run", "-a", "one_run")
+        result = _agac(root, "run", "-w", "one_run")
 
     output = _output(result)
     assert result.returncode == 75, output
@@ -143,15 +143,15 @@ def test_a_pid_the_lock_file_does_not_hold_is_left_out_of_the_refusal(tmp_path):
 
 def test_a_read_is_not_refused(tmp_path):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
 
     with _held(root, "one_run"):
         reads = [
             _agac(root, "records", "-w", "one_run"),
-            _agac(root, "retry", "-a", "one_run", "--dry-run"),
-            _agac(root, "inspect", "-a", "one_run"),
-            _agac(root, "status", "-a", "one_run"),
+            _agac(root, "retry", "-w", "one_run", "--dry-run"),
+            _agac(root, "inspect", "-w", "one_run"),
+            _agac(root, "status", "-w", "one_run"),
         ]
 
     for read in reads:
@@ -164,7 +164,7 @@ def test_a_run_proceeds_once_the_lock_is_released(tmp_path):
     with _held(root, "one_run"):
         pass
 
-    result = _agac(root, "run", "-a", "one_run")
+    result = _agac(root, "run", "-w", "one_run")
 
     assert result.returncode == 0, _output(result)
     assert len(_stored(root, "one_run")) == 1, _output(result)
@@ -174,7 +174,7 @@ def test_another_workflow_is_not_blocked(tmp_path):
     root = _project(tmp_path, "one_run", "other_run")
 
     with _held(root, "one_run"):
-        result = _agac(root, "run", "-a", "other_run")
+        result = _agac(root, "run", "-w", "other_run")
 
     assert result.returncode == 0, _output(result)
     assert len(_stored(root, "other_run")) == 1, _output(result)
@@ -183,12 +183,12 @@ def test_another_workflow_is_not_blocked(tmp_path):
 def test_a_filter_is_refused_while_another_holds_the_workflow(tmp_path):
     """`--filter` writes dispositions, rows, the status file and the manifest (1698)."""
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
 
     with _held(root, "one_run"):
         result = _agac(
-            root, "retry", "-a", "one_run", "--filter", "echo:some-record", "--reason", "known bad"
+            root, "retry", "-w", "one_run", "--filter", "echo:some-record", "--reason", "known bad"
         )
 
     output = _output(result)
@@ -199,14 +199,14 @@ def test_a_filter_is_refused_while_another_holds_the_workflow(tmp_path):
 
 def test_a_filter_dry_run_is_not_refused(tmp_path):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
 
     with _held(root, "one_run"):
         result = _agac(
             root,
             "retry",
-            "-a",
+            "-w",
             "one_run",
             "--filter",
             "echo:some-record",
@@ -225,7 +225,7 @@ def test_a_filter_dry_run_is_not_refused(tmp_path):
 def test_a_clean_is_refused_while_another_holds_the_workflow(tmp_path, flags):
     """`clean` deletes what a run reads and writes, `--all` the lock file with it (1699)."""
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
     io_dir = root / "agent_workflow" / "one_run" / "agent_io"
     for sub in ("source", "target"):
@@ -233,7 +233,7 @@ def test_a_clean_is_refused_while_another_holds_the_workflow(tmp_path, flags):
         (io_dir / sub / "echo" / "kept.json").write_text("[]")
 
     with _held(root, "one_run"):
-        result = _agac(root, "clean", "-a", "one_run", "--force", *flags)
+        result = _agac(root, "clean", "-w", "one_run", "--force", *flags)
 
     output = _output(result)
     assert result.returncode == 75, output
@@ -247,10 +247,10 @@ def test_a_clean_is_refused_while_another_holds_the_workflow(tmp_path, flags):
 
 def test_a_clean_runs_once_no_run_holds_the_workflow(tmp_path):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", "one_run")
+    first = _agac(root, "run", "-w", "one_run")
     assert first.returncode == 0, _output(first)
 
-    result = _agac(root, "clean", "-a", "one_run", "--force", "--all")
+    result = _agac(root, "clean", "-w", "one_run", "--force", "--all")
 
     assert result.returncode == 0, _output(result)
     store = root / "agent_workflow" / "one_run" / "agent_io" / "store"

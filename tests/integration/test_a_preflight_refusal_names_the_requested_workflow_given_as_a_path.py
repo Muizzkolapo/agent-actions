@@ -16,7 +16,7 @@ _CONFIG = "agent_workflow/w/agent_config/w.yml"
 
 @pytest.mark.parametrize(
     "route",
-    [("inspect", "-a", _CONFIG), ("expect", "list", "-a", _CONFIG)],
+    [("inspect", "-w", _CONFIG), ("expect", "list", "-w", _CONFIG)],
     ids=["inspect", "expect-list"],
 )
 def test_a_refusal_names_the_workflow_not_the_path_given(tmp_path, route):

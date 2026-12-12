@@ -280,12 +280,12 @@ def _retry_gamma(tmp_path: Path):
     """The rows each action held before and after a retry of gamma, and the prompts
     each LLM action was sent by the retry alone."""
     project = _project(tmp_path)
-    _agac(project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh", ends_with=EXIT_SUCCESS)
+    _agac(project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh", ends_with=EXIT_SUCCESS)
     (project / "fail_gamma").touch()
     _agac(
         project,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "-u",
         "tools",
@@ -297,7 +297,7 @@ def _retry_gamma(tmp_path: Path):
     before = _stored(project)
     calls_before = _calls(project)
 
-    _agac(project, "retry", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+    _agac(project, "retry", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
 
     after = _stored(project)
     calls = {action: sent[len(calls_before[action]) :] for action, sent in _calls(project).items()}

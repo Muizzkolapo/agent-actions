@@ -65,14 +65,14 @@ _REFUSALS = {
 }
 
 _ROUTES = {
-    "inspect": ("inspect", "-a", "w"),
-    "inspect-action": ("inspect", "action", "-a", "w", "pick"),
-    "inspect-context": ("inspect", "context", "-a", "w", "pick"),
-    "expect-list": ("expect", "list", "-a", "w"),
-    "schema": ("schema", "-a", "w"),
-    "dispositions": ("dispositions", "-a", "w"),
-    "retry": ("retry", "-a", "w"),
-    "run": ("run", "-a", "w"),
+    "inspect": ("inspect", "-w", "w"),
+    "inspect-action": ("inspect", "action", "-w", "w", "pick"),
+    "inspect-context": ("inspect", "context", "-w", "w", "pick"),
+    "expect-list": ("expect", "list", "-w", "w"),
+    "schema": ("schema", "-w", "w"),
+    "dispositions": ("dispositions", "-w", "w"),
+    "retry": ("retry", "-w", "w"),
+    "run": ("run", "-w", "w"),
 }
 
 
@@ -123,7 +123,7 @@ def test_a_preflight_refusal_names_the_workflow(tmp_path, refusal, route):
 
 
 def test_the_same_workflow_without_a_defect_passes_preflight(tmp_path):
-    result = run_agac(_project(tmp_path, None), "inspect", "-a", "w")
+    result = run_agac(_project(tmp_path, None), "inspect", "-w", "w")
 
     assert result.returncode == 0, _output(result)
     assert "pick" in _output(result)

@@ -78,7 +78,7 @@ def test_a_store_of_another_format_is_refused_with_the_clean_hint(tmp_path, vers
 
     message = str(refused.value)
     assert str(db_path) in message
-    assert "agac clean -a wf --all" in message
+    assert "agac clean -w wf --all" in message
     assert backend._connection is None
     assert _stored_version(db_path) == version
 
@@ -89,7 +89,7 @@ def test_a_read_only_open_refuses_it_too(tmp_path, version):
     _create(db_path)
     _set_version(db_path, version)
 
-    with pytest.raises(ConfigurationError, match="agac clean -a wf --all"):
+    with pytest.raises(ConfigurationError, match="agac clean -w wf --all"):
         SQLiteBackend.create_readonly(db_path)
 
 
@@ -101,7 +101,7 @@ def test_a_store_without_the_metadata_table_is_refused(tmp_path):
     conn.commit()
     conn.close()
 
-    with pytest.raises(ConfigurationError, match="agac clean -a wf --all"):
+    with pytest.raises(ConfigurationError, match="agac clean -w wf --all"):
         SQLiteBackend(str(db_path), "wf").initialize()
 
     conn = sqlite3.connect(db_path)
@@ -145,7 +145,7 @@ def test_the_cli_message_carries_the_clean_hint_and_no_generic_advice(tmp_path):
 
     message = format_user_error(refused.value)
 
-    assert "agac clean -a wf --all" in message
+    assert "agac clean -w wf --all" in message
     assert "Check your configuration" not in message
 
 

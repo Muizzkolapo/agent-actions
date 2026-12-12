@@ -126,7 +126,7 @@ def test_agac_retry_sends_that_file_again_and_the_action_completes(
         _run()
     sent = _sent(project)
 
-    retried = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    retried = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
     assert retried.exit_code == EXIT_PAUSED, retried.output
     result = _run()
 

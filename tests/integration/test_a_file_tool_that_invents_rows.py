@@ -89,7 +89,7 @@ def inventing(project):  # noqa: F811
     (project / "tools" / WORKFLOW / "roll_up.py").write_text(ROLL_UP_TOOL)
     (project / "tools" / WORKFLOW / "label.py").write_text(LABEL_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -184,7 +184,7 @@ def test_a_retry_below_it_rolls_the_file_up_again(inventing):
     selected = _record_ids(inventing, ACTION)[1]
     _fail(inventing, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert "cannot be attributed" not in result.output
@@ -214,7 +214,7 @@ def test_what_a_retry_does_to_a_row_no_single_record_produced(inventing):
 
     for selected in (ids[0], ids[1]):
         _fail(inventing, selected, ACTION)
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
         assert result.exit_code == 0, result.output
         counts.append(len(_raw(inventing, "roll_up")))
 
@@ -230,7 +230,7 @@ def test_a_row_rewritten_by_a_retry_keeps_what_came_before_it(inventing):
     selected = _record_ids(inventing, ACTION)[1]
     _fail(inventing, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
     assert result.exit_code == 0, result.output
 
     namespaces = [sorted(r.get("content", {})) for r in _read_back(inventing, "roll_up")]
@@ -278,7 +278,7 @@ def test_an_empty_contributor_list_fails_the_run_and_says_why(project):  # noqa:
     config.write_text(config.read_text().rstrip("\n") + "\n" + EMPTY_CONTRIBUTORS_ACTION)
     (project / "tools" / WORKFLOW / "roll_up_nothing.py").write_text(EMPTY_CONTRIBUTORS_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
     assert result.exit_code != 0, result.output
     assert "output[1]" in result.output, result.output

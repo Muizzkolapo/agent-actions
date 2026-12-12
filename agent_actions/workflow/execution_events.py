@@ -217,7 +217,7 @@ class WorkflowEventLogger:
         if empty:
             logger.warning(
                 "No records reached the final output of %s: %s. Every record was filtered, "
-                "skipped or failed before it; agac dispositions -a %s --action %s says why",
+                "skipped or failed before it; agac dispositions -w %s --action %s says why",
                 self.agent_name,
                 ", ".join(empty),
                 self.agent_name,

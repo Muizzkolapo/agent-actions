@@ -24,8 +24,8 @@ See [Loops](https://docs.runagac.com/docs/reference/configuration/loops) and
 ## Run it
 
 ```bash
-agac inspect -a question_rounds
-agac run -a question_rounds
+agac inspect -w question_rounds
+agac run -w question_rounds
 ```
 
 `agac inspect` shows the loop as one line:

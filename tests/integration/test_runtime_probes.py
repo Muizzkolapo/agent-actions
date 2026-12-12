@@ -61,7 +61,7 @@ def run(tmp_path):
         project = tmp_path / workflow
         shutil.copytree(FIXTURE, project)
         (project / ".env").write_text("OPENAI_API_KEY=sk-not-used\nOLLAMA_API_KEY=not-used\n")
-        result = run_agac(project, "run", "-a", workflow, "--fresh")
+        result = run_agac(project, "run", "-w", workflow, "--fresh")
         return Run(workflow, project, result.returncode, result.stdout + result.stderr)
 
     return _run
@@ -224,7 +224,7 @@ class TestHonestyProbe:
         project = self._project(tmp_path)
 
         result = run_agac(
-            project, "run", "-a", "honesty_probe", "--fresh", "--execution-mode", "sequential"
+            project, "run", "-w", "honesty_probe", "--fresh", "--execution-mode", "sequential"
         )
 
         assert result.returncode == 0, result.stdout + result.stderr
@@ -237,12 +237,12 @@ class TestHonestyProbe:
         env = {}
 
         outputs = []
-        result = run_agac(project, "run", "-a", "honesty_probe", "--fresh", env=env)
+        result = run_agac(project, "run", "-w", "honesty_probe", "--fresh", env=env)
         outputs.append(result.stdout + result.stderr)
         for _ in range(5):
             if "run again" not in outputs[-1]:
                 break
-            result = run_agac(project, "run", "-a", "honesty_probe", env=env)
+            result = run_agac(project, "run", "-w", "honesty_probe", env=env)
             outputs.append(result.stdout + result.stderr)
 
         assert result.returncode == 0, outputs[-1]
@@ -259,7 +259,7 @@ class TestHonestyProbe:
         r = run("honesty_probe")
         assert r.returncode == 0, r.output
 
-        shown = run_agac(r.project, "dispositions", "-a", "honesty_probe", env={"COLUMNS": "200"})
+        shown = run_agac(r.project, "dispositions", "-w", "honesty_probe", env={"COLUMNS": "200"})
         assert shown.returncode == 0, shown.stdout + shown.stderr
 
         cells = _summary_cells(shown.stdout, "repaired")
@@ -308,7 +308,7 @@ class TestHonestyProbe:
             ("warned", "success", "NULL", 4),
         ]
 
-        shown = run_agac(r.project, "dispositions", "-a", "honesty_probe", env={"COLUMNS": "200"})
+        shown = run_agac(r.project, "dispositions", "-w", "honesty_probe", env={"COLUMNS": "200"})
         observed = _summary_cells(shown.stdout, "observed")
         warned = _summary_cells(shown.stdout, "warned")
         assert (observed["Success"], observed["Failed checks"]) == ("0", "4")
@@ -318,7 +318,7 @@ class TestHonestyProbe:
         r = run("honesty_probe")
         assert r.returncode == 0, r.output
 
-        dry = run_agac(r.project, "retry", "-a", "honesty_probe", "--dry-run")
+        dry = run_agac(r.project, "retry", "-w", "honesty_probe", "--dry-run")
         listed = dry.stdout + dry.stderr
 
         assert dry.returncode == 0, listed

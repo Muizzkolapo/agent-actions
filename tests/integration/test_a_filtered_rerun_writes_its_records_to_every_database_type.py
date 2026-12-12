@@ -89,7 +89,7 @@ class _Warehouse:
         return len(self.read(f"SELECT * FROM {table}"))
 
     def agac(self, *args: str, bonus: int = 0, ends_with: int = 0) -> str:
-        result = run_agac(self.project, *args, "-a", WORKFLOW, env={BONUS: str(bonus)})
+        result = run_agac(self.project, *args, "-w", WORKFLOW, env={BONUS: str(bonus)})
         output = " ".join((result.stdout + result.stderr).split())
         assert result.returncode == ends_with, output[-3000:]
         return output

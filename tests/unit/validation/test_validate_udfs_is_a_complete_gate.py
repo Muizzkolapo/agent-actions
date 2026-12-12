@@ -66,7 +66,7 @@ def _edit_config(root: Path, mutate) -> None:
 
 
 def _run(root: Path):
-    return CliRunner().invoke(validate_udfs_cmd, ["-a", WORKFLOW, "-u", str(root / "tools")])
+    return CliRunner().invoke(validate_udfs_cmd, ["-w", WORKFLOW, "-u", str(root / "tools")])
 
 
 def _drop_context_scope(data: dict) -> None:

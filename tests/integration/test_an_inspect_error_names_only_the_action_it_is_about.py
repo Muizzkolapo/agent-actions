@@ -21,7 +21,7 @@ def _inspect(tmp_path, case: str, command: str) -> list[str]:
     assert old in text
     config.write_text(text.replace(old, new, 1))
 
-    result = run_agac(root, "inspect", command, "-a", "w", "typed_action")
+    result = run_agac(root, "inspect", command, "-w", "w", "typed_action")
     assert result.returncode == 1, result.stdout + result.stderr
     return (result.stdout + result.stderr).splitlines()
 

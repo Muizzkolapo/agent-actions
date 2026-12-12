@@ -101,7 +101,7 @@ def _with_tool(tmp_path, mode: str, tool: str):
 def test_an_early_return_without_a_required_key_is_refused(tmp_path, mode, tool, line):
     project = _with_tool(tmp_path, mode, tool)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -116,7 +116,7 @@ def test_an_early_return_without_a_required_key_is_refused(tmp_path, mode, tool,
 def test_an_early_return_of_nothing_or_a_raising_branch_runs(tmp_path, mode):
     project = _with_tool(tmp_path, mode, NOTHING_OR_RAISE)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

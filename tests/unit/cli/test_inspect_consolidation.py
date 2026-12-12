@@ -40,7 +40,7 @@ class TestInspectDefault:
             mock_inspector.get_levels.return_value = [["fetch"], ["analyze"]]
             mock_inspector_cls.return_value = mock_inspector
 
-            result = _invoke("-a", "test")
+            result = _invoke("-w", "test")
 
         assert result.exit_code == 0, result.output
         assert "fetch" in result.output
@@ -55,7 +55,7 @@ class TestInspectDefault:
             mock_inspector.get_levels.return_value = [["a"]]
             mock_inspector_cls.return_value = mock_inspector
 
-            result = _invoke("-a", "test", "-u", "my_tools")
+            result = _invoke("-w", "test", "-u", "my_tools")
 
         assert result.exit_code == 0, result.output
         kwargs = mock_inspector_cls.call_args.kwargs
@@ -193,17 +193,17 @@ class TestCompileRemoved:
 
 
 class TestGroupFlagPropagation:
-    """``agac inspect -a foo action <name>`` — Click eats ``-a`` at the
+    """``agac inspect -w foo action <name>`` — Click eats ``-w`` at the
     group level; subcommands must inherit it via ``ctx.default_map``.
     """
 
     @pytest.mark.parametrize(
         ("args", "kwarg", "expected"),
         [
-            # Regression: `-a foo action <name>` used to fail with 'Missing option -a'.
-            (["-a", "test_workflow", "action", "a"], "agent_name", "test_workflow"),
-            (["-a", "wf", "-u", "my_tools", "action", "a"], "user_code_path", "my_tools"),
-            (["-a", "group_wf", "action", "-a", "sub_wf", "a"], "agent_name", "sub_wf"),
+            # Regression: `-w foo action <name>` used to fail with 'Missing option -w'.
+            (["-w", "test_workflow", "action", "a"], "agent_name", "test_workflow"),
+            (["-w", "wf", "-u", "my_tools", "action", "a"], "user_code_path", "my_tools"),
+            (["-w", "group_wf", "action", "-w", "sub_wf", "a"], "agent_name", "sub_wf"),
         ],
         ids=["agent-before-subcommand", "user-code", "subcommand-agent-wins"],
     )

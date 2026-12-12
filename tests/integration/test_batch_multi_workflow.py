@@ -81,7 +81,7 @@ class TestWorkflowScopedResolution:
             [
                 "batch",
                 "status",
-                "-a",
+                "-w",
                 "alpha",
                 "--action",
                 "alpha_action",
@@ -103,7 +103,7 @@ class TestWorkflowScopedResolution:
             [
                 "batch",
                 "status",
-                "-a",
+                "-w",
                 "beta",
                 "--action",
                 "beta_action",
@@ -170,7 +170,7 @@ class TestHardening:
             monkeypatch.chdir(tmp_path)
 
             result = CliRunner().invoke(
-                cli, ["batch", "status", "-a", "sneaky", "--batch-id", "x"]
+                cli, ["batch", "status", "-w", "sneaky", "--batch-id", "x"]
             )
             assert result.exit_code != 0
             assert "not found" in result.output.lower()

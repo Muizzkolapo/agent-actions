@@ -118,7 +118,7 @@ def _project(tmp_path: Path, mode: str, prompt: str) -> Path:
 
 def _run_to_the_end(project: Path, *, ends_with: int) -> str:
     outputs = []
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
@@ -127,7 +127,7 @@ def _run_to_the_end(project: Path, *, ends_with: int) -> str:
             assert result.returncode == ends_with, "\n".join(outputs)
             return "\n".join(outputs)
         assert result.returncode == EXIT_PAUSED, "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 

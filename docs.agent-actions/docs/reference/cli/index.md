@@ -55,12 +55,11 @@ agac run --help
 
 ## The Workflow and the Action
 
-Each command that reads a workflow takes its name as `-w` or `--workflow`. `-a` names the same option:
+Each command that reads a workflow takes its name as `-w` or `--workflow`:
 
 ```bash
 agac run -w my_workflow
 agac dispositions -w my_workflow
-agac run -a my_workflow          # the same as -w
 ```
 
 Each command that reads one action takes its name as `-A` or `--action`:
@@ -70,10 +69,10 @@ agac traces -w my_workflow -A classify_issue
 agac dispositions -w my_workflow -A classify_issue
 ```
 
-In [`traces`](./traces), [`records`](./records) and [`preview`](./preview), `-a` also names the workflow, and `-A` names the action:
+In [`traces`](./traces), [`records`](./records) and [`preview`](./preview), `-w` names the workflow, and `-A` names the action:
 
 ```bash
-agac records -a my_workflow -A classify_issue
+agac records -w my_workflow -A classify_issue
 ```
 
 ### Errors in the Workflow and the Action
@@ -82,7 +81,7 @@ If one of these options is missing or wrong, the command prints an error on stde
 
 | Cause | Error |
 |-------|-------|
-| No workflow option, in a command that needs it (including `inspect action` and `inspect context`), other than `inspect` with no subcommand | `Error: Missing option '-w' / '--workflow' / '-a'.` |
+| No workflow option, in a command that needs it (including `inspect action` and `inspect context`), other than `inspect` with no subcommand | `Error: Missing option '-w' / '--workflow'.` |
 | No action option and no filter, in `traces` | `Error: Give -A/--action, or a filter such as --vendor or --empty` |
 
 [`agac inspect`](./inspect), with no subcommand, gives its own error for a missing workflow option:

@@ -78,7 +78,7 @@ def _project(tmp_path, monkeypatch, depth: int) -> Path:
 def _run_to_completion() -> list:
     ran = []
     for _ in range(4):
-        result = _invoke("run", "-a", WORKFLOW, *(["--fresh"] if not ran else []))
+        result = _invoke("run", "-w", WORKFLOW, *(["--fresh"] if not ran else []))
         ran.append(result)
         if result.exit_code != EXIT_PAUSED:
             break
@@ -104,7 +104,7 @@ class TestARecordNestedDeeply:
             r.output for r in ran
         ]
 
-        again = _invoke("run", "-a", WORKFLOW)
+        again = _invoke("run", "-w", WORKFLOW)
 
         assert again.exit_code == 0, again.output
         assert sorted(_record_dispositions(root).values()) == ["success", "success"]

@@ -105,7 +105,7 @@ def _run(root: Path, *args: str) -> tuple[int, str]:
     result = run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "--fresh",
         *args,

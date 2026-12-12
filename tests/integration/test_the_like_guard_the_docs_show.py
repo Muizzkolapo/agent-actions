@@ -91,7 +91,7 @@ def _sent(run_mode: str, condition: str, base: Path) -> list[str]:
         json.dumps([{"name": name} for name in NAMES])
     )
     (root / "tools" / "lookup.py").write_text(TOOL)
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     env = {"OPENAI_API_KEY": "sk-not-used"}
     for _ in range(6):
         result = run_agac(root, *args, env=env)
@@ -99,7 +99,7 @@ def _sent(run_mode: str, condition: str, base: Path) -> list[str]:
         assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), output
         if "run again" not in output:
             break
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     rows = trace_rows(
         root, "select compiled_prompt from prompt_trace where action_name = 'publish'"
     )

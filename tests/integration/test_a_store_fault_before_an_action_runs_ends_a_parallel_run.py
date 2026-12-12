@@ -126,7 +126,7 @@ def test_the_run_ends_failed_and_nothing_below_the_fault_runs(project, execution
     (root / FAULT).write_text(fault)
     error, left_as = FAULTS[fault]
 
-    result = _agac(root, stand_in, "run", "-a", WORKFLOW, "--fresh", "--execution-mode", execution)
+    result = _agac(root, stand_in, "run", "-w", WORKFLOW, "--fresh", "--execution-mode", execution)
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -147,10 +147,10 @@ def test_the_run_ends_failed_and_nothing_below_the_fault_runs(project, execution
 def test_once_the_fault_clears_a_run_answers_every_record(project, execution):
     root, stand_in = project
     (root / FAULT).write_text("count")
-    _agac(root, stand_in, "run", "-a", WORKFLOW, "--fresh", "--execution-mode", execution)
+    _agac(root, stand_in, "run", "-w", WORKFLOW, "--fresh", "--execution-mode", execution)
     (root / FAULT).unlink()
 
-    result = _agac(root, stand_in, "run", "-a", WORKFLOW, "--execution-mode", execution)
+    result = _agac(root, stand_in, "run", "-w", WORKFLOW, "--execution-mode", execution)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

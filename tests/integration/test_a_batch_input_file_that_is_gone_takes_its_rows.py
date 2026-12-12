@@ -40,7 +40,7 @@ def _stage(root, name, records):
 
 
 def _run(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *extra])
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     return result
 
@@ -123,7 +123,7 @@ def merged(tmp_path, monkeypatch):
 
 
 def _run_merge(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", MERGE_WORKFLOW, "-u", "tools", *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", MERGE_WORKFLOW, "-u", "tools", *extra])
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     return result
 

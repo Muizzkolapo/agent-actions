@@ -122,7 +122,7 @@ class TestTheFlag:
     def test_a_value_that_cannot_cap_anything_is_refused(self, project, value):
         """Refused for being out of range, not for the option being unknown —
         click answers both with exit 2 and a message naming the flag."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--file-limit", value])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--file-limit", value])
 
         assert result.exit_code == 2, result.output
         assert "No such option" not in result.output, result.output
@@ -136,7 +136,7 @@ class TestTheFlag:
 
 class TestItActuallyBoundsARun:
     def test_the_cap_reduces_the_files_walked(self, project):
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--file-limit", "1", "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--file-limit", "1", "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == 1
@@ -144,7 +144,7 @@ class TestItActuallyBoundsARun:
 
     def test_without_the_cap_every_file_is_walked(self, project):
         """The control: otherwise a cap that did nothing would look the same."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == FILES
@@ -153,7 +153,7 @@ class TestItActuallyBoundsARun:
     def test_the_record_cap_alone_still_walks_every_file(self, project):
         """The gap this closes: capping records shrinks each file, not the walk,
         so a run stays proportional to the file count however small the cap."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--record-limit", "1", "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--record-limit", "1", "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == FILES
@@ -161,13 +161,13 @@ class TestItActuallyBoundsARun:
     def test_the_bounded_walk_says_what_stopped_it(self, project):
         """The source and the limit, not just that a walk ended — a shortened run
         otherwise looks like a complete one."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--file-limit", "1", "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--file-limit", "1", "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert f"--file-limit=1: {ACTION} stopped after 1 file(s)" in result.output, result.output
 
     def test_an_unbounded_run_says_nothing_about_a_file_limit(self, project):
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert "file-limit" not in result.output, result.output
@@ -177,7 +177,7 @@ class TestTheEnvironmentDoor:
     def test_the_variable_bounds_the_walk(self, project, monkeypatch):
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == 1
@@ -187,7 +187,7 @@ class TestTheEnvironmentDoor:
         configuration nobody typed quietly overrules what was asked for."""
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--file-limit", "2", "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--file-limit", "2", "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == FILES
@@ -196,7 +196,7 @@ class TestTheEnvironmentDoor:
     def test_a_value_that_cannot_bound_anything_fails_the_run(self, project, monkeypatch, value):
         monkeypatch.setenv("AGAC_FILE_LIMIT", value)
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code != 0
         assert "AGAC_FILE_LIMIT" in str(result.exception), result.exception
@@ -209,7 +209,7 @@ class TestTheEnvironmentDoor:
         action's work done and unrecorded."""
         monkeypatch.setenv("AGAC_FILE_LIMIT", "0")
 
-        CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert _processed(project) == 0
 
@@ -223,7 +223,7 @@ class TestTheCompletionStamp:
         that did not happen."""
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, ACTION)["file_limit"] == 1
@@ -231,19 +231,19 @@ class TestTheCompletionStamp:
     def test_an_unbounded_run_stamps_no_file_limit(self, project):
         """The other half: a resolved stamp must not invent a limit, or every
         completed action re-runs once on upgrade."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, ACTION)["file_limit"] is None
 
     def test_lifting_the_cap_walks_the_files_it_skipped(self, project, monkeypatch):
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
-        first = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
         assert _files_walked(project) == 1
 
         monkeypatch.delenv("AGAC_FILE_LIMIT")
-        second = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        second = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert second.exit_code == 0, second.output
         assert _files_walked(project) == FILES, "a shortened walk was served as a complete one"
@@ -251,10 +251,10 @@ class TestTheCompletionStamp:
     def test_the_cap_still_set_does_not_reprocess(self, project, monkeypatch):
         """The control: invalidating on every run would satisfy the test above."""
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
-        first = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
 
-        second = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        second = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert second.exit_code == 0, second.output
         assert "already complete" in second.output, second.output
@@ -267,7 +267,7 @@ class TestARepairIsNotHeldBack:
     """
 
     def _two_failures_in_two_files(self, project):
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
         assert result.exit_code == 0, result.output
         by_file = _guids_by_file(project)
         assert len(by_file) == FILES, "fixture no longer stages two files"
@@ -294,7 +294,7 @@ class TestARepairIsNotHeldBack:
         named = self._two_failures_in_two_files(project)
         self._configure_file_limit(project, 1)
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert [_disposition(project, guid) for guid in named] == ["success", "success"]
@@ -304,7 +304,7 @@ class TestARepairIsNotHeldBack:
         named = self._two_failures_in_two_files(project)
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert [_disposition(project, guid) for guid in named] == ["success", "success"]
@@ -313,7 +313,7 @@ class TestARepairIsNotHeldBack:
         """The control: exempting the repair must not exempt everything."""
         self._configure_file_limit(project, 1)
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _files_walked(project) == 1
@@ -325,7 +325,7 @@ class TestARepairIsNotHeldBack:
         assert _stamp(project, ACTION)["file_limit"] is None
         monkeypatch.setenv("AGAC_FILE_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, ACTION)["file_limit"] is None

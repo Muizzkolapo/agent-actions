@@ -113,14 +113,14 @@ class Project:
 
     def run_to_the_end(self) -> None:
         """`agac run` until nothing is in flight: once online, a run per batch level."""
-        args = ["run", "-a", WORKFLOW, "--fresh"]
+        args = ["run", "-w", WORKFLOW, "--fresh"]
         for _ in range(6):
             result = self.agac(*args)
             output = result.stdout + result.stderr
             assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), output
             if "run again" not in output:
                 return
-            args = ["run", "-a", WORKFLOW]
+            args = ["run", "-w", WORKFLOW]
         pytest.fail(f"the workflow never stopped asking to be run again:\n{output}")
 
     def _query(self, sql: str, *params: str) -> list[tuple]:

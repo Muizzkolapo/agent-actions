@@ -457,7 +457,7 @@ class TestARepairNarrowsOnlyWhatFinished:
         with sandbox.sandbox_mode(True):
             message = self._refused(tmp_path, "pending")
 
-        assert "agac run -a wf --sandbox" in message
+        assert "agac run -w wf --sandbox" in message
 
     def test_an_action_a_run_was_stopped_in_is_refused(self, tmp_path):
         for status in ("running", "interrupted", "checking_batch"):
@@ -485,7 +485,7 @@ class TestARepairNarrowsOnlyWhatFinished:
             tmp_path, "failed", failed_as=HALTED_ON_EXHAUSTED, halted=["classify"]
         )
         assert "(classify (halted))" in refused
-        assert "agac retry -a wf --from classify" in refused
+        assert "agac retry -w wf --from classify" in refused
         assert "agac run" not in refused
 
     def test_a_halt_beside_a_batch_nobody_has_collected_is_still_refused(self, tmp_path):
@@ -515,8 +515,8 @@ class TestARepairNarrowsOnlyWhatFinished:
         refused = self._refused(tmp_path, "interrupted", halted=["extract"])
 
         assert "extract (halted), classify (interrupted)" in refused
-        assert "agac run -a wf — then resume extract" in refused
-        assert "agac retry -a wf --from extract" in refused
+        assert "agac run -w wf — then resume extract" in refused
+        assert "agac retry -w wf --from extract" in refused
 
     def test_completed_skipped_and_submitted_actions_are_narrowed(self, tmp_path):
         """A skipped action owes nothing its source has not failed, and a batch still

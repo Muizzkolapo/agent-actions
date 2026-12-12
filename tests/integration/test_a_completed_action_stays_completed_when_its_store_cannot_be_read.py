@@ -38,7 +38,7 @@ FAILING_PAGE = "page 3"
 
 
 def _run(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _status(project, action):  # noqa: F811
@@ -133,7 +133,7 @@ def test_retry_then_answers_the_record_at_every_action(one_record_failed):
     with _the_first_read_of_flattens_output_fails():
         _run()
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert _disposition(root, failed) == "success"

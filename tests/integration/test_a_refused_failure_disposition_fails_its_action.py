@@ -122,7 +122,7 @@ def refused(request, tmp_path):
     (site / "sitecustomize.py").write_text(STAND_IN)
     (project / "FAIL_AT").write_text(action)
     (project / FAULT).write_text(action)
-    code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     (project / FAULT).unlink()
     (project / "FAIL_AT").unlink()
     return project, action, code, output, alpha_alone
@@ -150,11 +150,11 @@ def test_the_run_history_records_the_action_failed_with_the_store_error(refused)
 def test_a_retry_repairs_the_record_the_store_could_not_mark(refused):
     project, action, code, output, alpha_alone = refused
 
-    planned, plan = _agac(project, "retry", "-a", WORKFLOW, "--dry-run")
+    planned, plan = _agac(project, "retry", "-w", WORKFLOW, "--dry-run")
     assert planned == 0, plan
     assert "Nothing to retry" not in plan, plan
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW)
+    code, output = _agac(project, "retry", "-w", WORKFLOW)
 
     assert code == 0, output
     assert set(_dispositions(project, action).values()) == {"success"}, output

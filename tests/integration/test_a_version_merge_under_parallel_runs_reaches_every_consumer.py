@@ -84,7 +84,7 @@ def test_every_parallel_run_leaves_every_consumer_whole(tmp_path):
         result = run_agac(
             root,
             "run",
-            "-a",
+            "-w",
             WORKFLOW,
             "--fresh",
             "--execution-mode",

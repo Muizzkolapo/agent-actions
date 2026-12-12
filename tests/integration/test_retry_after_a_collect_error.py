@@ -91,7 +91,7 @@ def after_a_collect_error(project, monkeypatch):
 
     An error that is only one file's would mark that file's records failed instead.
     """
-    submitted = _invoke("run", "-a", WORKFLOW, "--fresh")
+    submitted = _invoke("run", "-w", WORKFLOW, "--fresh")
     assert submitted.exit_code == EXIT_PAUSED, submitted.output
     assert "run again" in submitted.output
 
@@ -100,25 +100,25 @@ def after_a_collect_error(project, monkeypatch):
 
     with monkeypatch.context() as patched:
         patched.setattr(BatchProcessingService, "_process_single_batch_file", store_failed)
-        failed = _invoke("run", "-a", WORKFLOW)
+        failed = _invoke("run", "-w", WORKFLOW)
     assert failed.exit_code == 1, failed.output
     return project
 
 
 class TestRetryAfterACollectError:
     def test_it_does_not_say_there_is_nothing_to_retry(self, after_a_collect_error):
-        result = _invoke("retry", "-a", WORKFLOW)
+        result = _invoke("retry", "-w", WORKFLOW)
 
         assert "Nothing to retry" not in result.output
         assert result.exit_code != 0, result.output
 
     def test_it_names_the_remedy(self, after_a_collect_error):
-        result = _invoke("retry", "-a", WORKFLOW)
+        result = _invoke("retry", "-w", WORKFLOW)
 
         assert "Collect them first" in result.output
 
     def test_a_dry_run_reports_the_refusal_too(self, after_a_collect_error):
-        result = _invoke("retry", "-a", WORKFLOW, "--dry-run")
+        result = _invoke("retry", "-w", WORKFLOW, "--dry-run")
 
         assert "Nothing to retry" not in result.output
         assert "would be refused" in result.output
@@ -126,7 +126,7 @@ class TestRetryAfterACollectError:
     def test_a_refusal_leaves_the_finished_batch_where_it_was(self, after_a_collect_error):
         before = _batch_ids(after_a_collect_error)
 
-        _invoke("retry", "-a", WORKFLOW)
+        _invoke("retry", "-w", WORKFLOW)
 
         assert _batch_ids(after_a_collect_error) == before
         assert len(before) == 1
@@ -137,10 +137,10 @@ class TestTheAdviceItGivesWorks:
         self, after_a_collect_error
     ):
         sent = _batch_ids(after_a_collect_error)
-        _invoke("retry", "-a", WORKFLOW)
+        _invoke("retry", "-w", WORKFLOW)
 
         for _ in range(4):
-            ran = _invoke("run", "-a", WORKFLOW)
+            ran = _invoke("run", "-w", WORKFLOW)
             assert ran.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), ran.output
             if "run again" not in ran.output:
                 break

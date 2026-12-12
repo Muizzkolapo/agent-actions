@@ -62,7 +62,7 @@ def project(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     # A limit slices in staging order and the store keeps it. Pinned here so a
     # test asking for "a record past the cap" cannot quietly get one inside it.
@@ -83,7 +83,7 @@ def chained(project):
     config.write_text(config.read_text().rstrip("\n") + "\n" + SECOND_ACTION)
     (project / "tools" / WORKFLOW / "tag.py").write_text(TAG_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     assert _stored_records(project, SECOND) == RECORDS
     return project
@@ -191,7 +191,7 @@ class TestARecordNamedByIdIsAlwaysRetried:
         _fail(project, late)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert result.exit_code == 0, result.output
         assert _disposition(project, late) == "success"
@@ -204,7 +204,7 @@ class TestARecordNamedByIdIsAlwaysRetried:
         _fail(project, late)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert sorted(_record_ids(project)) == before
 
@@ -218,7 +218,7 @@ class TestTheFirstRecordTheLimitExcludes:
         _fail(project, boundary)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", boundary])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", boundary])
 
         assert result.exit_code == 0, result.output
         assert _disposition(project, boundary) == "success"
@@ -231,7 +231,7 @@ class TestABulkRetryIsNotTruncated:
             _fail(project, record_id)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert [_disposition(project, r) for r in ids[-3:]] == ["success"] * 3
@@ -250,7 +250,7 @@ class TestAConfiguredLimitDoesNotCutARetriedRecord:
         late = _a_record_the_cap_would_cut(project, cap=1)
         _fail(project, late)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(project, late) == "success", "a configured limit truncated the retry"
@@ -278,13 +278,13 @@ class TestALimitOnlyEverAdmitsMore:
         )
         monkeypatch.chdir(root)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+        assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
 
         attempted = _record_ids(root)
         assert len(attempted) == 2, "the limit should have held the run to two records"
         _fail(root, attempted[-1])
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", attempted[-1]])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", attempted[-1]])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(root, attempted[-1]) == "success"
@@ -305,7 +305,7 @@ class TestEveryActionTheRetryRerunsAdmitsTheRecord:
             _fail(chained, guid, ACTION)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert retry.exit_code == 0, retry.output
         assert [_disposition(chained, g, SECOND) for g in late] == ["success", "success"]
@@ -316,7 +316,7 @@ class TestEveryActionTheRetryRerunsAdmitsTheRecord:
         _fail(chained, late, ACTION)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(chained, late, SECOND) == "success"
@@ -331,7 +331,7 @@ class TestTheRetriedRecordKeepsItsOutput:
         _fail(chained, late, SECOND)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(chained, late, SECOND) == "success"
@@ -346,7 +346,7 @@ class TestTheRetriedRecordKeepsItsOutput:
         _fail(chained, late, SECOND)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == EXIT_RECORD_FAILURES, retry.output
         assert _disposition(chained, other, SECOND) == "exhausted"
@@ -361,7 +361,7 @@ class TestRetryRepairsWhatWasTried:
         _fail(chained, first[-1], ACTION)
         _fail(chained, second[0], SECOND)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(chained, second[0], SECOND) == "success"
@@ -372,7 +372,7 @@ class TestRetryRepairsWhatWasTried:
         _fail(chained, second[-1], SECOND)
         _fail(chained, second[0], SECOND)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", second[-1]])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", second[-1]])
 
         assert retry.exit_code == EXIT_RECORD_FAILURES, retry.output
         assert _stored_records(chained, SECOND) == RECORDS
@@ -391,7 +391,7 @@ class TestARetryLeavesTheActionsAboveItAlone:
         before = set(_stored_guids(chained, ACTION))
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert set(_stored_guids(chained, ACTION)) == before
@@ -402,7 +402,7 @@ class TestARetryLeavesTheActionsAboveItAlone:
         before = set(_record_ids(chained, ACTION))
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert set(_record_ids(chained, ACTION)) == before
@@ -421,7 +421,7 @@ class TestALimitDoesNotTruncateWhatARetryReruns:
         before = set(_stored_guids(chained, SECOND))
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert set(_stored_guids(chained, SECOND)) == before
@@ -443,7 +443,7 @@ class TestALimitDoesNotTruncateWhatARetryReruns:
         )
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert set(_stored_guids(chained, ACTION)) == before
@@ -462,7 +462,7 @@ class TestARepairedRecordWithNoStoredRow:
         assert late not in _stored_guids(project), "the fixture did not reach the state under test"
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(project, late) == "success"
@@ -474,7 +474,7 @@ class TestARepairedRecordWithNoStoredRow:
         assert late not in _stored_guids(project), "the fixture did not reach the state under test"
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", late])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", late])
 
         assert retry.exit_code == 0, retry.output
         assert late in _stored_guids(project)
@@ -499,7 +499,7 @@ class TestIdenticalStagedRecords:
         )
         monkeypatch.chdir(root)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+        assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
         assert _stored_records(root) == 6, "the fixture did not store a row per staged record"
         return root
 
@@ -510,7 +510,7 @@ class TestIdenticalStagedRecords:
         _fail(duplicated, failed)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert "processing" not in retry.output, retry.output
@@ -524,7 +524,7 @@ class TestIdenticalStagedRecords:
         _fail(duplicated, failed)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert _stored_records(duplicated) == 6
@@ -553,7 +553,7 @@ class TestARetryDoesNotBackfillARepeatedIdentity:
         )
         monkeypatch.chdir(root)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+        assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
         assert _stored_records(root) == 2, "the limit should have held the run to two records"
         return root
 
@@ -561,7 +561,7 @@ class TestARetryDoesNotBackfillARepeatedIdentity:
         failed = _record_ids(capped)[-1]
         _fail(capped, failed)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert _stored_records(capped) == 2, "the retry backfilled past the configured limit"
@@ -570,7 +570,7 @@ class TestARetryDoesNotBackfillARepeatedIdentity:
         failed = _record_ids(capped)[-1]
         _fail(capped, failed)
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert _disposition(capped, failed) == "success"
@@ -593,7 +593,7 @@ class TestMoreThanOneInputFile:
             )
         monkeypatch.chdir(root)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+        assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
         assert _stored_records(root) == 8, "two files of four records"
         return root
 
@@ -613,7 +613,7 @@ class TestMoreThanOneInputFile:
         _fail(two_files, failed)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert self._rows_per_file(two_files) == before
@@ -626,7 +626,7 @@ class TestMoreThanOneInputFile:
         before = set(_stored_guids(two_files))
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
 
-        retry = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", failed])
+        retry = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", failed])
 
         assert retry.exit_code == 0, retry.output
         assert set(_stored_guids(two_files)) == before

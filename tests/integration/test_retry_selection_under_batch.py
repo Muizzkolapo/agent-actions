@@ -46,7 +46,7 @@ def submitted_and_collected(tmp_path):
         json.dumps([{"page_id": f"p{i}", "page_content": f"page {i}"} for i in range(RECORDS)])
     )
 
-    _cycle(root, "run", "-a", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
+    _cycle(root, "run", "-w", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
     assert len(_guids(root)) == RECORDS, "the fixture did not collect a row per staged record"
     return root
 
@@ -72,7 +72,7 @@ def _cycle(project, *args, ends_with: int):
     while "run again" in transcript[-1]:
         assert code == EXIT_PAUSED, output
         assert len(transcript) <= RECORDS, "the batch never stopped asking to be run again"
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
         transcript.append(output)
     assert code == ends_with, output
     return transcript
@@ -185,7 +185,7 @@ def two_files(tmp_path):
                 [{"page_id": f"{name}{i}", "page_content": f"{name} {i}"} for i in range(2)]
             )
         )
-    _cycle(root, "run", "-a", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
+    _cycle(root, "run", "-w", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
     return root
 
 
@@ -218,7 +218,7 @@ class TestTheRepairSubmitsWhatItNamed:
         selected = _guids(project)[0]
         _set_disposition(project, selected, "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", selected)
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", selected)
         assert code == EXIT_PAUSED, output
 
         added = {b: n for b, n in _submitted_batches(project).items() if b not in before}
@@ -233,7 +233,7 @@ class TestTheRepairSubmitsWhatItNamed:
         selected = _guids(project)[0]
         _set_disposition(project, selected, "failed")
 
-        _cycle(project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
+        _cycle(project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
 
         assert _dispositions(project)[selected] == "success"
 
@@ -245,7 +245,7 @@ class TestTheRepairSubmitsWhatItNamed:
         selected = before[0]
         _set_disposition(project, selected, "failed")
 
-        _cycle(project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
+        _cycle(project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
 
         assert _guids(project) == before
 
@@ -263,7 +263,7 @@ class TestARecordTheRepairDidNotName:
         _set_disposition(project, unnamed, "exhausted")
 
         _cycle(
-            project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
+            project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
         )
 
         assert _dispositions(project)[unnamed] == "exhausted"
@@ -277,7 +277,7 @@ class TestARecordTheRepairDidNotName:
         _set_disposition(project, unnamed, "failed")
 
         _cycle(
-            project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
+            project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
         )
 
         assert _dispositions(project)[unnamed] == "failed"
@@ -295,7 +295,7 @@ class TestARecordTheRepairDidNotName:
         _set_disposition(project, unnamed, "failed")
 
         _cycle(
-            project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
+            project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_RECORD_FAILURES
         )
 
         assert unnamed in _guids(project)
@@ -309,7 +309,7 @@ class TestARecordTheRepairDidNotName:
         selected, unnamed = _guids(project)[0], _guids(project)[-1]
         _set_disposition(project, selected, "failed")
 
-        _cycle(project, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
+        _cycle(project, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
 
         assert _rows(project)[unnamed] == before[unnamed]
 
@@ -328,7 +328,7 @@ class TestAFileTheRepairNeverNamed:
         _cycle(
             two_files,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             selected,
@@ -343,7 +343,7 @@ class TestAFileTheRepairNeverNamed:
         before = _rows(two_files)
         _set_disposition(two_files, selected, "failed")
 
-        _cycle(two_files, "retry", "-a", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
+        _cycle(two_files, "retry", "-w", WORKFLOW, "--record", selected, ends_with=EXIT_SUCCESS)
 
         assert _rows(two_files)[unnamed] == before[unnamed]
 
@@ -393,7 +393,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         staging.write_text(
             json.dumps([{"page_id": f"p{i}", "page_content": f"page {i}"} for i in range(RECORDS)])
         )
-        code, output = _agac(root, "run", "-a", WORKFLOW, "--fresh")
+        code, output = _agac(root, "run", "-w", WORKFLOW, "--fresh")
         assert code == EXIT_PAUSED, output
         assert "run again" in output, "the fixture collected the batch instead of pausing on it"
         return root
@@ -402,7 +402,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         project = submitted_not_collected
         _set_disposition(project, "p0", "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", "p0")
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", "p0")
 
         assert code != 0, output
         assert "in flight" in output, output
@@ -414,7 +414,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         project = submitted_not_collected
         _set_disposition(project, "p0", "failed")
 
-        _agac(project, "retry", "-a", WORKFLOW, "--record", "p0")
+        _agac(project, "retry", "-w", WORKFLOW, "--record", "p0")
 
         assert _dispositions(project)["p0"] == "failed"
 
@@ -425,7 +425,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         project = submitted_not_collected
         _set_disposition(project, "p0", "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", "p0", "--dry-run")
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", "p0", "--dry-run")
 
         assert "in flight" in output, output
         assert code == 0, "a dry run reports; it does not fail"
@@ -442,7 +442,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         _set_disposition(project, named, "failed")
         before = _dispositions(project)
 
-        _agac(project, "retry", "-a", WORKFLOW, "--record", named, "--dry-run")
+        _agac(project, "retry", "-w", WORKFLOW, "--record", named, "--dry-run")
 
         assert _dispositions(project) == before
 
@@ -458,7 +458,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         code, output = _agac(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -479,7 +479,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         _code, output = _agac(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -505,7 +505,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         _cycle(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -531,7 +531,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         _cycle(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -554,7 +554,7 @@ class TestARepairArrivingWhileABatchIsInFlight:
         stranded = len(_deferred_ids(project))
 
         _code, output = _agac(
-            project, "retry", "-a", WORKFLOW, "--record", named, "--abandon-in-flight"
+            project, "retry", "-w", WORKFLOW, "--record", named, "--abandon-in-flight"
         )
 
         assert "abandon" in output.lower(), output
@@ -569,11 +569,11 @@ class TestARepairArrivingWhileABatchIsInFlight:
     def test_collecting_first_lets_the_repair_through(self, submitted_not_collected):
         """The refusal names a way forward, so the way forward has to work."""
         project = submitted_not_collected
-        _cycle(project, "run", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+        _cycle(project, "run", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
         selected = _guids(project)[0]
         _set_disposition(project, selected, "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", selected)
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", selected)
 
         assert code == EXIT_PAUSED, output
 
@@ -597,7 +597,7 @@ class TestARepairArrivingWhileAFinishedBatchWaitsToBeCollected:
         staging.write_text(
             json.dumps([{"page_id": f"p{i}", "page_content": f"page {i}"} for i in range(RECORDS)])
         )
-        code, output = _agac(root, "run", "-a", WORKFLOW, "--fresh")
+        code, output = _agac(root, "run", "-w", WORKFLOW, "--fresh")
         assert code == EXIT_PAUSED, output
         assert "run again" in output, "the fixture collected the batch instead of pausing on it"
         backend = _backend(root)
@@ -614,7 +614,7 @@ class TestARepairArrivingWhileAFinishedBatchWaitsToBeCollected:
         named = _deferred_ids(project)[0]
         _set_disposition(project, named, "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", named)
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", named)
 
         assert code != 0, output
         assert "finished, not collected" in _unwrapped(output), output
@@ -624,8 +624,8 @@ class TestARepairArrivingWhileAFinishedBatchWaitsToBeCollected:
         named, *others = _deferred_ids(project)
         _set_disposition(project, named, "failed")
 
-        _agac(project, "retry", "-a", WORKFLOW, "--record", named)
-        _cycle(project, "run", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+        _agac(project, "retry", "-w", WORKFLOW, "--record", named)
+        _cycle(project, "run", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
 
         after = _dispositions(project)
         assert [after[r] for r in others] == ["success"] * len(others), after
@@ -639,7 +639,7 @@ class TestARepairArrivingWhileAFinishedBatchWaitsToBeCollected:
         _cycle(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -668,7 +668,7 @@ class TestARepairArrivingWhileAFinishedBatchWaitsToBeCollected:
         _cycle(
             project,
             "retry",
-            "-a",
+            "-w",
             WORKFLOW,
             "--record",
             named,
@@ -703,6 +703,6 @@ class TestACompletedActionWithAnEntryThatPredatesTheCollectedStamp:
         selected = _guids(project)[0]
         _set_disposition(project, selected, "failed")
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", selected)
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", selected)
 
         assert code == EXIT_PAUSED, output

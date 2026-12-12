@@ -88,7 +88,7 @@ def _with_tool(tmp_path, mode: str, tool: str):
 def test_a_required_key_a_return_may_lack_is_refused(tmp_path, mode, tool, says):
     project = _with_tool(tmp_path, mode, tool)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -109,7 +109,7 @@ def test_a_required_key_a_return_may_lack_is_refused(tmp_path, mode, tool, says)
 def test_a_key_every_return_carries_runs(tmp_path, mode, tool):
     project = _with_tool(tmp_path, mode, tool)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

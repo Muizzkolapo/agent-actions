@@ -129,7 +129,7 @@ def _run(project: Path) -> tuple[int, str]:
     result = run_agac(
         project,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "-u",
         "tools",

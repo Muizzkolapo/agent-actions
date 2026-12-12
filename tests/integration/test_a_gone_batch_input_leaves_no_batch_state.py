@@ -54,14 +54,14 @@ def test_a_gone_input_leaves_no_batch_state_and_the_other_file_keeps_its_own(tmp
                 [{"page_id": f"{prefix}{i}", "page_content": f"{name} {i}"} for i in (0, 1)]
             )
         )
-    _cycle(root, "run", "-a", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
+    _cycle(root, "run", "-w", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
     held, registry = _batch_state(root)
     assert held[PAGES] and held[OTHER], held
     assert registry == [OTHER, PAGES]
     kept = held[PAGES]
 
     _staging(root).joinpath(OTHER).unlink()
-    transcript = _cycle(root, "run", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+    transcript = _cycle(root, "run", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
 
     assert f"'{ACTION}' has no input for {OTHER} any more" in " ".join(
         " ".join(transcript).split()
@@ -78,10 +78,10 @@ def test_an_input_renamed_to_another_case_is_collected(tmp_path):
     _staging(root).joinpath(PAGES).write_text(
         json.dumps([{"page_id": f"p{i}", "page_content": f"page {i}"} for i in (0, 1)])
     )
-    _cycle(root, "run", "-a", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
+    _cycle(root, "run", "-w", WORKFLOW, "--fresh", ends_with=EXIT_SUCCESS)
 
     _staging(root).joinpath(PAGES).rename(_staging(root) / "Pages.json")
-    _cycle(root, "run", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+    _cycle(root, "run", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
 
     backend = _backend(root)
     try:
@@ -122,7 +122,7 @@ def _run_in_process(*extra):
     """One run driven to its end: each run that submits a batch is followed by one that
     collects it."""
     for _ in range(5):
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *extra])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *extra])
         if "run again" not in result.output:
             return result
         assert result.exit_code == EXIT_PAUSED, result.output

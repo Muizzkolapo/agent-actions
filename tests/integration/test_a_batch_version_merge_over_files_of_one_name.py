@@ -89,7 +89,7 @@ def project(tmp_path, monkeypatch):
 
 
 def _run(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "-u", "tools", *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "-u", "tools", *extra])
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     return result
 

@@ -96,7 +96,7 @@ class TestWithoutTheFramework:
 
         assert (base / "store").exists()
         assert record.exists()
-        assert "agac clean -a wf --all" in capsys.readouterr().err
+        assert "agac clean -w wf --all" in capsys.readouterr().err
 
     def test_target_still_goes_and_source_stays(self, script, project, monkeypatch):
         """Keeping the store is not an excuse to do nothing."""

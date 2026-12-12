@@ -19,7 +19,7 @@ WORKFLOW = "ticket_triage_warehouse"
 
 
 def _agac(project: Path, *args: str) -> str:
-    result = run_agac(project, *args, "-a", WORKFLOW)
+    result = run_agac(project, *args, "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output[-3000:]
     return output
@@ -88,7 +88,7 @@ def test_a_query_that_would_change_the_source_is_refused_and_changes_nothing(pro
     query = "SELECT ticket_id, subject, body FROM tickets"
     config.write_text(config.read_text().replace(query, "DELETE FROM tickets"))
 
-    result = run_agac(project, "run", "-a", WORKFLOW)
+    result = run_agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode != 0
     assert "must be a SELECT" in result.stdout + result.stderr

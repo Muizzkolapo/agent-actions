@@ -120,14 +120,14 @@ NO_KEYS = {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "", "OLLAMA_API_KEY": ""}
 class TestInspect:
     @pytest.mark.parametrize("vendor", ["agac-provider", "ollama_local", "llamafile"])
     def test_a_keyless_workflow_inspects_with_no_key_at_any_level(self, tmp_path, vendor):
-        result = run_agac(_project(tmp_path, vendor), "inspect", "-a", "repair_auto", env=NO_KEYS)
+        result = run_agac(_project(tmp_path, vendor), "inspect", "-w", "repair_auto", env=NO_KEYS)
 
         assert "missing required configuration" not in result.stdout + result.stderr
         assert result.returncode == 0, result.stdout + result.stderr
 
     def test_a_workflow_on_openai_is_refused_and_told_its_own_variable(self, tmp_path):
         result = run_agac(
-            _project(tmp_path, "openai"), "inspect", "-a", "repair_auto", env=NO_KEYS
+            _project(tmp_path, "openai"), "inspect", "-w", "repair_auto", env=NO_KEYS
         )
         output = result.stdout + result.stderr
 

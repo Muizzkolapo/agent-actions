@@ -123,7 +123,7 @@ def run(tmp_path_factory):
         result = run_agac(
             project,
             "run",
-            "-a",
+            "-w",
             workflow,
             "-u",
             "tools",

@@ -63,7 +63,7 @@ def _resolve_workflow(project_root: Path, agent_name: str | None) -> tuple[str, 
             agent_name = candidates[0]
         else:
             raise click.UsageError(
-                "Multiple workflows found; pass -a <workflow_name>. "
+                "Multiple workflows found; pass -w <workflow_name>. "
                 f"Available: {', '.join(candidates)}"
             )
     elif agent_name not in candidates:

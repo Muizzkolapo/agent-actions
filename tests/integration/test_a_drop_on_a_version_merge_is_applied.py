@@ -174,7 +174,7 @@ def _seen_by_the_merge(root):
 def test_a_tool_merge_is_not_given_the_fields_its_drop_names(project):
     _configure(project, ONLINE_MERGE)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh", env=_env())
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh", env=_env())
 
     assert result.returncode == 0, result.stdout + result.stderr
     seen = _seen_by_the_merge(project)
@@ -185,11 +185,11 @@ def test_a_tool_merge_is_not_given_the_fields_its_drop_names(project):
 def test_a_retried_merge_is_not_given_the_fields_its_drop_names(project):
     _configure(project, ONLINE_MERGE)
     (project / FAULT).write_text(json.dumps({"item": "beta"}))
-    first = run_agac(project, "run", "-a", WORKFLOW, "--fresh", env=_env())
+    first = run_agac(project, "run", "-w", WORKFLOW, "--fresh", env=_env())
     assert "beta/0" not in _seen_by_the_merge(project), first.stdout + first.stderr
     (project / FAULT).unlink()
 
-    result = run_agac(project, "retry", "-a", WORKFLOW, env=_env())
+    result = run_agac(project, "retry", "-w", WORKFLOW, env=_env())
 
     assert result.returncode == 0, result.stdout + result.stderr
     seen = _seen_by_the_merge(project)
@@ -200,7 +200,7 @@ def test_a_retried_merge_is_not_given_the_fields_its_drop_names(project):
 def test_a_batch_merge_does_not_send_the_fields_its_drop_names(project):
     _configure(project, BATCH_MERGE)
     # Submitting does not check the batch, so the first run leaves it held.
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh", env=_env())
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh", env=_env())
 
     held = list((project / ".agac" / "batch_state").glob("*.json"))
     assert len(held) == 1, result.stdout + result.stderr

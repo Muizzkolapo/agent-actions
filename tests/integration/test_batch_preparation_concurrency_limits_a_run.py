@@ -108,7 +108,7 @@ def test_the_batch_actions_of_a_step_prepare_in_turn(project, monkeypatch):
     monkeypatch.setattr(ActionLevelOrchestrator, "_execute_parallel_actions", noted_level)
     monkeypatch.setattr(BatchTaskPreparator, "prepare_tasks", timed_prepare)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
     assert result.exit_code == EXIT_PAUSED, result.output
     assert limits == [(1, ["first", "second"])]
@@ -145,7 +145,7 @@ def test_a_batch_action_gives_its_turn_back_once_its_batch_is_sent(project, monk
 
     monkeypatch.setattr(AgacBatchClient, "_submit_to_provider_api", noted_submit)
     outcome: list[object] = []
-    args = ["run", "-a", WORKFLOW, "--fresh", "--wait", "--poll", "1", "--wait-timeout", "2"]
+    args = ["run", "-w", WORKFLOW, "--fresh", "--wait", "--poll", "1", "--wait-timeout", "2"]
     run = threading.Thread(
         target=lambda: outcome.append(CliRunner().invoke(cli, args)), daemon=True
     )

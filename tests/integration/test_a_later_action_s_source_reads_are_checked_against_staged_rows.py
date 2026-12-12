@@ -132,10 +132,10 @@ def _later_guard(clause: str) -> str:
 
 def _run(root: Path, run_mode: str = "online"):
     env = {"OPENAI_API_KEY": "sk-not-used"}
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
     if run_mode == "batch" and result.returncode == 0:
         # The first run submits the batch; the next collects it.
-        result = run_agac(root, "run", "-a", WORKFLOW, env=env)
+        result = run_agac(root, "run", "-w", WORKFLOW, env=env)
     return result
 
 

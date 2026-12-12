@@ -72,10 +72,10 @@ def test_records_sent_to_a_retry_are_reported_with_their_failure(tmp_path):
     root = _project(tmp_path)
     env = {"OLLAMA_API_KEY": "not-used", "COLUMNS": "400"}
 
-    submitted = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    submitted = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
     assert submitted.returncode == EXIT_PAUSED, _text(submitted)
 
-    retried = run_agac(root, "run", "-a", WORKFLOW, env=env)
+    retried = run_agac(root, "run", "-w", WORKFLOW, env=env)
     output = _text(retried)
     assert retried.returncode == EXIT_PAUSED, output
     assert "possible orphans" not in output, output
@@ -83,7 +83,7 @@ def test_records_sent_to_a_retry_are_reported_with_their_failure(tmp_path):
     assert "Failed to connect to Ollama" in output.split("wait on retry attempt")[1], output
 
     # The outcome is unchanged: with no attempt left, the action fails.
-    exhausted = run_agac(root, "run", "-a", WORKFLOW, env=env)
+    exhausted = run_agac(root, "run", "-w", WORKFLOW, env=env)
     output = _text(exhausted)
     assert exhausted.returncode != 0, output
     assert "Action 'summarize' failed" in output, output

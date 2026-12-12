@@ -61,7 +61,7 @@ def test_a_key_error_is_named_as_one(tmp_path):
     (root / "tools" / WORKFLOW).mkdir(parents=True)
     (root / "tools" / WORKFLOW / "lookup.py").write_text(TOOLS)
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode != 0

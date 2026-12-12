@@ -28,7 +28,7 @@ def _run_cli(monkeypatch, tmp_path: Path, validate_return: dict) -> click.testin
     click.exceptions.Exit into result.exit_code.
     """
     monkeypatch.setattr(ValidateUDFsCommand, "validate", lambda self: validate_return)
-    return CliRunner().invoke(validate_udfs_cmd, ["-a", "wf", "-u", str(tmp_path)])
+    return CliRunner().invoke(validate_udfs_cmd, ["-w", "wf", "-u", str(tmp_path)])
 
 
 @pytest.mark.parametrize(

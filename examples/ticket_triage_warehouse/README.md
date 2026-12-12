@@ -24,7 +24,7 @@ real one (see [Databases](https://docs.runagac.com/docs/reference/data-io/databa
 
 ```bash
 python seed_warehouse.py
-agac run -a ticket_triage_warehouse
+agac run -w ticket_triage_warehouse
 sqlite3 warehouse.db "SELECT ticket_id, team, sla_hours FROM ticket_routing"
 ```
 
@@ -33,7 +33,7 @@ sent to the model; the rest keep their answers:
 
 ```bash
 sqlite3 warehouse.db "INSERT INTO tickets VALUES (6, 'Refund', 'I want a refund')"
-agac run -a ticket_triage_warehouse --refresh-input
+agac run -w ticket_triage_warehouse --refresh-input
 sqlite3 warehouse.db "SELECT ticket_id, team, escalation FROM ticket_routing"
 ```
 

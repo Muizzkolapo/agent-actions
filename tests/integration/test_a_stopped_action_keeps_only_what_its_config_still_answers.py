@@ -177,7 +177,7 @@ def _page_in(*sent) -> str:
 
 
 def _run(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _status(root, action=ACTION):
@@ -1017,7 +1017,7 @@ def test_a_collect_pass_stopped_by_an_error_answers_what_its_guard_skipped_once_
     "resume",
     [
         pytest.param(lambda: _run(), id="run"),
-        pytest.param(lambda: CliRunner().invoke(cli, ["retry", "-a", WORKFLOW]), id="retry"),
+        pytest.param(lambda: CliRunner().invoke(cli, ["retry", "-w", WORKFLOW]), id="retry"),
     ],
 )
 def test_an_action_stopped_by_an_error_answers_what_its_guard_skipped_once_it_passes_it(
@@ -1086,7 +1086,7 @@ def test_an_interrupted_retry_of_an_edited_action_leaves_the_next_run_only_what_
 
     _edit_prompt(online)
     provider.stops(at_call=1, raising=KeyboardInterrupt())
-    CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
     assert _status(online) == "interrupted"
 
     provider.answers()
@@ -1139,7 +1139,7 @@ def test_a_retry_of_an_edited_action_that_never_completed_leaves_the_edit_named_
         provider.stops(at_call=1, raising=KeyboardInterrupt())
     else:
         provider.answers()
-    CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
     provider.answers()
     result = _run()
 

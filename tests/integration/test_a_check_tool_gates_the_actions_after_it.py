@@ -145,7 +145,7 @@ def _dispositions(project: Path, action: str) -> list[tuple[str, str | None]]:
 
 
 def _run(project: Path):
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     return result, result.stdout + result.stderr
 
 
@@ -273,7 +273,7 @@ def test_a_check_takes_no_version_consumption(tmp_path):
 def test_validate_udfs_counts_only_the_projects_tools(tmp_path):
     project = _project(tmp_path, "{ field: write.explanation, min_ratio: 0.5 }")
 
-    result = run_agac(project, "validate-udfs", "-a", WORKFLOW, "-u", "tools")
+    result = run_agac(project, "validate-udfs", "-w", WORKFLOW, "-u", "tools")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

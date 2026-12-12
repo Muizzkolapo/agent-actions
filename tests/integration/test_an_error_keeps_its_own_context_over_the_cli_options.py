@@ -41,14 +41,14 @@ def _defects(tmp_path: Path, defect: str) -> tuple[Path, str]:
 @pytest.mark.parametrize(
     "route",
     [
-        ("run", "-a", _CONFIG),
-        ("inspect", "action", "-a", _CONFIG, "pick"),
-        ("inspect", "context", "-a", _CONFIG, "pick"),
-        ("schema", "-a", _CONFIG),
-        ("dispositions", "-a", _CONFIG),
-        ("retry", "-a", _CONFIG),
+        ("run", "-w", _CONFIG),
+        ("inspect", "action", "-w", _CONFIG, "pick"),
+        ("inspect", "context", "-w", _CONFIG, "pick"),
+        ("schema", "-w", _CONFIG),
+        ("dispositions", "-w", _CONFIG),
+        ("retry", "-w", _CONFIG),
     ],
-    ids=lambda route: "-".join(route[: route.index("-a")]),
+    ids=lambda route: "-".join(route[: route.index("-w")]),
 )
 def test_an_error_names_its_workflow_not_the_config_path_given(tmp_path, route, defect):
     root, problem = _defects(tmp_path, defect)
@@ -66,7 +66,7 @@ def test_an_error_names_its_workflow_not_the_config_path_given(tmp_path, route, 
 
 @pytest.mark.parametrize(
     "route",
-    [("run", "-a", "nope"), ("inspect", "action", "-a", "nope", "pick")],
+    [("run", "-w", "nope"), ("inspect", "action", "-w", "nope", "pick")],
     ids=["run", "inspect-action"],
 )
 def test_an_error_without_a_workflow_name_takes_it_from_the_cli_option(tmp_path, route):
@@ -102,7 +102,7 @@ def test_a_missing_tool_names_the_action_that_names_it_not_the_action_inspected(
     config = root / _CONFIG
     config.write_text(config.read_text() + _SECOND_ACTION)
 
-    result = run_agac(root, "inspect", "action", "-a", "w", "pick")
+    result = run_agac(root, "inspect", "action", "-w", "w", "pick")
     output = _output(result)
 
     assert result.returncode == 1, output

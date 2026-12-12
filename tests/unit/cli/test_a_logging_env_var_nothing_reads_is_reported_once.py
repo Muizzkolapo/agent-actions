@@ -46,7 +46,7 @@ def test_an_unread_logging_env_var_is_reported_once_per_command(
 ):
     monkeypatch.setenv(name, "1")
 
-    assert CLI().execute(["inspect", "-a", WORKFLOW]) == 0
+    assert CLI().execute(["inspect", "-w", WORKFLOW]) == 0
 
     assert capsys.readouterr().err.count(f"ignoring {name}:") == 1
 
@@ -55,7 +55,7 @@ def test_a_read_logging_env_var_is_not_reported(project, monkeypatch, capsys):
     monkeypatch.setenv("AGENT_ACTIONS_LOG_RETAIN_RUNS", "2")
     monkeypatch.setenv("AGENT_ACTIONS_LOG_DIR", "elsewhere")
 
-    assert CLI().execute(["inspect", "-a", WORKFLOW]) == 0
+    assert CLI().execute(["inspect", "-w", WORKFLOW]) == 0
 
     err = capsys.readouterr().err
     assert "ignoring AGENT_ACTIONS_LOG_DIR:" in err

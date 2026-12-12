@@ -41,7 +41,7 @@ def _set_level(root: Path, level: str) -> None:
 
 
 def _run(*flags: str) -> str:
-    result = CliRunner().invoke(cli, [*flags, "run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, [*flags, "run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return result.output
 

@@ -945,7 +945,7 @@ class RetryCommand:
         reason = (
             f"A retry from {started} was stopped before it finished, and a {self._word} from "
             f"{from_action} starts below it, so it would not answer what that one named. "
-            f"Resume it first — agac retry -a {self.agent_name} — then {self._again} from "
+            f"Resume it first — agac retry -w {self.agent_name} — then {self._again} from "
             f"{from_action} if anything is still failed there."
         )
         if self.args.dry_run:
@@ -1106,16 +1106,16 @@ class RetryCommand:
 
         flag = sandbox.run_flags()
         remedy = (
-            f"Run the workflow first — agac run -a {self.agent_name}{flag} — then {self._again}."
+            f"Run the workflow first — agac run -w {self.agent_name}{flag} — then {self._again}."
         )
         if halted:
             resume = (
                 f"resume {halted[0]} with a retry from it, which names no record and runs it "
-                f"in full — agac retry -a {self.agent_name} --from {halted[0]}{flag} — "
+                f"in full — agac retry -w {self.agent_name} --from {halted[0]}{flag} — "
                 f"then {self._again}."
             )
             remedy = (
-                f"Run the workflow first — agac run -a {self.agent_name}{flag} — then {resume}"
+                f"Run the workflow first — agac run -w {self.agent_name}{flag} — then {resume}"
                 if len(unfinished) > len(halted)
                 else f"First {resume}"
             )

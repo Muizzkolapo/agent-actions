@@ -121,7 +121,7 @@ def _on_empty(root, workflow, *, action=None, defaults=None, project_default=Non
 
 
 def _run(workflow):
-    return CliRunner().invoke(cli, ["run", "-a", workflow, "--fresh"])
+    return CliRunner().invoke(cli, ["run", "-w", workflow, "--fresh"])
 
 
 def _dispositions(root, workflow, action):
@@ -194,7 +194,7 @@ class TestOnEmptyOnTheAction:
         assert _run(TOOL_WORKFLOW).exit_code == EXIT_RECORD_FAILURES
         _on_empty(project, TOOL_WORKFLOW, action="skip")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", TOOL_WORKFLOW])
+        result = CliRunner().invoke(cli, ["retry", "-w", TOOL_WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert _records(project, TOOL_WORKFLOW, "flatten") == ["passthrough", "success"]
@@ -294,4 +294,4 @@ def _submit_and_collect(monkeypatch):
     assert submitted.exit_code == EXIT_PAUSED, submitted.output
     assert "run again" in submitted.output, "the fixture did not pause on submission"
 
-    return CliRunner().invoke(cli, ["run", "-a", LLM_WORKFLOW])
+    return CliRunner().invoke(cli, ["run", "-w", LLM_WORKFLOW])

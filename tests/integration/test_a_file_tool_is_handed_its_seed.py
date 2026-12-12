@@ -90,7 +90,7 @@ def seeded(project):  # noqa: F811
     (project / "tools" / WORKFLOW / "seeded_prepare.py").write_text(FAIL_ONE_TOOL)
     (project / "tools" / WORKFLOW / "seeded_report.py").write_text(REPORT_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     return project
 

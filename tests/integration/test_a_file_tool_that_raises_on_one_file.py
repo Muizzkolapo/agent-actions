@@ -155,14 +155,14 @@ class _Project:
         result = None
         for i in range(self.passes):
             result = CliRunner().invoke(
-                cli, ["run", "-a", self.workflow, *(args if i == 0 else ())]
+                cli, ["run", "-w", self.workflow, *(args if i == 0 else ())]
             )
             expected = ends_with if i == self.passes - 1 else EXIT_PAUSED
             assert result.exit_code == expected, result.output
         return result
 
     def retry(self):
-        return CliRunner().invoke(cli, ["retry", "-a", self.workflow])
+        return CliRunner().invoke(cli, ["retry", "-w", self.workflow])
 
     def breaks(self, on: bool = True, flag: str = FLAG) -> None:
         if on:

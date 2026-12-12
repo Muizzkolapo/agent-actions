@@ -306,7 +306,7 @@ def _run(project: Path, *args: str, ends_with: int) -> str:
     """
     output = ""
     for _ in range(4):
-        result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools", *args, env=_env(project))
+        result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", *args, env=_env(project))
         output = result.stdout + result.stderr
         if "run again" not in output:
             assert result.returncode == ends_with, output
@@ -317,7 +317,7 @@ def _run(project: Path, *args: str, ends_with: int) -> str:
 
 
 def _retry(project: Path, *args: str) -> str:
-    result = run_agac(project, "retry", "-a", WORKFLOW, *args, env=_env(project))
+    result = run_agac(project, "retry", "-w", WORKFLOW, *args, env=_env(project))
     output = result.stdout + result.stderr
     assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), output
     ended = "Retry paused" if result.returncode == EXIT_PAUSED else "Retry complete."
@@ -478,7 +478,7 @@ class TestACountAcrossTheFile:
         plain run that follows runs `roll_up`, which the retry left pending."""
         _failed_then_fixed(project)
         (project / "die").touch()
-        killed = run_agac(project, "retry", "-a", WORKFLOW, env=_env(project))
+        killed = run_agac(project, "retry", "-w", WORKFLOW, env=_env(project))
         assert killed.returncode != 0, killed.stdout + killed.stderr
         (project / "die").unlink()
 
@@ -496,7 +496,7 @@ class TestACountAcrossTheFile:
         (project / "fail_alpha").touch()
         (project / "die_on_gamma").touch()
         killed = run_agac(
-            project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh", env=_env(project)
+            project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh", env=_env(project)
         )
         assert killed.returncode != 0, killed.stdout + killed.stderr
         (project / "die_on_gamma").unlink()
@@ -560,7 +560,7 @@ def test_a_review_a_retry_reaches_shows_only_the_records_it_names(tmp_path):
     )
     approve = {**_env(project), "AGAC_HITL_AUTO_APPROVE": "true"}
     (project / "fail_alpha").touch()
-    result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh", env=approve)
+    result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh", env=approve)
     assert result.returncode == EXIT_RECORD_FAILURES, result.stdout + result.stderr
     (project / "fail_alpha").unlink()
     reviewed = {
@@ -570,7 +570,7 @@ def test_a_review_a_retry_reaches_shows_only_the_records_it_names(tmp_path):
     }
     assert len(reviewed) == 1
 
-    retry = run_agac(project, "retry", "-a", WORKFLOW, env=approve)
+    retry = run_agac(project, "retry", "-w", WORKFLOW, env=approve)
 
     output = retry.stdout + retry.stderr
     assert retry.returncode == 0, output
@@ -640,7 +640,7 @@ class TestWhatReadsTheToolAnswersTheFileAgain:
         project = _project(tmp_path, TOOL_BELOW, _COUNT)
         _failed_then_fixed(project)
         (project / "die_below").touch()
-        killed = run_agac(project, "retry", "-a", WORKFLOW, env=_env(project))
+        killed = run_agac(project, "retry", "-w", WORKFLOW, env=_env(project))
         assert killed.returncode != 0, killed.stdout + killed.stderr
         (project / "die_below").unlink()
         (project / "handed.jsonl").unlink()
@@ -989,7 +989,7 @@ class TestARowTheToolWritesAgainUnchangedIsCarriedBelow:
         (project / "count_handed.jsonl").unlink()
         (project / "refuse_gamma").touch()
 
-        result = run_agac(project, "retry", "-a", WORKFLOW, env=_env(project))
+        result = run_agac(project, "retry", "-w", WORKFLOW, env=_env(project))
 
         assert result.returncode == EXIT_RECORD_FAILURES, result.stdout + result.stderr
         assert _logged(project, "count_handed.jsonl") == [["Page beta. (item)"]]
@@ -1067,7 +1067,7 @@ class TestThePlanSaysWhatAFileToolCosts:
         (project / "tools" / WORKFLOW / "roll_grand.py").write_text(_GRAND)
         _failed_then_fixed(project)
 
-        result = run_agac(project, "retry", "-a", WORKFLOW, "--dry-run", env=_env(project))
+        result = run_agac(project, "retry", "-w", WORKFLOW, "--dry-run", env=_env(project))
 
         output = result.stdout + result.stderr
         assert result.returncode == 0, output
@@ -1082,7 +1082,7 @@ class TestThePlanSaysWhatAFileToolCosts:
         project = _project(tmp_path, TOOL_BELOW, _PER_RECORD)
         _failed_then_fixed(project, flag="fail_final")
 
-        result = run_agac(project, "retry", "-a", WORKFLOW, "--dry-run", env=_env(project))
+        result = run_agac(project, "retry", "-w", WORKFLOW, "--dry-run", env=_env(project))
 
         output = result.stdout + result.stderr
         assert result.returncode == 0, output

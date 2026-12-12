@@ -103,7 +103,7 @@ def _output(result) -> str:
 def test_the_lock_is_held_while_the_run_executes_and_free_after_it(tmp_path):
     root = _project(tmp_path)
 
-    result = _agac(root, "run", "-a", WORKFLOW)
+    result = _agac(root, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert _held_values(root) == [True], _output(result)
@@ -115,14 +115,14 @@ def test_the_lock_is_held_while_the_run_executes_and_free_after_it(tmp_path):
 
 def test_a_refused_fresh_run_leaves_the_stored_rows_in_place(tmp_path):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", WORKFLOW)
+    first = _agac(root, "run", "-w", WORKFLOW)
     assert first.returncode == 0, _output(first)
     assert _held_values(root) == [True], _output(first)
 
     with portalocker.Lock(
         _lock_path(root), mode="a+", flags=portalocker.LOCK_EX | portalocker.LOCK_NB
     ):
-        refused = _agac(root, "run", "-a", WORKFLOW, "--fresh")
+        refused = _agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert refused.returncode == 75, _output(refused)
     assert "is in progress" in _output(refused), _output(refused)
@@ -131,10 +131,10 @@ def test_a_refused_fresh_run_leaves_the_stored_rows_in_place(tmp_path):
 
 def test_the_lock_is_held_while_a_retry_executes(tmp_path):
     root = _project(tmp_path)
-    _agac(root, "run", "-a", WORKFLOW, fail=True)
+    _agac(root, "run", "-w", WORKFLOW, fail=True)
     assert _held_values(root) == []
 
-    result = _agac(root, "retry", "-a", WORKFLOW)
+    result = _agac(root, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert _held_values(root) == [True], _output(result)
@@ -156,13 +156,13 @@ def test_the_lock_is_held_while_a_retry_executes(tmp_path):
 )
 def test_a_command_the_lock_refuses_exits_75_with_the_documented_line(tmp_path, command):
     root = _project(tmp_path)
-    first = _agac(root, "run", "-a", WORKFLOW)
+    first = _agac(root, "run", "-w", WORKFLOW)
     assert first.returncode == 0, _output(first)
 
     with portalocker.Lock(
         _lock_path(root), mode="a+", flags=portalocker.LOCK_EX | portalocker.LOCK_NB
     ):
-        refused = _agac(root, command[0], "-a", WORKFLOW, *command[1:])
+        refused = _agac(root, command[0], "-w", WORKFLOW, *command[1:])
 
     assert refused.returncode == 75, _output(refused)
     assert f"Another run of workflow '{WORKFLOW}' is in progress" in _output(refused)

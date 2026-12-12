@@ -45,7 +45,7 @@ def _with_text_tools(root):
 
 def _sandbox(root, stubbed):
     (root / f"sandbox.{WORKFLOW}.yml").write_text(f"actions:\n  {stubbed}: {{ stub: true }}\n")
-    result = run_agac(root, "run", "-a", WORKFLOW, "--sandbox", "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--sandbox", "--fresh")
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

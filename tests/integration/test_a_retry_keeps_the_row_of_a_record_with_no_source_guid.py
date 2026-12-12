@@ -138,7 +138,7 @@ def _run(project: Path, *first: str) -> None:
     """`agac run` until nothing is left in flight, passing *first* to the first run alone."""
     args = first
     for _ in range(4):
-        result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools", *args, env=_ENV)
+        result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", *args, env=_ENV)
         output = result.stdout + result.stderr
         assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), output
         if "run again" not in output:
@@ -206,7 +206,7 @@ def test_a_retry_of_another_record_keeps_the_failed_row_of_a_record_with_no_sour
     answered = sorted(row["source_guid"] for row in _held(project) if row.get("source_guid"))
     repaired = _fail_one_answer(project)
 
-    result = run_agac(project, "retry", "-a", WORKFLOW, env=_ENV)
+    result = run_agac(project, "retry", "-w", WORKFLOW, env=_ENV)
     assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), result.stdout + result.stderr
     _run(project)
 

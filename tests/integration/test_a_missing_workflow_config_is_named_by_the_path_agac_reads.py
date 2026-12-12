@@ -66,7 +66,7 @@ def _project(tmp_path: Path, workflows_dir: str) -> tuple[Path, Path]:
 def test_the_fix_names_the_config_file_agac_reads(tmp_path, workflows_dir):
     root, config = _project(tmp_path, workflows_dir)
 
-    result = run_agac(root, "validate-udfs", "-a", "w", "-u", "tools")
+    result = run_agac(root, "validate-udfs", "-w", "w", "-u", "tools")
     output = result.stdout + result.stderr
 
     assert result.returncode == 1, output
@@ -80,7 +80,7 @@ def test_the_file_written_at_the_named_path_is_the_one_agac_reads(tmp_path, work
     root, config = _project(tmp_path, workflows_dir)
     config.write_text(_WORKFLOW)
 
-    result = run_agac(root, "validate-udfs", "-a", "w", "-u", "tools")
+    result = run_agac(root, "validate-udfs", "-w", "w", "-u", "tools")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

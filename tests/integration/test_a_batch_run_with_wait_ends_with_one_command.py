@@ -37,7 +37,7 @@ def _run(project, *args, checks_until_complete: int, held_seconds: float = 0):
         f"batch: {{polls_until_complete: {checks_until_complete - 1}, "
         f"complete_after_seconds: {held_seconds}}}\n"
     )
-    result = run_agac(project, "run", "-a", WORKFLOW, "--sandbox", "-u", "tools", *args)
+    result = run_agac(project, "run", "-w", WORKFLOW, "--sandbox", "-u", "tools", *args)
     return result.returncode, result.stdout + result.stderr
 
 
@@ -113,7 +113,7 @@ def test_at_the_wait_timeout_it_exits_4_and_a_later_run_collects_the_batch(proje
 def test_a_plain_run_at_the_wait_timeout_names_the_plain_command_to_resume(project):
     """Without --sandbox the hint names no sandbox flag; a timeout of 0 stops after the submit."""
     result = run_agac(
-        project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh", "--wait", "--wait-timeout", "0"
+        project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh", "--wait", "--wait-timeout", "0"
     )
     output = result.stdout + result.stderr
 
@@ -121,7 +121,7 @@ def test_a_plain_run_at_the_wait_timeout_names_the_plain_command_to_resume(proje
     assert "still open for: summarize" in output, output
     assert f"to check them and continue: agac run -w {WORKFLOW} --wait" in output, output
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools")
+    result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _records(project)

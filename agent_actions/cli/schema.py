@@ -152,9 +152,9 @@ def schema(
     enabling static analysis of data flow through the workflow.
 
     Examples:
-        agac schema -a my_workflow
-        agac schema -a my_workflow --json
-        agac schema -a my_workflow -u ./user_code --verbose
+        agac schema -w my_workflow
+        agac schema -w my_workflow --json
+        agac schema -w my_workflow -u ./user_code --verbose
     """
     command = SchemaCommand(agent, user_code, json_output, verbose)
     command.execute(project_root=project_root)

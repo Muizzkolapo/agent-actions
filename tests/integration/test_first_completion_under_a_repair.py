@@ -113,7 +113,7 @@ def project(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     assert _stored_records(root, ACTION) == RECORDS
     return root
@@ -141,7 +141,7 @@ def repair_reaches_a_new_action(project, monkeypatch):
 
     with monkeypatch.context() as patched:
         patched.setattr(tool_client, "execute_user_defined_function", flatten_fails)
-        CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert _stamp(project, SECOND)["status"] == "skipped"
     assert "record_limit" not in _stamp(project, SECOND), "the second action has completed"
     return project
@@ -154,7 +154,7 @@ class TestAFirstCompletionRecordsTheCapItRanUnder:
 
         result = CliRunner().invoke(
             cli,
-            ["retry", "-a", WORKFLOW, "--record", _a_failed_record(repair_reaches_a_new_action)],
+            ["retry", "-w", WORKFLOW, "--record", _a_failed_record(repair_reaches_a_new_action)],
         )
 
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
@@ -176,7 +176,7 @@ class TestAFirstCompletionRecordsTheCapItRanUnder:
 
         result = CliRunner().invoke(
             cli,
-            ["retry", "-a", WORKFLOW, "--record", _a_failed_record(repair_reaches_a_new_action)],
+            ["retry", "-w", WORKFLOW, "--record", _a_failed_record(repair_reaches_a_new_action)],
         )
 
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
@@ -195,14 +195,14 @@ class TestAFirstCompletionRecordsTheCapItRanUnder:
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
         assert (
             CliRunner().invoke(
-                cli, ["retry", "-a", WORKFLOW, "--record", _a_failed_record(project)]
+                cli, ["retry", "-w", WORKFLOW, "--record", _a_failed_record(project)]
             )
         ).exit_code == EXIT_RECORD_FAILURES
         capped = _stored_records(project, SECOND)
         assert capped < RECORDS, "fixture failed to truncate the first completion"
 
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert _stored_records(project, SECOND) == RECORDS
@@ -215,12 +215,12 @@ class TestARepairStillLeavesACompletedActionAlone:
 
     def test_a_stored_limit_survives_a_repair_under_a_different_cap(self, project, monkeypatch):
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "3")
-        assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+        assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
         assert _stamp(project, ACTION)["record_limit"] == 3
         _fail(project, _guids(project)[0])
 
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "1")
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", _guids(project)[0]])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", _guids(project)[0]])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, ACTION)["record_limit"] == 3
@@ -240,13 +240,13 @@ class TestAnUnlimitedFirstCompletionIsStillUnlimited:
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
         assert (
             CliRunner().invoke(
-                cli, ["retry", "-a", WORKFLOW, "--record", _a_failed_record(project)]
+                cli, ["retry", "-w", WORKFLOW, "--record", _a_failed_record(project)]
             )
         ).exit_code == EXIT_RECORD_FAILURES
         assert _stamp(project, SECOND)["record_limit"] is None
         settled = _stored_records(project, SECOND)
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
         assert _stored_records(project, SECOND) == settled
@@ -264,13 +264,13 @@ class TestAnUncappedRepairNeverVouchesForALaterLimit:
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
         assert (
             CliRunner().invoke(
-                cli, ["retry", "-a", WORKFLOW, "--record", _a_failed_record(project)]
+                cli, ["retry", "-w", WORKFLOW, "--record", _a_failed_record(project)]
             )
         ).exit_code == EXIT_RECORD_FAILURES
         assert _stored_records(project, SECOND) < RECORDS
 
         monkeypatch.setenv("AGAC_RECORD_LIMIT", str(RECORDS + 2))
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert _stored_records(project, SECOND) == RECORDS

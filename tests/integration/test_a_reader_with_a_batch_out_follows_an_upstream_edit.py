@@ -77,7 +77,7 @@ def _guids(project, action):
 
 
 def _run(project, *extra):
-    code, output = _agac(project, "run", "-a", WORKFLOW, *extra)
+    code, output = _agac(project, "run", "-w", WORKFLOW, *extra)
     assert code in (EXIT_SUCCESS, EXIT_PAUSED), output
     return output
 

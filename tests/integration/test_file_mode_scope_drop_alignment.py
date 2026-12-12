@@ -114,7 +114,7 @@ def one_unobservable(project):  # noqa: F811
     _declare_file_action(project)
     dropped = _record_ids(project)[-1]
     _unobservable(project, dropped)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
     return project, dropped, result
 
 
@@ -166,7 +166,7 @@ class TestTheControlRunWithNothingDropped:
     def test_all_six_records_are_processed(self, project):  # noqa: F811
         _declare_file_action(project)
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert result.exit_code == 0, result.output
         assert _stored_records(project, SECOND) == RECORDS
@@ -282,7 +282,7 @@ class TestTheListHandedToTheGuardIsThePreObserveOne:
             return through(self, records, context, strategy, **kwargs)
 
         with patch.object(UnifiedProcessor, "process", _capture):
-            result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+            result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
         assert seen, "the FILE-mode branch was never reached — nothing was captured"
         return seen

@@ -308,7 +308,7 @@ def nested(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return root
 
@@ -318,7 +318,7 @@ def test_agac_retry_in_a_subdirectory_keeps_every_record_it_did_not_name(nested,
     named = _record_ids(nested, action)[1]
     _fail(nested, named, action)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", named])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", named])
 
     assert result.exit_code == 0, result.output
     assert _stored_records(nested, action) == RECORDS

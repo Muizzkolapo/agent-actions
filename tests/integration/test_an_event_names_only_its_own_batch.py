@@ -68,7 +68,7 @@ def _submit(root: Path) -> list[dict]:
     result = run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "--fresh",
         env={"OLLAMA_API_KEY": "not-used"},

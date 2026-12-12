@@ -706,19 +706,19 @@ def run(
 
     \b
     Examples:
-        agac run -a my_agent
-        agac run -a my_agent --execution-mode parallel
-        agac run -a my_agent --fresh
-        agac run -a my_agent --fresh --abandon-in-flight
-        agac run -a my_agent --refresh-input
-        agac run -a my_agent --rerun classify
-        agac run -a my_agent --rerun classify --rerun summarize
-        agac run -a my_agent --rerun classify --where 'classify.label == "other"'
-        agac run -a my_agent --rerun write --records ids.txt --dry-run
-        agac run -a my_agent --record-limit 2 --file-limit 1
-        agac run -a my_agent --wait --poll 60 --wait-timeout 86400
-        agac run -a my_agent --sandbox
-        agac run -a my_agent --rerun classify --label shorter-prompt
+        agac run -w my_agent
+        agac run -w my_agent --execution-mode parallel
+        agac run -w my_agent --fresh
+        agac run -w my_agent --fresh --abandon-in-flight
+        agac run -w my_agent --refresh-input
+        agac run -w my_agent --rerun classify
+        agac run -w my_agent --rerun classify --rerun summarize
+        agac run -w my_agent --rerun classify --where 'classify.label == "other"'
+        agac run -w my_agent --rerun write --records ids.txt --dry-run
+        agac run -w my_agent --record-limit 2 --file-limit 1
+        agac run -w my_agent --wait --poll 60 --wait-timeout 86400
+        agac run -w my_agent --sandbox
+        agac run -w my_agent --rerun classify --label shorter-prompt
     """
     if abandon_in_flight and not fresh:
         raise click.UsageError(

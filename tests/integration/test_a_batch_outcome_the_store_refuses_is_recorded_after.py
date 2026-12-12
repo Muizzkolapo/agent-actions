@@ -121,12 +121,12 @@ def _dispositions(project: Path) -> list[tuple[str, str | None, str | None]]:
 
 def _collect_everything(project: Path, ends_with: int) -> str:
     """Run until no batch of `finalize` is left to collect; the last run exits *ends_with*."""
-    code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     for _ in range(5):
         if _status(project) != "batch_submitted":
             break
         assert code == EXIT_PAUSED, output
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
     assert _status(project) != "batch_submitted", output
     assert code == ends_with, output
     return output
@@ -135,15 +135,15 @@ def _collect_everything(project: Path, ends_with: int) -> str:
 class TestARecordTheGuardFiltered:
     def test_it_reads_filtered_though_the_collect_pass_could_not_write(self, tmp_path):
         project = _batch_project(tmp_path, GUARD)
-        code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+        code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
         assert code == EXIT_PAUSED and _status(project) == "batch_submitted", output
 
         (project / FAULT).write_text("")
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
         (project / FAULT).unlink()
         assert code == 0, output
 
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
         assert code == 0, output
         held = [row[0] for row in _dispositions(project)]
         assert sorted(held) == ["filtered"] + ["success"] * 7, output
@@ -166,7 +166,7 @@ class TestARecordThatExhaustedItsRetries:
         (project / FAULT).unlink()
         assert {row[0] for row in _dispositions(project)} == {"deferred"}
 
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
 
         assert code == EXIT_RECORD_FAILURES, output
         assert _dispositions(project) == written, output

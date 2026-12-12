@@ -69,7 +69,7 @@ def test_a_call_that_does_no_work_is_five_times_faster_than_a_fresh_interpreter(
 
 @pytest.mark.parametrize(
     "args",
-    [["--help"], ["--version"], ["no-such-command"], ["run", "-a", "no_such_workflow"]],
+    [["--help"], ["--version"], ["no-such-command"], ["run", "-w", "no_such_workflow"]],
     ids=["help", "version", "unknown-command", "run-outside-a-project"],
 )
 def test_a_command_answers_as_it_does_from_a_fresh_interpreter(tmp_path, args):

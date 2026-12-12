@@ -82,7 +82,7 @@ def _run_to_the_end(project: Path, *command: str, ends_with: int) -> str:
     """Run *command*, a fresh run by default, then `agac run` until nothing is left to
     collect; the whole output."""
     outputs = []
-    args = list(command) or ["run", "-a", WORKFLOW, "--fresh"]
+    args = list(command) or ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
@@ -91,7 +91,7 @@ def _run_to_the_end(project: Path, *command: str, ends_with: int) -> str:
             assert result.returncode == ends_with, "\n".join(outputs)
             return "\n".join(outputs)
         assert result.returncode == EXIT_PAUSED, "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 
@@ -404,7 +404,7 @@ def test_agac_retry_sends_an_inline_prompt_per_record_and_per_version(tmp_path, 
     assert _prompts(project, "ask_1") == ["First strategy 1: facts of p0\n"]
     marker.unlink()
 
-    _run_to_the_end(project, "retry", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+    _run_to_the_end(project, "retry", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
 
     for i, word in ((1, "First"), (2, "Second")):
         assert _prompts(project, f"ask_{i}") == [

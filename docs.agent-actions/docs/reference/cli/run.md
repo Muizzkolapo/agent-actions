@@ -48,7 +48,7 @@ The log line before the warning names the `agac dispositions` command that shows
 
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow NAME` | The workflow name (required). `-a` names the same option. |
+| `-w, --workflow NAME` | The workflow name (required). |
 | `-u, --user-code DIRECTORY` | The path to the folder of your code that contains the tools |
 | `--use-tools` | Let actions use tools |
 | `-e, --execution-mode` | The execution mode: `auto` (default), `parallel` or `sequential` |
@@ -265,13 +265,13 @@ run calls no model for them.
 
 ```bash
 # The records that a field selects
-agac run -a my_workflow --rerun write_reply --where 'classify.category == "billing"'
+agac run -w my_workflow --rerun write_reply --where 'classify.category == "billing"'
 
 # The records that a file lists, one source_guid on each line
-agac run -a my_workflow --rerun write_reply --records ids.txt
+agac run -w my_workflow --rerun write_reply --records ids.txt
 
 # Look before you pay: print the count and the ids, call no model
-agac run -a my_workflow --rerun write_reply --where 'source.ticket_id <= 100' --dry-run
+agac run -w my_workflow --rerun write_reply --where 'source.ticket_id <= 100' --dry-run
 ```
 
 Use this after a full run, when only one group of records must change. For example, a prompt

@@ -133,7 +133,7 @@ def _project(tmp_path, default=True):
 
 
 def _run(root):
-    result = run_agac(root, "run", "-a", WORKFLOW, "-u", "tools")
+    result = run_agac(root, "run", "-w", WORKFLOW, "-u", "tools")
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output
     return output
@@ -213,7 +213,7 @@ def test_the_checks_before_a_run_accept_the_built_in_tools(tmp_path, command):
     """`agac.route` and `agac.pick` name no UDF of the project, and no check asks for one."""
     root = _project(tmp_path)
 
-    result = run_agac(root, command, "-a", WORKFLOW, "-u", "tools")
+    result = run_agac(root, command, "-w", WORKFLOW, "-u", "tools")
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output

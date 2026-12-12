@@ -135,7 +135,7 @@ def _page(project, n):  # noqa: F811
 @pytest.fixture
 def one_lacking_two(project):  # noqa: F811
     _declare(project, "prepare.summary, prepare.region, prepare.zone")
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     return project, result
 
@@ -172,7 +172,7 @@ class TestEveryRecordLacksAField:
     def test_the_action_fails_and_no_guard_is_blamed(self, project):  # noqa: F811
         _declare(project, "prepare.summary, prepare.nope")
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code != 0
         assert _status(project, "counted") == "failed"
@@ -189,7 +189,7 @@ class TestARecordWhoseUpstreamFailedIsNotARefusal:
         monkeypatch.setenv("PREPARE_FAILS_PAGE_4", "1")
         _declare(project, "prepare.summary, prepare.exam_density")
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
         page_4 = _page(project, 4)
@@ -211,7 +211,7 @@ class TestAGuardCannotReadARefusedRecord:
             guard="{ condition: 'prepare.summary != \"page 2\"', on_false: skip }",
         )
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
         assert result.exit_code == EXIT_RECORD_FAILURES, result.output
         page_2 = _page(project, 2)

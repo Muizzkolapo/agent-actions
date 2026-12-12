@@ -96,10 +96,10 @@ class Project:
         return guids
 
     def retry(self, *args: str):
-        return CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, *args])
+        return CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, *args])
 
     def run(self, *args: str):
-        return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+        return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
     def disposition(self, guid: str) -> str | None:
         return _disposition(self.root, guid)
@@ -132,7 +132,7 @@ def project(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-    assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+    assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
     return Project(root, marker)
 
 

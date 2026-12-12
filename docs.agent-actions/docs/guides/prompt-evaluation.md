@@ -243,7 +243,7 @@ endpoints:
 Run the workflow in the sandbox before you pay for a real run. The offline mock answers each model call and each judge call, and no key is needed:
 
 ```bash
-agac run -a answer_eval --sandbox
+agac run -w answer_eval --sandbox
 ```
 
 By default, each judge in a sandbox run passes. The example has a scenario file at the project root that makes about 30% of the judge calls fail. Thus the sandbox report shows failures, and the next steps have something to read. `sandbox.answer_eval.yml`:
@@ -257,7 +257,7 @@ defaults:
 A sandbox verdict does not judge the answer. It tests the connections: each version runs, each rule is checked, the report reads the verdicts and the winner step runs. When the sandbox run is correct, run the workflow for real:
 
 ```bash
-agac run -a answer_eval
+agac run -w answer_eval
 ```
 
 ## 6. Read the results
@@ -372,7 +372,7 @@ agac records -w answer_eval -A pick_best --field content.pick_best.best_model
 Keep the eval set and the rules fixed. After each change of the prompt or the model, run the workflow and get the JSON report:
 
 ```bash
-agac run -a answer_eval
+agac run -w answer_eval
 agac expect report -w answer_eval --json
 ```
 
@@ -381,8 +381,8 @@ Save the JSON of each run in a file with the date in its name. Compare each repo
 To see what the change did to each record, compare the traces of the two runs. Give the first run a label, change the prompt, and run the version again:
 
 ```bash
-agac run -a answer_eval --label baseline
-agac run -a answer_eval --rerun write_answer_2
+agac run -w answer_eval --label baseline
+agac run -w answer_eval --rerun write_answer_2
 agac traces -w answer_eval -A write_answer_2 --diff previous current
 ```
 

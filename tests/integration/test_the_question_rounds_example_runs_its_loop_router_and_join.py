@@ -20,7 +20,7 @@ WORKFLOW = "question_rounds"
 
 
 def _agac(project: Path, *args: str) -> str:
-    result = run_agac(project, *args, "-a", WORKFLOW)
+    result = run_agac(project, *args, "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output[-3000:]
     return output

@@ -133,7 +133,7 @@ def test_several_workflows_need_a_name_and_are_listed(tmp_path):
     _workflow(tmp_path, "one")
     _workflow(tmp_path, "two")
 
-    with pytest.raises(click.UsageError, match="pass -a <workflow_name>. Available: one, two"):
+    with pytest.raises(click.UsageError, match="pass -w <workflow_name>. Available: one, two"):
         _resolve_workflow(tmp_path, None)
 
 

@@ -78,7 +78,7 @@ def _config(root):
 
 
 def _run(*args):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     return result
 
@@ -127,10 +127,10 @@ def test_a_retry_reports_only_the_record_it_answered(online, monkeypatch):
         return answer(api_key, agent_config, prompt_config, context_data, schema)
 
     monkeypatch.setattr(AgacClient, "call_json", staticmethod(beta_is_refused))
-    CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     refused["on"] = False
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert _completions(online)[ACTION] == 1

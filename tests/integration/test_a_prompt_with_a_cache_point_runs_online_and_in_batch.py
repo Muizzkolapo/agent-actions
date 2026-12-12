@@ -82,7 +82,7 @@ def _project(tmp_path: Path, *, tag: str = _TAG_LINE, run_mode: str = "online") 
 def _run_to_the_end(root: Path, env: dict[str, str] | None = None) -> str:
     printed = ""
     for args in (("--fresh",), (), (), (), (), ()):
-        result = run_agac(root, "run", "-a", "w", *args, env=env)
+        result = run_agac(root, "run", "-w", "w", *args, env=env)
         output = result.stdout + result.stderr
         printed += output
         if result.returncode == EXIT_PAUSED:
@@ -131,7 +131,7 @@ def test_the_workflow_runs_and_sends_the_prompts_it_sends_without_the_tag(tmp_pa
 def test_the_load_says_the_vendor_is_sent_no_cache_point(tmp_path):
     root = _project(tmp_path)
 
-    result = run_agac(root, "inspect", "-a", "w")
+    result = run_agac(root, "inspect", "-w", "w")
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode == 0, output
@@ -148,7 +148,7 @@ def test_the_load_refuses_a_fourth_cache_point_on_an_anthropic_action(tmp_path):
         .replace("      ## PAGE\n", points + "      ## PAGE\n")
     )
 
-    result = run_agac(root, "run", "-a", "w", "--fresh", env={"OLLAMA_API_KEY": "not-used"})
+    result = run_agac(root, "run", "-w", "w", "--fresh", env={"OLLAMA_API_KEY": "not-used"})
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output

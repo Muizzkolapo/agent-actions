@@ -57,7 +57,7 @@ def inspect(tmp_path: Path, monkeypatch, isolated_user_tools):
         preflight = logging.getLogger("agent_actions.services.preflight_service")
         preflight.addHandler(warnings)
         try:
-            output = CliRunner().invoke(cli, ["inspect", "-a", "wf"]).output
+            output = CliRunner().invoke(cli, ["inspect", "-w", "wf"]).output
         finally:
             preflight.removeHandler(warnings)
         return output, warnings.messages

@@ -152,7 +152,7 @@ def _run_to_the_end(project: Path) -> tuple[int, str]:
         result = run_agac(
             project,
             "run",
-            "-a",
+            "-w",
             WORKFLOW,
             *args,
         )

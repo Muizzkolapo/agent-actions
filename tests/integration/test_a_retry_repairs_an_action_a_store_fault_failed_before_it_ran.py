@@ -134,7 +134,7 @@ def project(tmp_path):
 
 def _fail_the_run(root, stand_in, execution, fault):
     (root / FAULT).write_text(fault)
-    result = _agac(root, stand_in, "run", "-a", WORKFLOW, "--fresh", "--execution-mode", execution)
+    result = _agac(root, stand_in, "run", "-w", WORKFLOW, "--fresh", "--execution-mode", execution)
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert FAULTS[fault] in output, output
@@ -161,7 +161,7 @@ def test_once_the_fault_clears_a_retry_reruns_the_action_and_its_readers(
     root, stand_in = project
     _fail_the_run(root, stand_in, execution, fault)
 
-    result = _agac(root, stand_in, "retry", "-a", WORKFLOW)
+    result = _agac(root, stand_in, "retry", "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -184,7 +184,7 @@ def test_a_dry_run_names_the_action_and_its_error_and_changes_nothing(project, e
     _fail_the_run(root, stand_in, execution, "count")
     before = _status_file(root)
 
-    result = _agac(root, stand_in, "retry", "-a", WORKFLOW, "--dry-run")
+    result = _agac(root, stand_in, "retry", "-w", WORKFLOW, "--dry-run")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -227,7 +227,7 @@ def test_status_shows_the_failed_action_with_its_error(project, fault):
     root, stand_in = project
     _fail_the_run(root, stand_in, "parallel", fault)
 
-    result = _agac(root, stand_in, "status", "-a", WORKFLOW)
+    result = _agac(root, stand_in, "status", "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

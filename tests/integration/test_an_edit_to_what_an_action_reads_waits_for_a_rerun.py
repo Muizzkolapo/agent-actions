@@ -193,7 +193,7 @@ def _agac(root, *args):
     for _ in range(3):
         if "run again to continue" not in " ".join((result.stdout + result.stderr).split()):
             break
-        result = run_agac(root, "run", "-a", WORKFLOW, env=env)
+        result = run_agac(root, "run", "-w", WORKFLOW, env=env)
         printed += result.stdout + result.stderr
     result.printed = " ".join(printed.split())
     return result
@@ -253,7 +253,7 @@ def project(tmp_path):
 
 @pytest.fixture
 def completed(project):
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode == 0, _output(result)
     assert _recap_saw(project) == SAW_THE_ID
     assert _ran(project) == {"recap": ITEMS, "after_recap": ITEMS, "bystander": ITEMS}
@@ -263,13 +263,13 @@ def completed(project):
 def test_a_drop_or_a_passthrough_added_counts_as_an_edit_to_the_context_scope(completed):
     _edit(completed, SCOPE, SCOPE + "\n      passthrough: [merge_direct.n_votes]")
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "recap was edited since it completed (context scope)" in _output(result)
     assert _ran(completed) == {}
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, _output(result)
     assert _ran(completed) == {"recap": ITEMS, "after_recap": ITEMS}
@@ -280,7 +280,7 @@ def test_a_drop_or_a_passthrough_added_counts_as_an_edit_to_the_context_scope(co
         "      drop: [merge_direct.n_votes]",
     )
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "recap was edited since it completed (context scope)" in _output(result)
@@ -306,7 +306,7 @@ def test_a_run_that_changes_nothing_the_action_reads_names_no_edit_and_runs_noth
     if edit is not None:
         _edit(completed, *edit)
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "was edited since" not in _output(result)
@@ -320,7 +320,7 @@ def test_a_stamp_without_a_digest_names_that_part_as_edited(completed):
     statuses["recap"].pop("context_scope_hash")
     _status_file(completed).write_text(json.dumps(statuses))
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "recap was edited since it completed (context scope)" in _output(result)
@@ -332,19 +332,19 @@ def test_a_stamp_without_a_digest_names_that_part_as_edited(completed):
 def test_a_retry_of_an_action_that_never_completed_names_no_edit(project):
     """It holds no completion stamp to compare, so no part of its config reads as edited."""
     (project / FAULT).write_text(json.dumps({"item": "*", "raise": "error"}))
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert _status(project, "recap") == "failed", _output(result)
     (project / FAULT).unlink()
     _ran(project)
 
-    result = _agac(project, "retry", "-a", WORKFLOW)
+    result = _agac(project, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert _status(project, "recap") == "completed", _output(result)
     assert "was edited since" not in _output(result)
     assert _ran(project).get("recap") == ITEMS
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "was edited since" not in _output(result)
@@ -354,13 +354,13 @@ def test_a_retry_of_an_action_that_never_completed_names_no_edit(project):
 def test_rerun_of_an_action_stopped_partway_after_a_scope_edit_answers_every_record(project):
     """Without --rerun the record finished before the stop keeps what the old scope gave it."""
     (project / FAULT).write_text(json.dumps({"item": "beta", "raise": "interrupt"}))
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode != 0, _output(result)
     assert _ran(project).get("recap") == ["alpha"]
 
     (project / FAULT).unlink()
     _edit(project, SCOPE, WIDER_SCOPE)
-    result = _agac(project, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(project, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, _output(result)
     assert _ran(project) == {"recap": ITEMS, "after_recap": ITEMS}
@@ -374,14 +374,14 @@ def test_a_retry_after_a_scope_edit_answers_only_what_it_names_and_the_edit_wait
     """A retry answers only the records it names, under the edit, and leaves the stamp as it
     was: the next run still names the edit, and --rerun answers every record under it."""
     (project / FAULT).write_text(json.dumps({"item": "beta", "raise": "error"}))
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode == EXIT_RECORD_FAILURES, _output(result)
     assert _status(project, "recap") == "completed_with_failures", _output(result)
     (project / FAULT).unlink()
     _ran(project)
 
     _edit(project, SCOPE, WIDER_SCOPE)
-    result = _agac(project, "retry", "-a", WORKFLOW)
+    result = _agac(project, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert (
@@ -391,14 +391,14 @@ def test_a_retry_after_a_scope_edit_answers_only_what_it_names_and_the_edit_wait
     assert _ran(project).get("recap") == ["beta"]
     assert _recap_saw(project) == ["alpha:-", "beta:second item", "gamma:-"]
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "recap was edited since it completed (context scope)" in _output(result)
     assert _ran(project) == {}
     assert _recap_saw(project) == ["alpha:-", "beta:second item", "gamma:-"]
 
-    result = _agac(project, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(project, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, _output(result)
     assert _ran(project) == {"recap": ITEMS, "after_recap": ITEMS}
@@ -407,14 +407,14 @@ def test_a_retry_after_a_scope_edit_answers_only_what_it_names_and_the_edit_wait
 
 def test_a_batch_action_keeps_its_answers_under_an_edited_scope_until_a_rerun(project):
     _config(project).write_text(CONFIG % {"recap": BATCH_RECAP})
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode == 0, _output(result)
     assert _status(project, "recap") == "completed", _output(result)
     assert "first item" not in _batch_prompts(project)
     _ran(project)
 
     _edit(project, SCOPE, WIDER_SCOPE)
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "recap was edited since it completed (context scope)" in _output(result)
@@ -422,14 +422,14 @@ def test_a_batch_action_keeps_its_answers_under_an_edited_scope_until_a_rerun(pr
     assert "first item" not in _batch_prompts(project)
     assert _ran(project) == {}
 
-    result = _agac(project, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(project, "run", "-w", WORKFLOW, "--rerun", "recap")
 
     assert result.returncode == 0, _output(result)
     assert _status(project, "recap") == "completed", _output(result)
     assert "first item" in _batch_prompts(project)
     assert _ran(project) == {"after_recap": ITEMS}
 
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert "was edited since" not in _output(result)

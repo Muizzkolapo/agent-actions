@@ -146,7 +146,7 @@ def _dag_fit_block(output: str) -> str:
 
 def test_inspect_reports_no_gap_for_tool_output_it_cannot_read(tmp_path):
     root = _project(tmp_path)
-    result = run_agac(root, "inspect", "-a", "wf")
+    result = run_agac(root, "inspect", "-w", "wf")
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
 

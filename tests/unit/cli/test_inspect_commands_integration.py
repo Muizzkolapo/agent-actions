@@ -290,7 +290,7 @@ class TestInspectPromptRequiredEndToEnd:
         wf = _build_prompt_ref_project(tmp_path, required_b=False)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code == 0, result.output
         assert "producer.b" in result.output
         assert "consumer" in result.output
@@ -299,7 +299,7 @@ class TestInspectPromptRequiredEndToEnd:
         wf = _build_prompt_ref_project(tmp_path, required_b=True)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code == 0, result.output
         assert "producer.b" not in result.output
 
@@ -420,7 +420,7 @@ class TestInspectExpectBlockEndToEnd:
         wf = _build_expect_block_project(tmp_path, field_name="ideas")
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code == 0, result.output
 
     def test_expect_block_naming_a_nonexistent_field_refuses_preflight(
@@ -429,7 +429,7 @@ class TestInspectExpectBlockEndToEnd:
         wf = _build_expect_block_project(tmp_path, field_name="nonexistent_field")
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code != 0
         assert "nonexistent_field" in result.output
 
@@ -500,7 +500,7 @@ class TestInspectDepObserveEndToEnd:
         wf = _build_over_declared_dep_project(tmp_path)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code != 0, result.output
         assert "'other'" in result.output
 
@@ -511,5 +511,5 @@ class TestInspectDepObserveEndToEnd:
         wf = _build_versioned_merge_project(tmp_path)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("OPENAI_API_KEY", "not-used")
-        result = CliRunner().invoke(cli, ["inspect", "-a", wf])
+        result = CliRunner().invoke(cli, ["inspect", "-w", wf])
         assert result.exit_code == 0, result.output

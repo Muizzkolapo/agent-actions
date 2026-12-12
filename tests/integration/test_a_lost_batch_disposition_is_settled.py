@@ -102,13 +102,13 @@ def _collected_with_the_fault(tmp_path: Path, *, leave_one_out: bool = False) ->
     site = project.parent / "lost_disposition_site"
     site.mkdir()
     (site / "sitecustomize.py").write_text(STAND_IN)
-    code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     assert code == EXIT_PAUSED and _status(project)["status"] == "batch_submitted", output
     if leave_one_out:
         _left_out(project)
 
     (project / FAULT).write_text("")
-    code, output = _agac(project, "run", "-a", WORKFLOW)
+    code, output = _agac(project, "run", "-w", WORKFLOW)
     (project / FAULT).unlink()
     assert code == 0, output
     assert set(_dispositions(project).values()) == {"deferred"}, output
@@ -126,7 +126,7 @@ class TestEveryRecordAnswered:
         project = _collected_with_the_fault(tmp_path)
         batches, rows = _batches(project), _all_rows(project)
 
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
 
         assert code == 0, output
         assert sorted(_dispositions(project).values()) == ["success"] * 8, output
@@ -138,7 +138,7 @@ class TestEveryRecordAnswered:
         project = _collected_with_the_fault(tmp_path)
         batches = _batches(project)
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW)
+        code, output = _agac(project, "retry", "-w", WORKFLOW)
 
         assert code == 0, output
         assert "Nothing to retry" in output, output
@@ -148,7 +148,7 @@ class TestEveryRecordAnswered:
     def test_a_dry_run_writes_nothing(self, tmp_path):
         project = _collected_with_the_fault(tmp_path)
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--dry-run")
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--dry-run")
 
         assert code == 0, output
         assert set(_dispositions(project).values()) == {"deferred"}, output
@@ -160,7 +160,7 @@ class TestARecordTheProviderLeftOut:
         failed = _failed_record(project)
         batches = _batches(project)
 
-        code, output = _agac(project, "run", "-a", WORKFLOW)
+        code, output = _agac(project, "run", "-w", WORKFLOW)
 
         assert code == EXIT_RECORD_FAILURES, output
         held = _dispositions(project)
@@ -170,7 +170,7 @@ class TestARecordTheProviderLeftOut:
         assert _status(project)["status"] == "completed_with_failures", output
 
     @pytest.mark.parametrize(
-        "first", [(), ("run", "-a", WORKFLOW)], ids=["retry", "run-then-retry"]
+        "first", [(), ("run", "-w", WORKFLOW)], ids=["retry", "run-then-retry"]
     )
     def test_a_retry_repairs_it_and_only_it(self, tmp_path, first):
         project = _collected_with_the_fault(tmp_path, leave_one_out=True)
@@ -180,12 +180,12 @@ class TestARecordTheProviderLeftOut:
             code, output = _agac(project, *first)
             assert code == EXIT_RECORD_FAILURES, output
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW)
+        code, output = _agac(project, "retry", "-w", WORKFLOW)
         assert code == EXIT_PAUSED, output
         assert "Records to retry: 1" in output, output
         (repair,) = set(_batches(project)) - set(batches)
         assert len(json.loads(repair.read_text())["tasks"]) == 1, output
-        code, collected = _agac(project, "run", "-a", WORKFLOW)
+        code, collected = _agac(project, "run", "-w", WORKFLOW)
         assert code == 0, collected
 
         assert sorted(_dispositions(project).values()) == ["success"] * 8, output + collected
@@ -194,7 +194,7 @@ class TestARecordTheProviderLeftOut:
     def test_a_dry_run_counts_it(self, tmp_path):
         project = _collected_with_the_fault(tmp_path, leave_one_out=True)
 
-        code, output = _agac(project, "retry", "-a", WORKFLOW, "--dry-run")
+        code, output = _agac(project, "retry", "-w", WORKFLOW, "--dry-run")
 
         assert code == 0, output
         assert "Records to retry: 1" in output, output

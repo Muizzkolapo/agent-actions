@@ -122,7 +122,7 @@ def _rows(root: Path, action: str) -> list[dict]:
 def test_the_order_of_dependencies_does_not_change_what_a_fan_in_runs_on(tmp_path, dependencies):
     root = _project(tmp_path, dependencies)
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(_rows(root, "left")) == 3
@@ -137,7 +137,7 @@ def test_the_order_of_dependencies_does_not_change_what_a_fan_in_runs_on(tmp_pat
 def test_inspect_lists_every_dependency_of_a_fan_in_as_an_input(tmp_path, dependencies, listed):
     root = _project(tmp_path, dependencies)
 
-    result = run_agac(root, "inspect", "action", "-a", WORKFLOW, "join", env={"COLUMNS": "200"})
+    result = run_agac(root, "inspect", "action", "-w", WORKFLOW, "join", env={"COLUMNS": "200"})
 
     assert result.returncode == 0, result.stdout + result.stderr
     input_line = next(line for line in result.stdout.splitlines() if "Input" in line)

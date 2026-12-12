@@ -115,7 +115,7 @@ def test_a_retry_of_a_record_whose_input_is_gone_keeps_the_rows(chained):  # noq
     _fail(chained, named)
     _remove_the_input(chained)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", named])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", named])
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     assert _status(chained, ACTION) == "completed_with_failures"

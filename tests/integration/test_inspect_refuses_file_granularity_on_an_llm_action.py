@@ -115,7 +115,7 @@ def test_both_commands_refuse_with_the_reason_on_the_problem_line(
 ):
     project = _project(tmp_path, actions)
 
-    result = run_agac(project, *command, "-a", "w")
+    result = run_agac(project, *command, "-w", "w")
     output = result.stdout + result.stderr
 
     assert result.returncode == 1, output
@@ -127,8 +127,8 @@ def test_both_commands_refuse_with_the_reason_on_the_problem_line(
 def test_an_llm_action_under_file_defaults_runs_once_per_record(tmp_path):
     project = _project(tmp_path, LLM_UNDER_FILE_DEFAULTS)
 
-    inspected = run_agac(project, "inspect", "action", "-a", "w", "label_page")
-    ran = run_agac(project, "run", "-a", "w", "--fresh")
+    inspected = run_agac(project, "inspect", "action", "-w", "w", "label_page")
+    ran = run_agac(project, "run", "-w", "w", "--fresh")
 
     assert inspected.returncode == 0, inspected.stdout + inspected.stderr
     granularity = [line for line in inspected.stdout.splitlines() if "Granularity" in line]

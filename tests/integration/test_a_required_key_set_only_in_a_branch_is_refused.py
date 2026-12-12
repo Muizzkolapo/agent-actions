@@ -129,7 +129,7 @@ def _dispositions(project: Path) -> list[str]:
 def test_a_key_set_only_in_a_branch_is_refused_in_every_spelling(tmp_path, mode, spelling):
     project = _project(tmp_path, mode, INITIALISERS[spelling])
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -153,7 +153,7 @@ def test_a_key_set_on_every_path_or_not_required_runs(
 ):
     project = _project(tmp_path, "online", initialiser, after=after, items_required=items_required)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

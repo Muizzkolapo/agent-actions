@@ -169,7 +169,7 @@ def _decisions(root: Path) -> tuple[dict[str, str], dict[str, str]]:
 
 def _run(root: Path):
     env = {"OPENAI_API_KEY": "sk-not-used", "AGAC_HITL_AUTO_APPROVE": ""}
-    return run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    return run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
 
 
 def _status(root: Path) -> str:

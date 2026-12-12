@@ -77,7 +77,7 @@ def _inspect(root: Path, monkeypatch, *args: str) -> list[str]:
 
 
 def _refusal(root: Path, monkeypatch) -> list[str]:
-    code, lines, _ = _run(root, monkeypatch, "-a", "wf")
+    code, lines, _ = _run(root, monkeypatch, "-w", "wf")
     assert code != 0, "\n".join(lines)
     return lines
 
@@ -95,8 +95,8 @@ class TestTheWorkflowView:
     def test_each_included_action_names_its_branch_and_host_actions_print_as_inline(
         self, project, monkeypatch
     ):
-        included = _inspect(project([A, INCLUDE, C]), monkeypatch, "-a", "wf")
-        inline = _inspect(project([A, B1, B2, C], folder="inline"), monkeypatch, "-a", "wf")
+        included = _inspect(project([A, INCLUDE, C]), monkeypatch, "-w", "wf")
+        inline = _inspect(project([A, B1, B2, C], folder="inline"), monkeypatch, "-w", "wf")
 
         assert [line for line in included if line.startswith("  ✓")] == [
             "  ✓  a",
@@ -112,7 +112,7 @@ class TestTheWorkflowView:
         ]
 
     def test_the_count_is_the_count_of_actions_not_of_entries(self, project, monkeypatch):
-        lines = _inspect(project([A, INCLUDE, C]), monkeypatch, "-a", "wf")
+        lines = _inspect(project([A, INCLUDE, C]), monkeypatch, "-w", "wf")
 
         title = next(line for line in lines if "validated" in line)
         assert title.endswith("4 actions")
@@ -123,8 +123,8 @@ class TestTheActionDetail:
         self, project, monkeypatch
     ):
         root = project([A, INCLUDE, C])
-        included = _inspect(root, monkeypatch, "action", "-a", "wf", "b1")
-        host = _inspect(root, monkeypatch, "action", "-a", "wf", "a")
+        included = _inspect(root, monkeypatch, "action", "-w", "wf", "b1")
+        host = _inspect(root, monkeypatch, "action", "-w", "wf", "a")
 
         assert "  Branch       pair  (branches/pair.yml)" in included
         assert [line for line in host if line.lstrip().startswith("Branch")] == []
@@ -132,8 +132,8 @@ class TestTheActionDetail:
     def test_the_json_names_the_branch_only_for_an_included_action(self, project, monkeypatch):
         root = project([A, INCLUDE, C])
 
-        included = _json(root, monkeypatch, "action", "-a", "wf", "b1")
-        host = _json(root, monkeypatch, "action", "-a", "wf", "a")
+        included = _json(root, monkeypatch, "action", "-w", "wf", "b1")
+        host = _json(root, monkeypatch, "action", "-w", "wf", "a")
 
         assert included["branch"] == {"name": "pair", "file": "branches/pair.yml"}
         assert "branch" not in host
@@ -144,8 +144,8 @@ class TestTheTemplateContext:
         self, project, monkeypatch
     ):
         root = project([A, INCLUDE, C])
-        included = _inspect(root, monkeypatch, "context", "-a", "wf", "b2")
-        host = _inspect(root, monkeypatch, "context", "-a", "wf", "c")
+        included = _inspect(root, monkeypatch, "context", "-w", "wf", "b2")
+        host = _inspect(root, monkeypatch, "context", "-w", "wf", "c")
 
         assert "  Branch:  pair  (branches/pair.yml)" in included
         assert [line for line in host if line.lstrip().startswith("Branch")] == []
@@ -153,8 +153,8 @@ class TestTheTemplateContext:
     def test_the_json_names_the_branch_only_for_an_included_action(self, project, monkeypatch):
         root = project([A, INCLUDE, C])
 
-        included = _json(root, monkeypatch, "context", "-a", "wf", "b2")
-        host = _json(root, monkeypatch, "context", "-a", "wf", "a")
+        included = _json(root, monkeypatch, "context", "-w", "wf", "b2")
+        host = _json(root, monkeypatch, "context", "-w", "wf", "a")
 
         assert included["branch"] == {"name": "pair", "file": "branches/pair.yml"}
         assert "branch" not in host
@@ -236,9 +236,9 @@ class TestAPreflightWarning:
         guarded = _with(B2, guard={"condition": "b1.text == 5", "on_false": "filter"})
 
         _, _, included = _run(
-            project([A, INCLUDE, C], {"pair": _pair([B1, guarded])}), monkeypatch, "-a", "wf"
+            project([A, INCLUDE, C], {"pair": _pair([B1, guarded])}), monkeypatch, "-w", "wf"
         )
-        _, _, inline = _run(project([A, B1, guarded, C], {}, "inline"), monkeypatch, "-a", "wf")
+        _, _, inline = _run(project([A, B1, guarded, C], {}, "inline"), monkeypatch, "-w", "wf")
 
         warning = next(message for message in included if "static analysis" in message)
         assert warning.splitlines()[-1] == f"  └─ Origin: 'b1', 'b2' {FROM_PAIR}"

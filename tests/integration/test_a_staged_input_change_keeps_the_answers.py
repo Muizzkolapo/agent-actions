@@ -42,7 +42,7 @@ def test_only_added_and_changed_records_are_answered(completed):  # noqa: F811
         ],
     )
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     answered = ["delta", "gamma"]
@@ -54,7 +54,7 @@ def test_only_added_and_changed_records_are_answered(completed):  # noqa: F811
 def test_a_record_removed_leaves_no_row_and_nothing_is_answered(completed):  # noqa: F811
     _stage(completed, [{"item_id": "alpha", "text": "first item"}])
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -68,7 +68,7 @@ def test_rerun_still_answers_every_record_again(completed):  # noqa: F811
         [{"item_id": "alpha", "text": "first item"}, {"item_id": "delta", "text": "fourth"}],
     )
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "stage_items")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "stage_items")
 
     assert result.returncode == 0, result.printed
     answered = ["alpha", "delta"]
@@ -79,7 +79,7 @@ def test_an_edit_beside_an_input_change_is_named_and_held_to_until_rerun(complet
     _edit(completed, SCOPE, WIDER_SCOPE)
     _stage(completed, [*_staged(completed), {"item_id": "delta", "text": "fourth item"}])
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {
@@ -90,7 +90,7 @@ def test_an_edit_beside_an_input_change_is_named_and_held_to_until_rerun(complet
     assert _recap_saw(completed) == ["alpha:-", "beta:-", "delta:fourth item", "gamma:-"]
     assert "recap was edited since it completed (context scope)" in result.printed
 
-    result = _agac(completed, "run", "-a", WORKFLOW)
+    result = _agac(completed, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _ran(completed) == {}
@@ -169,7 +169,7 @@ def _small(root, files, *, limit="", fault=()):
         stale.unlink()
     _stage_ids(root, files)
     (root / FAULT).write_text(json.dumps(list(fault)))
-    _agac(root, "run", "-a", WORKFLOW, "--fresh")
+    _agac(root, "run", "-w", WORKFLOW, "--fresh")
     return root
 
 
@@ -206,13 +206,13 @@ def test_a_failed_record_removed_from_staging_leaves_nothing_to_retry(project): 
     assert _statuses(project)["st"]["status"] == "completed_with_failures"
 
     _stage_ids(project, {"items": ["p2", "p3"]})
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _held(project, "st") == {"p2": "success", "p3": "success"}
     assert set(_held(project, "rd")) == {"p2", "p3"}
     assert _statuses(project)["st"]["status"] == "completed"
-    retry = _agac(project, "retry", "-a", WORKFLOW, "--dry-run")
+    retry = _agac(project, "retry", "-w", WORKFLOW, "--dry-run")
     assert "Records to retry" not in retry.printed, retry.printed
 
 
@@ -221,7 +221,7 @@ def test_a_staged_file_removed_leaves_none_of_its_records(project):  # noqa: F81
     assert set(_held(project, "st")) == {"p1", "p2", "m1", "m2"}
 
     _stage_ids(project, {"more": None})
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _held(project, "st") == {"p1": "success", "p2": "success"}
@@ -234,7 +234,7 @@ def test_a_record_outside_the_record_limit_is_not_removed(project):  # noqa: F81
     assert _held(project, "st") == {"p1": "success", "p2": "success"}
 
     _stage_ids(project, {"items": ["p0", "p1", "p2", "p3"]})
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.printed
     assert _held(project, "st") == {"p0": "success", "p1": "success", "p2": "success"}

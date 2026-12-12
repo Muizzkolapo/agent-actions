@@ -86,7 +86,7 @@ def _guard(project, source):
 
 
 def _run(project):
-    code, output = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, "run", "-w", WORKFLOW, "--fresh")
     return code, _unwrapped(output)
 
 
@@ -198,7 +198,7 @@ def _batch_project(tmp_path, guard):
 def test_a_batch_action_whose_guard_writes_submits_nothing_and_fails(tmp_path, guard):
     root = _batch_project(tmp_path, guard)
 
-    code, output = _agac(root, "run", "-a", BATCH_WORKFLOW, "--fresh")
+    code, output = _agac(root, "run", "-w", BATCH_WORKFLOW, "--fresh")
     output = _unwrapped(output)
 
     assert code != 0, output

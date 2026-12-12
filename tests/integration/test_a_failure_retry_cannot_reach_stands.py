@@ -44,7 +44,7 @@ LEGACY = "t-legacy"
 
 
 def _retry(*args):
-    return CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, *args])
 
 
 def _status(root, action=ACTION, workflow=WORKFLOW):
@@ -185,7 +185,7 @@ def test_a_batch_retry_leaves_a_failure_under_a_target_id_standing(
     root = submitted_and_collected
     _hold_a_failure_under_its_target_id(root)
 
-    code, output = under_batch._agac(root, "retry", "-a", under_batch.WORKFLOW)
+    code, output = under_batch._agac(root, "retry", "-w", under_batch.WORKFLOW)
 
     assert code == EXIT_RECORD_FAILURES, output
     assert under_batch._dispositions(root)[LEGACY] == "failed"
@@ -224,7 +224,7 @@ def _add_breakable(root, action):
     config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + action)
     (root / "tools" / WORKFLOW / "breakable.py").write_text(BREAKABLE_TOOLS)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
 
 
@@ -267,7 +267,7 @@ def two_files_rated(project):  # noqa: F811
     prompts.write_text(prompts.read_text().rstrip("\n") + "\n" + RATE_PROMPT)
     config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + RATE)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -494,7 +494,7 @@ def test_a_batch_retry_that_reaches_one_record_still_pauses_for_it(
     under_batch._set_disposition(root, under_batch._guids(root)[0], "failed")
     under_batch._set_disposition(root, LEGACY, "failed")
 
-    code, output = under_batch._agac(root, "retry", "-a", under_batch.WORKFLOW)
+    code, output = under_batch._agac(root, "retry", "-w", under_batch.WORKFLOW)
 
     assert code == EXIT_PAUSED, output
     assert "run again" in output, output
@@ -509,7 +509,7 @@ def test_the_run_that_collects_it_repairs_one_and_keeps_the_other(
     under_batch._set_disposition(root, reached, "failed")
     under_batch._set_disposition(root, LEGACY, "failed")
 
-    under_batch._cycle(root, "retry", "-a", under_batch.WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
+    under_batch._cycle(root, "retry", "-w", under_batch.WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
 
     dispositions = under_batch._dispositions(root)
     assert (dispositions[reached], dispositions[LEGACY]) == ("success", "failed")
@@ -529,6 +529,6 @@ def test_a_failure_put_back_with_no_reason_is_collected_over(
     finally:
         backend.close()
 
-    under_batch._cycle(root, "retry", "-a", under_batch.WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
+    under_batch._cycle(root, "retry", "-w", under_batch.WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
 
     assert under_batch._dispositions(root)[LEGACY] == "failed"

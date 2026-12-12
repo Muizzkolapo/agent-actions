@@ -42,7 +42,7 @@ REFUSED = {
 
 
 def _list(author, *extra):
-    return CliRunner().invoke(cli, ["expect", "list", "-a", author, *extra])
+    return CliRunner().invoke(cli, ["expect", "list", "-w", author, *extra])
 
 
 def suite_repair(author, action):
@@ -191,7 +191,7 @@ def _entry(payload, action):
 
 
 def test_rules_that_the_strategy_will_never_run_are_not_listed_as_live(file_granularity_tool):
-    result = CliRunner().invoke(cli, ["expect", "list", "-a", "tool_action", "--json"])
+    result = CliRunner().invoke(cli, ["expect", "list", "-w", "tool_action", "--json"])
     assert result.exit_code == 0, result.output
     entry = _entry(json.loads(result.stdout), "roll_up")
     assert entry["executes"] is False
@@ -199,6 +199,6 @@ def test_rules_that_the_strategy_will_never_run_are_not_listed_as_live(file_gran
 
 
 def test_the_rendered_listing_says_why_inert_rules_will_not_run(file_granularity_tool):
-    result = CliRunner().invoke(cli, ["expect", "list", "-a", "tool_action"])
+    result = CliRunner().invoke(cli, ["expect", "list", "-w", "tool_action"])
     assert result.exit_code == 0, result.output
     assert "not run" in result.output.lower()

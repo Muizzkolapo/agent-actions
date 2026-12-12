@@ -174,7 +174,7 @@ def _project(root: Path, prefixes: tuple[str, ...] = ("a", "b")) -> Path:
 def _agac(project: Path, *args: str, **faults: str) -> SimpleNamespace:
     """One `agac run`, in its own process, with *faults* switched on for it."""
     result = subprocess.run(
-        [sys.executable, "-c", _AGAC_WITH_FAULTS, "run", "-a", WORKFLOW, "-u", "tools", *args],
+        [sys.executable, "-c", _AGAC_WITH_FAULTS, "run", "-w", WORKFLOW, "-u", "tools", *args],
         cwd=project,
         capture_output=True,
         text=True,

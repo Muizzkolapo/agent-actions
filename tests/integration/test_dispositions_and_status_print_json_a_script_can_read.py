@@ -182,7 +182,7 @@ def _retry_plan(project: Path, *args: str) -> tuple[str, int]:
     return action.group(1), int(records.group(1))
 
 
-@pytest.mark.parametrize("flag", ["-w", "-a"])
+@pytest.mark.parametrize("flag", ["-w", "-w"])
 def test_dispositions_json_is_one_json_document_on_stdout(project, flag):
     report = _json(project, "dispositions", flag, WORKFLOW)
 

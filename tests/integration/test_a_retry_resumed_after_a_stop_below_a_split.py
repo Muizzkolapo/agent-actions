@@ -189,13 +189,13 @@ def _agac(project: Path, *args: str, code: int) -> str:
 
 def _run(project: Path, *args: str, ends_with: int) -> str:
     """A run, and a second one when the first paused for a batch; the last exits *ends_with*."""
-    result = run_agac(project, "run", "-a", WORKFLOW, *args)
+    result = run_agac(project, "run", "-w", WORKFLOW, *args)
     output = result.stdout + result.stderr
     if "run again" not in output.lower():
         assert result.returncode == ends_with, output
         return output
     assert result.returncode == EXIT_PAUSED, output
-    return output + _agac(project, "run", "-a", WORKFLOW, code=ends_with)
+    return output + _agac(project, "run", "-w", WORKFLOW, code=ends_with)
 
 
 def _rows(project: Path, action: str, path: str) -> list[dict]:
@@ -240,7 +240,7 @@ def _resumed(tmp_path: Path, finalize: str) -> tuple[Path, str, list[dict]]:
     untouched = _rows(project, "finalize", "pages2.json")
 
     (project / "STOP").write_text("")
-    stopped = _agac(project, "retry", "-a", WORKFLOW, code=130)
+    stopped = _agac(project, "retry", "-w", WORKFLOW, code=130)
     (project / "STOP").unlink()
     assert _statuses(project)["finalize"] == "pending", stopped
     assert _summaries(project, "roll_up", "pages1.json") == [
@@ -251,7 +251,7 @@ def _resumed(tmp_path: Path, finalize: str) -> tuple[Path, str, list[dict]]:
     ], stopped
 
     output = _agac(
-        project, "retry", "-a", WORKFLOW, code=EXIT_PAUSED if finalize == "batch" else EXIT_SUCCESS
+        project, "retry", "-w", WORKFLOW, code=EXIT_PAUSED if finalize == "batch" else EXIT_SUCCESS
     )
     if finalize == "batch":
         output += _run(project, ends_with=EXIT_SUCCESS)

@@ -68,7 +68,7 @@ def _run(tmp_path, key):
     )
     (root / "tools" / WORKFLOW).mkdir(parents=True)
     (root / "tools" / WORKFLOW / "keys.py").write_text(TOOLS.format(key=key))
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     assert result.returncode == 0, result.stdout + result.stderr
     return " ".join((result.stdout + result.stderr).split())
 

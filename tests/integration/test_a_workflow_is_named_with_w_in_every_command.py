@@ -2,7 +2,7 @@
 
 `run`, `retry`, `dispositions` and `status` took the workflow as `-a` alone, while
 `traces`, `records` and `preview` took it as `-w` and read `-a` as the action. Now
-`-a` names the workflow in every command and `-A` the action. Each
+`-w` names the workflow in every command and `-A` the action, and `-a` is gone. Each
 command here is a real `agac` process against a project in a tmp dir; the model is
 the built-in fake provider.
 """
@@ -115,7 +115,7 @@ def test_traces_w_workflow_action_prints_the_prompts(project, flag):
     ],
     ids=" ".join,
 )
-@pytest.mark.parametrize("flag", ["-w", "--workflow", "-a"])
+@pytest.mark.parametrize("flag", ["-w", "--workflow", "-w"])
 def test_a_command_that_takes_a_workflow_takes_it_under_each_name(project, command, flag):
     result = run_agac(project, *command, flag, WORKFLOW)
 
@@ -124,7 +124,7 @@ def test_a_command_that_takes_a_workflow_takes_it_under_each_name(project, comma
 
 @pytest.mark.parametrize("command", ["traces", "records", "preview"])
 def test_a_names_the_workflow_and_capital_a_the_action(project, command):
-    result = run_agac(project, command, "-a", WORKFLOW, "-A", ACTION)
+    result = run_agac(project, command, "-w", WORKFLOW, "-A", ACTION)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Page alpha." in result.stdout or "summary" in result.stdout
@@ -132,7 +132,7 @@ def test_a_names_the_workflow_and_capital_a_the_action(project, command):
 
 
 def test_records_a_workflow_prints_the_records(project):
-    result = run_agac(project, "records", "-a", WORKFLOW)
+    result = run_agac(project, "records", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(json.loads(result.stdout)) == 2
@@ -143,7 +143,7 @@ def test_a_command_given_no_workflow_names_every_way_to_give_one(project):
     result = run_agac(project, "status")
 
     assert result.returncode == 2
-    assert "Error: Missing option '-w' / '--workflow' / '-a'." in result.stderr
+    assert "Error: Missing option '-w' / '--workflow'." in result.stderr
 
 
 @pytest.mark.parametrize("command", ["records", "preview"])
@@ -151,7 +151,7 @@ def test_records_and_preview_given_no_workflow_name_every_way_to_give_one(projec
     result = run_agac(project, command)
 
     assert result.returncode == 2
-    assert "Error: Missing option '-w' / '--workflow' / '-a'." in result.stderr
+    assert "Error: Missing option '-w' / '--workflow'." in result.stderr
 
 
 def test_traces_given_no_action_or_filter_names_the_option_it_lacks(project):

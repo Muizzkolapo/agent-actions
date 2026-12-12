@@ -98,7 +98,7 @@ def _run(project: Path, *, again: bool):
     return run_agac(
         project,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "-u",
         "tools",

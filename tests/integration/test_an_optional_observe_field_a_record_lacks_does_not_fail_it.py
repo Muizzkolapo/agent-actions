@@ -197,7 +197,7 @@ def _run_to_the_end(root: Path) -> str:
     """Run until nothing asks to be run again: a batch action pauses once it has submitted."""
     transcript: list[str] = []
     for attempt in range(6):
-        result = _agac(root, "run", "-a", WORKFLOW, *(["--fresh"] if attempt == 0 else []))
+        result = _agac(root, "run", "-w", WORKFLOW, *(["--fresh"] if attempt == 0 else []))
         transcript.append(result.stdout + result.stderr)
         if "run again" not in transcript[-1]:
             return "\n".join(transcript)
@@ -291,7 +291,7 @@ def test_inspect_gives_no_null_warning_for_an_optional_field_of_a_skipped_upstre
     """Neither the null warning nor the prompt-contract warning is given."""
     root = _project(tmp_path, entry, guard=GUARD)
 
-    result = _agac(root, "inspect", "-a", WORKFLOW)
+    result = _agac(root, "inspect", "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -302,7 +302,7 @@ def test_inspect_gives_no_null_warning_for_an_optional_field_of_a_skipped_upstre
 def test_inspect_still_gives_it_for_the_same_field_without_the_mark(tmp_path):
     root = _project(tmp_path, REQUIRED, guard=GUARD)
 
-    result = _agac(root, "inspect", "-a", WORKFLOW)
+    result = _agac(root, "inspect", "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -313,7 +313,7 @@ def test_inspect_still_gives_it_for_the_same_field_without_the_mark(tmp_path):
 def test_inspect_shows_the_entry_with_its_mark(tmp_path):
     root = _project(tmp_path, MAPPING)
 
-    result = _agac(root, "inspect", "context", "-a", WORKFLOW, "publish", "--json")
+    result = _agac(root, "inspect", "context", "-w", WORKFLOW, "publish", "--json")
 
     assert result.returncode == 0, result.stdout + result.stderr
     scope = json.loads(result.stdout)["context_scope"]
@@ -332,7 +332,7 @@ def test_inspect_shows_the_entry_with_its_mark(tmp_path):
 def test_an_entry_that_cannot_be_optional_stops_the_load_naming_it(tmp_path, entry, problem):
     root = _project(tmp_path, entry)
 
-    result = _agac(root, "inspect", "-a", WORKFLOW)
+    result = _agac(root, "inspect", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output
@@ -343,7 +343,7 @@ def test_an_entry_that_cannot_be_optional_stops_the_load_naming_it(tmp_path, ent
 def test_a_field_the_upstream_schema_does_not_declare_is_refused_though_optional(tmp_path):
     root = _project(tmp_path, "note_direct.sumary?")
 
-    result = _agac(root, "inspect", "-a", WORKFLOW)
+    result = _agac(root, "inspect", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output
@@ -363,7 +363,7 @@ def test_a_drop_in_the_defaults_of_a_field_an_action_observes_as_optional_stops_
         )
     )
 
-    result = _agac(root, command, "-a", WORKFLOW)
+    result = _agac(root, command, "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output
@@ -376,7 +376,7 @@ def test_a_drop_in_the_defaults_of_a_field_an_action_observes_as_optional_stops_
 def test_a_hand_written_optional_block_stops_the_load(tmp_path):
     root = _project(tmp_path, 'note_direct.summary\n      optional: { note_direct.summary: "z" }')
 
-    result = _agac(root, "inspect", "-a", WORKFLOW)
+    result = _agac(root, "inspect", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output

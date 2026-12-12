@@ -16,7 +16,7 @@ from tests.integration.test_dispositions_prints_a_reason_that_holds_brackets imp
 
 
 def test_a_dry_run_prints_the_plan_with_the_reason(project):  # noqa: F811
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--dry-run"])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--dry-run"])
 
     assert result.exit_code == 0, result.output
     assert "[/note]" in result.output
@@ -24,6 +24,6 @@ def test_a_dry_run_prints_the_plan_with_the_reason(project):  # noqa: F811
 
 def test_the_plan_still_counts_the_records_it_will_retry(project):  # noqa: F811
     """Control: the table is the only part that held the reason."""
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--dry-run"])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--dry-run"])
 
     assert "Records to retry: 1" in result.output

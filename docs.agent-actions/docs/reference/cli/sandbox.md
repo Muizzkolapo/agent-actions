@@ -53,7 +53,7 @@ The error of the run comes before the table.
 
 | Option | Description |
 |--------|-------------|
-| `-w`, `--workflow` | The workflow name (required). `-a` names the same option |
+| `-w`, `--workflow` | The workflow name (required). |
 | `--expected PATH` | The expectations file. A relative path is from the project root. Default: `sandbox_expected.<workflow>.yml` at the project root, else `sandbox_expected.yml` |
 | `--scenario happy\|chaos\|PATH` | The scenario of the run, as for `agac run --sandbox`. A relative path is from the current directory. Default: `sandbox.<workflow>.yml`, else `sandbox.yml`, else `happy` |
 | `-u`, `--user-code` | The folder of the tools, as for `agac run` |
