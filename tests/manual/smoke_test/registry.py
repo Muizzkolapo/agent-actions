@@ -16,12 +16,16 @@ EXAMPLES: list[Example] = [
         name="support_resolution",
         path="examples/support_resolution",
         workflow="support_resolution",
-        actions=7,
+        actions=9,
         checks=[
             PipelineCompleted(),
             OutputStructure(),
             LineageCheck(),
             PromptTraceCheck(),
+            SchemaConformance(),
+            GuardCheck(action="draft_response", behavior="skip"),
+            ExpectationCheck(action="classify_issue"),
+            ExpectationCheck(action="draft_response"),
         ],
     ),
     Example(

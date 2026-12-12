@@ -9,7 +9,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 | [review_analyzer](./review_analyzer) | 7 | Ollama (local), OpenAI | Public reviews with golden records, problems with quotes that a tool checks, a schema `enum`, reply rules (`no_forbidden_phrases`, `llm_judge`), a FILE tool aggregate, `outputs:` tables, HITL last, `sandbox check` |
 | [incident_triage](./incident_triage) | 14 | Ollama (local), OpenAI | Public incident data with golden records, 3 impact voters and a severity policy in seed data, retrieval from past incidents with a copy check, SEV1/SEV2 guard, `outputs:` tables, HITL last, `sandbox check` |
 | [product_listing_enrichment](./product_listing_enrichment) | 7 | Ollama (Gemma 4 E2B), OpenAI | The model reports facts and tools decide: a fact stays only when the text states it, each number of the listing must be in the text, `expect` rules for the marketplace, golden records from the Shopify catalogue, HITL last |
-| [support_resolution](./support_resolution) | 7 | Ollama | `json_mode: false`, `output_field` (no schema needed), works with any model including local 3B, guard as cost control |
+| [support_resolution](./support_resolution) | 9 | Ollama | One JSON field per step, `expect:` in `defaults:`, the routing rules in a tool decide the team, guard as cost control, `golden_check`, HITL last |
 | [contract_reviewer](./contract_reviewer) | 7 | Ollama (local), OpenAI | Public contracts with lawyer labels (CUAD) as golden records, map-reduce with `chunk_config: field:` and a FILE tool that keeps each contract's identity, a quote check and a confirmation step, a clause policy in seed data, `outputs:` tables, HITL last, `sandbox check` |
 | [question_rounds](./question_rounds) | 6 (12 once unrolled) | agac-provider (offline mock) | `- loop:` (write → check up to 3 rounds, with the previous check as feedback), `- route:` on the loop's verdict, `- join:` |
 | [ticket_triage_warehouse](./ticket_triage_warehouse) | 3 | agac-provider (offline mock) | Input read from a database table, results written back as tables (`connections:`, `data_source: {type: database}`, `outputs:`), `--refresh-input`, FILE granularity digest |
@@ -47,7 +47,6 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 | Map-Reduce + FILE granularity | contract_reviewer, review_analyzer |
 | HITL (human-in-the-loop) review | book_catalog_enrichment, review_analyzer, product_listing_enrichment |
 | Grounded retrieval (anti-hallucination) | book_catalog_enrichment |
-| Non-JSON mode + output_field | support_resolution |
 | Loop, router and join | question_rounds |
 | Router, join, check tool and sink, designed step by step | release_notes |
 | Database input and output tables | ticket_triage_warehouse |

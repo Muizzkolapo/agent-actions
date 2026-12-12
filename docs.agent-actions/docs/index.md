@@ -45,7 +45,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Turn the title and the description of a real product into a listing: a category, a title and three bullets. The model reports facts, tools check each fact and each number against the product text, a tool compares the result with the labels of the source, and a person approves each listing.
 
-**[Support resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)**: Triage support tickets without JSON mode. The workflow classifies, assesses the severity, routes, summarizes and writes draft responses. It uses single-value output fields that work with any model, including local Ollama.
+**[Support resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)**: Triage help-desk tickets one field per step on a local model. Each model step returns one JSON field with a rule on it, the routing rules decide the team in code, and a person approves each triage.
 
 ## What Agent Actions does for you
 

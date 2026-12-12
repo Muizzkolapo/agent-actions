@@ -18,7 +18,7 @@ draft: true
 
 Part 1 showed why to decompose a job into narrow steps: each step asks for one thing, so a lower-cost or local model can do it, and the cost of the job moves from the API bill to engineering. This post shows the engineering that agac does for you. It follows one record through one step, shows the exact prompt and request the model receives, and explains how agac treats every model answer like data in a pipeline.
 
-The example is the support workflow from agac's examples. It takes one support ticket, such as "CSV export fails. Export returns 500 for all users.", through seven steps:
+The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket through the nine steps below. The ticket we follow is T-356, "Intermittent API Authentication Failures", one of the 12 tickets that ship with the example, which come from a public help-desk dataset. The last two steps are `golden_check`, a tool step that compares each result with a golden record (the severity comes from the dataset, a person set the type and the area, and the routing rules give the team), and `review_triage`, the last step, where a person sees each triage next to its golden record and approves or rejects it.
 
 | Step | Asks the model for | Sees |
 | --- | --- | --- |
@@ -28,7 +28,9 @@ The example is the support workflow from agac's examples. It takes one support t
 | `assign_team` | One field: `assigned_team` | The three answers above and the routing rules |
 | `summarize_issue` | One field: `summary`, one line | Title, body, the three answers |
 | `draft_response` | One field: the reply, only when severity is not low | The title, the category, the severity, the summary and the team; not the raw body |
-| `format_output` | Nothing. It is a Python function | Every answer above |
+| `format_output` | Nothing. A Python function applies the routing rules and sets the status: ready, or needs\_person with the reasons | Every answer above, and the routing rules |
+| `golden_check` | Nothing. A Python function compares the result with the golden record and lists the differences | The result, and the golden records |
+| `review_triage` | Nothing. A person approves or rejects each triage | The result, next to its golden values |
 
 The full workflow file is in Part 3.
 
@@ -41,7 +43,7 @@ A workflow is a graph of actions. Each action names the actions it depends on, a
 | The record carries every answer | `action.field` | Each action adds its answer to the record under its own name. A later action names it as `action.field` and reads it directly, with no integration code. The original input is under `source` | `assign_team` reads `assess_severity.severity` |
 | Each step sees only what it declares | `context_scope` | Lists the fields that reach the prompt (`observe`) and the fields that must not (`drop`). The prompt is smaller, and one step can be kept from seeing what another knows | `assess_severity` drops the reporter's labels (`source.labels`) |
 | A guard decides before the call | `guard` | A condition checked before the model call. When it is false, the record skips the step or is removed | `draft_response` is skipped when the severity is low |
-| Code is a peer of the model | `kind: tool` | A Python function is a step in the same graph. A decision that follows a rule goes here, not into a prompt | `format_output` assembles the final record |
+| Code is a peer of the model | `kind: tool` | A Python function is a step in the same graph. A decision that follows a rule goes here, not into a prompt | `format_output` applies the routing rules and sets the status |
 | Every answer has a contract | `schema`, `expect` | A schema fixes the shape of an answer and rules check its content. A failed rule sends the answer back to the model with the reason | `assigned_team` must be one of the six teams |
 
 The diagram follows one record through one action: `assess_severity` from the support workflow, which reads the ticket and rates how severe it is. This is a judgement that no rule table can make, so it is the kind of step that belongs with a model. The full workflow file is in Part 3. The diagram shows every file that takes part and the point where each one joins.
@@ -53,7 +55,7 @@ The diagram follows one record through one action: `assess_severity` from the su
 Read the diagram from top to bottom. The line at the top lists three checks that run before anything else: the guard, "was this record already answered in an earlier run?" and "did an earlier step fail this record?". Each one can end the record's trip with no model call, which is why a narrow step that does not apply to a record costs nothing. Then each box is one stage, and the text on its right shows the files and values for this record:
 
 1. **Read the record.** The ticket came from the input files in `agent_io/staging/`. By now the record also carries the answer of the step before this one, `classify_issue`, under the name of the step that wrote it.
-2. **context\_scope.** The workflow file lists the three values this step may see: the ticket title, the body and the category. It also lists the reporter's labels under `drop`, so they never reach the model; a model that sees "urgent" tends to agree with it, and the rating should come from the ticket itself. A step can also read seed data, fixed reference data that every record can use, kept as files in `seed_data/`; the next step, `assign_team`, reads the routing rules in `routing_rules.json` that way, loaded once at the start of the run, as `seed.routing_rules`.
+2. **context\_scope.** The workflow file lists the three values this step may see: the ticket title, the body and the category. It also lists the reporter's labels under `drop`, so they never reach the model; a model that sees the reporter's tag, here "software", tends to lean on it, and the rating should come from the ticket itself. A step can also read seed data, fixed reference data that every record can use, kept as files in `seed_data/`; the next step, `assign_team`, reads the routing rules in `routing_rules.json` that way, loaded once at the start of the run, as `seed.routing_rules`.
 3. **Render.** The prompt templates are in `prompt_store/`. agac fills each `{{ }}` placeholder in this step's template with its value. The result, shown under the template, is the only prompt the model sees.
 4. **Model.** One call to the model, which returns `{"severity": "high"}`. In a tool step, a Python function takes the place of this call, and everything else in the diagram stays the same.
 5. **Check.** The answer must match the schema file and pass the action's `accepted_values` rule. If it fails, agac asks the model again and includes the reason (the dashed loop). If it is still failing when the tries run out, you choose in advance what happens: keep the last answer, marked as failed, or set the record aside so that later steps skip it.
@@ -71,9 +73,9 @@ Rendering produces the compiled prompt: the template with every `{{ }}` replaced
 ```
 You are assessing the severity of a support ticket.
 
-**Title**: CSV export fails
+**Title**: Intermittent API Authentication Failures
 
-**Description**: Export returns 500 for all users
+**Description**: Hi there, I'm experiencing persistent issues with our enterprise cloud-based application where specific API endpoints intermittently fail to authenticate. This requires a detailed investigation and manual adjustment of the API authentication settings. Could you also inspect the token management protocols? Your assistance would be greatly appreciated! Thank you!! Alex Johnson | Cloud Solutions Specialist Acme Co. ● Remote ● He/Him/His
 
 **Issue Type**: bug
 
@@ -117,7 +119,12 @@ client.chat.completions.create(
             "name": "assess_severity",
             "schema": {
                 "type": "object",
-                "properties": {"severity": {"type": "string"}},
+                "properties": {
+                    "severity": {
+                        "type": "string",
+                        "enum": ["critical", "high", "medium", "low"],
+                    },
+                },
                 "required": ["severity"],
                 "additionalProperties": False,
             },
@@ -138,7 +145,7 @@ The same action works with any provider, because agac does this last step for yo
 | Ollama (local) | The `format` parameter |
 | Ollama Cloud | In the prompt text |
 
-You write the schema once in YAML. agac sends it in each provider's own form and checks every reply against it the same way, so the next step reads the same named fields whichever model answered. That is why a step can move between providers, or to a local model, by changing two lines.
+You write the schema once in YAML. agac sends it in each provider's own form and checks every reply against it the same way, so the next step reads the same named fields whichever model answered. That is why a step can move between providers, or to a local model, by changing only the model lines.
 
 agac stores every compiled prompt, the observed fields and the raw answer in the `prompt_trace` table, one row for each record and each retry, so you can always check exactly what the model saw by running the command below.
 
@@ -167,8 +174,8 @@ Here is how each data-engineering technique appears in agac. You do not need to 
 | Quarantine | Invalid rows are set aside with the reason, not deleted and not passed on | A failed or exhausted status, listed by `agac dispositions --quarantined` |
 | Lineage | You can trace every output back to the input that produced it | Each record carries `source_guid`, `target_id` and `parent_target_id` |
 | Incremental runs | A rerun processes only what is new or changed, and keeps what is done | Records already answered keep their answers; a crashed run resumes where it stopped |
-| Targeted rebuild | Rebuild one step and everything after it, and nothing else | `agac run -a support_resolution --rerun assign_team` |
-| Full refresh | Throw away all results and start again | `agac run -a support_resolution --fresh` |
+| Targeted rebuild | Rebuild one step and everything after it, and nothing else | `agac run -w support_resolution --rerun assign_team` |
+| Full refresh | Throw away all results and start again | `agac run -w support_resolution --fresh` |
 | Batch processing | Send many rows at once at a lower price, when you can wait | `run_mode: batch` uses the provider's batch API |
 | Audit log | Every change to a row is recorded | The record's state history, and the `prompt_trace` table |
 
@@ -176,9 +183,10 @@ Each record carries this information with it. After `classify_issue` and `assess
 
 ```json
 {
-  "source_guid": "a3f7c291-8d1c-5f83-be54-2b9ef2a548bb",
+  "source_guid": "a9c26df8-2b3d-56ac-aeec-11b9090cfcb9",
   "content": {
-    "source": { "id": "T-1042", "title": "CSV export fails", "body": "Export returns 500 for all users" },
+    "source": { "id": "T-356", "title": "Intermittent API Authentication Failures",
+                "body": "Hi there, I'm experiencing persistent issues ...", "labels": ["software"] },
     "classify_issue": { "issue_type": "bug" },
     "assess_severity": { "severity": "high" }
   },
@@ -199,20 +207,17 @@ Three of these techniques matter most for cost.
 
 ## Changing the model
 
-Because each step asks for one narrow thing, the model becomes a setting you can change rather than a decision that shapes the whole workflow. The support workflow can choose its model in one place, at the top of the workflow file, with a Jinja variable that the defaults read (agac reads the workflow file through Jinja, a template language, before it runs):
+Because each step asks for one narrow thing, the model becomes a setting you can change rather than a decision that shapes the whole workflow. The support workflow chooses its model in one place, the `defaults:` block of the workflow file, and marks each line that names the model with a `# use_model` comment:
 
-```
-{% set profile = 'flash' %}
-{% set profiles = {
-  'local':  {'vendor': 'ollama_local', 'model': 'qwen3:8b'},
-  'flash':  {'vendor': 'gemini',       'model': 'gemini-3.5-flash-lite'},
-  'openai': {'vendor': 'openai',       'model': 'gpt-6-luna'} } %}
-
+```yaml
 defaults:
-  model_vendor: {{ profiles[profile].vendor }}
-  model_name: {{ profiles[profile].model }}
+  json_mode: true                    # every step returns JSON
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
 ```
 
-Change the profile from `flash` to `local`, and every step runs on a local model through Ollama. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model.
+`bash use_model.sh openai` rewrites the marked lines to `gpt-6-luna` on OpenAI and turns on the `api_key` line, `bash use_model.sh local` sets them back to Gemma 4 E2B on Ollama and pulls the model the first time, and `bash use_model.sh status` shows which model the workflow uses. The script changes only the marked lines, so the rest of the workflow file stays as it is. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model.
 
 Part 3 puts all of this to work: six patterns for setting step boundaries, each with its config from the support workflow.

@@ -24,20 +24,21 @@ Every example comes from the support workflow. It takes one support ticket and d
 
 The support workflow does not ask the reply step to decide what the ticket is. `classify_issue` names the type of issue, `assess_severity` rates how severe it is, and `draft_response` writes the reply from those answers. A reply step that must also classify and rate the ticket does all three less reliably, and when the reply is wrong you cannot see which part failed.
 
-Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, changed from the plain-text version that ships with agac to JSON mode, with a schema file and a gate on each step. To run it, add a one-field schema file for each action under schema/support\_resolution/ that does not have one yet:
+Here is the workflow file, `agent_workflow/support_resolution/agent_config/support_resolution.yml`, as it ships with agac, up to its seventh step. Each model step has a one-field schema file in schema/support\_resolution/ and a gate. After `format_output`, the file that ships adds `golden_check`, which compares each result with a golden record, and `review_triage`, where a person approves each triage:
 
 ```yaml
 name: support_resolution
 description: "Triage a ticket, one field per step"
-version: "1.1.0"
+version: "2.0.0"
 
 defaults:
   json_mode: true                    # every step returns JSON
   granularity: Record
   run_mode: online
-  model_vendor: gemini
-  model_name: gemini-3.5-flash-lite
-  api_key: GEMINI_API_KEY
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
   retry:
     enabled: true
     max_attempts: 2
@@ -92,6 +93,12 @@ actions:
     intent: "Identify the product area"
     schema: identify_area
     prompt: $support_resolution.Identify_Area
+    expect:
+      expectations:
+        - id: known_area
+          type: accepted_values
+          field: product_area
+          params: { values: [authentication, api, billing, reports, integrations, ui, infrastructure, documentation] }
     context_scope:
       observe: [source.title, source.body, classify_issue.issue_type]
 
@@ -109,7 +116,7 @@ actions:
           params: { values: [backend, frontend, billing, platform, docs, support] }
     context_scope:
       observe: [classify_issue.issue_type, assess_severity.severity,
-                identify_area.product_area, seed.routing_rules]
+                identify_area.product_area]   # the prompt prints seed.routing_rules
 
   # 5. One line for the triage dashboard
   - name: summarize_issue
@@ -142,12 +149,18 @@ actions:
           type: word_count_between
           field: suggested_response
           params: { min: 30, max: 180 }
+        - id: no_placeholder
+          type: matches_regex
+          field: suggested_response
+          params: { pattern: '\[.+\]', negate: true }
+          hint: "No [placeholders] left in the reply."
     context_scope:
       observe: [source.title, classify_issue.issue_type, assess_severity.severity,
                 summarize_issue.summary, assign_team.assigned_team]
       drop: [source.body]            # the reply works from the summary
 
-  # 7. Assemble the result in code, no model call
+  # 7. Assemble the result in code, no model call. The tool applies the routing rules
+  #    to the model's answers and sets the status: ready, or needs_person with reasons.
   - name: format_output
     dependencies: [draft_response]
     kind: tool
@@ -158,12 +171,15 @@ actions:
       observe:
         - source.id
         - source.title
-        - classify_issue.issue_type
-        - assess_severity.severity
-        - identify_area.product_area
-        - assign_team.assigned_team
-        - summarize_issue.summary
-        - draft_response.suggested_response
+        - classify_issue.*
+        - assess_severity.*
+        - identify_area.*
+        - assign_team.*
+        - summarize_issue.*
+        - draft_response.*
+        - seed.routing_rules
+
+  # 8. golden_check and 9. review_triage (HITL) follow in the file that ships
 ```
 
 The `defaults:` block applies to every action. `json_mode: true` sends each step's schema with the request and checks the JSON that comes back. The `expect:` block in `defaults` is one gate for every step: `repair: auto` sends an answer that breaks a rule back to the model with the reason, `structural: auto` does the same for JSON that does not match the schema, and `return_last` keeps the last answer with its failed checks attached. Each action then adds only its own rules. `granularity: Record` runs each action once per record, `run_mode: online` calls the model now (`batch` uses the provider's cheaper, slower batch API), and `data_source` says where the input files are. Each action names its `dependencies` (the actions that must finish first), its schema file, its `prompt` and its `context_scope`.
@@ -191,13 +207,13 @@ Return the category in issue_type, for example {"issue_type": "bug"}.
 {end_prompt}
 ```
 
-Every model step returns one JSON field, so the example runs on `gemini-3.5-flash-lite`, a lower-cost model. Because each schema is that small, it also runs on a local model through Ollama, which receives the schema as its `format`; only the two `model_` lines in `defaults` change. `assess_severity` and `identify_area` both depend only on `classify_issue`, so agac runs them at the same time. `draft_response` is skipped for low-severity tickets, so no call is spent on a reply that is not required, and `format_output` is a Python tool that assembles the final record with no model call.
+Every model step returns one JSON field, and each schema is that small, so the example runs on Gemma 4 E2B, a local model, through Ollama, which receives the schema as its `format`. To move it to a hosted lower-cost model, `bash use_model.sh openai` changes only the model lines in `defaults`. `assess_severity` and `identify_area` both depend only on `classify_issue`, so agac runs them at the same time. `draft_response` is skipped for low-severity tickets, so no call is spent on a reply that is not required, and `format_output` is a Python tool that assembles the final record with no model call, as the next pattern describes.
 
 ## Pattern 2: the model reports, code decides
 
 Models are good at reading, but they are much less reliable when asked to apply a rule table the same way every time, because they predict what a correct answer usually looks like instead of doing the lookup.
 
-So the model step reports what it found, and the next step is a tool that applies the rule. The support workflow's `assign_team` step is one example, because the routing rules are rules: the issue type and the product area map to a team, and a critical ticket goes to backend. In production, `identify_area` reports the product area, `assign_team` becomes a Python tool (`kind: tool`) that applies the seed routing rules, and only a ticket that no rule matches goes to a model step.
+So the model step reports what it found, and the next step is a tool that applies the rule. The support workflow's `assign_team` step is one example, because the routing rules are rules: the issue type and the product area map to a team, and a critical ticket goes to backend. In production, `identify_area` reports the product area, `assign_team` becomes a Python tool (`kind: tool`) that applies the seed routing rules, and only a ticket that no rule matches goes to a model step. The example that ships takes the first half of this step: `assign_team` is still a model step, but `format_output` applies the same rules to the model's type, severity and area, and when the model's team differs from the rules, it marks the ticket `needs_person` with the reason.
 
 <figure className="dia">
   <img src="/img/blog/task-decomposition/pattern-2-the-model-reports-code-decides.png" alt="Fig. 1, the model reports, code decides: identify_area, a model step, reports the product area; assign_team, a tool step, applies the seed routing rules; only a ticket that no rule matches goes to a model step" />
@@ -209,7 +225,7 @@ A rule in a tool can be unit-tested, diffed and read by an auditor. When it fail
 
 A lower-cost model makes more small mistakes, and a local model makes more still. It answers with a category that is not on your list, leaves the summary empty, writes four hundred words for a one-line fix, or leaves a placeholder such as "\[Customer name\]" in the reply. None of these needs a frontier model to fix. Each one can be caught by a rule that costs nothing to run, and the model can be told exactly what it got wrong.
 
-These are the mistakes caught by `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer, and it judges what comes back without changing what is sent to the model. Here is a full block on the reply step:
+These are the mistakes caught by `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer, and it judges what comes back without changing what is sent to the model. Here is a fuller block for the reply step than the one that ships, with a stricter `on_exhausted` and one more rule:
 
 ```yaml
 - name: draft_response
@@ -227,7 +243,7 @@ These are the mistakes caught by `expect:`. An `expect:` block sits on an action
   expect:
     repair: auto            # a failed rule sends the answer back with the reason
     max_iterations: 3       # the first try and at most two repairs
-    on_exhausted: fail      # still failing after 3: store the record as failed
+    on_exhausted: fail      # still failing after 3: store the record as exhausted
     expectations:
       - id: reply_length
         type: word_count_between
@@ -417,5 +433,7 @@ agac is open source and runs against OpenAI, Anthropic, Gemini, Groq, Cohere, an
 ```bash
 pip install agent-actions
 agac init example support_resolution my_project && cd my_project
-agac run -a support_resolution
+agac sandbox check -w support_resolution   # offline: no model, no API key
+bash use_model.sh local                    # Gemma 4 E2B on Ollama, no API key
+agac run -w support_resolution --wait
 ```
