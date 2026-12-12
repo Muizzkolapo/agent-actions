@@ -180,3 +180,26 @@ def test_every_review_reaches_the_output_in_a_sandbox_run(tmp_path):
     assert {r["status"] for r in formatted} == {"reply_ready", "no_reply", "needs_person"}
     for review in formatted:
         assert bool(review["reply"]) == (review["status"] != "no_reply")
+
+
+def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
+    root = tmp_path / "review_analyzer"
+    shutil.copytree(REPO / "examples" / "review_analyzer", root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "review_analyzer", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(root, "records", "-w", "review_analyzer", "-A", "approve_reply", "--sandbox")
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+
+    seed = root / "seed_data" / "golden_reviews.json"
+    golden = {g["review_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
+    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    assert rows
+    for row in rows:
+        check = row["content"]["golden_check"]
+        g = golden[check["review_id"]]
+        want = {
+            "sentiment": g["sentiment"],
+            "problems": list(g["problems"]),
+            "needs_reply": g["needs_reply"],
+        }
+        assert {k: check["golden_" + k] for k in want} == want
