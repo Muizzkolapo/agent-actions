@@ -85,7 +85,7 @@ records:
       assess_severity: {pin: {severity: medium}}
       identify_area: {pin: {product_area: documentation}}
       summarize_issue: {pin: {summary: "The user asks how to set up MFA for the document management system."}}
-      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the docs team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
   - match: {source.title: "Google Calendar Setup Instructions"}  # T-016
     actions:
       classify_issue: {pin: {issue_type: question}}

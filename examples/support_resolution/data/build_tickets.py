@@ -60,7 +60,7 @@ def main(source: str) -> None:
         sys.exit(f"{source}: not the pinned revision of the source (sha256 differs)")
     rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
     seed = HERE / "agent_workflow" / "support_resolution" / "seed_data"
-    rules = json.loads((seed / "routing_rules.json").read_text())
+    rules = json.loads((seed / "routing_rules.json").read_text(encoding="utf-8"))
 
     tickets, golden = [], []
     for row, issue_type, product_area in PICKS:
@@ -88,8 +88,12 @@ def main(source: str) -> None:
 
     staging = HERE / "agent_workflow" / "support_resolution" / "agent_io" / "staging"
     staging.mkdir(parents=True, exist_ok=True)
-    (staging / "tickets.json").write_text(json.dumps(tickets, indent=2, ensure_ascii=False) + "\n")
-    (seed / "golden_tickets.json").write_text(json.dumps(golden, indent=2) + "\n")
+    (staging / "tickets.json").write_text(
+        json.dumps(tickets, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (seed / "golden_tickets.json").write_text(
+        json.dumps(golden, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"wrote {len(tickets)} tickets and {len(golden)} golden records")
 
 

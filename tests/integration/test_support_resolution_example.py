@@ -75,7 +75,9 @@ def test_the_sandbox_run_sends_only_the_planted_mistake_to_a_person(tmp_path):
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     status = {
         row["content"]["format_output"]["ticket_id"]: row["content"]["format_output"]["status"]
         for row in rows

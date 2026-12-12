@@ -125,14 +125,14 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
             "differences": "no golden record for this ticket",
         }
     differences = [
-        f"{field}: {triage.get(field) or 'none'}, golden {golden[field]}"
+        f"{field}: {triage.get(field) or 'none'}, golden {golden.get(field) or 'none'}"
         for field in GOLDEN_FIELDS
-        if triage.get(field) != golden[field]
+        if triage.get(field) != golden.get(field)
     ]
     return {
         "ticket_id": ticket_id,
         # The golden values, so that the reviewer sees them next to the workflow's call.
-        **{f"golden_{field}": str(golden[field]) for field in GOLDEN_FIELDS},
+        **{f"golden_{field}": str(golden.get(field) or "") for field in GOLDEN_FIELDS},
         "matches_golden": not differences,
         "matched": len(GOLDEN_FIELDS) - len(differences),
         "differences": "; ".join(differences),
