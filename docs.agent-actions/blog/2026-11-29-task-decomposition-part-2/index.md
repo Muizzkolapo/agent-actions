@@ -18,7 +18,7 @@ draft: true
 
 Part 1 showed why to decompose a job into narrow steps: each step asks for one thing, so a lower-cost or local model can do it, and the cost of the job moves from the API bill to engineering. This post shows the engineering that agac does for you. It follows one record through one step, shows the exact prompt and request the model receives, and explains how agac treats every model answer like data in a pipeline.
 
-The example is the support workflow from agac's examples. It takes one support ticket, such as "CSV export fails. Export returns 500 for all users.", through seven steps:
+The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket, such as "CSV export fails. Export returns 500 for all users.", through the seven steps below. The 12 tickets that ship with the example come from a public help-desk dataset and are longer, but they move through the steps in the same way. After these seven steps, the example adds two more: `golden_check`, a tool step that compares each result with a golden record set by a person, and `review_triage`, the last step, where a person approves or rejects each triage.
 
 | Step | Asks the model for | Sees |
 | --- | --- | --- |
@@ -213,6 +213,6 @@ defaults:
   model_name: {{ profiles[profile].model }}
 ```
 
-Change the profile from `flash` to `local`, and every step runs on a local model through Ollama. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model.
+Change the profile from `flash` to `local`, and every step runs on a local model through Ollama. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model. The example that ships does the same job with a small script: `bash use_model.sh local` or `bash use_model.sh openai` rewrites the model lines in `defaults`, and it starts on Gemma 4 E2B, a local model.
 
 Part 3 puts all of this to work: six patterns for setting step boundaries, each with its config from the support workflow.

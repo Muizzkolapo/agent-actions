@@ -21,7 +21,7 @@ Task decomposition is a technique that engineering has relied on for a long time
 
 {/* truncate */}
 
-This series applies the same technique to LLM workflows. A job that would otherwise be handled by one large prompt is broken into a graph of steps, each of which makes a single decision, and agac runs those steps in the way a data pipeline runs its transformations, giving each step its own contract, its own checks and its own stored output. Because each step is narrow, most of them can be handled by a small or local model rather than a large hosted one.
+This series applies the same technique to LLM workflows. A job that would otherwise be handled by one large prompt is broken into a graph of steps, each of which makes a single decision, and agac runs those steps in the way a data pipeline runs its transformations, giving each step its own contract, its own checks and its own stored output. Because each step is narrow, most of them can be handled by a lower-cost or local model rather than a frontier model.
 
 1. **Part 1:** Splitting LLM Workflows into Single-Purpose Steps
 2. **Part 2:** How One Record Moves Through a Step
@@ -128,7 +128,7 @@ This is a series of three posts:
 2. **How One Record Moves Through a Step:** how one record reaches the model, what the model receives, and the data-engineering techniques agac applies to every answer.
 3. **Six Patterns for Setting Step Boundaries:** the patterns I use, with their full config.
 
-The series is designed to be read in order, though each part stands on its own. Part 1 is the method, and most of it applies to LLM workflows in any tool. Part 2 opens agac up and shows the machinery that runs the method for every record. Part 3 turns the method into reusable patterns, each with its complete config. All three parts follow one running example, the support workflow that ships with agac ([examples/support\_resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)). The snippets show a version of it in JSON mode, with a schema and rules on each step. The file that ships runs in plain-text mode, and the Try it section at the end of this part shows how to run it and what to change. Where the text uses a term that is agac's own, such as *action*, `context_scope`, guard or `expect:`, the term links to its page in the [agac docs](https://docs.runagac.com), so you can go deeper on any of them without losing the thread.
+The series is designed to be read in order, though each part stands on its own. Part 1 is the method, and most of it applies to LLM workflows in any tool. Part 2 opens agac up and shows the machinery that runs the method for every record. Part 3 turns the method into reusable patterns, each with its complete config. All three parts follow one running example, the support workflow that ships with agac ([examples/support\_resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)). It runs in JSON mode, with a schema and a gate on each model step, some snippets in Part 3 add steps to it, and the Try it section at the end of this part shows how to run it. Where the text uses a term that is agac's own, such as *action*, `context_scope`, guard or `expect:`, the term links to its page in the [agac docs](https://docs.runagac.com), so you can go deeper on any of them without losing the thread.
 
 Task decomposition does not make a weak model strong, but it does make each request narrow enough that a lower cost or local model can answer it well, and it moves every decision that follows a fixed rule out of the model and into code, where we can test it and rely on it to behave the same way every time.
 
@@ -210,11 +210,12 @@ The support workflow ships with agac as an example, so the quickest way to see e
 ```bash
 pip install agent-actions
 agac init example support_resolution my_project && cd my_project
-agac run -a support_resolution
+bash use_model.sh local     # pulls Gemma 4 E2B once
+agac run -w support_resolution --wait
 agac preview -w support_resolution --action assign_team
 ```
 
-The shipped example uses a Gemini model by default, so set `GEMINI_API_KEY` first. It runs in [plain-text mode](https://docs.runagac.com/docs/guides/non-json-mode); for the JSON mode this series uses, set `json_mode: true` and replace each `output_field` with a one-field `schema`, as shown above. To try it without an API key, [`agac run --sandbox`](https://docs.runagac.com/docs/guides/sandbox) runs the same workflow against a scripted model.
+The shipped example runs on Gemma 4 E2B, a local model, through [Ollama](https://ollama.com/download), so it needs no API key, and `use_model.sh` pulls the model the first time. The run stops at its last step, `review_triage`, and prints the address of a page where you approve or reject each triage. To try it with no model at all, [`agac sandbox check -w support_resolution`](https://docs.runagac.com/docs/guides/sandbox) runs the same workflow against a scripted model and checks what each step produced.
 
 Another approach I use personally is to build the workflow together with a coding assistant. agac ships with skills that a coding assistant such as Claude Code, Codex or Pi can use to create a workflow, so I describe the job, let the assistant draft the actions, schemas and prompts, and then we run it, inspect the results and improve it over a few short iterations. Because there is one way to define a step, the assistant has a clear pattern to follow, and the checks agac runs before each run catch its mistakes early.
 
