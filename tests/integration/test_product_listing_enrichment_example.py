@@ -149,3 +149,24 @@ def test_each_product_gets_one_listing_in_a_sandbox_run(tmp_path):
     assert sorted(x["product_id"] for x in listings) == sorted(p["product_id"] for p in products)
     assert all(row["content"]["golden_check"]["matches_golden"] for row in rows)
     assert [x["product_id"] for x in listings if x["status"] == "needs_person"] == ["P-0254"]
+
+
+def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
+    root = tmp_path / "product_listing_enrichment"
+    shutil.copytree(REPO / "examples" / "product_listing_enrichment", root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "product_listing_enrichment", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(
+        root, "records", "-w", "product_listing_enrichment", "-A", "approve_listing", "--sandbox"
+    )
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+
+    seed = root / "seed_data" / "golden_products.json"
+    golden = {g["product_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
+    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    assert rows
+    for row in rows:
+        check = row["content"]["golden_check"]
+        g = golden[check["product_id"]]
+        want = {"brand": g["brand"], "category": g["category"]}
+        assert {k: check["golden_" + k] for k in want} == want
