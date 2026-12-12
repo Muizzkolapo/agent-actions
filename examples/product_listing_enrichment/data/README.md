@@ -26,6 +26,7 @@ gives them.
 
 `seed_data/golden_products.json` gives each product the brand and the category of the
 source. The brand label of the source is sometimes longer than the text: "Delta Faucet"
-for a text that names "Delta". `golden_check` counts a brand as a match when one name
-holds the other. It is a tool, and it is the only action that reads the file: no prompt
+for a text that names "Delta". Such a record lists the name of the text in
+`brand_aliases`, and `golden_check` counts a brand as a match when it is the label or an
+alias. A part of a name, such as "Bulk" for "BULK BUYS", is not a match. It is a tool, and it is the only action that reads the file: no prompt
 sees it.

@@ -70,6 +70,20 @@ def test_a_brand_or_a_category_number_that_is_not_in_the_product_is_a_problem():
     ]
 
 
+def test_a_fact_must_be_whole_words_of_the_text():
+    checked = _checks().check_facts(
+        {
+            "source": SOURCE,
+            "extract_listing_facts": {
+                "brand": "Sun",  # only part of "Sunspa"
+                "category_number": 1,
+                "attributes": [{"name": "capacity", "value": "00 L"}],
+            },
+        }
+    )
+    assert (checked["brand"], checked["attributes"]) == ("", [])
+
+
 def test_a_number_that_the_text_does_not_give_fails_the_listing():
     checks = _checks()
     listing = {
@@ -82,6 +96,14 @@ def test_a_number_that_the_text_does_not_give_fails_the_listing():
     }
     assert checks.check_listing(listing) == {
         "problems": ["the number 42 is not in the product text: Heats to 42 ºC."]
+    }
+    thousands = {
+        "source": {"title": "Bench", "description": "Holds 1,000 lbs. Model i5-1135G7."},
+        "check_facts": {"brand": ""},
+        "write_listing": {"title": "Bench", "bullets": ["Holds 1000 lbs.", "5-year warranty."]},
+    }
+    assert checks.check_listing(thousands) == {
+        "problems": ["the number 5 is not in the product text: 5-year warranty."]
     }
     no_brand = {**listing, "write_listing": {"title": "Inflatable Spa", "bullets": []}}
     assert checks.check_listing(no_brand) == {
@@ -106,7 +128,14 @@ def test_the_status_is_ready_only_when_every_check_passed():
 
 
 def test_the_golden_check_names_each_difference():
-    golden = [{"product_id": "P-1", "brand": "Delta Faucet", "category": "Faucet Repair Kits"}]
+    golden = [
+        {
+            "product_id": "P-1",
+            "brand": "Delta Faucet",
+            "category": "Faucet Repair Kits",
+            "brand_aliases": ["Delta"],
+        }
+    ]
     check = _checks().golden_check
     same = check(
         {
@@ -129,6 +158,20 @@ def test_the_golden_check_names_each_difference():
         "brand: FAUCET REPAIR KIT, golden Delta Faucet",
         "category: none, golden Faucet Repair Kits",
     ]
+    part = check(
+        {
+            "format_listing": {"product_id": "P-1", "brand": "Faucet", "category": ""},
+            "seed": {"golden": golden},
+        }
+    )
+    assert part["brand_match"] is False
+    no_labels = check(
+        {
+            "format_listing": {"product_id": "P-1", "brand": "Delta", "category": ""},
+            "seed": {"golden": [{"product_id": "P-1"}]},
+        }
+    )
+    assert (no_labels["golden_brand"], no_labels["matches_golden"]) == ("", False)
 
 
 def test_each_product_gets_one_listing_in_a_sandbox_run(tmp_path):
@@ -144,7 +187,9 @@ def test_each_product_gets_one_listing_in_a_sandbox_run(tmp_path):
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     listings = [row["content"]["format_listing"] for row in rows]
     assert sorted(x["product_id"] for x in listings) == sorted(p["product_id"] for p in products)
     assert all(row["content"]["golden_check"]["matches_golden"] for row in rows)
@@ -163,7 +208,9 @@ def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
 
     seed = root / "seed_data" / "golden_products.json"
     golden = {g["product_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     assert rows
     for row in rows:
         check = row["content"]["golden_check"]

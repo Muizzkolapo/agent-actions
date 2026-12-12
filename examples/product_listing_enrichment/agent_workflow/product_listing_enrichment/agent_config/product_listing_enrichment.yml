@@ -109,6 +109,8 @@ actions:
     expect:
       repair: auto
       expectations:
+        # title_length and three_bullets hold the limits of seed_data/listing_policy.json
+        # (title_rule, bullet_count): change both together.
         - id: title_length
           type: matches_regex
           field: title
@@ -117,11 +119,17 @@ actions:
           type: item_count
           field: bullets
           params: {equals: 3}
+        # Whole words only, so that a name such as "Bestway" or "Originals" is not a claim.
         - id: no_claims_in_title
-          type: no_forbidden_phrases
+          type: matches_regex
           field: title
-          params:
-            phrases: [best, "#1", authentic, original, guarantee, cheapest, free shipping, lowest price]
+          params: &claims
+            pattern: '(?i)(?<!\w)(best|#1|authentic|original|guarantee|guaranteed|cheapest|free shipping|lowest price)(?!\w)'
+            negate: true
+        - id: no_claims_in_bullets
+          type: matches_regex
+          field: bullets
+          params: *claims
         - id: bullets_are_facts
           type: llm_judge
           field: bullets

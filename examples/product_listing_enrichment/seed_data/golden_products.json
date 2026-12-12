@@ -15,7 +15,10 @@
     "product_id": "P-1605",
     "source_row": 1605,
     "brand": "Delta Faucet",
-    "category": "Hardware > Plumbing > Plumbing Repair Kits > Faucet Repair Kits"
+    "category": "Hardware > Plumbing > Plumbing Repair Kits > Faucet Repair Kits",
+    "brand_aliases": [
+      "Delta"
+    ]
   },
   {
     "product_id": "P-1540",
