@@ -100,6 +100,10 @@ its facts can be wrong, and they change from run to run. In two runs it matched 
 4. INC-01401 (a 504 on `/checkout`) got `containers`, not `web_proxy`, because its log
    names a Kubernetes router.
 
+The checks are now stricter than in those two runs: a failed judge or voter, a ticket
+quote shorter than 2 words and a page with no summary also send an incident to a person.
+So a run can show more `needs_person` incidents than the list above.
+
 Read the reasons in `output/triage.csv`. This is why a person approves each page.
 
 ## 5. Use your own incidents

@@ -14,7 +14,7 @@ Give:
 {% for name, means in seed.oncall_policy.facts.environment.items() %}  - {{ name }}: {{ means }}
 {% endfor %}- symptom: one sentence that says what fails and what the report says it does. Use only
   what the ticket and the log say.
-- ticket_quote: the words of the ticket that show the fault, copied exactly.
+- ticket_quote: the words of the ticket that show the fault, copied exactly, 2 words or more.
 - log_error: the error message of the log, copied exactly. "" if the log has no error.
 {end_prompt}
 

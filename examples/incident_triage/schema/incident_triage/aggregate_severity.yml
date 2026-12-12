@@ -7,5 +7,6 @@ fields:
   - {id: votes, type: array, items: {type: string}, required: true}
   - {id: is_split_decision, type: boolean, required: true}
   - {id: vote_count, type: integer, required: true}
+  - {id: voters_expected, type: integer, required: true}
   - {id: voter_problems, type: array, items: {type: string}, required: true}
   - {id: vote_summary, type: string, required: true}
