@@ -1,0 +1,72 @@
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
+#
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each part of a contract the clauses that the lawyers of CUAD marked
+#    there (seed_data/golden_contracts.json), each with a quote copied from the part. The
+#    pin of the action gives every other part no clause. A `match` reads the fields that
+#    the action observes: find_clauses observes source.contract_id and source.chunk_index.
+# 3. One contract goes to a person, as with a good model that makes one mistake.
+#    C-GAINSCO: the quote of its non_compete clause is not in the contract, so
+#    check_quotes drops it, and the contract gets the status check_by_hand.
+
+seed: 2
+
+actions:
+  # The first call of each part gets a rate limit. retry: sends it again.
+  find_clauses:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+    pin: {findings: []}
+  # The confirmation says yes to each kept quote (up to 6 in a part).
+  confirm_clauses:
+    pin: {answers: [{item: 1, answer: "yes"}, {item: 2, answer: "yes"}, {item: 3, answer: "yes"}, {item: 4, answer: "yes"}, {item: 5, answer: "yes"}, {item: 6, answer: "yes"}]}
+  # The first memo of each contract is too long or too short. repair: auto sends it
+  # again with the reason.
+  write_memo:
+    break_rules: {rules: [word_count_between], rate: 1.0, heal_on_attempt: 2}
+    pin: {memo: "The checks found the clauses below. Read the flags and the notes, and send the contract to a lawyer when a flag says so."}
+
+records:
+  - match: {source.contract_id: C-ALCO, source.chunk_index: 3}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "termination_for_convenience", "quote": "So long as no default exists and is continuing hereunder or under the Lease, either party may terminate this Agreement at any time upon ____________"}, {"clause_kind": "audit_rights", "quote": "Such books and records shall be open for inspection and examination by Lessor and its respective representatives and/or accountants during the Company's normal"}]}}
+  - match: {source.contract_id: C-GAINSCO, source.chunk_index: 0}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "non_compete", "quote": "Racing shall not accept any sponsorship from a competitor of the Sponsor"}]}}
+  - match: {source.contract_id: C-GAINSCO, source.chunk_index: 2}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "cap_on_liability", "quote": "Racing represents to the Sponsor that the Sponsor's aggregate obligation hereunder will not exceed the amount of the sponsorship fee set forth in Section 3"}]}}
+  - match: {source.contract_id: C-GAINSCO, source.chunk_index: 4}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "anti_assignment", "quote": "Neither party shall assign any of its rights or obligations hereunder without the prior written consent of the other party."}]}}
+  - match: {source.contract_id: C-GAINSCO, source.chunk_index: 5}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "termination_for_convenience", "quote": "Notwithstanding the provisions of Section 1 hereof, the Sponsor shall have the right at any time prior to December 31, 2010 to terminate this Agreement by"}]}}
+  - match: {source.contract_id: C-LUCID, source.chunk_index: 0}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "renewal_term", "quote": "After the initial term, unless terminated, this Agreement will automatically renew for periods of one (1) calendar year each."}, {"clause_kind": "exclusivity", "quote": "Lucid appoints the Distributor and the Distributor accepts appointment as an exclusive authorized Lucid Distributor."}]}}
+  - match: {source.contract_id: C-LUCID, source.chunk_index: 1}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "non_compete", "quote": "The Distributors will not develop, manufacture or sell any equipment or service, which in any way can be considered to be competitive to the equipment or"}, {"clause_kind": "minimum_commitment", "quote": "The Distributor will employ as a minimum one full-time Lucid dedicated Product Manager sales professional, giving one hundred per cent of their time to the"}]}}
+  - match: {source.contract_id: C-LUCID, source.chunk_index: 3}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "termination_for_convenience", "quote": "Either party may terminate this agreement by providing Ninety days Written Notice."}]}}
+  - match: {source.contract_id: C-LUCID, source.chunk_index: 4}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "cap_on_liability", "quote": "If Lucid accepts Distributor's order and fails to deliver ordered products, Distributors sole remedy will be limited to refund of money paid to Lucid for any"}]}}
+  - match: {source.contract_id: C-SYKES, source.chunk_index: 0}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "renewal_term", "quote": "Thereafter this Agreement will automatically be renewed for successive additional periods of one year, unless either party gives notice of cancellation on or"}, {"clause_kind": "exclusivity", "quote": "HPS agrees to outsource to SHPS, and hereby appoints SHPS as the exclusive provider of, Care Management Services to the Clients, subject to the terms and"}]}}
+  - match: {source.contract_id: C-SYKES, source.chunk_index: 2}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "audit_rights", "quote": "SHPS shall have the right, upon reasonable prior written notice, to examine, copy and audit such records. Such audit shall be conducted at the location where"}]}}
+  - match: {source.contract_id: C-SYKES, source.chunk_index: 3}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "anti_assignment", "quote": "This Agreement shall be binding on the parties and their respective successors and assigns, but neither party may, or shall have the power to, assign this"}]}}
+  - match: {source.contract_id: C-TICKETS, source.chunk_index: 0}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "renewal_term", "quote": "Furthermore, for a thirty (30) day period, beginning thirty (30) days prior to the first anniversary of this Agreement, Tickets shall have the right to renew"}, {"clause_kind": "termination_for_convenience", "quote": "This Agreement shall commence on the Effective Date and shall remain in full force and effect until one (1) year subsequent to the Effective Date, provided"}, {"clause_kind": "minimum_commitment", "quote": "MP3.com agrees to deliver a guaranteed minimum of 3,000,000 Impressions per month for the term of this Agreement."}]}}
+  - match: {source.contract_id: C-TICKETS, source.chunk_index: 2}
+    actions:
+      find_clauses: {pin: {"findings": [{"clause_kind": "anti_assignment", "quote": "This Agreement may not be assigned by Tickets without MP3.com's written consent, which shall be promptly granted or denied and not unreasonably withheld, except"}, {"clause_kind": "cap_on_liability", "quote": "Except for claims arising under section 6, in no event will either party be liable for any special, indirect, incidental or consequential damages."}]}}
