@@ -40,3 +40,22 @@ def test_every_incident_reaches_the_triage_output(tmp_path):
     for triage in formatted:
         assert triage["triage_id"] == f"triage-{triage['incident_id']}"
         assert bool(triage["executive_summary"]) == (triage["severity"] in paged)
+
+
+def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
+    root = tmp_path / "incident_triage"
+    shutil.copytree(REPO / "examples" / "incident_triage", root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "incident_triage", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(root, "records", "-w", "incident_triage", "-A", "approve_page", "--sandbox")
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+
+    seed = root / "seed_data" / "golden_incidents.json"
+    golden = {g["incident_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
+    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    assert rows
+    for row in rows:
+        check = row["content"]["golden_check"]
+        g = golden[check["incident_id"]]
+        want = {"component": g["component"], "severity": g["severity"], "team": g["team"]}
+        assert {k: check["golden_" + k] for k in want} == want
