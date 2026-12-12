@@ -98,6 +98,8 @@ Here is the same job decomposed into steps, where each step asks for one thing a
 | `summarize_issue` | One field: `summary`, one line | Title, body, the three answers |
 | `draft_response` | One field: the reply, only when severity is not low | The title, the category, the severity, the summary and the team; not the raw body |
 | `format_output` | Nothing. A Python function applies the routing rules and sets the status: ready, or needs\_person with the reasons | Every answer above, and the routing rules |
+| `golden_check` | Nothing. A Python function compares the result with the golden record and lists the differences | The result, and the golden records |
+| `review_triage` | Nothing. A person approves or rejects each triage | The result, next to its golden values |
 
 Each of these is a narrow task that a lower cost model, hosted or local, can do well, because each step has a single goal and needs little reasoning. If an issue is routed to the wrong team, we know exactly which step in the workflow to focus on, whether that means changing the model it uses or improving its prompt, and `format_output` already catches it, because it applies the routing rules to the model's answers and marks a ticket whose team differs as `needs_person`. The same structure has a cost. Each step builds on the answers before it, so a wrong issue\_type is read by the severity, area and summary steps and can make all three wrong. A check on the steps that others depend on, such as a second rater that cannot see the first answer (Pattern 4 in Part 3), stops one error from spreading. This is what I mean by task decomposition, and agent-actions (agac) makes it a first class feature that applies to every record it processes.
 
@@ -152,7 +154,7 @@ To showcase how I decompose a job, the steps below follow an approach that borro
 
 **7. Then choose the model.** When choosing a model, I personally start with the smallest and cheapest one I can find that handles that one decision well, and the way agac is designed makes it easy to iterate quickly and swap models when needed. Since each step asks for one thing, that model usually costs far less than the one the large prompt needed, and for many steps it can be a local model with no cost per call.
 
-If we apply the design principles above to the support workflow (the large prompt earlier), the atomic unit is one triage decision for one ticket. Each decision then becomes one of the seven actions in the table earlier in this post, six of them model calls and one a Python tool, and none of them needs a frontier model. The example then adds two more: `golden_check`, a second Python tool that compares each result with a golden record, and `review_triage`, the last step, where a person sees each triage next to its golden record and approves or rejects it.
+If we apply the design principles above to the support workflow (the large prompt earlier), the atomic unit is one triage decision for one ticket. Each decision then becomes one of the nine actions in the table earlier in this post, six of them model calls, two of them Python tools and one a person who reviews the result, and none of them needs a frontier model.
 
 ## Where to set step boundaries
 

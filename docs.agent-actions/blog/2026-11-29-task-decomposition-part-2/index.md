@@ -18,7 +18,7 @@ draft: true
 
 Part 1 showed why to decompose a job into narrow steps: each step asks for one thing, so a lower-cost or local model can do it, and the cost of the job moves from the API bill to engineering. This post shows the engineering that agac does for you. It follows one record through one step, shows the exact prompt and request the model receives, and explains how agac treats every model answer like data in a pipeline.
 
-The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket through the seven steps below. The ticket we follow is T-356, "Intermittent API Authentication Failures", one of the 12 tickets that ship with the example, which come from a public help-desk dataset. After these seven steps, the example adds two more: `golden_check`, a tool step that compares each result with a golden record (the severity comes from the dataset, a person set the type and the area, and the routing rules give the team), and `review_triage`, the last step, where a person sees each triage next to its golden record and approves or rejects it.
+The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket through the nine steps below. The ticket we follow is T-356, "Intermittent API Authentication Failures", one of the 12 tickets that ship with the example, which come from a public help-desk dataset. The last two steps are `golden_check`, a tool step that compares each result with a golden record (the severity comes from the dataset, a person set the type and the area, and the routing rules give the team), and `review_triage`, the last step, where a person sees each triage next to its golden record and approves or rejects it.
 
 | Step | Asks the model for | Sees |
 | --- | --- | --- |
@@ -29,6 +29,8 @@ The example is the support workflow from agac's examples. It runs in JSON mode, 
 | `summarize_issue` | One field: `summary`, one line | Title, body, the three answers |
 | `draft_response` | One field: the reply, only when severity is not low | The title, the category, the severity, the summary and the team; not the raw body |
 | `format_output` | Nothing. A Python function applies the routing rules and sets the status: ready, or needs\_person with the reasons | Every answer above, and the routing rules |
+| `golden_check` | Nothing. A Python function compares the result with the golden record and lists the differences | The result, and the golden records |
+| `review_triage` | Nothing. A person approves or rejects each triage | The result, next to its golden values |
 
 The full workflow file is in Part 3.
 
