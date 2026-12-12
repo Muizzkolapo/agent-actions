@@ -8,7 +8,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 |---------|---------|---------|--------------|
 | [review_analyzer](./review_analyzer) | 8 | Groq, Ollama, OpenAI | Parallel consensus voting (3 scorers), version merge, guards, progressive context (observe/drop/passthrough), seed data |
 | [incident_triage](./incident_triage) | 11 | Groq, Ollama, OpenAI | Parallel severity voting (3 classifiers), conditional escalation (SEV1/SEV2 guard), multi-seed data, parallel impact branches |
-| [product_listing_enrichment](./product_listing_enrichment) | 6 | Gemini, OpenAI | Strict LLM/Tool alternation, progressive context (drop raw_specs after distillation), guard-based skip, seed data |
+| [product_listing_enrichment](./product_listing_enrichment) | 7 | Ollama (Gemma 4 E2B), OpenAI | The model reports facts and tools decide: a fact stays only when the text states it, each number of the listing must be in the text, `expect` rules for the marketplace, golden records from the Shopify catalogue, HITL last |
 | [support_resolution](./support_resolution) | 7 | Ollama | `json_mode: false`, `output_field` (no schema needed), works with any model including local 3B, guard as cost control |
 | [contract_reviewer](./contract_reviewer) | 4 | Gemini | Map-Reduce (split → per-clause analysis → FILE granularity aggregate), context scoping with drop |
 | [question_rounds](./question_rounds) | 6 (12 once unrolled) | agac-provider (offline mock) | `- loop:` (write → check up to 3 rounds, with the previous check as feedback), `- route:` on the loop's verdict, `- join:` |
@@ -39,13 +39,13 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 | Pattern | Examples |
 |---------|----------|
 | Parallel voting + merge | review_analyzer, incident_triage |
-| Guards (conditional execution) | All except contract_reviewer |
+| Guards (conditional execution) | All except contract_reviewer and product_listing_enrichment |
 | Multi-vendor model selection | review_analyzer, incident_triage, product_listing_enrichment, book_catalog_enrichment |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards (expect) |
 | Seed data injection | All |
 | Progressive context (observe/drop/passthrough) | All |
 | Map-Reduce + FILE granularity | contract_reviewer |
-| HITL (human-in-the-loop) review | book_catalog_enrichment |
+| HITL (human-in-the-loop) review | book_catalog_enrichment, product_listing_enrichment |
 | Grounded retrieval (anti-hallucination) | book_catalog_enrichment |
 | Non-JSON mode + output_field | support_resolution |
 | Loop, router and join | question_rounds |

@@ -1,0 +1,4 @@
+name: listing
+fields:
+  - {id: title, type: string, required: true}
+  - {id: bullets, type: array, items: {type: string}, required: true}

@@ -936,13 +936,13 @@ For advanced routing, see [Dispatch Tool](../reference/prompts/dispatch).
 
 ## Tool + LLM Hybrid
 
-This pattern uses deterministic tools together with LLM reasoning. Tools do the API calls, the calculations and the data transformations. LLMs understand and generate the text.
+This pattern uses deterministic tools together with LLM reasoning. The LLM reads the text and reports facts. The tools check the facts, do the calculations and make the decisions. A tool is always the same for the same input, so a check in a tool does not drift.
 
 ```mermaid
 flowchart LR
-    A["generate_description<br/><small>LLM</small>"] --> B["fetch_pricing<br/><small>Tool</small>"] --> C["write_marketing_copy<br/><small>LLM</small>"] --> D["format_listing<br/><small>Tool</small>"]
+    A["extract_listing_facts<br/><small>LLM</small>"] --> B["check_facts<br/><small>Tool</small>"] --> C["write_listing<br/><small>LLM</small>"] --> D["check_listing<br/><small>Tool</small>"] --> E["format_listing<br/><small>Tool</small>"]
 
-    class B,D tool
+    class B,D,E tool
     class A,C llm
     classDef default rx:8,ry:8
     classDef tool fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,rx:8,ry:8
@@ -951,93 +951,84 @@ flowchart LR
 
 ```yaml
 name: product_listing_enrichment
-description: "Enrich product listings with AI descriptions and real market data"
+description: "Turn product text into a checked listing; a person approves each listing"
 
 defaults:
   json_mode: true
-  model_vendor: openai
-  model_name: gpt-6-luna
+  model_vendor: ollama_local
+  model_name: gemma4:e2b
   context_scope:
     seed:
-      brand_voice: $file:brand_voice.json
-      marketplace_rules: $file:marketplace_rules.json
+      listing_policy: $file:listing_policy.json
 
 actions:
-  # LLM: Understand product specs and generate description
-  - name: generate_description
-    intent: "Generate product description from raw specs"
-    schema:
-      product_title: string
-      description: string
-      key_features: array
-      target_buyer: string
-      search_keywords: array
-    prompt: $prompts.generate_description
+  # LLM: report the facts. The category is a number on the candidate list of the
+  # product, so the model cannot misspell it.
+  - name: extract_listing_facts
+    prompt: $product_listing_enrichment.Extract_Listing_Facts
+    schema: listing_facts
     context_scope:
-      observe:
-        - source.product_specs
-        - source.product_images_description
-        - seed.brand_voice
+      observe: [source.title, source.description, source.candidate_categories]
 
-  # Tool: Fetch real competitive pricing (deterministic, no hallucination)
-  - name: fetch_pricing
-    dependencies: [generate_description]
+  # Tool: keep a fact only when the text states it; map the number to the category.
+  - name: check_facts
+    dependencies: [extract_listing_facts]
     kind: tool
-    impl: fetch_competitor_prices
-    intent: "Look up current competitor pricing for similar products"
-    schema:
-      competitor_prices: array
-      price_range: string
+    impl: check_facts
+    schema: facts_check
     context_scope:
       observe:
-        - generate_description.search_keywords
-        - generate_description.product_title
-        - source.product_category
+        - source.title
+        - source.description
+        - source.candidate_categories
+        - extract_listing_facts.brand
+        - extract_listing_facts.category_number
+        - extract_listing_facts.attributes
 
-  # LLM: Write marketing copy informed by real market position
-  - name: write_marketing_copy
-    dependencies: [fetch_pricing]
-    intent: "Write compelling marketing copy with competitive positioning"
-    schema:
-      headline: string
-      selling_points: array
-      price_positioning: string
-      comparison_angle: string
-    prompt: $prompts.write_marketing_copy
+  # LLM: write the listing from the kept facts only. It does not see the product text,
+  # so it cannot copy a claim of the seller. Expect rules hold the marketplace rules.
+  - name: write_listing
+    dependencies: [check_facts]
+    prompt: $product_listing_enrichment.Write_Listing
+    schema: listing
     context_scope:
-      observe:
-        - generate_description.*
-        - fetch_pricing.competitor_prices
-        - fetch_pricing.price_range
-        - seed.brand_voice
-      drop:
-        - source.product_specs    # Already distilled into description
+      observe: [check_facts.brand, check_facts.category, check_facts.attributes]
+    expect:
+      repair: auto
+      expectations:
+        - {id: three_bullets, type: item_count, field: bullets, params: {equals: 3}}
+        - id: no_claims_in_title
+          type: no_forbidden_phrases
+          field: title
+          params: {phrases: [best, authentic, guarantee, free shipping]}
 
-  # Tool: Format for marketplace requirements (deterministic)
+  # Tool: each number of the listing must be in the product text.
+  - name: check_listing
+    dependencies: [write_listing]
+    kind: tool
+    impl: check_listing
+    schema: listing_check
+    context_scope:
+      observe: [source.title, source.description, check_facts.brand, write_listing.title, write_listing.bullets]
+
+  # Tool: the status comes from the checks. No model decides it.
   - name: format_listing
-    dependencies: [write_marketing_copy]
+    dependencies: [check_listing]
     kind: tool
-    impl: format_for_marketplace
-    intent: "Format listing to meet marketplace character limits and requirements"
-    schema:
-      formatted_listing: object
+    impl: format_listing
+    schema: listing_output
     context_scope:
-      observe:
-        - write_marketing_copy.*
-        - generate_description.*
-        - fetch_pricing.*
-        - seed.marketplace_rules
-      passthrough:
-        - source.product_id
-        - source.product_category
+      observe: [source.product_id, extract_listing_facts.*, check_facts.*, write_listing.*, check_listing.*]
 ```
 
+The full example also has `golden_check` and a HITL step: see [product_listing_enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment).
+
 **Advantages:**
-- Deterministic operations are always correct.
+- Deterministic checks and decisions give the same result each time.
 - The LLM does the work that it does best (language). Tools do the data work.
 
 **Limitations:**
-- Tools must be stateless.
+- A tool checks only what it can match. A true fact in the wrong field (a product name as the brand) passes a text check.
 - Error handling covers two paradigms.
 
 **Use cases:** E-commerce enrichment, API integration, data validation, report generation
