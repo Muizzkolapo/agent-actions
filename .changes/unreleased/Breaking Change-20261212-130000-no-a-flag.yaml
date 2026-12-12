@@ -1,3 +1,0 @@
-kind: Breaking Change
-body: "`-a` no longer names the workflow. Every command takes the workflow as `-w` or `--workflow` only, and refuses `-a` with `No such option: -a` and the line `-a was removed: pass the workflow as -w or --workflow.` The help text, the error messages that name a command, the skills and the docs use `-w`. A script that passes `-a` must pass `-w`."
-time: 2026-12-12T13:00:00Z

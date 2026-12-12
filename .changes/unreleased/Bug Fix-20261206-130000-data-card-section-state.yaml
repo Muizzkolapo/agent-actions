@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "In the docs data view, each data card keeps its own open and closed sections. Before, cards that shared a node key shared one cache, so collapsing a section in one card changed the sections of other cards. Sections still reset when a card shows another node."
-time: 2026-12-06T13:00:00Z

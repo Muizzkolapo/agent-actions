@@ -1,3 +1,0 @@
-kind: Breaking Change
-body: "`agac traces` changes its exit codes. A filter that matches no trace exits 0, with the message on stderr (`[]` with `--json`, `0` with `--count`); before, an action with no traces exited 1. An `-A` that names no action with traces in the store exits 2, and the message lists the actions that have traces, so a misspelled action cannot pass a `--count` gate. A store that cannot be read still exits 1, and a usage error, a blank value or an unknown run exits 2. A script that took exit code 1 as \"no traces\" must read `--count` or the output instead. The MCP `traces` tool returns an error for an action with no traces."
-time: 2026-12-04T12:00:00Z

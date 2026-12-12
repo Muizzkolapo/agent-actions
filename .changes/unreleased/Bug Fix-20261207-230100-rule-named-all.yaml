@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "In `agac traces --diff A B --stats`, an `expect:` rule with the id `all` made a second row named `rule.all`, so two rows shared the name that means every rule passed. That rule now has no row of its own, and the report says to give it another id; `rule.all` always means every error rule passed."
-time: 2026-12-07T23:01:00Z

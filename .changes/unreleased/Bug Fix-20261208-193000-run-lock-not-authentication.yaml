@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "A command that finds the run lock of its workflow held says `Another run of workflow '<name>' is in progress (pid <n>)` whatever the pid is. When the pid contained `401` or `403` (for example 14013), the message was shown as an authentication error that asked for an API key. The error formatter now reads `401` and `403` as an HTTP status only where the message names one (`HTTP 401`, `status code 403`, `Error code: 401`, `403 Forbidden`). A count, a line number, a duration or the digits inside a record id are not read as a status, and neither is a number in an error of agac's own that no provider call caused."
-time: 2026-12-08T19:30:00Z

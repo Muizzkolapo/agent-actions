@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "When a run ends, `.manifest.json` records each action's final state from the status file: its status, the time it finished, and for a failed action its error. This holds for a completed run and for a failed or interrupted one, where an action that finished before the failure now reads as finished. Before, every action kept `pending` there, except the one an interrupt or failure swept, so the docs dashboard, which reads per-action status from that file, showed finished actions as not done."
-time: 2026-12-09T19:30:00Z
