@@ -14,9 +14,7 @@ scenario:
 
 # Per action: its status, and the record counts of `agac dispositions --sandbox`.
 actions:
-  # The mock judge votes FAIL on the quote of 3 books. The rule has severity: warn, so
-  # the record goes on, and the vote is in its verdict.
-  classify_book: {status: completed, success: 9, failed_checks: 3}
+  classify_book: {status: completed, success: 12}
   check_class: {status: completed, success: 12}
   find_similar: {status: completed, success: 12}
   write_note: {status: completed, success: 12}

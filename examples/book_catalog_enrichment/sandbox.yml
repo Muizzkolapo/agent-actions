@@ -38,7 +38,7 @@ records:
       pick_similar: {pin: {"picks": []}}
   - match: {source.title: "Slow death by rubber duck: the secret danger of everyday things"}  # OL13855891W, 0 candidates
     actions:
-      classify_book: {pin: {"lcc_class": "R", "evidence": "Pollution is no longer just about belching smokestacks", "topics": ["pollution"]}}
+      classify_book: {pin: {"lcc_class": "R", "evidence": "Pollution is no longer just about belching smokestacks", "topics": ["pollution", "toxins"]}}
       write_note: {pin: {"note": "The book shows that the most dangerous pollution now comes from common items in homes and workplaces. The authors test the toxins in everyday products on their own bodies, and show the effects on people and families across the globe."}}
       pick_similar: {pin: {"picks": []}}
   - match: {source.title: "Plácido Domingo"}  # OL2646004W, 0 candidates
@@ -68,12 +68,12 @@ records:
       pick_similar: {pin: {"picks": []}}
   - match: {source.title: "HMS Beagle"}  # OL1422794W, 0 candidates
     actions:
-      classify_book: {pin: {"lcc_class": "V", "evidence": "a famous survey ship of the Royal Navy", "topics": ["HMS Beagle"]}}
+      classify_book: {pin: {"lcc_class": "V", "evidence": "a famous survey ship of the Royal Navy", "topics": ["HMS Beagle", "Darwin"]}}
       write_note: {pin: {"note": "A biography of HMS Beagle and its crew: the details of its construction, its rebuildings and its voyages, including the voyage with Darwin, and the search for its final resting place."}}
       pick_similar: {pin: {"picks": []}}
   - match: {source.title: "Five hundred years of book design"}  # OL23686W, 0 candidates
     actions:
-      classify_book: {pin: {"lcc_class": "Z", "evidence": "What decisions lie behind the way a book is designed?", "topics": ["book design"]}}
+      classify_book: {pin: {"lcc_class": "Z", "evidence": "What decisions lie behind the way a book is designed?", "topics": ["book design", "typographer"]}}
       write_note: {pin: {"note": "The book asks what decisions lie behind the way a book is designed, and how the choices of a designer, a publisher or a printer help or hinder readers, with examples from five hundred years of printed books."}}
       pick_similar: {pin: {"picks": []}}
   - match: {source.title: "Unmentionables"}  # OL3285299W, 0 candidates

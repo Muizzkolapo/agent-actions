@@ -105,7 +105,7 @@ actions:
     expect:
       repair: auto
       expectations:
-        - id: note_length
+        - id: note_length              # the same limits as note_rule in seed_data/lcc_classes.json
           type: word_count_between
           field: note
           params: {min: 30, max: 80}
@@ -149,7 +149,7 @@ actions:
     expect:
       repair: auto
       expectations:
-        - id: at_most_two
+        - id: at_most_two              # the same limit as max_similar in seed_data/lcc_classes.json
           type: item_count
           field: picks
           params: {max: 2}
