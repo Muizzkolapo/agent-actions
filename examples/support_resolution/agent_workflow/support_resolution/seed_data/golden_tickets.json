@@ -1,0 +1,98 @@
+[
+  {
+    "ticket_id": "T-281",
+    "source_row": 281,
+    "issue_type": "bug",
+    "severity": "critical",
+    "product_area": "infrastructure",
+    "assigned_team": "backend"
+  },
+  {
+    "ticket_id": "T-249",
+    "source_row": 249,
+    "issue_type": "account_issue",
+    "severity": "critical",
+    "product_area": "authentication",
+    "assigned_team": "backend"
+  },
+  {
+    "ticket_id": "T-057",
+    "source_row": 57,
+    "issue_type": "bug",
+    "severity": "critical",
+    "product_area": "infrastructure",
+    "assigned_team": "backend"
+  },
+  {
+    "ticket_id": "T-356",
+    "source_row": 356,
+    "issue_type": "bug",
+    "severity": "high",
+    "product_area": "api",
+    "assigned_team": "backend"
+  },
+  {
+    "ticket_id": "T-442",
+    "source_row": 442,
+    "issue_type": "bug",
+    "severity": "high",
+    "product_area": "reports",
+    "assigned_team": "platform"
+  },
+  {
+    "ticket_id": "T-437",
+    "source_row": 437,
+    "issue_type": "performance",
+    "severity": "high",
+    "product_area": "infrastructure",
+    "assigned_team": "backend"
+  },
+  {
+    "ticket_id": "T-450",
+    "source_row": 450,
+    "issue_type": "bug",
+    "severity": "medium",
+    "product_area": "ui",
+    "assigned_team": "frontend"
+  },
+  {
+    "ticket_id": "T-036",
+    "source_row": 36,
+    "issue_type": "bug",
+    "severity": "medium",
+    "product_area": "ui",
+    "assigned_team": "frontend"
+  },
+  {
+    "ticket_id": "T-306",
+    "source_row": 306,
+    "issue_type": "question",
+    "severity": "medium",
+    "product_area": "documentation",
+    "assigned_team": "docs"
+  },
+  {
+    "ticket_id": "T-016",
+    "source_row": 16,
+    "issue_type": "question",
+    "severity": "low",
+    "product_area": "documentation",
+    "assigned_team": "docs"
+  },
+  {
+    "ticket_id": "T-132",
+    "source_row": 132,
+    "issue_type": "question",
+    "severity": "low",
+    "product_area": "documentation",
+    "assigned_team": "docs"
+  },
+  {
+    "ticket_id": "T-065",
+    "source_row": 65,
+    "issue_type": "bug",
+    "severity": "low",
+    "product_area": "infrastructure",
+    "assigned_team": "backend"
+  }
+]

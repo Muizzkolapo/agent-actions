@@ -1,0 +1,133 @@
+# The sandbox scenario of `agac run --sandbox` and `agac sandbox check`. A real run does
+# not read this file.
+#
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work. The first call of classify_issue gets a rate
+#    limit (retry sends it again). The first summary of each ticket breaks its length
+#    rule (repair: auto sends it again with the reason).
+# 2. Pins: the mock writes random text, so each label would be random. The pins give each
+#    ticket the answers of a good model: the golden type, severity and area
+#    (seed_data/golden_tickets.json), the team of the routing rules, a summary and a
+#    reply. A `match` reads the fields that the action observes: the first three actions
+#    and draft_response read source.title; assign_team reads the three labels.
+# 3. One planted mistake: for T-306 (a question about MFA set-up) the model picks
+#    backend, but the routing rules give docs. format_output sends that ticket to a
+#    person, and golden_check reports the team.
+
+seed: 2
+
+actions:
+  classify_issue:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  summarize_issue:
+    break_rules: {rules: [word_count_between], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - match: {source.title: "Enterprise Cloud Feedback System - URGENT"}  # T-281
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: critical}}
+      identify_area: {pin: {product_area: infrastructure}}
+      summarize_issue: {pin: {summary: "Survey responses in the cloud feedback system fail to save."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Hardware Token Malfunction - MFA Assistance Needed"}  # T-249
+    actions:
+      classify_issue: {pin: {issue_type: account_issue}}
+      assess_severity: {pin: {severity: critical}}
+      identify_area: {pin: {product_area: authentication}}
+      summarize_issue: {pin: {summary: "A broken hardware token stops the user from signing in with MFA."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Fwd: URGENT - Assistance Required - Issue Accessing Shared Network Drive"}  # T-057
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: critical}}
+      identify_area: {pin: {product_area: infrastructure}}
+      summarize_issue: {pin: {summary: "The user cannot map the shared network drive: access is denied."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Intermittent API Authentication Failures"}  # T-356
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: high}}
+      identify_area: {pin: {product_area: api}}
+      summarize_issue: {pin: {summary: "Some API endpoints fail to authenticate now and then."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Re: [Acme IT] Re: Ticket #12345 - Data Visualization Platform Issue"}  # T-442
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: high}}
+      identify_area: {pin: {product_area: reports}}
+      summarize_issue: {pin: {summary: "Some chart types in the data visualization platform fail to render."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the platform team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Assistance Required for Troubleshooting Persistent Slow Internet Connection on Specific Workstation"}  # T-437
+    actions:
+      classify_issue: {pin: {issue_type: performance}}
+      assess_severity: {pin: {severity: high}}
+      identify_area: {pin: {product_area: infrastructure}}
+      summarize_issue: {pin: {summary: "One workstation has a slow and unsteady internet connection."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the backend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Hello, I'm having issues with email signatures not displaying correctly in our cloud email client. Please help."}  # T-450
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: medium}}
+      identify_area: {pin: {product_area: ui}}
+      summarize_issue: {pin: {summary: "Email signatures in the cloud email client do not display correctly."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the frontend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Virtual Backgrounds Not Loading in Video Conferencing Software"}  # T-036
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: medium}}
+      identify_area: {pin: {product_area: ui}}
+      summarize_issue: {pin: {summary: "Virtual backgrounds do not load in the video conferencing software."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the frontend team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Instructions for Multi-Factor Authentication Setup"}  # T-306
+    actions:
+      classify_issue: {pin: {issue_type: question}}
+      assess_severity: {pin: {severity: medium}}
+      identify_area: {pin: {product_area: documentation}}
+      summarize_issue: {pin: {summary: "The user asks how to set up MFA for the document management system."}}
+      draft_response: {pin: {suggested_response: "Thank you for your report about this issue. We have triaged it and sent it to the docs team, who will look into it. We will update this ticket when we have more information or need details from you."}}
+  - match: {source.title: "Google Calendar Setup Instructions"}  # T-016
+    actions:
+      classify_issue: {pin: {issue_type: question}}
+      assess_severity: {pin: {severity: low}}
+      identify_area: {pin: {product_area: documentation}}
+      summarize_issue: {pin: {summary: "The user asks how to set up a personal Google Calendar."}}
+  - match: {source.title: "Hi! Can you please provide instructions for submitting a new article on the intranet?"}  # T-132
+    actions:
+      classify_issue: {pin: {issue_type: question}}
+      assess_severity: {pin: {severity: low}}
+      identify_area: {pin: {product_area: documentation}}
+      summarize_issue: {pin: {summary: "The user asks how to post a new article on the company intranet."}}
+  - match: {source.title: "Access Denied Errors on Shared Network Drive"}  # T-065
+    actions:
+      classify_issue: {pin: {issue_type: bug}}
+      assess_severity: {pin: {severity: low}}
+      identify_area: {pin: {product_area: infrastructure}}
+      summarize_issue: {pin: {summary: "Files on the shared network drive give access denied errors."}}
+  - match: {classify_issue.issue_type: bug, assess_severity.severity: critical, identify_area.product_area: infrastructure}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}
+  - match: {classify_issue.issue_type: account_issue, assess_severity.severity: critical, identify_area.product_area: authentication}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}
+  - match: {classify_issue.issue_type: bug, assess_severity.severity: high, identify_area.product_area: api}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}
+  - match: {classify_issue.issue_type: bug, assess_severity.severity: high, identify_area.product_area: reports}
+    actions:
+      assign_team: {pin: {assigned_team: platform}}
+  - match: {classify_issue.issue_type: performance, assess_severity.severity: high, identify_area.product_area: infrastructure}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}
+  - match: {classify_issue.issue_type: bug, assess_severity.severity: medium, identify_area.product_area: ui}
+    actions:
+      assign_team: {pin: {assigned_team: frontend}}
+  - match: {classify_issue.issue_type: question, assess_severity.severity: medium, identify_area.product_area: documentation}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}
+  - match: {classify_issue.issue_type: question, assess_severity.severity: low, identify_area.product_area: documentation}
+    actions:
+      assign_team: {pin: {assigned_team: docs}}
+  - match: {classify_issue.issue_type: bug, assess_severity.severity: low, identify_area.product_area: infrastructure}
+    actions:
+      assign_team: {pin: {assigned_team: backend}}

@@ -1,43 +1,51 @@
-################################################################################
-# Support Ticket Triage — Field-by-Field Construction
-################################################################################
-# Description: Triage support tickets using plain-text LLM responses.
-#              Each action produces ONE field via output_field. By the end,
-#              all fields are assembled into a complete triage record.
+# support_resolution: triage a help-desk ticket one narrow step at a time.
 #
-# Showcases:
-#   - json_mode: false — works with ANY model
-#   - output_field: each action names its output field (no schema needed)
-#   - Progressive context: later steps see earlier fields, not raw ticket
-#   - Guard as cost control: skip response drafting for low-severity tickets
-#   - Seed data for routing rules (works in non-JSON mode too)
+# The pattern: each model step answers one question with one JSON field, a rule checks
+# that field, and code makes the decisions. The model rates and labels the ticket. A
+# tool applies the routing rules (seed_data/routing_rules.json) to the model's own
+# facts, and sends the ticket to a person when the team of the model differs, or when an
+# answer still breaks a rule. A person approves each triage last.
 #
-# Why not JSON mode?
-#   Some models can't produce valid JSON reliably.
-#   By asking for ONE answer per step, any model that can follow a simple
-#   instruction becomes usable. output_field names the result;
-#   the model just needs to produce the value as plain text.
-################################################################################
+#   classify_issue    LLM: issue_type, one of five (accepted_values)
+#   assess_severity   LLM: severity, one of four; never sees the reporter's labels
+#   identify_area     LLM: product_area, one of eight
+#   assign_team       LLM: assigned_team, one of six, from the routing rules
+#   summarize_issue   LLM: summary, one line
+#   draft_response    LLM: suggested_response; skipped when the severity is low (guard)
+#   format_output     tool: the team of the rules, the status (ready, needs_person), reasons
+#   golden_check      tool: compare each result with its golden record
+#   review_triage     HITL, the last step: a person approves or rejects each triage
+#
+# Real run, no key: install Ollama (https://ollama.com/download), run `bash use_model.sh
+# local` (it pulls Gemma 4 E2B once), then `agac run -w support_resolution --wait`.
+# On OpenAI: `bash use_model.sh openai`, put OPENAI_API_KEY in .env, then the same command.
+# Offline: `agac sandbox check -w support_resolution` runs it with the mock and checks it.
 
 name: support_resolution
-description: "Triage support tickets using field-by-field construction"
-version: "1.0.0"
+description: "Triage a ticket, one field per step; the rules pick the team, a person approves"
+version: "2.0.0"
 
 defaults:
-  json_mode: false                    # ← Plain text responses, no JSON required
-  # Note: no expect: block here because json_mode is false and outputs are named
-  # via output_field. The structural gate compares a record against a schema, so
-  # it has nothing to check when the response is plain text.
+  json_mode: true                    # every step returns JSON
   granularity: Record
-  is_operational: true
-  run_mode: online                    # ← Use "batch" for async Gemini batch API
-  batch_max_workers: 8
-  model_vendor: gemini
-  model_name: gemini-flash-lite-latest
-  api_key: GEMINI_API_KEY
+  run_mode: online
+  # The model. use_model.sh changes each line marked "use_model". think: false makes
+  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
+  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
+  request_timeout: 120
+  # A rate limit or a timeout is sent again once.
   retry:
     enabled: true
     max_attempts: 2
+  expect:                            # one gate for every model step
+    repair: auto                     # a broken rule goes back with the reason
+    structural: auto                 # so does JSON that does not match the schema
+    max_iterations: 3
+    on_exhausted: return_last        # keep the last answer; format_output reads its failed rules
   data_source:
     type: local
     folder: ./staging
@@ -47,124 +55,169 @@ defaults:
       routing_rules: $file:routing_rules.json
 
 actions:
-  # ==========================================================================
-  # STEP 1: Classify issue type
-  # output_field → issue_type
-  # ==========================================================================
+  # 1. One label: the category
   - name: classify_issue
-    intent: "Classify the support ticket into a category"
-    output_field: issue_type           # ← Names the field, no schema needed
+    intent: "Classify the ticket"
+    schema: classify_issue
     prompt: $support_resolution.Classify_Issue
+    expect:
+      expectations:
+        - id: known_category
+          type: accepted_values
+          field: issue_type
+          params: {values: [bug, feature_request, question, account_issue, performance]}
+          hint: "issue_type is exactly one of the five categories."
     context_scope:
-      observe:
-        - source.title
-        - source.body
-        - source.labels
+      observe: [source.title, source.body, source.labels]
 
-  # ==========================================================================
-  # STEP 2: Assess severity
-  # output_field → severity
-  # ==========================================================================
+  # 2. One label: the severity
   - name: assess_severity
     dependencies: [classify_issue]
-    intent: "Rate the severity of the issue"
-    output_field: severity
+    intent: "Rate the severity"
+    schema: assess_severity
     prompt: $support_resolution.Assess_Severity
+    expect:
+      expectations:
+        - id: known_severity
+          type: accepted_values
+          field: severity
+          params: {values: [critical, high, medium, low]}
     context_scope:
-      observe:
-        - source.title
-        - source.body
-        - classify_issue.issue_type
-      drop:
-        - source.labels               # Avoid anchoring on reporter's own labels
+      observe: [source.title, source.body, classify_issue.issue_type]
+      drop: [source.labels]          # do not anchor on the reporter's own labels
 
-  # ==========================================================================
-  # STEP 3: Identify product area
-  # output_field → product_area
-  # ==========================================================================
+  # 3. One label: the product area
   - name: identify_area
     dependencies: [classify_issue]
-    intent: "Identify which product area is affected"
-    output_field: product_area
+    intent: "Identify the product area"
+    schema: identify_area
     prompt: $support_resolution.Identify_Area
+    expect:
+      expectations:
+        - id: known_area
+          type: accepted_values
+          field: product_area
+          params: {values: [authentication, api, billing, reports, integrations, ui, infrastructure, documentation]}
     context_scope:
-      observe:
-        - source.title
-        - source.body
-        - classify_issue.issue_type
+      observe: [source.title, source.body, classify_issue.issue_type]
 
-  # ==========================================================================
-  # STEP 4: Assign team (uses seed data for routing)
-  # output_field → assigned_team
-  # ==========================================================================
+  # 4. One label: the team, from the routing rules in seed data
   - name: assign_team
     dependencies: [assess_severity, identify_area]
-    intent: "Route to the right team using routing rules"
-    output_field: assigned_team
+    intent: "Route to the right team"
+    schema: assign_team
     prompt: $support_resolution.Assign_Team
-    context_scope:
-      observe:
-        - classify_issue.issue_type
-        - assess_severity.severity
-        - identify_area.product_area
-        - seed.routing_rules
+    expect:
+      expectations:
+        - id: known_team
+          type: accepted_values
+          field: assigned_team
+          params: {values: [backend, frontend, billing, platform, docs, support]}
+    context_scope:                   # the prompt prints seed.routing_rules itself
+      observe: [classify_issue.issue_type, assess_severity.severity,
+                identify_area.product_area]
 
-  # ==========================================================================
-  # STEP 5: Summarize the issue
-  # output_field → summary
-  # ==========================================================================
+  # 5. One line for the triage dashboard
   - name: summarize_issue
     dependencies: [assess_severity, identify_area]
-    intent: "Write a one-line summary for the triage dashboard"
-    output_field: summary
+    intent: "One line for the triage dashboard"
+    schema: summarize_issue
     prompt: $support_resolution.Summarize_Issue
+    expect:
+      expectations:
+        - id: one_line
+          type: word_count_between
+          field: summary
+          params: {min: 5, max: 25}
     context_scope:
-      observe:
-        - source.title
-        - source.body
-        - classify_issue.issue_type
-        - assess_severity.severity
-        - identify_area.product_area
+      observe: [source.title, source.body, classify_issue.issue_type,
+                assess_severity.severity, identify_area.product_area]
 
-  # ==========================================================================
-  # STEP 6: Draft response (guarded — skip for low severity)
-  # output_field → suggested_response
-  # ==========================================================================
+  # 6. A reply, only when the severity calls for one. skip, not filter: a skipped ticket
+  #    goes on to format_output, which reads draft_response as None.
   - name: draft_response
     dependencies: [summarize_issue, assign_team]
-    intent: "Draft a customer response — skipped for low-severity tickets"
-    output_field: suggested_response
+    intent: "Draft a reply to the customer"
+    schema: draft_response
     prompt: $support_resolution.Draft_Response
     guard:
       condition: 'assess_severity.severity != "low"'
-      on_false: "skip"
+      on_false: skip
+    expect:
+      expectations:
+        - id: reply_length
+          type: word_count_between
+          field: suggested_response
+          params: {min: 30, max: 180}
+        - id: no_placeholder
+          type: matches_regex
+          field: suggested_response
+          params: {pattern: '\[.+\]', negate: true}
+          hint: "No [placeholders] left in the reply."
     context_scope:
-      observe:
-        - source.title
-        - classify_issue.issue_type
-        - assess_severity.severity
-        - summarize_issue.summary
-        - assign_team.assigned_team
-      drop:
-        - source.body                  # Response doesn't need raw body — summary is enough
+      observe: [source.title, classify_issue.issue_type, assess_severity.severity,
+                summarize_issue.summary, assign_team.assigned_team]
+      drop: [source.body]            # the reply works from the summary
 
-  # ==========================================================================
-  # STEP 7: Package output (tool — assembles all fields)
-  # ==========================================================================
+  # 7. Assemble the result in code, no model call. The tool applies the routing rules to
+  #    the model's facts and sets the status: ready, or needs_person with the reasons.
   - name: format_output
     dependencies: [draft_response]
     kind: tool
     impl: package_triage_result
     schema: format_output
-    intent: "Assemble all fields into final triage record"
+    intent: "Assemble the triage, check the team by the rules, and set the status"
     context_scope:
       observe:
         - source.id
         - source.title
-        - source.reporter
-        - classify_issue.issue_type
-        - assess_severity.severity
-        - identify_area.product_area
-        - assign_team.assigned_team
-        - summarize_issue.summary
-        - draft_response.suggested_response
+        - classify_issue.*
+        - assess_severity.*
+        - identify_area.*
+        - assign_team.*
+        - summarize_issue.*
+        - draft_response.*
+        - seed.routing_rules
+
+  # 8. Compare each result with its golden record (seed_data/golden_tickets.json). Only
+  #    this tool reads the golden records: no prompt sees them.
+  - name: golden_check
+    dependencies: [format_output]
+    kind: tool
+    impl: golden_check
+    intent: "Compare the triage of each ticket with its golden record"
+    schema: golden_check
+    context_scope:
+      seed:
+        golden: $file:golden_tickets.json
+      observe: [format_output.*, seed.golden]
+
+  # 9. The last step, HITL: a person reads each triage (the labels, the team, the status
+  #    and its reasons, the reply and the golden check) and approves or rejects it in a
+  #    browser. A sandbox run approves each record and opens no browser. For your own
+  #    tickets, with no golden records, remove golden_check from this step.
+  - name: review_triage
+    dependencies: [golden_check]
+    kind: hitl
+    granularity: file
+    intent: "A person approves each triage before the reply goes out"
+    hitl:
+      instructions: "Read the team, the status and its reasons, and the reply. Approve the triage, or reject it with a comment."
+      timeout: 600
+    context_scope:
+      observe:
+        - format_output.*
+        - golden_check.matches_golden
+        - golden_check.differences
+
+# Each triage becomes one row of the table `triage` in output/support_resolution.db, and
+# each golden check one row of the table `golden`.
+outputs:
+  - action: format_output
+    connection: desk
+    table: triage
+    key: [ticket_id]
+  - action: golden_check
+    connection: desk
+    table: golden
+    key: [ticket_id]
