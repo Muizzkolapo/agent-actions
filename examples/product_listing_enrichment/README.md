@@ -1,258 +1,106 @@
-# Product Listing Enrichment
+# product_listing_enrichment
 
-<p align="center"><img src="docs/flow.png" width="700"/></p>
+Turns the title and the description of a product into a clean marketplace listing: a
+category from the product taxonomy, a title and three bullets. A person approves each
+listing. It runs on a local model with no API key, or on OpenAI.
 
-A six-action pipeline that transforms raw product specs into marketplace-ready listings. It alternates strictly between LLM actions (language generation) and Tool actions (deterministic operations), demonstrating how to divide work by capability: LLMs handle language, tools handle data.
+The pattern: the model reports facts, and tools decide. The model writes the brand,
+picks the category from the candidate list of the product by its number, and copies the
+attributes from the text. A tool keeps each fact only when the text states it. The model
+then writes the listing from the kept facts only, so it cannot copy a claim of the seller
+such as "100% Authentic". Expect rules hold the rules of the marketplace, and a tool
+checks that each number of the listing is in the product text. A tool sets the status,
+a tool compares each result with the label of the source, and a person approves or
+rejects each listing last.
 
-## What You'll Learn
-
-This example teaches four patterns that appear repeatedly in production agent workflows:
-
-1. **LLM/Tool hybrid pipeline** -- structuring a workflow so that LLMs and tools alternate, each doing what the other cannot.
-2. **Progressive context disclosure** -- controlling exactly what each action sees, and dropping context once it's been distilled into a better form.
-3. **Guard-based conditional skip** -- making an action run only when a previous action's output meets a condition.
-4. **Seed data injection** -- providing static reference material (brand guidelines, marketplace rules) that shapes LLM behavior without being part of the input records.
-
-## The Problem
-
-A marketplace seller has raw product data -- technical specs, images, a category, and a price. Turning that into a published listing requires several kinds of work:
-
-- **Language work**: describing specs in human terms, writing persuasive copy, optimizing for search. These require understanding nuance, tone, and intent. An LLM is the right tool.
-- **Data work**: looking up competitor prices, checking character limits, assembling final JSON. These are deterministic and exact. A traditional function is the right tool.
-
-Mixing these responsibilities in a single LLM call produces unreliable results -- LLMs miscount characters and hallucinate pricing data. A strict LLM-Tool-LLM-Tool-LLM-Tool pipeline gives you the best of both.
-
-## How It Works
-
-The pipeline has exactly 6 actions in strict alternation:
-
-### Action 1: `generate_description` (LLM)
-
-**Model**: Gemini (`gemini-2.5-flash`) -- cheap extraction from technical specs.
-
-Takes the raw specs, product images description, and brand voice seed data. The LLM translates technical specifications into a benefit-oriented description, key features, search keywords, and use cases. Pure language work. No tool could turn `"driver_size": "40mm"` into "rich, detailed sound from 40mm custom drivers."
-
-It observes (`observe`) `source.raw_specs`, `source.product_images_description`, `source.product_name`, `source.brand`, and `seed.brand_voice`. It passes through `source.product_id`, `source.product_category`, and `source.current_price` unchanged.
-
-### Action 2: `fetch_competitor_prices` (Tool)
-
-A deterministic function that looks up competitor pricing based on category and price. In production this would call a pricing API. No LLM needed -- pure data lookup.
-
-Observes `generate_description.search_keywords`, `source.product_category`, `source.current_price`.
-
-### Action 3: `write_marketing_copy` (LLM)
-
-**Model**: OpenAI (`gpt-6-luna`) -- creative writing needs stronger reasoning.
-
-Now the LLM has both the product description (from step 1) and competitor pricing (from step 2). It writes marketplace listing copy that positions the product against the competition. This is where `source.raw_specs` gets dropped -- the LLM already distilled it into readable language in step 1, so there's no reason to pass the raw data forward.
-
-It observes `generate_description.*`, `fetch_competitor_prices.competitor_prices`, `fetch_competitor_prices.price_position`, `seed.brand_voice`, and `seed.marketplace_rules`. It drops `source.raw_specs`.
-
-### Action 4: `validate_compliance` (Tool)
-
-Checks the marketing copy against marketplace rules: character limits, required fields, prohibited content. A tool does this perfectly. No ambiguity about whether a string is 200 or 201 characters.
-
-Observes `write_marketing_copy.*` and `seed.marketplace_rules`.
-
-### Action 5: `optimize_seo` (LLM, guarded)
-
-**Model**: OpenAI (`gpt-6-luna`) -- SEO reasoning benefits from the stronger default model.
-
-Optimizes keywords and titles for search ranking. This action is **guarded**: it only runs if `compliance_passed == true` from the previous step. No point optimizing copy that'll be rejected.
-
-Observes `write_marketing_copy.*`, `validate_compliance.*`, `source.product_category`, `source.brand`.
-
-### Action 6: `format_listing` (Tool)
-
-Assembles all upstream outputs into the final marketplace-ready JSON structure. Just packaging -- no creativity needed.
-
-Sees everything from all prior actions, plus source identifiers.
-
-## Key Patterns Explained
-
-### 1. LLM/Tool Hybrid Pipeline
-
-The core design principle: LLMs do language, tools do data. Every action in this workflow is explicitly typed. LLM actions have a `prompt` reference. Tool actions have `kind: tool` and an `impl` pointing to a Python function.
-
-```yaml
-# LLM action -- has a prompt, uses a per-action model override
-- name: generate_description
-  intent: "Generate a structured product description from raw technical specs and image context"
-  schema: generate_description
-  prompt: $product_listing_enrichment.Generate_Product_Description
-  model_vendor: gemini                # Cheap extraction from specs
-  model_name: gemini-2.5-flash
-  api_key: GEMINI_API_KEY
-
-# Tool action -- has kind: tool and impl, no model involved
-- name: fetch_competitor_prices
-  dependencies: [generate_description]
-  kind: tool
-  impl: fetch_competitor_prices
-  intent: "Look up competitor pricing data for competitive positioning"
-  schema: fetch_competitor_prices
+```mermaid
+flowchart LR
+  S[product] --> E[extract_listing_facts] --> C[check_facts]
+  C --> W[write_listing] --> L[check_listing] --> F[format_listing]
+  F --> G[golden_check] --> H[approve_listing<br/>HITL]
 ```
 
-The alternation is strict: LLM, Tool, LLM, Tool, LLM, Tool. Each LLM action generates language that a tool then processes or validates. Each tool action produces structured data that the next LLM action uses as context.
+## 1. Run it
 
-### 2. Progressive Context Disclosure
-
-Each action sees only what it needs. The `context_scope` block controls this with three directives:
-
-- **`observe`** -- the action can read these fields (they appear in the prompt or tool input)
-- **`passthrough`** -- these fields are forwarded to the next action unchanged, without the current action processing them
-- **`drop`** -- these fields are explicitly removed from the context going forward
-
-The most important use of `drop` in this workflow is removing `raw_specs` after the first action:
-
-```yaml
-- name: write_marketing_copy
-  dependencies: [fetch_competitor_prices]
-  context_scope:
-    observe:
-      - generate_description.*
-      - fetch_competitor_prices.competitor_prices
-      - fetch_competitor_prices.price_position
-      - seed.brand_voice
-      - seed.marketplace_rules
-    drop:
-      - source.raw_specs
-    passthrough:
-      - source.product_id
-      - source.product_category
-      - source.current_price
-      - source.brand
-```
-
-Why drop `raw_specs`? Because `generate_description` already distilled the raw technical data into readable language. Passing both the raw specs and the distilled description to `write_marketing_copy` would waste tokens and risk the LLM contradicting its own earlier output. Once information has been transformed into a better form, drop the original.
-
-### 3. Guard-Based Conditional Skip
-
-The `optimize_seo` action uses a guard to skip itself when compliance validation fails:
-
-```yaml
-- name: optimize_seo
-  dependencies: [validate_compliance]
-  guard:
-    condition: 'validate_compliance.compliance_passed == true'
-    on_false: "skip"
-  context_scope:
-    observe:
-      - write_marketing_copy.*
-      - validate_compliance.*
-      - source.product_category
-      - source.brand
-```
-
-`condition` references a field from the previous action's output (`validate_compliance.compliance_passed`). When it evaluates to `false`, the entire action is skipped -- no LLM call is made, no tokens are spent. The `on_false: "skip"` directive means downstream actions still run; the pipeline does not abort.
-
-Guards prevent wasting tokens on actions whose preconditions aren't met. Other common examples: skipping translation when the source language already matches the target, or skipping summarization when the input is already short enough.
-
-### 4. Seed Data Injection
-
-Seed data provides static reference material that shapes LLM behavior. It's defined once in `defaults` and made available to any action that lists it in `observe`:
-
-```yaml
-defaults:
-  context_scope:
-    seed:
-      brand_voice: $file:brand_voice.json
-      marketplace_rules: $file:marketplace_rules.json
-```
-
-The `brand_voice.json` file contains tone guidelines, prohibited words, preferred phrases, and formatting rules. The `marketplace_rules.json` file defines character limits, required fields, and prohibited content for each listing component.
-
-Actions reference seed data the same way they reference any other context:
-
-```yaml
-context_scope:
-  observe:
-    - seed.brand_voice
-    - seed.marketplace_rules
-```
-
-Configuration stays in JSON files, not prompts. Brand voice changes? Edit `brand_voice.json`. Marketplace updates its rules? Edit `marketplace_rules.json`. No prompt surgery needed.
-
-### 5. Retry and Expectations
-
-All LLM actions inherit retry from defaults -- transient API errors (rate limits, timeouts) are retried up to 2 times with backoff:
-
-```yaml
-defaults:
-  retry:
-    enabled: true
-    max_attempts: 2
-```
-
-`generate_description` and `write_marketing_copy` also carry expectations. If the LLM returns null fields or incomplete structured output, the block fails and the framework regenerates automatically:
-
-```yaml
-expect:
-  max_iterations: 2
-  expectations:
-    - { type: no_null_fields }
-```
-
-`no_null_fields` is a built-in record-scoped rule: it checks every field of the
-record at once rather than one named field, so it needs no field list. The
-repair policy and `on_exhausted` come from the workflow's `defaults.expect`.
-
-## Quick Start
-
-Install the CLI:
+Offline, with no model and no key (a mock answers each model call):
 
 ```bash
-pip install agent-actions-cli
+agac sandbox check -w product_listing_enrichment
 ```
 
-Set your environment variables:
+On a local model: install [Ollama](https://ollama.com/download), then:
 
 ```bash
-export OPENAI_API_KEY=...
-export GEMINI_API_KEY=...
+bash use_model.sh local                        # pulls gemma4:e2b (7.5 GB) once
+agac run -w product_listing_enrichment --wait
+python agent_workflow/product_listing_enrichment/report.py
 ```
 
-Run the agent:
+The run stops at `approve_listing` and prints `HITL approval UI ready at:
+http://localhost:3001`. Open it, approve or reject each listing, and submit. On a Mac
+with an M2 Pro chip, the run of 12 products took about 1 minute.
 
-```bash
-agac run -w product_listing_enrichment
-```
+`bash use_model.sh openai` switches to `gpt-6-luna` (put `OPENAI_API_KEY` in `.env`), and
+`bash use_model.sh status` shows the current model. The script changes only the lines
+marked `# use_model`. `AGAC_OLLAMA_MODEL` sets another model, and `OLLAMA_HOST` another
+server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](https://docs.ollama.com/gpu).
 
-By default the workflow processes 2 records (`record_limit: 2` in the config). Remove or increase that setting to process the full dataset.
+## 2. The steps
 
-The pipeline will process each product record in `agent_io/staging/products.json` through all six actions and write the results to `agent_io/target/`.
+| Step | Kind | What it does |
+|---|---|---|
+| `extract_listing_facts` | LLM | The brand, the number of one candidate category, and 2 to 6 attributes copied from the text. `expect`: the attribute count, and a judge |
+| `check_facts` | tool | Keeps the brand and each attribute only when the text states them, and maps the category number to its category |
+| `write_listing` | LLM | A title and three bullets from the kept facts only. `expect`: the title length (15 to 80 characters), three bullets, no claim phrase in the title (`no_forbidden_phrases`), and a judge |
+| `check_listing` | tool | The title names the brand, and each number of the title and the bullets is in the product text |
+| `format_listing` | tool | The status: `ready` when every check passed, else `needs_person` with the reasons |
+| `golden_check` | tool | Compares the brand and the category with the labels of the source, and passes the golden values on |
+| `approve_listing` | HITL | The catalog lead sees the result next to the golden values, and approves or rejects the listing |
 
-## Project Structure
+The candidate categories differ for each product, so a schema `enum` cannot hold them.
+The model gives the number of a category in place of its name, and a number cannot be
+misspelled. The rules of the listing are in `seed_data/listing_policy.json`, and the
+prompt reads them from there. The phrases that the title must not have are in the
+`expect` block of `write_listing`.
 
-```
-product_listing_enrichment/
-├── README.md
-├── docs/
-├── agent_actions.yml
-├── agent_workflow/
-│   └── product_listing_enrichment/
-│       ├── agent_config/
-│       │   └── product_listing_enrichment.yml
-│       ├── agent_io/
-│       │   ├── staging/
-│       │   │   └── products.json
-│       │   └── target/
-│       └── seed_data/
-│           ├── brand_voice.json
-│           └── marketplace_rules.json
-├── prompt_store/
-│   └── product_listing_enrichment.md
-├── schema/
-│   └── product_listing_enrichment/
-│       ├── generate_description.yml
-│       ├── fetch_competitor_prices.yml
-│       ├── write_marketing_copy.yml
-│       ├── validate_compliance.yml
-│       ├── optimize_seo.yml
-│       └── format_listing.yml
-└── tools/
-    └── product_listing_enrichment/
-        ├── fetch_competitor_prices.py
-        ├── validate_marketplace_compliance.py
-        └── format_marketplace_listing.py
-```
+## 3. Outputs
+
+`output/product_listing_enrichment.db` gets two tables: `listings` (one row per product)
+and `golden` (the match with the labels of the source, and each difference). `report.py`
+writes `listings.csv` (with empty columns for the person who decides) and `eval.md`.
+
+## 4. Data and results
+
+The 12 products come from the Shopify product catalogue of NVIDIA (Apache-2.0): real
+products from Shopify shops, each with 8 or 9 candidate categories of the Shopify product
+taxonomy and a ground truth brand and category. They are a printer filter, a spa, a
+faucet repair kit, a perfume, a facial hair bleach, jogger pants, a bench, a toy set, a
+baby gate, a memory card, a laptop and a bicycle brake. Nobody labelled them for this
+example. Only `golden_check` reads the golden records (`seed_data/golden_products.json`);
+no prompt sees them. `data/README.md` gives the source.
+
+Two runs on Gemma 4 E2B gave the same result:
+
+1. 9 of 12 products match their golden record: the brand of 11, the category of 10.
+2. P-1605 (title "FAUCET REPAIR KIT"): Gemma wrote the title as the brand. The text names
+   Delta only in "single handle Delta faucets", so `check_facts` keeps the wrong brand,
+   because it is in the text.
+3. P-0690 and P-0055: Gemma picked a near category. It picked "Air Printer Filters" in
+   place of "Printer Filters", and "Bicycle Brake Levers" in place of "Bicycle Brake
+   Sets" for a set of a lever and a caliper.
+4. P-1504 gets `needs_person`: Gemma wrote the maximum temperature as "40 °", and the
+   text has "40 ºC", so `check_facts` drops the attribute and names it.
+
+The checks catch a fact that is not in the text. They cannot catch a true fact in the
+wrong place, such as a product name as the brand. So a person approves each listing.
+Read the category, the title, the bullets and the reasons in `output/listings.csv`.
+
+## 5. Use your own products
+
+1. Put products in `agent_workflow/product_listing_enrichment/agent_io/staging/` (JSON
+   with `product_id`, `title`, `description` and `candidate_categories`).
+2. Set the rules of your marketplace in `seed_data/listing_policy.json`, and the phrases
+   that a title must not have in the `expect` block of `write_listing`.
+3. Write golden records for a sample in `seed_data/golden_products.json`.
+4. Run `agac run -w product_listing_enrichment --wait --fresh`, then `report.py`, and read
+   `eval.md`.

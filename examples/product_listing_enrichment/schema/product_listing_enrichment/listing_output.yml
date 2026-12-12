@@ -1,0 +1,9 @@
+name: listing_output
+fields:
+  - {id: product_id, type: string, required: true}
+  - {id: brand, type: string, required: true}
+  - {id: category, type: string, required: true}
+  - {id: title, type: string, required: true}
+  - {id: bullets, type: array, items: {type: string}, required: true}
+  - {id: status, type: string, required: true}
+  - {id: reasons, type: array, items: {type: string}, required: true}

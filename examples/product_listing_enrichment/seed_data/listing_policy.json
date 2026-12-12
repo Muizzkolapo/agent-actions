@@ -1,0 +1,7 @@
+{
+  "about": "The listing rules of a made-up marketplace. Edit them to change the listings. The expect rules of write_listing hold the same title length and bullet count: change them too.",
+  "title_rule": "Start with the brand, then name the product and its main attribute. At most 80 characters.",
+  "bullet_count": 3,
+  "bullet_rule": "Each bullet states one fact from the attributes, in plain words, at most 20 words.",
+  "claims_not_allowed": "No claim that the product text does not state, no superlative and no claim about authenticity, price, shipping or a guarantee. The expect rules of write_listing hold the list of phrases."
+}

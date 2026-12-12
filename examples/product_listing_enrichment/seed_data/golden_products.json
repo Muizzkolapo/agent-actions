@@ -1,0 +1,77 @@
+[
+  {
+    "product_id": "P-0690",
+    "source_row": 690,
+    "brand": "Epson",
+    "category": "Electronics > Print, Copy, Scan & Fax > Printer, Copier & Fax Machine Accessories > Printer Consumables > Printer Filters"
+  },
+  {
+    "product_id": "P-1504",
+    "source_row": 1504,
+    "brand": "Sunspa",
+    "category": "Home & Garden > Pool & Spa > Spas"
+  },
+  {
+    "product_id": "P-1605",
+    "source_row": 1605,
+    "brand": "Delta Faucet",
+    "category": "Hardware > Plumbing > Plumbing Repair Kits > Faucet Repair Kits",
+    "brand_aliases": [
+      "Delta"
+    ]
+  },
+  {
+    "product_id": "P-1540",
+    "source_row": 1540,
+    "brand": "Emir",
+    "category": "Health & Beauty > Personal Care > Cosmetics > Perfumes & Colognes > Eaux de Parfum"
+  },
+  {
+    "product_id": "P-1378",
+    "source_row": 1378,
+    "brand": "Sally Hansen",
+    "category": "Health & Beauty > Personal Care > Shaving & Grooming > Body & Facial Hair Bleach"
+  },
+  {
+    "product_id": "P-0874",
+    "source_row": 874,
+    "brand": "Dolce & Gabbana",
+    "category": "Apparel & Accessories > Clothing > Activewear > Activewear Pants > Joggers"
+  },
+  {
+    "product_id": "P-1158",
+    "source_row": 1158,
+    "brand": "Linon",
+    "category": "Furniture > Benches > Kitchen & Dining Benches > Corner Benches"
+  },
+  {
+    "product_id": "P-1229",
+    "source_row": 1229,
+    "brand": "BULK BUYS",
+    "category": "Toys & Games > Toys > Activity Toys > Toy Jacks"
+  },
+  {
+    "product_id": "P-1410",
+    "source_row": 1410,
+    "brand": "Clippasafe",
+    "category": "Baby & Toddler > Baby Safety > Baby & Pet Gates"
+  },
+  {
+    "product_id": "P-0069",
+    "source_row": 69,
+    "brand": "SanDisk",
+    "category": "Electronics > Electronics Accessories > Memory > Flash Memory > Flash Memory Cards"
+  },
+  {
+    "product_id": "P-0254",
+    "source_row": 254,
+    "brand": "Dell",
+    "category": "Electronics > Computers > Laptops"
+  },
+  {
+    "product_id": "P-0055",
+    "source_row": 55,
+    "brand": "Shimano",
+    "category": "Sporting Goods > Outdoor Recreation > Cycling > Bicycle Parts > Bicycle Brake Parts > Bicycle Brake Sets"
+  }
+]

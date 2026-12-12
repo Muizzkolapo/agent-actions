@@ -1,0 +1,13 @@
+name: listing_facts
+fields:
+  - {id: brand, type: string, required: true}
+  - {id: category_number, type: integer, required: true}
+  - id: attributes
+    type: array
+    required: true
+    items:
+      type: object
+      required: [name, value]
+      properties:
+        name: {type: string}
+        value: {type: string}

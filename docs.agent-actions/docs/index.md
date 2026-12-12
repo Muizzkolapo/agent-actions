@@ -43,7 +43,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Add genre classifications, marketing copy, SEO keywords and reading recommendations to raw book metadata. The example shows human-in-the-loop review for editorial decisions with high stakes.
 
-**[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Change raw product specifications into listings that are ready for a marketplace. The workflow uses a strict alternation of LLM actions and tool actions, conditional skips from guards, and seed data injection.
+**[Product listing enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/product_listing_enrichment)**: Turn the title and the description of a real product into a listing: a category, a title and three bullets. The model reports facts, tools check each fact and each number against the product text, a tool compares the result with the labels of the source, and a person approves each listing.
 
 **[Support resolution](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/support_resolution)**: Triage support tickets without JSON mode. The workflow classifies, assesses the severity, routes, summarizes and writes draft responses. It uses single-value output fields that work with any model, including local Ollama.
 

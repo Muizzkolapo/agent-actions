@@ -1,0 +1,14 @@
+name: facts_check
+fields:
+  - {id: brand, type: string, required: true}
+  - {id: category, type: string, required: true}
+  - id: attributes
+    type: array
+    required: true
+    items:
+      type: object
+      required: [name, value]
+      properties:
+        name: {type: string}
+        value: {type: string}
+  - {id: problems, type: array, items: {type: string}, required: true}
