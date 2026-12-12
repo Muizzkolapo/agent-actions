@@ -18,7 +18,7 @@ draft: true
 
 Part 1 showed why to decompose a job into narrow steps: each step asks for one thing, so a lower-cost or local model can do it, and the cost of the job moves from the API bill to engineering. This post shows the engineering that agac does for you. It follows one record through one step, shows the exact prompt and request the model receives, and explains how agac treats every model answer like data in a pipeline.
 
-The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket, such as "CSV export fails. Export returns 500 for all users.", through the seven steps below. The 12 tickets that ship with the example come from a public help-desk dataset and are longer, but they move through the steps in the same way. After these seven steps, the example adds two more: `golden_check`, a tool step that compares each result with a golden record set by a person, and `review_triage`, the last step, where a person approves or rejects each triage.
+The example is the support workflow from agac's examples. It runs in JSON mode, in which each model step has a one-field schema file and the last line of each prompt asks for that field, and Part 3 gives its workflow file. It takes one support ticket through the seven steps below. The ticket we follow is T-356, "Intermittent API Authentication Failures", one of the 12 tickets that ship with the example, which come from a public help-desk dataset. After these seven steps, the example adds two more: `golden_check`, a tool step that compares each result with a golden record (the severity comes from the dataset, a person set the type and the area, and the routing rules give the team), and `review_triage`, the last step, where a person sees each triage next to its golden record and approves or rejects it.
 
 | Step | Asks the model for | Sees |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The diagram follows one record through one action: `assess_severity` from the su
 Read the diagram from top to bottom. The line at the top lists three checks that run before anything else: the guard, "was this record already answered in an earlier run?" and "did an earlier step fail this record?". Each one can end the record's trip with no model call, which is why a narrow step that does not apply to a record costs nothing. Then each box is one stage, and the text on its right shows the files and values for this record:
 
 1. **Read the record.** The ticket came from the input files in `agent_io/staging/`. By now the record also carries the answer of the step before this one, `classify_issue`, under the name of the step that wrote it.
-2. **context\_scope.** The workflow file lists the three values this step may see: the ticket title, the body and the category. It also lists the reporter's labels under `drop`, so they never reach the model; a model that sees "urgent" tends to agree with it, and the rating should come from the ticket itself. A step can also read seed data, fixed reference data that every record can use, kept as files in `seed_data/`; the next step, `assign_team`, reads the routing rules in `routing_rules.json` that way, loaded once at the start of the run, as `seed.routing_rules`.
+2. **context\_scope.** The workflow file lists the three values this step may see: the ticket title, the body and the category. It also lists the reporter's labels under `drop`, so they never reach the model; a model that sees the reporter's tag, here "software", tends to lean on it, and the rating should come from the ticket itself. A step can also read seed data, fixed reference data that every record can use, kept as files in `seed_data/`; the next step, `assign_team`, reads the routing rules in `routing_rules.json` that way, loaded once at the start of the run, as `seed.routing_rules`.
 3. **Render.** The prompt templates are in `prompt_store/`. agac fills each `{{ }}` placeholder in this step's template with its value. The result, shown under the template, is the only prompt the model sees.
 4. **Model.** One call to the model, which returns `{"severity": "high"}`. In a tool step, a Python function takes the place of this call, and everything else in the diagram stays the same.
 5. **Check.** The answer must match the schema file and pass the action's `accepted_values` rule. If it fails, agac asks the model again and includes the reason (the dashed loop). If it is still failing when the tries run out, you choose in advance what happens: keep the last answer, marked as failed, or set the record aside so that later steps skip it.
@@ -71,9 +71,9 @@ Rendering produces the compiled prompt: the template with every `{{ }}` replaced
 ```
 You are assessing the severity of a support ticket.
 
-**Title**: CSV export fails
+**Title**: Intermittent API Authentication Failures
 
-**Description**: Export returns 500 for all users
+**Description**: Hi there, I'm experiencing persistent issues with our enterprise cloud-based application where specific API endpoints intermittently fail to authenticate. This requires a detailed investigation and manual adjustment of the API authentication settings. Could you also inspect the token management protocols? Your assistance would be greatly appreciated! Thank you!! Alex Johnson | Cloud Solutions Specialist Acme Co. ● Remote ● He/Him/His
 
 **Issue Type**: bug
 
@@ -181,9 +181,10 @@ Each record carries this information with it. After `classify_issue` and `assess
 
 ```json
 {
-  "source_guid": "a3f7c291-8d1c-5f83-be54-2b9ef2a548bb",
+  "source_guid": "a9c26df8-2b3d-56ac-aeec-11b9090cfcb9",
   "content": {
-    "source": { "id": "T-1042", "title": "CSV export fails", "body": "Export returns 500 for all users" },
+    "source": { "id": "T-356", "title": "Intermittent API Authentication Failures",
+                "body": "Hi there, I'm experiencing persistent issues ...", "labels": ["software"] },
     "classify_issue": { "issue_type": "bug" },
     "assess_severity": { "severity": "high" }
   },
