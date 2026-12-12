@@ -69,11 +69,15 @@ Notes:
 {% for note in assemble_contract.notes %}- {{ note }}
 {% else %}- none
 {% endfor %}
+Clauses that a check found but could not confirm:
+{% for clause in assemble_contract.unconfirmed %}- {{ clause }}
+{% else %}- none
+{% endfor %}
 ## Rules
 
 1. Start with the status: the contract goes to a lawyer (`lawyer_review`), a person checks it by hand because a check failed (`check_by_hand`), or it can follow the standard process (`standard`).
 2. Name each clause that needs a lawyer, and say why in plain words.
-3. Then give the notes in one or two sentences.
+3. Then give the notes, and name each clause that could not be confirmed, in one or two sentences.
 4. Use only the facts above. Do not add a clause, a term, a date or legal advice.
 5. Write 20 to 150 words, in plain text.
 

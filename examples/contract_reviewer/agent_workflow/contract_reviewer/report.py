@@ -24,13 +24,24 @@ WORKFLOW = "contract_reviewer"
 OUT = Path("output")
 
 
+def json_list(stdout: str) -> list:
+    """The JSON list that `agac records` prints last; log lines may come before it."""
+    lines = stdout.splitlines()
+    starts = [i for i, line in enumerate(lines) if line in ("[", "[]")]
+    return json.loads("\n".join(lines[starts[-1] :])) if starts else []
+
+
 def records(action: str, sandbox: bool) -> dict[str, dict]:
     """The content of each record of one action, by contract id."""
     cmd = ["agac", "records", "-w", WORKFLOW, "-A", action] + (["--sandbox"] if sandbox else [])
-    run = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        run = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        sys.exit("agac not found: activate the environment where agent-actions is installed")
     if run.returncode != 0:
+        print(f"{' '.join(cmd)} failed:\n{run.stderr.strip()}", file=sys.stderr)
         return {}
-    rows = json.loads(run.stdout[run.stdout.index("[") :]) if "[" in run.stdout else []
+    rows = json_list(run.stdout)
     out = {}
     for row in rows:
         content = row.get("content") or {}
@@ -68,6 +79,7 @@ def main() -> None:
                 "lawyer_flags": " | ".join(review["lawyer_flags"]),
                 "notes": " | ".join(review["notes"]),
                 "dropped": " | ".join(review["dropped"]),
+                "unconfirmed": " | ".join(review.get("unconfirmed") or []),
                 "memo": (content.get("write_memo") or {}).get("memo", ""),
                 "approval": (content.get("approve_review") or {}).get("hitl_status", ""),
                 "decision": "",
@@ -89,13 +101,15 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
+    by_hand = sum(r["status"] == "check_by_hand" for r in rows)
     labelled = found + missed
     reported = found + extra
     (OUT / "eval.md").write_text(
         "# contract_reviewer against the golden records\n\n"
         f"1. Clauses: {found} of {labelled} labelled clauses found (recall), "
         f"{found} of {reported} reported clauses are labelled (precision).\n"
-        f"2. Status: {statuses} of {len(rows)} contracts get the golden status.\n\n"
+        f"2. Status: {statuses} of {len(rows)} contracts get the golden status, or go to a "
+        f"person by hand ({by_hand} check_by_hand).\n\n"
         "The golden records are the CUAD labels of the 8 clause kinds\n"
         "(seed_data/golden_contracts.json). A person approves each review in the HITL step.\n\n"
         + "\n".join(lines)
