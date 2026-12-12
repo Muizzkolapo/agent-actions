@@ -161,6 +161,16 @@ def test_a_is_no_such_option(path):
     assert "No such option: -a" in result.stderr
 
 
+def test_the_agac_command_says_that_w_replaces_a(capsys):
+    from agent_actions.cli.main import main_entrypoint
+
+    assert main_entrypoint(["run", "-a", WORKFLOW]) == 2
+
+    said = capsys.readouterr().err
+    assert "No such option: -a" in said
+    assert "-a was removed: pass the workflow as -w or --workflow." in said
+
+
 @pytest.mark.parametrize(
     ("command", "shown"),
     [

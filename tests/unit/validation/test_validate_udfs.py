@@ -714,7 +714,7 @@ class TestFileUdfContractWarnings:
     @patch("agent_actions.validation.validate_udfs.fire_event")
     def test_file_udf_not_referenced_by_workflow_is_not_warned(self, mock_fire, tmp_path):
         # A mis-annotated FILE UDF this workflow never calls cannot crash its run,
-        # so validate-udfs -a <workflow> must not warn about it.
+        # so validate-udfs -w <workflow> must not warn about it.
         from agent_actions.config.types import Granularity
         from agent_actions.utils.udf_management.registry import UDF_REGISTRY, udf_tool
 

@@ -262,7 +262,10 @@ class CLI:
             return 130
         except click.UsageError as e:
             self.logger.warning("Usage error: %s", e.format_message())
-            click.echo(f"Error: {e.format_message()}", err=True)
+            message = e.format_message()
+            if isinstance(e, click.NoSuchOption) and e.option_name == "-a":
+                message += "\n-a was removed: pass the workflow as -w or --workflow."
+            click.echo(f"Error: {message}", err=True)
             return 2
         except click.ClickException as e:
             click.echo(f"Error: {e.format_message()}", err=True)
