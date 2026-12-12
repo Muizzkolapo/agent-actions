@@ -179,12 +179,14 @@ actions:
     granularity: file
     intent: "The legal lead approves each contract review"
     hitl:
-      instructions: "Read the clauses, the status and the memo. Approve the review, or reject it with a comment."
+      instructions: "Compare the clauses and the status with the golden values. Read the memo. Approve the review, or reject it with a comment."
       timeout: 600
     context_scope:
       observe:
         - assemble_contract.*
         - write_memo.memo
+        - golden_check.golden_clauses
+        - golden_check.golden_status
         - golden_check.matches_golden
         - golden_check.differences
 

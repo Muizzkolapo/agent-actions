@@ -129,6 +129,8 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     if golden is None:
         return {
             "contract_id": contract_id,
+            "golden_clauses": [],
+            "golden_status": "",
             "clauses_match": False,
             "status_match": False,
             "matches_golden": False,
@@ -150,6 +152,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
         differences.append(f"status: {review.get('status') or 'none'}, golden {status}")
     return {
         "contract_id": contract_id,
+        # The golden values, so that the reviewer sees them next to the workflow's answer.
+        "golden_clauses": sorted(want),
+        "golden_status": status,
         "clauses_match": want == got,
         "status_match": review.get("status") == status,
         "matches_golden": not differences,

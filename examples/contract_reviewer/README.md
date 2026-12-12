@@ -56,8 +56,8 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 | `confirm_clauses` | LLM, guard | For each kept quote: does it answer the question of its kind, yes or no? It sees the quote and the question, not the part. The guard skips a part with no kept clause |
 | `assemble_contract` | tool, one call per file | Joins the parts of each contract into one row. A clause stays only when it was confirmed. The policy gives the flags, the notes and the status. The row names all the parts in `source_index`, so it keeps the identity of the contract |
 | `write_memo` | LLM | A short memo for the owner of the contract, from the flags only. `expect`: the length, and a judge |
-| `golden_check` | tool | Compares the clauses and the status with the CUAD labels |
-| `approve_review` | HITL | The legal lead reads all of the above and approves or rejects the review |
+| `golden_check` | tool | Compares the clauses and the status with the CUAD labels, and passes the golden values on |
+| `approve_review` | HITL | The legal lead sees the result next to the golden values, and approves or rejects the review |
 
 The clause kinds and their review (`seed_data/contract_policy.json`). Each kind is
 defined by its question in CUAD:
