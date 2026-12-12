@@ -33,6 +33,8 @@ SOURCE_SHA256 = "1276ce445d54bb80b4facfc0a9beefe93f35dd5dc6000232c397d7264a51c15
 
 # The rows of the first file of the source.
 PICKS = [690, 1504, 1605, 1540, 1378, 874, 1158, 1229, 1410, 69, 254, 55]
+# The name that the text gives, when the brand label of the source is longer.
+BRAND_ALIASES = {1605: ["Delta"]}
 
 
 def main(parquet: str, rows_json: str) -> None:
@@ -58,6 +60,7 @@ def main(parquet: str, rows_json: str) -> None:
                 "source_row": row,
                 "brand": source["ground_truth_brand"],
                 "category": source["ground_truth_category"],
+                **({"brand_aliases": BRAND_ALIASES[row]} if row in BRAND_ALIASES else {}),
             }
         )
 

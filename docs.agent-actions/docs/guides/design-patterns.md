@@ -997,10 +997,14 @@ actions:
       repair: auto
       expectations:
         - {id: three_bullets, type: item_count, field: bullets, params: {equals: 3}}
+        # Whole words only, so that a name such as "Bestway" is not a claim.
         - id: no_claims_in_title
-          type: no_forbidden_phrases
+          type: matches_regex
           field: title
-          params: {phrases: [best, authentic, guarantee, free shipping]}
+          params: &claims
+            pattern: '(?i)(?<!\w)(best|authentic|guarantee|free shipping)(?!\w)'
+            negate: true
+        - {id: no_claims_in_bullets, type: matches_regex, field: bullets, params: *claims}
 
   # Tool: each number of the listing must be in the product text.
   - name: check_listing

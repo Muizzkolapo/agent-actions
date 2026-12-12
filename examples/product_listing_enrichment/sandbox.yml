@@ -65,19 +65,19 @@ records:
       write_listing: {pin: {"title": "Linon Harris White Corner Breakfast Nook Bench", "bullets": ["White painted finish.", "Holds up to 500 lbs.", "Seats open to reveal hidden storage."]}}
   - match: {source.title: "Bulk Buys KA285-54 Super Jacks High Bounce Ball Set  54 Piece -Pack of 54"}  # P-1229
     actions:
-      extract_listing_facts: {pin: {"brand": "Bulk Buys", "category_number": 4, "attributes": [{"name": "model", "value": "KA285-54"}, {"name": "pack", "value": "Pack of 54"}, {"name": "contents", "value": "11 jacks and 1 ball"}]}}
+      extract_listing_facts: {pin: {"brand": "Bulk Buys", "category_number": 4, "attributes": [{"name": "model", "value": "KA285-54"}, {"name": "pack", "value": "Pack of 54"}, {"name": "contents", "value": "11 jacks and 1 ball"}, {"name": "ages", "value": "For ages 3 and up"}]}}
   - match: {check_facts.brand: "Bulk Buys"}  # P-1229
     actions:
       write_listing: {pin: {"title": "Bulk Buys KA285-54 Super Jacks Ball Set, Pack of 54", "bullets": ["Pack of 54 sets.", "Each set has 11 jacks and 1 ball.", "For ages 3 and up."]}}
   - match: {source.title: "Extendable No Trip Gate (Metal) 60-107cm"}  # P-1410
     actions:
-      extract_listing_facts: {pin: {"brand": "Clippasafe", "category_number": 7, "attributes": [{"name": "fits", "value": "openings from 60cm to 107cm"}, {"name": "height", "value": "72cm"}, {"name": "material", "value": "Metal"}]}}
+      extract_listing_facts: {pin: {"brand": "Clippasafe", "category_number": 7, "attributes": [{"name": "fits", "value": "openings from 60cm to 107cm"}, {"name": "height", "value": "72cm"}, {"name": "material", "value": "Metal"}, {"name": "opening", "value": "Can be opened with one hand"}]}}
   - match: {check_facts.brand: "Clippasafe"}  # P-1410
     actions:
-      write_listing: {pin: {"title": "Clippasafe Extendable No Trip Gate, Metal, 60-107cm", "bullets": ["Fits openings from 60cm to 107cm.", "The gate is 72cm high.", "Opens with one hand."]}}
+      write_listing: {pin: {"title": "Clippasafe Extendable No Trip Gate, Metal, 60-107cm", "bullets": ["Fits openings from 60cm to 107cm.", "The gate is 72cm high.", "Can be opened with one hand."]}}
   - match: {source.title: "SanDisk SDSDQXP-064G-G46A 64GB Extreme PRO MicroSDXC"}  # P-0069
     actions:
-      extract_listing_facts: {pin: {"brand": "SanDisk", "category_number": 8, "attributes": [{"name": "capacity", "value": "64GB"}, {"name": "type", "value": "Micro SDXC"}, {"name": "read speed", "value": "Up to 95MB/s"}]}}
+      extract_listing_facts: {pin: {"brand": "SanDisk", "category_number": 8, "attributes": [{"name": "capacity", "value": "64GB"}, {"name": "type", "value": "Micro SDXC"}, {"name": "read speed", "value": "Up to 95MB/s"}, {"name": "speed class", "value": "U3"}]}}
   - match: {check_facts.brand: "SanDisk"}  # P-0069
     actions:
       write_listing: {pin: {"title": "SanDisk Extreme PRO 64GB microSDXC Memory Card", "bullets": ["Capacity: 64GB.", "Read speed up to 95MB/s.", "UHS speed class U3."]}}
@@ -89,7 +89,7 @@ records:
       write_listing: {pin: {"title": "Dell Latitude 5520 Laptop, 15.6\", 16GB, 512GB SSD, Renewed", "bullets": ["Intel Core i5-1135G7 processor.", "16GB RAM and a 512GB SSD.", "Up to 12 hours of battery life."]}}
   - match: {source.title: "Shimano Deore XT BL-M8100/BR-M8120 Disc Brake and Lever - Rear, Hydraulic, Post Mount, 4-Piston, Finned Pads, I-SPEC EV Clamp Band, Black"}  # P-0055
     actions:
-      extract_listing_facts: {pin: {"brand": "Shimano", "category_number": 2, "attributes": [{"name": "model", "value": "BL-M8100/BR-M8120"}, {"name": "pistons", "value": "4-Piston"}, {"name": "mount", "value": "Post Mount"}]}}
+      extract_listing_facts: {pin: {"brand": "Shimano", "category_number": 2, "attributes": [{"name": "model", "value": "BL-M8100/BR-M8120"}, {"name": "pistons", "value": "4-Piston"}, {"name": "mount", "value": "Post Mount"}, {"name": "includes", "value": "Includes the brake lever and disc brake caliper"}]}}
   - match: {check_facts.brand: "Shimano"}  # P-0055
     actions:
-      write_listing: {pin: {"title": "Shimano Deore XT BL-M8100/BR-M8120 Rear Hydraulic Disc Brake", "bullets": ["Includes the brake lever and the caliper.", "4-piston caliper.", "Post mount."]}}
+      write_listing: {pin: {"title": "Shimano Deore XT BL-M8100/BR-M8120 Rear Hydraulic Disc Brake", "bullets": ["Includes the brake lever and disc brake caliper.", "4-piston caliper.", "Post mount."]}}
