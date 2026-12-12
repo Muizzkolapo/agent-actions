@@ -10,7 +10,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 | [incident_triage](./incident_triage) | 14 | Ollama (local), OpenAI | Public incident data with golden records, 3 impact voters and a severity policy in seed data, retrieval from past incidents with a copy check, SEV1/SEV2 guard, `outputs:` tables, HITL last, `sandbox check` |
 | [product_listing_enrichment](./product_listing_enrichment) | 6 | Gemini, OpenAI | Strict LLM/Tool alternation, progressive context (drop raw_specs after distillation), guard-based skip, seed data |
 | [support_resolution](./support_resolution) | 7 | Ollama | `json_mode: false`, `output_field` (no schema needed), works with any model including local 3B, guard as cost control |
-| [contract_reviewer](./contract_reviewer) | 4 | Gemini | Map-Reduce (split → per-clause analysis → FILE granularity aggregate), context scoping with drop |
+| [contract_reviewer](./contract_reviewer) | 7 | Ollama (local), OpenAI | Public contracts with lawyer labels (CUAD) as golden records, map-reduce with `chunk_config: field:` and a FILE tool that keeps each contract's identity, a quote check and a confirmation step, a clause policy in seed data, `outputs:` tables, HITL last, `sandbox check` |
 | [question_rounds](./question_rounds) | 6 (12 once unrolled) | agac-provider (offline mock) | `- loop:` (write → check up to 3 rounds, with the previous check as feedback), `- route:` on the loop's verdict, `- join:` |
 | [ticket_triage_warehouse](./ticket_triage_warehouse) | 3 | agac-provider (offline mock) | Input read from a database table, results written back as tables (`connections:`, `data_source: {type: database}`, `outputs:`), `--refresh-input`, FILE granularity digest |
 | [release_notes](./release_notes) | 7 | Offline mock (`agac-provider`) | The worked example of the `agac-workflow-design` skill: distil before writing, `- route:` and `- join:`, `expect:` rules with repair, a check tool across records (`agac.check_distinct`), a `terminal: true` sink |
@@ -39,7 +39,7 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 | Pattern | Examples |
 |---------|----------|
 | Parallel voting + merge | incident_triage |
-| Guards (conditional execution) | All except contract_reviewer |
+| Guards (conditional execution) | All |
 | Multi-vendor model selection | incident_triage, product_listing_enrichment, book_catalog_enrichment |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards (expect) |
 | Seed data injection | All |

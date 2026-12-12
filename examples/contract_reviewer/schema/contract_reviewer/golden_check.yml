@@ -1,0 +1,12 @@
+name: golden_check
+fields:
+  - {id: contract_id, type: string, required: true}
+  - {id: golden_clauses, type: array, items: {type: string}, required: true}
+  - {id: golden_status, type: string, required: true}
+  - {id: clauses_match, type: boolean, required: true}
+  - {id: status_match, type: boolean, required: true}
+  - {id: matches_golden, type: boolean, required: true}
+  - {id: found, type: integer, required: true}
+  - {id: missed, type: array, items: {type: string}, required: true}
+  - {id: extra, type: array, items: {type: string}, required: true}
+  - {id: differences, type: array, items: {type: string}, required: true}

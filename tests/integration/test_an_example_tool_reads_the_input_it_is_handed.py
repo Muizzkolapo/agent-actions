@@ -28,40 +28,6 @@ def _tool(example: str, name: str):
     return module
 
 
-def test_each_contract_report_names_its_contract_and_clauses(tmp_path):
-    root = tmp_path / "contract_reviewer"
-    shutil.copytree(EXAMPLES / "contract_reviewer", root)
-    workflow = root / "agent_workflow" / "contract_reviewer"
-    config = workflow / "agent_config" / "contract_reviewer.yml"
-    config.write_text(
-        re.sub(
-            r"(?m)^(\s*)model_vendor: \S+", r"\1model_vendor: agac-provider", config.read_text()
-        )
-    )
-    contracts = json.loads((workflow / "agent_io" / "staging" / "contracts.json").read_text())
-
-    result = run_agac(root, "run", "-a", "contract_reviewer", "--fresh")
-    assert result.returncode == 0, result.stdout + result.stderr
-
-    backend = get_storage_backend(str(workflow), "contract_reviewer")
-    backend.initialize()
-    try:
-        (path,) = backend.list_target_files("aggregate_risk_summary")
-        records = backend.read_target("aggregate_risk_summary", path)
-    finally:
-        backend.close()
-    reports = [r["content"]["aggregate_risk_summary"] for r in records]
-    reports = [r for r in reports if r is not None]
-    named = [(r["contract_id"], r["contract_title"], r["parties"]) for r in reports]
-    assert named == [(c["contract_id"], c["title"], c["parties"]) for c in contracts]
-    assert len(contracts) > 1
-    for report in reports:
-        numbers = [o["clause_number"] for o in report["total_obligations"]]
-        assert numbers != [] and 0 not in numbers
-        assert max(numbers) <= report["total_clauses_analyzed"]
-        assert all(o["clause_title"] != "Unknown" for o in report["total_obligations"])
-
-
 def _policy() -> dict:
     return json.loads(
         (EXAMPLES / "incident_triage" / "seed_data" / "oncall_policy.json").read_text()

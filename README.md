@@ -79,7 +79,7 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | Example | Pattern | Key Features |
 |---|---|---|
 | [Review Analyzer](examples/review_analyzer) | Facts, then a policy | Problems with quotes that a tool checks, a reply checked by expect rules, a per-category count, a person approves each reply |
-| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | Split clauses, analyze each, aggregate risk summary |
+| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | `chunk_config` splits real contracts into parts, quoted clauses are checked and confirmed, a file tool joins each contract, a person approves each review |
 | [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM generates copy, tool fetches pricing, LLM optimizes |
 | [Book Catalog Enrichment](examples/book_catalog_enrichment) | Multi-step enrichment | BISAC classification, marketing copy, SEO metadata, reading level |
 | [Incident Triage](examples/incident_triage) | Facts, then a policy | Three voters report the impact, a policy sets the severity, steps come from past incidents, a person approves each page |
