@@ -108,7 +108,9 @@ Each reply passed its rules and the judge. Read the replies and the reasons in
 ## 5. Use your own reviews
 
 1. Put reviews in `agent_workflow/review_analyzer/agent_io/staging/` (JSON with
-   `review_id`, `title` and `text`).
+   `review_id`, `title` and `text`). Put them in one file: `count_problems` counts the
+   problems of each file, and the table `problems` keeps one row for each category, so
+   the counts of a second file replace those of the first.
 2. Set the problem categories and the reply length in `seed_data/review_policy.json`, and
    the same categories in the `enum` of `schema/review_analyzer/review_facts.yml`.
 3. Write golden records for a sample in `seed_data/golden_reviews.json`.

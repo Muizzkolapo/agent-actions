@@ -123,8 +123,8 @@ actions:
     expect:
       repair: auto
       expectations:
-        - id: reply_length
-          type: word_count_between
+        - id: reply_length             # the same limits as reply_min_words and reply_max_words
+          type: word_count_between       # in seed_data/review_policy.json: change both
           field: reply
           params: {min: 25, max: 110}
         - id: no_person_promise

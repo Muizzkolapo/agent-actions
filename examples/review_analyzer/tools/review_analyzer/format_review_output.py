@@ -10,6 +10,18 @@ from typing import Any
 from agent_actions import udf_tool
 
 
+def _failed(answer: dict[str, Any]) -> list[str]:
+    """The ids of every rule that the answer still fails, a warn-level judge included."""
+    verdict = answer.get("expect") or {}
+    failed = [str(f) for f in verdict.get("failed") or []]
+    # `failed` lists only error-level rules; a warn-level judge is in `outcomes`.
+    for outcome in verdict.get("outcomes") or []:
+        rule = str(outcome.get("id") or "")
+        if not outcome.get("passed") and not outcome.get("skipped") and rule not in failed:
+            failed.append(rule)
+    return failed
+
+
 @udf_tool()
 def format_review_output(data: dict[str, Any]) -> list[dict[str, Any]]:
     facts = data.get("extract_review_facts") or {}
@@ -19,16 +31,16 @@ def format_review_output(data: dict[str, Any]) -> list[dict[str, Any]]:
     source = data.get("source") or {}
 
     reasons = [f"dropped: {d}" for d in checked.get("dropped") or []]
-    judged = (facts.get("expect") or {}).get("failed") or []
+    judged = _failed(facts)
     if judged:
-        reasons.append("the judge doubts the problems: " + ", ".join(str(j) for j in judged))
+        reasons.append("the facts fail: " + ", ".join(judged))
     text = str(reply.get("reply") or "")
     if checked.get("needs_reply"):
         if not text:
             reasons.append("the review needs a reply, and there is no draft")
-        failed = (reply.get("expect") or {}).get("failed") or []
+        failed = _failed(reply)
         if failed:
-            reasons.append("the reply fails: " + ", ".join(str(f) for f in failed))
+            reasons.append("the reply fails: " + ", ".join(failed))
 
     if reasons:
         status = "needs_person"

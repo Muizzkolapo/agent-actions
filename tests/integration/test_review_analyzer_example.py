@@ -64,9 +64,30 @@ def test_a_problem_stays_only_when_its_quote_is_in_the_review():
     assert checked["needs_reply"] is True
 
 
+def test_a_short_or_partial_quote_is_dropped_and_curly_quotes_match():
+    module = _tool("review_checks")
+    checked = module.check_facts(
+        _facts(
+            "negative",
+            ("build_or_durability", "snapped"),
+            ("build_or_durability", "andle snapped after"),
+        )
+    )
+    assert checked["kept"] == []
+    assert checked["dropped"] == [
+        "the quote of build_or_durability is shorter than 3 words: snapped",
+        "the quote of build_or_durability is not in the review: andle snapped after",
+    ]
+    curly = _facts("negative", ("not_as_described", 'it is "dishwasher safe" but'))
+    curly["source"]["text"] = "It is \u201cdishwasher safe\u201d but it cracked."
+    assert module.check_facts(curly)["problems"] == ["not_as_described"]
+
+
 def test_only_a_negative_review_with_a_kept_problem_needs_a_reply():
     module = _tool("review_checks")
-    positive = module.check_facts(_facts("positive", ("build_or_durability", "handle snapped")))
+    positive = module.check_facts(
+        _facts("positive", ("build_or_durability", "handle snapped after"))
+    )
     assert positive["problems"] == ["build_or_durability"]
     assert positive["needs_reply"] is False
     assert module.check_facts(_facts("negative"))["needs_reply"] is False
@@ -97,6 +118,17 @@ def test_the_status_comes_from_the_checks():
     (failed,) = module.format_review_output(answered)
     assert failed["status"] == "needs_person"
     assert failed["reasons"] == ["the reply fails: no_person_promise"]
+
+    # A warn-level judge is not in `failed`, only in `outcomes`: it still needs a person.
+    answered["extract_review_facts"]["expect"] = {
+        "failed": [],
+        "outcomes": [{"id": "problems_are_stated", "passed": False, "skipped": False}],
+    }
+    answered["draft_reply"] = {"reply": "Thank you for the review.", "expect": {"failed": []}}
+    (judged,) = module.format_review_output(answered)
+    assert judged["status"] == "needs_person"
+    assert judged["reasons"] == ["the facts fail: problems_are_stated"]
+    answered["extract_review_facts"]["expect"] = {"failed": []}
 
     # A review that needs no reply: the guard skipped draft_reply, so it is None here.
     answered["check_facts"] = dict(
@@ -159,6 +191,11 @@ def test_the_golden_check_names_each_difference():
     checked = module.golden_check({"format_review_output": result, "seed": {"golden": golden}})
     assert checked["matches_golden"] is False
     assert checked["differences"] == ["problems: missed a; extra c", "reply: none, golden a reply"]
+    partial = module.golden_check(
+        {"format_review_output": result, "seed": {"golden": [{"review_id": "R-1"}]}}
+    )
+    assert partial["golden_needs_reply"] is False
+    assert partial["differences"] == ["sentiment: negative, golden ", "problems: extra b, c"]
 
 
 def test_every_review_reaches_the_output_in_a_sandbox_run(tmp_path):
@@ -174,7 +211,9 @@ def test_every_review_reaches_the_output_in_a_sandbox_run(tmp_path):
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     formatted = [row["content"]["format_review_output"] for row in rows]
     assert len(formatted) == len(reviews) > 1
     assert {r["status"] for r in formatted} == {"reply_ready", "no_reply", "needs_person"}
@@ -192,7 +231,9 @@ def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
 
     seed = root / "seed_data" / "golden_reviews.json"
     golden = {g["review_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     assert rows
     for row in rows:
         check = row["content"]["golden_check"]
