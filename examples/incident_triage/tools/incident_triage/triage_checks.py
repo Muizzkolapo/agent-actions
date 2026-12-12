@@ -40,7 +40,9 @@ def check_details(data: dict[str, Any]) -> dict[str, Any]:
 
     problems = []
     quote = _flat(str(details.get("ticket_quote") or ""))
-    if not _contains(_flat(str(source.get("ticket") or "")), quote, QUOTE_MIN_WORDS):
+    if len(quote.split()) < QUOTE_MIN_WORDS:
+        problems.append(f"the ticket quote is shorter than {QUOTE_MIN_WORDS} words")
+    elif not _contains(_flat(str(source.get("ticket") or "")), quote, QUOTE_MIN_WORDS):
         problems.append("the ticket quote is not in the ticket")
     error = _flat(str(details.get("log_error") or ""))
     if error and not _contains(_flat(str(source.get("log") or "")), error, min_words=1):

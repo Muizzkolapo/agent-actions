@@ -126,9 +126,10 @@ def test_missing_or_unknown_votes_never_lower_the_severity_in_silence():
     none_voted = module.aggregate_severity_votes(
         {"extract_incident_details": details, "seed": {"oncall_policy": _policy()}}
     )
-    assert (none_voted["vote_count"], none_voted["final_severity"]) == (0, "SEV1")
+    assert (none_voted["vote_count"], none_voted["voters_expected"]) == (0, 3)
+    assert none_voted["final_severity"] == "SEV1"
     partial = {"outage": "partial", "customer_facing": True, "security": "none"}
-    kept = dict(partial, expect={"failed": ["known_outage"]})
+    kept = dict(partial, expect={"failed": ["structural"]})
     unknown = module.aggregate_severity_votes(
         {
             "assess_impact_1": kept,
@@ -140,8 +141,8 @@ def test_missing_or_unknown_votes_never_lower_the_severity_in_silence():
     )
     assert (unknown["outage"], unknown["final_severity"]) == ("down", "SEV1")
     assert unknown["voter_problems"] == [
-        "assess_impact_1 fails: known_outage",
-        "assess_impact_2 fails: known_outage",
+        "assess_impact_1 fails: structural",
+        "assess_impact_2 fails: structural",
     ]
 
 
@@ -158,7 +159,19 @@ def test_a_check_of_the_details_matches_whole_words():
             "seed": {"oncall_policy": _policy()},
         }
     )
-    assert checked["problems"] == ["the ticket quote is not in the ticket"]
+    assert checked["problems"] == ["the ticket quote is shorter than 2 words"]
+    partial = module.check_details(
+        {
+            "source": {"ticket": "Checkout slowdown after deploy", "log": "pod OOMKilled"},
+            "extract_incident_details": {
+                "component": "containers",
+                "ticket_quote": "down after",
+                "log_error": "OOMKilled",
+            },
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert partial["problems"] == ["the ticket quote is not in the ticket"]
     golden = module.golden_check(
         {
             "format_triage_output": {"incident_id": "INC-1", "component": "dns", "teams": []},
@@ -188,21 +201,29 @@ def test_a_triage_is_formatted_from_what_each_action_answered():
             "respond_within_minutes": 15,
         },
         "check_plan": {"past_incident_id": "PI-1", "steps": ["Roll back."], "problems": []},
-        "generate_executive_summary": None,
+        "generate_executive_summary": {"summary": "Checkout fails for every shopper."},
     }
     (triage,) = module.format_incident_triage(answered)
     assert triage["triage_id"] == "triage-INC-1"
     assert triage["status"] == "page_now"
     assert triage["teams"] == ["edge-oncall"]
     assert triage["first_steps"] == ["Roll back."]
-    assert triage["executive_summary"] == ""
+    assert triage["executive_summary"] == "Checkout fails for every shopper."
     answered["check_plan"] = {"past_incident_id": "", "steps": [], "problems": ["no fit"]}
     (failed,) = module.format_incident_triage(answered)
     assert failed["status"] == "needs_person"
     assert failed["reasons"] == ["no fit"]
 
+    # A page needs a summary: a summary call that failed arrives as None.
+    unsummarized = dict(answered, check_plan={"steps": [], "problems": []})
+    unsummarized["generate_executive_summary"] = None
+    (no_summary,) = module.format_incident_triage(unsummarized)
+    assert no_summary["reasons"] == ["a paged incident has no summary"]
+
     answered["check_plan"] = {"past_incident_id": "PI-1", "steps": ["Roll back."], "problems": []}
-    answered["aggregate_severity"] = dict(answered["aggregate_severity"], vote_count=2)
+    answered["aggregate_severity"] = dict(
+        answered["aggregate_severity"], vote_count=4, voters_expected=5
+    )
     answered["extract_incident_details"] = {
         "symptom": "Checkout fails.",
         "expect": {
@@ -213,7 +234,7 @@ def test_a_triage_is_formatted_from_what_each_action_answered():
     (doubted,) = module.format_incident_triage(answered)
     assert doubted["status"] == "needs_person"
     assert doubted["reasons"] == [
-        "only 2 of 3 voters answered",
+        "only 4 of 5 voters answered",
         "the details fail: symptom_is_faithful",
     ]
 

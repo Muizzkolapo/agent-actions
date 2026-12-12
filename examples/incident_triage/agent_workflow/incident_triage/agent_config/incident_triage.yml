@@ -121,19 +121,10 @@ actions:
         - source.log
         - extract_incident_details.component
         - extract_incident_details.symptom
+    # The enum of schema/incident_triage/impact.yml holds the outage and security values,
+    # and the structural gate sends an answer outside it again with the reason.
     expect:
       repair: auto
-      expectations:
-        # The keys of `facts.outage` and `facts.security` in seed_data/oncall_policy.json,
-        # and the enum of schema/incident_triage/impact.yml: change all three together.
-        - id: known_outage
-          type: accepted_values
-          field: outage
-          params: {values: [down, degraded, none]}
-        - id: known_security
-          type: accepted_values
-          field: security
-          params: {values: [compromise, weakness, none]}
 
   # The merge: one record that reads the three voters. The severity comes from the policy.
   - name: aggregate_severity

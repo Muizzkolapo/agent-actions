@@ -11,6 +11,7 @@ from typing import Any
 
 from agent_actions import udf_tool
 
+# One name for each version of assess_impact: `versions: range: [1, 3]` in the workflow.
 VOTERS = ("assess_impact_1", "assess_impact_2", "assess_impact_3")
 
 
@@ -24,6 +25,8 @@ def severity_of(facts: dict[str, Any], policy: dict[str, Any]) -> str:
 
 def failed_rules(answer: dict[str, Any]) -> list[str]:
     """The ids of every rule that an answer still fails, a warn-level judge included."""
+    # format_incident_triage.py has the same helper: agac loads each tool file on its own,
+    # so one cannot import the other. Change both together.
     verdict = answer.get("expect") or {}
     failed = [str(f) for f in verdict.get("failed") or []]
     # `failed` lists only error-level rules; a warn-level judge is in `outcomes`.
@@ -50,7 +53,7 @@ def aggregate_severity_votes(data: dict[str, Any]) -> dict[str, Any]:
     policy = (data.get("seed") or {}).get("oncall_policy") or {}
     known = policy.get("facts") or {}
     votes = [data.get(name) or {} for name in VOTERS]
-    # A voter that failed arrives as None: format_incident_triage names the missing votes.
+    # A voter that failed arrives as None.
     voter_problems = [
         f"{name} fails: {', '.join(failed_rules(v))}"
         for name, v in zip(VOTERS, votes, strict=True)
@@ -76,6 +79,7 @@ def aggregate_severity_votes(data: dict[str, Any]) -> dict[str, Any]:
         "votes": each,
         "is_split_decision": len(set(each)) > 1,
         "vote_count": len(votes),
+        "voters_expected": len(VOTERS),
         "voter_problems": voter_problems,
         "vote_summary": "; ".join(
             f"{sev}: {v.get('outage')}, customer-facing {bool(v.get('customer_facing'))}, "
