@@ -71,6 +71,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     if golden is None:
         return {
             "review_id": review_id,
+            "golden_sentiment": "",
+            "golden_problems": [],
+            "golden_needs_reply": False,
             "sentiment_match": False,
             "problems_match": False,
             "reply_match": False,
@@ -103,6 +106,10 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
         )
     return {
         "review_id": review_id,
+        # The golden values, so that the reviewer sees them next to the workflow's answer.
+        "golden_sentiment": str(golden["sentiment"]),
+        "golden_problems": list(golden["problems"]),
+        "golden_needs_reply": bool(golden["needs_reply"]),
         "sentiment_match": sentiment == golden["sentiment"],
         "problems_match": problems == set(golden["problems"]),
         "reply_match": replied == golden["needs_reply"],

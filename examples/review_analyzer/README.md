@@ -55,8 +55,8 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 | `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote |
 | `draft_reply` | LLM, guard | Drafts the reply for a review that needs one. The guard skips the others, and they go on. `expect` rules: 25 to 110 words, no promise of a refund, replacement, discount or voucher (`no_forbidden_phrases`), and a judge |
 | `format_review_output` | tool | `reply_ready`, `no_reply`, or `needs_person` when a check failed, with the reasons |
-| `golden_check` | tool | Compares the sentiment, the problems and "reply or not" with the golden record |
-| `approve_reply` | HITL | The support lead reads all of the above and approves or rejects the reply |
+| `golden_check` | tool | Compares the sentiment, the problems and "reply or not" with the golden record, and passes the golden values on |
+| `approve_reply` | HITL | The support lead sees the result next to the golden values, and approves or rejects the reply |
 
 The problem categories (`seed_data/review_policy.json`):
 

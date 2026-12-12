@@ -176,11 +176,14 @@ actions:
     granularity: file
     intent: "The support lead approves each reply before the shop posts it"
     hitl:
-      instructions: "Read the problems, the reply, the status and its reasons. Approve the reply, or reject it with a comment."
+      instructions: "Compare the sentiment, the problems and the reply with the golden values. Read the reply, the status and its reasons. Approve the reply, or reject it with a comment."
       timeout: 600
     context_scope:
       observe:
         - format_review_output.*
+        - golden_check.golden_sentiment
+        - golden_check.golden_problems
+        - golden_check.golden_needs_reply
         - golden_check.matches_golden
         - golden_check.differences
 
