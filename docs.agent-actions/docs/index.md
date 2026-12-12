@@ -39,7 +39,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 **[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Review real contracts on a local model. agac splits each contract into parts, the model reports the clauses of each part with quotes, a tool checks each quote and a second call confirms it, a file tool joins each contract again, and a policy decides which contracts go to a lawyer.
 
-**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: A multi-model workflow for product reviews. It extracts claims, scores the quality by parallel consensus, writes draft responses for merchants and shows product insights.
+**[Review analysis](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/review_analyzer)**: Find the problems in real product reviews on a local model. A tool checks each quoted problem, expect rules check each draft reply, a file tool counts the problems of each category, and a person approves each reply.
 
 **[Book catalog enrichment](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/book_catalog_enrichment)**: Add genre classifications, marketing copy, SEO keywords and reading recommendations to raw book metadata. The example shows human-in-the-loop review for editorial decisions with high stakes.
 

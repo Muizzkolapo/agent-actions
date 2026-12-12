@@ -1,0 +1,4 @@
+# What a run writes here. Keep only the README.
+*
+!.gitignore
+!README.md

@@ -1,0 +1,11 @@
+name: golden_check
+fields:
+  - {id: review_id, type: string, required: true}
+  - {id: golden_sentiment, type: string, required: true}
+  - {id: golden_problems, type: array, items: {type: string}, required: true}
+  - {id: golden_needs_reply, type: boolean, required: true}
+  - {id: sentiment_match, type: boolean, required: true}
+  - {id: problems_match, type: boolean, required: true}
+  - {id: reply_match, type: boolean, required: true}
+  - {id: matches_golden, type: boolean, required: true}
+  - {id: differences, type: array, items: {type: string}, required: true}

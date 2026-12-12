@@ -1,0 +1,16 @@
+[
+  {"review_id": "R-315708", "source_row": 315708, "sentiment": "negative", "problems": ["arrived_damaged", "build_or_durability"], "needs_reply": true},
+  {"review_id": "R-378226", "source_row": 378226, "sentiment": "negative", "problems": ["build_or_durability"], "needs_reply": true},
+  {"review_id": "R-054061", "source_row": 54061, "sentiment": "negative", "problems": ["arrived_damaged"], "needs_reply": true},
+  {"review_id": "R-188979", "source_row": 188979, "sentiment": "negative", "problems": ["poor_performance"], "needs_reply": true},
+  {"review_id": "R-344703", "source_row": 344703, "sentiment": "negative", "problems": ["build_or_durability"], "needs_reply": true},
+  {"review_id": "R-125337", "source_row": 125337, "sentiment": "negative", "problems": ["not_as_described"], "needs_reply": true},
+  {"review_id": "R-271451", "source_row": 271451, "sentiment": "negative", "problems": ["comfort_or_ease_of_use"], "needs_reply": true},
+  {"review_id": "R-386718", "source_row": 386718, "sentiment": "negative", "problems": ["compatibility", "customer_support"], "needs_reply": true},
+  {"review_id": "R-360575", "source_row": 360575, "sentiment": "negative", "problems": ["poor_performance", "comfort_or_ease_of_use"], "needs_reply": true},
+  {"review_id": "R-378628", "source_row": 378628, "sentiment": "positive", "problems": ["build_or_durability"], "needs_reply": false},
+  {"review_id": "R-290210", "source_row": 290210, "sentiment": "positive", "problems": ["build_or_durability"], "needs_reply": false},
+  {"review_id": "R-171756", "source_row": 171756, "sentiment": "positive", "problems": ["comfort_or_ease_of_use"], "needs_reply": false},
+  {"review_id": "R-355798", "source_row": 355798, "sentiment": "positive", "problems": [], "needs_reply": false},
+  {"review_id": "R-297367", "source_row": 297367, "sentiment": "positive", "problems": [], "needs_reply": false}
+]

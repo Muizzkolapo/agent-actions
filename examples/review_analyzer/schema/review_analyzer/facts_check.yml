@@ -1,0 +1,15 @@
+name: facts_check
+fields:
+  - {id: sentiment, type: string, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}
+  - id: kept
+    type: array
+    required: true
+    items:
+      type: object
+      required: [category, quote]
+      properties:
+        category: {type: string}
+        quote: {type: string}
+  - {id: dropped, type: array, items: {type: string}, required: true}
+  - {id: needs_reply, type: boolean, required: true}

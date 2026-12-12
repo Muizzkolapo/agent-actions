@@ -12,8 +12,8 @@ from agent_actions.validation.static_analyzer.data_flow_graph import OutputSchem
 from agent_actions.validation.static_analyzer.workflow_static_analyzer import analyze_workflow
 from agent_actions.workflow.schema_service import WorkflowSchemaService
 
-# `grade` drops the upstream score to avoid anchoring bias — the documented pattern,
-# and the one `examples/review_analyzer` uses (`drop: [normalize_review.star_rating]`).
+# `grade` drops the upstream score to avoid anchoring bias — the documented pattern
+# (`drop: [first_pass.score]`).
 # `grade` also emits a field of its own called `score`.
 ACTION_CONFIGS = {
     "first_pass": {
@@ -246,9 +246,9 @@ class TestDropStillRemovesWhatItForwards:
 
         `passthrough`/`observe` go through `extract_field_value`, which walks a dotted
         path. `drop` does a flat `content[ns].pop(field)`, which matches no key — the
-        silent no-op filed as #1116. `examples/review_analyzer` really observes
-        `seed.rubric.product_feedback_categories`, so treating both alike would drop a
-        field the run delivers.
+        silent no-op filed as #1116. A workflow can really observe a nested seed path
+        such as `seed.rubric.categories`, so treating both alike would drop a field the
+        run delivers.
         """
         from agent_actions.validation.static_analyzer.schema_extractor import SchemaExtractor
 
