@@ -18,6 +18,15 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# The prompt asks for a quote of 5 to 40 words: a shorter one ("exclusive") shows nothing.
+MIN_QUOTE_WORDS = 5
+
+
+def _contains(text: str, phrase: str) -> bool:
+    # Whole words only: a quote does not start or end inside a word of the part.
+    return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+
+
 @udf_tool()
 def check_quotes(data: dict[str, Any]) -> dict[str, Any]:
     """Keep a clause when its quote is in the part of the contract, word for word."""
@@ -26,7 +35,9 @@ def check_quotes(data: dict[str, Any]) -> dict[str, Any]:
     for finding in (data.get("find_clauses") or {}).get("findings") or []:
         kind = str((finding or {}).get("clause_kind") or "")
         quote = str((finding or {}).get("quote") or "").strip()
-        if quote and _flat(quote) in part:
+        if len(quote.split()) < MIN_QUOTE_WORDS:
+            dropped.append(f"the quote of {kind or 'a clause'} is shorter than 5 words: {quote}")
+        elif _contains(part, _flat(quote)):
             kept.append({"clause_kind": kind, "quote": quote})
         else:
             dropped.append(f"the quote of {kind or 'a clause'} is not in the part: {quote}")
@@ -56,20 +67,26 @@ def assemble_contract(data: list[dict[str, Any]]) -> FileUDFResult:
                 "quotes": {},
                 "dropped": [],
                 "unconfirmed": [],
+                "unsure": False,
             },
         )
         row["indexes"].append(index)
         part = int(item.get("chunk_index") or 0) + 1
         row["dropped"] += [f"part {part}: {d}" for d in item.get("dropped") or []]
-        yes = {
-            int(a.get("item") or 0)
+        answers = {
+            int(a.get("item") or 0): str(a.get("answer") or "").lower()
             for a in item.get("answers") or []
-            if str(a.get("answer") or "").lower() == "yes"
         }
         for number, finding in enumerate(item.get("kept") or [], start=1):
             kind = str(finding.get("clause_kind") or "")
-            if number not in yes:
-                row["unconfirmed"].append(f"part {part}: {kind}")
+            answer = answers.get(number)
+            if answer != "yes":
+                row["unconfirmed"].append(
+                    f"part {part}: {kind}" + ("" if answer else " (no answer)")
+                )
+                # A missing answer, or a no to a clause that needs a lawyer, is for a person.
+                if answer is None or kinds.get(kind, {}).get("review") == "lawyer":
+                    row["unsure"] = True
                 continue
             # The first quote of each kind; an overlap can give the same clause twice.
             row["quotes"].setdefault(kind, str(finding.get("quote") or ""))
@@ -97,19 +114,23 @@ def assemble_contract(data: list[dict[str, Any]]) -> FileUDFResult:
                     "notes": notes,
                     "dropped": row["dropped"],
                     "unconfirmed": row["unconfirmed"],
-                    "status": _status(lawyer, row["dropped"]),
+                    "status": _status(lawyer, bool(row["dropped"]) or row["unsure"]),
                 },
             }
         )
     return FileUDFResult(outputs=outputs)
 
 
-def _status(lawyer: list[str], dropped: list[str]) -> str:
-    """lawyer_review: a clause needs a lawyer. check_by_hand: no clause needs a lawyer, but
-    a quote was dropped, so a clause can be missing. standard: neither."""
+def _status(lawyer: list[str], unsure: bool) -> str:
+    """The status of a contract from its lawyer flags and its failed checks.
+
+    lawyer_review: a clause needs a lawyer. check_by_hand: no clause needs a lawyer, but a
+    quote was dropped or a clause was not confirmed, so a clause can be missing. standard:
+    neither.
+    """
     if lawyer:
         return "lawyer_review"
-    return "check_by_hand" if dropped else "standard"
+    return "check_by_hand" if unsure else "standard"
 
 
 @udf_tool()
@@ -117,8 +138,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     """Compare the clauses and the status of a contract with its golden record.
 
     The golden record (seed_data/golden_contracts.json) holds the CUAD labels of the 8
-    clause kinds: data/README.md. The golden status comes from the same policy. Only this
-    tool reads the golden records: no prompt sees them.
+    clause kinds: data/README.md. The golden status comes from the same policy. A contract
+    with the status check_by_hand goes to a person, so its status is not compared. Only
+    this tool reads the golden records: no prompt sees them.
     """
     review = data.get("assemble_contract") or {}
     seed = data.get("seed") or {}
@@ -140,15 +162,17 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
             "differences": ["no golden record for this contract"],
         }
     kinds = (seed.get("contract_policy") or {}).get("clause_kinds") or {}
-    want, got = set(golden["clauses"]), set(review.get("clauses") or [])
-    status = "lawyer_review" if any(kinds[k]["review"] == "lawyer" for k in want) else "standard"
+    want, got = set(golden.get("clauses") or []), set(review.get("clauses") or [])
+    lawyer = any(kinds.get(k, {}).get("review") == "lawyer" for k in want)
+    status = "lawyer_review" if lawyer else "standard"
+    status_match = review.get("status") in (status, "check_by_hand")
     missed, extra = sorted(want - got), sorted(got - want)
     differences = []
     if missed:
         differences.append(f"missed: {', '.join(missed)}")
     if extra:
         differences.append(f"extra: {', '.join(extra)}")
-    if review.get("status") != status:
+    if not status_match:
         differences.append(f"status: {review.get('status') or 'none'}, golden {status}")
     return {
         "contract_id": contract_id,
@@ -156,7 +180,7 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
         "golden_clauses": sorted(want),
         "golden_status": status,
         "clauses_match": want == got,
-        "status_match": review.get("status") == status,
+        "status_match": status_match,
         "matches_golden": not differences,
         "found": len(want & got),
         "missed": missed,

@@ -142,6 +142,7 @@ actions:
         - assemble_contract.status
         - assemble_contract.lawyer_flags
         - assemble_contract.notes
+        - assemble_contract.unconfirmed
     expect:
       repair: auto
       expectations:
@@ -154,7 +155,7 @@ actions:
           field: memo
           severity: warn
           params:
-            rule: "The memo states only the flags and the notes that it was given, and adds no clause, term or legal advice."
+            rule: "The memo states only the flags, the notes and the unconfirmed clauses that it was given, and adds no clause, term or legal advice."
 
   # The golden check: a tool compares each contract with its golden record: the CUAD labels
   # of seed_data/golden_contracts.json (data/README.md). No prompt sees them.

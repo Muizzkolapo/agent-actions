@@ -62,6 +62,25 @@ def test_a_clause_stays_only_when_its_quote_is_in_the_part():
     ]
 
 
+def test_a_short_quote_or_part_of_a_word_is_dropped():
+    checked = _checks().check_quotes(
+        {
+            "source": {"text": "Lucid appoints the Distributor as its exclusive distributor."},
+            "find_clauses": {
+                "findings": [
+                    {"clause_kind": "exclusivity", "quote": "exclusive distributor"},
+                    {"clause_kind": "exclusivity", "quote": "ucid appoints the Distributor as"},
+                ]
+            },
+        }
+    )
+    assert checked["kept"] == []
+    assert checked["dropped"] == [
+        "the quote of exclusivity is shorter than 5 words: exclusive distributor",
+        "the quote of exclusivity is not in the part: ucid appoints the Distributor as",
+    ]
+
+
 def _part(contract_id, index, kept, answers, dropped=()):
     # A FILE tool gets the observed fields of each part as flat keys.
     return {
@@ -108,6 +127,20 @@ def test_the_parts_of_each_contract_become_one_row_with_the_policy():
     assert two["status"] == "check_by_hand"  # a dropped quote can hide a clause
 
 
+def test_a_clause_with_no_answer_or_a_lawyer_clause_answered_no_goes_to_a_person():
+    compete = {"clause_kind": "non_compete", "quote": "shall not compete in the market"}
+    audit = {"clause_kind": "audit_rights", "quote": "may audit the records"}
+    assemble = _checks().assemble_contract
+    no_answer = assemble([_part("C-1", 0, [audit, compete], [{"item": 1, "answer": "yes"}])])
+    row = no_answer.outputs[0]["data"]
+    assert row["unconfirmed"] == ["part 1: non_compete (no answer)"]
+    assert (row["lawyer_flags"], row["status"]) == ([], "check_by_hand")
+    answered_no = assemble([_part("C-1", 0, [compete], [{"item": 1, "answer": "no"}])])
+    assert answered_no.outputs[0]["data"]["status"] == "check_by_hand"
+    note_no = assemble([_part("C-1", 0, [audit], [{"item": 1, "answer": "no"}])])
+    assert note_no.outputs[0]["data"]["status"] == "standard"
+
+
 def test_the_golden_check_names_the_missed_and_the_extra_clauses():
     golden = [{"contract_id": "C-1", "clauses": ["exclusivity", "audit_rights"]}]
     review = {
@@ -128,6 +161,29 @@ def test_the_golden_check_names_the_missed_and_the_extra_clauses():
     ]
 
 
+def test_the_golden_check_survives_a_policy_edit_and_leaves_check_by_hand_alone():
+    check = _checks().golden_check
+    policy = _policy()
+    policy["clause_kinds"].pop("audit_rights", None)
+    golden = [{"contract_id": "C-1", "clauses": ["audit_rights"]}, {"contract_id": "C-2"}]
+    removed_kind = check(
+        {
+            "assemble_contract": {"contract_id": "C-1", "clauses": [], "status": "check_by_hand"},
+            "seed": {"golden": golden, "contract_policy": policy},
+        }
+    )
+    assert removed_kind["golden_status"] == "standard"
+    assert removed_kind["status_match"] is True  # a person checks it by hand
+    assert removed_kind["differences"] == ["missed: audit_rights"]
+    no_clauses = check(
+        {
+            "assemble_contract": {"contract_id": "C-2", "clauses": [], "status": "standard"},
+            "seed": {"golden": golden, "contract_policy": policy},
+        }
+    )
+    assert no_clauses["matches_golden"] is True
+
+
 def test_each_contract_is_reviewed_once_in_a_sandbox_run(tmp_path):
     root = tmp_path / "contract_reviewer"
     shutil.copytree(EXAMPLE, root, ignore=_RUN_OUTPUT)
@@ -139,7 +195,9 @@ def test_each_contract_is_reviewed_once_in_a_sandbox_run(tmp_path):
     shown = run_agac(root, "records", "-w", "contract_reviewer", "-A", "golden_check", "--sandbox")
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     reviews = [row["content"]["assemble_contract"] for row in rows]
     assert sorted(r["contract_id"] for r in reviews) == sorted(c["contract_id"] for c in contracts)
     assert sum(r["parts"] for r in reviews) > len(contracts) > 1
@@ -158,7 +216,9 @@ def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
 
     seed = root / "seed_data" / "golden_contracts.json"
     golden = {g["contract_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     assert rows
     for row in rows:
         check = row["content"]["golden_check"]
