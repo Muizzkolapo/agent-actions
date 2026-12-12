@@ -263,11 +263,14 @@ actions:
     granularity: file
     intent: "The on-call lead approves each triage before a team is paged"
     hitl:
-      instructions: "Read the severity, the status and its reasons. Approve the triage, or reject it with a comment."
+      instructions: "Compare the component, the severity and the first team with the golden values. Read the status and its reasons. Approve the triage, or reject it with a comment."
       timeout: 600
     context_scope:
       observe:
         - format_triage_output.*
+        - golden_check.golden_component
+        - golden_check.golden_severity
+        - golden_check.golden_team
         - golden_check.matches_golden
         - golden_check.differences
 

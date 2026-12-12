@@ -57,8 +57,8 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 | `generate_response_plan` → `check_plan` | LLM with retrieval, tool | Copies the first steps of the past incident with the same fault (`knowledge/past_incidents.jsonl`). Each step must be in that past incident |
 | `generate_executive_summary` | LLM, guard | Two sentences for the leaders, for SEV1 and SEV2 only. The guard skips the others, and they go on |
 | `format_triage_output` | tool | `page_now`, `ticket`, or `needs_person` when a check failed, with the reasons |
-| `golden_check` | tool | Compares the component, the severity and the first team with the golden record |
-| `approve_page` | HITL | The on-call lead reads all of the above and approves or rejects the triage |
+| `golden_check` | tool | Compares the component, the severity and the first team with the golden record, and passes the golden values on |
+| `approve_page` | HITL | The on-call lead sees the result next to the golden values, and approves or rejects the triage |
 
 The severity rules, in order (the first rule that matches wins):
 

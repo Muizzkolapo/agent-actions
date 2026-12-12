@@ -86,6 +86,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     if golden is None:
         return {
             "incident_id": incident_id,
+            "golden_component": "",
+            "golden_severity": "",
+            "golden_team": "",
             "component_match": False,
             "severity_match": False,
             "team_match": False,
@@ -105,6 +108,10 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     ]
     return {
         "incident_id": incident_id,
+        # The golden values, so that the reviewer sees them next to the workflow's answer.
+        "golden_component": str(golden["component"]),
+        "golden_severity": str(golden["severity"]),
+        "golden_team": str(golden["team"]),
         "component_match": got["component"] == golden["component"],
         "severity_match": got["severity"] == golden["severity"],
         "team_match": got["team"] == golden["team"],
