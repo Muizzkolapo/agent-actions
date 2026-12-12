@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "Part 1 of the Task Decomposition series defines agac in its own words: an open-source framework for running LLM workflows over data, where you declare the steps once in YAML and agac runs them on every record with checks, retries and lineage. It compares agac with dbt, which did the same for SQL."
+time: 2026-12-12T12:00:00Z
