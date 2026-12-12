@@ -1,10 +1,13 @@
 default_agent_config:
-  api_key: GEMINI_API_KEY
-  chunk_config:
-    chunk_overlap: 500
-    chunk_size: 4000
-  model_name: gemini-flash-lite-latest
-  prompt_debug: False
+  model_name: gemma4:e2b
+  model_vendor: ollama_local
 schema_path: schema
 tool_path: ["tools"]
 seed_data_path: seed_data
+
+# The database that the workflow's `outputs:` block writes to: the tables contracts and
+# golden.
+connections:
+  legal:
+    type: sqlite
+    path: output/contract_reviewer.db
