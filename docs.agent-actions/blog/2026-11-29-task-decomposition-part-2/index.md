@@ -28,7 +28,7 @@ The example is the support workflow from agac's examples. It runs in JSON mode, 
 | `assign_team` | One field: `assigned_team` | The three answers above and the routing rules |
 | `summarize_issue` | One field: `summary`, one line | Title, body, the three answers |
 | `draft_response` | One field: the reply, only when severity is not low | The title, the category, the severity, the summary and the team; not the raw body |
-| `format_output` | Nothing. It is a Python function | Every answer above |
+| `format_output` | Nothing. A Python function applies the routing rules and sets the status: ready, or needs\_person with the reasons | Every answer above, and the routing rules |
 
 The full workflow file is in Part 3.
 
@@ -41,7 +41,7 @@ A workflow is a graph of actions. Each action names the actions it depends on, a
 | The record carries every answer | `action.field` | Each action adds its answer to the record under its own name. A later action names it as `action.field` and reads it directly, with no integration code. The original input is under `source` | `assign_team` reads `assess_severity.severity` |
 | Each step sees only what it declares | `context_scope` | Lists the fields that reach the prompt (`observe`) and the fields that must not (`drop`). The prompt is smaller, and one step can be kept from seeing what another knows | `assess_severity` drops the reporter's labels (`source.labels`) |
 | A guard decides before the call | `guard` | A condition checked before the model call. When it is false, the record skips the step or is removed | `draft_response` is skipped when the severity is low |
-| Code is a peer of the model | `kind: tool` | A Python function is a step in the same graph. A decision that follows a rule goes here, not into a prompt | `format_output` assembles the final record |
+| Code is a peer of the model | `kind: tool` | A Python function is a step in the same graph. A decision that follows a rule goes here, not into a prompt | `format_output` applies the routing rules and sets the status |
 | Every answer has a contract | `schema`, `expect` | A schema fixes the shape of an answer and rules check its content. A failed rule sends the answer back to the model with the reason | `assigned_team` must be one of the six teams |
 
 The diagram follows one record through one action: `assess_severity` from the support workflow, which reads the ticket and rates how severe it is. This is a judgement that no rule table can make, so it is the kind of step that belongs with a model. The full workflow file is in Part 3. The diagram shows every file that takes part and the point where each one joins.
@@ -143,7 +143,7 @@ The same action works with any provider, because agac does this last step for yo
 | Ollama (local) | The `format` parameter |
 | Ollama Cloud | In the prompt text |
 
-You write the schema once in YAML. agac sends it in each provider's own form and checks every reply against it the same way, so the next step reads the same named fields whichever model answered. That is why a step can move between providers, or to a local model, by changing two lines.
+You write the schema once in YAML. agac sends it in each provider's own form and checks every reply against it the same way, so the next step reads the same named fields whichever model answered. That is why a step can move between providers, or to a local model, by changing only the model lines.
 
 agac stores every compiled prompt, the observed fields and the raw answer in the `prompt_trace` table, one row for each record and each retry, so you can always check exactly what the model saw by running the command below.
 
