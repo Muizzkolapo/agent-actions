@@ -27,8 +27,7 @@ python agent_workflow/support_resolution/report.py
 ```
 
 The run stops at `review_triage` and prints `HITL approval UI ready at:
-http://localhost:3001`. Open it, approve or reject each triage, and submit. On a Mac with an
-M2 Pro chip, the run of 12 tickets took 43 to 54 seconds.
+http://localhost:3001`. Open it, approve or reject each triage, and submit.
 
 `bash use_model.sh openai` switches to `gpt-6-luna` (put `OPENAI_API_KEY` in `.env`), and
 `bash use_model.sh status` shows the current model. The script changes only the lines
