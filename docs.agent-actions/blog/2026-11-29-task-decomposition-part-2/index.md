@@ -204,20 +204,17 @@ Three of these techniques matter most for cost.
 
 ## Changing the model
 
-Because each step asks for one narrow thing, the model becomes a setting you can change rather than a decision that shapes the whole workflow. The support workflow can choose its model in one place, at the top of the workflow file, with a Jinja variable that the defaults read (agac reads the workflow file through Jinja, a template language, before it runs):
+Because each step asks for one narrow thing, the model becomes a setting you can change rather than a decision that shapes the whole workflow. The support workflow chooses its model in one place, the `defaults:` block of the workflow file, and marks each line that names the model with a `# use_model` comment:
 
-```
-{% set profile = 'flash' %}
-{% set profiles = {
-  'local':  {'vendor': 'ollama_local', 'model': 'qwen3:8b'},
-  'flash':  {'vendor': 'gemini',       'model': 'gemini-3.5-flash-lite'},
-  'openai': {'vendor': 'openai',       'model': 'gpt-6-luna'} } %}
-
+```yaml
 defaults:
-  model_vendor: {{ profiles[profile].vendor }}
-  model_name: {{ profiles[profile].model }}
+  json_mode: true                    # every step returns JSON
+  model_vendor: ollama_local                                                    # use_model
+  model_name: gemma4:e2b                                                        # use_model
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
+  # api_key: OPENAI_API_KEY                                                     # use_model
 ```
 
-Change the profile from `flash` to `local`, and every step runs on a local model through Ollama. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model. The example that ships does the same job with a small script: `bash use_model.sh local` or `bash use_model.sh openai` rewrites the model lines in `defaults`, and it starts on Gemma 4 E2B, a local model.
+`bash use_model.sh openai` rewrites the marked lines to `gpt-6-luna` on OpenAI and turns on the `api_key` line, `bash use_model.sh local` sets them back to Gemma 4 E2B on Ollama and pulls the model the first time, and `bash use_model.sh status` shows which model the workflow uses. The script changes only the marked lines, so the rest of the workflow file stays as it is. Any action can also set its own `model_vendor` and `model_name`, so a step that needs more can get a more capable model while the rest stay on a lower-cost one. When the quality of a step is poor, I change the shape of the work before I change the model.
 
 Part 3 puts all of this to work: six patterns for setting step boundaries, each with its config from the support workflow.

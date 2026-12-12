@@ -175,7 +175,8 @@ Here is another version of the workflow above, where most steps run on a local m
 defaults:
   json_mode: true
   model_vendor: ollama_local
-  model_name: qwen3:8b                # local, no API cost
+  model_name: gemma4:e2b              # local, no API cost
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
 
 actions:
   - name: classify_issue              # one field from a fixed list: local is enough
@@ -198,7 +199,7 @@ actions:
 ```
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/one-workflow-two-kinds-of-model.png" alt="Fig. 3, one workflow, two kinds of model: local steps on ollama_local / qwen3:8b, draft_response on openai / gpt-6-luna" />
+  <img src="/img/blog/task-decomposition/one-workflow-two-kinds-of-model.png" alt="Fig. 3, one workflow, two kinds of model: local steps on ollama_local / gemma4:e2b, draft_response on openai / gpt-6-luna" />
 </figure>
 
 This arrangement works for two reasons. The first is that each step asks for only one answer, which is a request that a local model can satisfy reliably. The second is that each schema is small, with a single field in this example, and for `ollama_local` agac sends that schema to Ollama in its `format` parameter, so the local model is constrained to return JSON that agrees with the schema.
