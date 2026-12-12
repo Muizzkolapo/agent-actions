@@ -64,6 +64,15 @@ def test_the_class_needs_its_quote_in_the_description():
         }
     )
     assert copied_name["evidence_found"] is False
+    part_of_a_word = check(
+        {
+            "source": {"description": DESCRIPTION},
+            "classify_book": {"lcc_class": "E", "evidence": "gripping", "topics": ["war", "rink"]},
+            "seed": {"lcc": LCC},
+        }
+    )
+    assert part_of_a_word["evidence_found"] is False  # a quote of one word shows nothing
+    assert part_of_a_word["topics"] == ["war"]  # "rink" is only part of "Brink"
 
 
 def test_the_search_needs_two_shared_words_or_one_word_and_the_class():
@@ -102,6 +111,25 @@ def test_a_pick_stays_only_when_its_number_is_a_candidate():
         ["the pick 7 is not a candidate"],
     )
 
+    repeated = {
+        **record,
+        "pick_similar": {"picks": [{"number": 1, "reason": "a"}, {"number": 1, "reason": "b"}]},
+    }
+    (entry,) = _checks().assemble_entry(repeated)
+    assert entry["similar"] == [{"work_id": "W1", "title": "Detente", "reason": "a"}]
+    assert entry["reasons"] == ["the pick 1 is repeated"]
+
+    # on_exhausted: return_last keeps an answer that still breaks a rule.
+    kept = {
+        **record,
+        "classify_book": {**record["classify_book"], "expect": {"failed": ["two_to_five_topics"]}},
+    }
+    (entry,) = _checks().assemble_entry({**kept, "pick_similar": None})
+    assert (entry["status"], entry["reasons"]) == (
+        "needs_person",
+        ["the class fails: two_to_five_topics"],
+    )
+
     skipped = {**record, "pick_similar": None}  # the guard skipped the step
     (entry,) = _checks().assemble_entry(skipped)
     assert (entry["status"], entry["similar"]) == ("ready", [])
@@ -123,6 +151,13 @@ def test_the_golden_check_compares_the_main_class():
         {"assemble_entry": {"book_id": "B1", "lcc_class": "D"}, "seed": {"golden": golden}}
     )
     assert other["matches_golden"] is False
+    no_number = check(
+        {
+            "assemble_entry": {"book_id": "B1", "lcc_class": "E"},
+            "seed": {"golden": [{"book_id": "B1", "lcc_class": "E"}]},
+        }
+    )
+    assert (no_number["golden_number"], no_number["matches_golden"]) == ("", True)
 
 
 def test_each_book_gets_one_entry_in_a_sandbox_run(tmp_path):
@@ -138,7 +173,9 @@ def test_each_book_gets_one_entry_in_a_sandbox_run(tmp_path):
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
 
-    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    lines = shown.stdout.splitlines()
+    start = max(i for i, line in enumerate(lines) if line in ("[", "[]"))
+    rows = json.loads("\n".join(lines[start:]))
     entries = [row["content"]["assemble_entry"] for row in rows]
     assert sorted(e["book_id"] for e in entries) == sorted(b["book_id"] for b in books)
     assert all(row["content"]["golden_check"]["matches_golden"] for row in rows)

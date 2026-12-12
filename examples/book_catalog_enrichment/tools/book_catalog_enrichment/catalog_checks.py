@@ -11,6 +11,7 @@ from typing import Any
 from agent_actions import udf_tool
 
 MAX_CANDIDATES = 5
+MIN_QUOTE_WORDS = 3
 # Words that say nothing about a subject.
 COMMON = {
     "about",
@@ -45,6 +46,13 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().strip(".\"'")
 
 
+def _contains(description: str, phrase: str) -> bool:
+    # Whole words only: the topic "art" is not in "started".
+    return (
+        bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", description) is not None
+    )
+
+
 def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]{3,}", text.lower()) if w not in COMMON}
 
@@ -60,13 +68,13 @@ def check_class(data: dict[str, Any]) -> dict[str, Any]:
 
     topics, dropped = [], []
     for topic in answer.get("topics") or []:
-        (topics if _flat(str(topic)) and _flat(str(topic)) in description else dropped).append(
-            str(topic)
-        )
+        (topics if _contains(description, _flat(str(topic))) else dropped).append(str(topic))
     return {
         "lcc_class": letter,
         "class_name": str(classes.get(letter) or ""),
-        "evidence_found": bool(evidence) and evidence in description,
+        # A quote of one or two words ("the book") shows nothing.
+        "evidence_found": len(evidence.split()) >= MIN_QUOTE_WORDS
+        and _contains(description, evidence),
         "topics": topics,
         "dropped_topics": dropped,
     }
@@ -122,11 +130,15 @@ def assemble_entry(data: dict[str, Any]) -> list[dict[str, Any]]:
     if not checked.get("topics"):
         reasons.append("no topic is in the description")
     similar = []
+    picked = set()
     for pick in picks:
         book = candidates.get(pick.get("number"))
         if book is None:
             reasons.append(f"the pick {pick.get('number')} is not a candidate")
+        elif pick.get("number") in picked:
+            reasons.append(f"the pick {pick.get('number')} is repeated")
         else:
+            picked.add(pick.get("number"))
             similar.append(
                 {
                     "work_id": book["work_id"],
@@ -134,9 +146,15 @@ def assemble_entry(data: dict[str, Any]) -> list[dict[str, Any]]:
                     "reason": str(pick.get("reason") or ""),
                 }
             )
-    failed = (note.get("expect") or {}).get("failed") or []
-    if failed:
-        reasons.append("the note fails: " + ", ".join(str(f) for f in failed))
+    # on_exhausted: return_last keeps an answer that still breaks a rule.
+    for action, what in (
+        ("classify_book", "class"),
+        ("write_note", "note"),
+        ("pick_similar", "picks"),
+    ):
+        failed = (((data.get(action) or {}).get("expect")) or {}).get("failed") or []
+        if failed:
+            reasons.append(f"the {what} fails: " + ", ".join(str(f) for f in failed))
     return [
         {
             "book_id": str(source.get("book_id") or ""),
@@ -168,8 +186,8 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     )
     return {
         "book_id": book_id,
-        "golden_class": golden["lcc_class"],
-        "golden_number": golden["lcc_number"],
-        "matches_golden": bool(golden["lcc_class"])
-        and entry.get("lcc_class") == golden["lcc_class"],
+        "golden_class": str(golden.get("lcc_class") or ""),
+        "golden_number": str(golden.get("lcc_number") or ""),
+        "matches_golden": bool(golden.get("lcc_class"))
+        and entry.get("lcc_class") == golden.get("lcc_class"),
     }
