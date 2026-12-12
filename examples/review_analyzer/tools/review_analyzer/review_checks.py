@@ -12,8 +12,17 @@ from agent_actions import udf_tool
 
 def _flat(text: str) -> str:
     # One form for a text match: lower case, one kind of quote mark, single spaces.
-    text = text.lower().replace("’", "'").replace("‘", "'").replace('\\"', '"')
+    text = text.lower().replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     return re.sub(r"\s+", " ", text).strip()
+
+
+# The prompt asks for a quote of 3 to 25 words: a shorter one ("damaged") shows nothing.
+MIN_QUOTE_WORDS = 3
+
+
+def _contains(text: str, phrase: str) -> bool:
+    # Whole words only: a quote does not start or end inside a word of the review.
+    return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
 
 
 @udf_tool()
@@ -34,7 +43,9 @@ def check_facts(data: dict[str, Any]) -> dict[str, Any]:
         quote = str((item or {}).get("quote") or "").strip()
         if category not in categories:
             dropped.append(f"unknown category: {category or 'none'}")
-        elif not quote or _flat(quote) not in review:
+        elif len(quote.split()) < MIN_QUOTE_WORDS:
+            dropped.append(f"the quote of {category} is shorter than 3 words: {quote}")
+        elif not _contains(review, _flat(quote)):
             dropped.append(f"the quote of {category} is not in the review: {quote}")
         else:
             if category not in found:
@@ -83,6 +94,11 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     sentiment = str(result.get("sentiment") or "")
     problems = set(result.get("problems") or [])
     replied = bool(result.get("reply"))
+    golden = {
+        "sentiment": str(golden.get("sentiment") or ""),
+        "problems": list(golden.get("problems") or []),
+        "needs_reply": bool(golden.get("needs_reply")),
+    }
     differences = []
     if sentiment != golden["sentiment"]:
         differences.append(f"sentiment: {sentiment or 'none'}, golden {golden['sentiment']}")
