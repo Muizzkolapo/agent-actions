@@ -1,0 +1,7 @@
+name: incident_details
+fields:
+  - {id: component, type: string, required: true}
+  - {id: environment, type: string, required: true}
+  - {id: symptom, type: string, required: true}
+  - {id: ticket_quote, type: string, required: true}
+  - {id: log_error, type: string, required: true}
