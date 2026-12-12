@@ -1,0 +1,12 @@
+name: decision
+fields:
+  - {id: ticket_id, type: string, required: true}
+  - {id: category, type: string, required: true}
+  - {id: team, type: string, required: true}
+  - {id: sla_hours, type: integer, required: true}
+  - {id: urgency, type: integer, required: true}
+  - {id: status, type: string, required: true, enum: [ready_to_send, needs_person]}
+  - {id: reasons, type: array, items: {type: string}, required: true}
+  - {id: reply, type: string, required: true}
+  - {id: citations, type: array, items: {type: string}, required: true}
+  - {id: note, type: string, required: true}

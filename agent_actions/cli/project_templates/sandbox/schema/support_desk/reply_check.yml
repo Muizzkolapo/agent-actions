@@ -4,3 +4,4 @@ fields:
   - {id: reasons, type: string, required: true}
   - {id: tries, type: integer, required: true}
   - {id: reply, type: string, required: true}
+  - {id: citations, type: array, items: {type: string}, required: true}

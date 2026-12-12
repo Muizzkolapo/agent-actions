@@ -26,11 +26,11 @@ The command does these steps:
 ```
 Sandbox check of support_desk against sandbox_expected.yml:
   ✓ exit code              0
-  ✓ scenario errors        8
-  ✓ classify status        completed
-  ✗ classify__similar filtered  expected 2, got 1
+  ✓ scenario errors        24
+  ✓ ticket_facts status    completed
+  ✗ ticket_facts__similar filtered  expected 2, got 1
 FAIL: 1 of 4 expectations do not hold:
-  classify__similar filtered: expected 2, got 1
+  ticket_facts__similar filtered: expected 2, got 1
 ```
 
 The output of the run comes before the table.
@@ -78,14 +78,13 @@ The exit code of the run is a value of the file (`exit_code`), not the exit code
 exit_code: 0                 # the exit code of agac run
 
 scenario:                    # the counts of the SANDBOX scenario line
-  errors: 8
-  rules_broken: 4
-  batch_results_dropped: 4
+  errors: 24
+  rules_broken: 12
 
 actions:                     # per action: its status and its record counts
-  classify__similar: {status: completed, success: 4, filtered: 2}
-  billing_team: {success: 2, sent_elsewhere: 2}
-  tag_reply: {status: completed, records: 4}
+  ticket_facts__similar: {status: completed, success: 12, filtered: 2}
+  billing_team: {success: 4, sent_elsewhere: 8}
+  tag_reply: {status: completed, success: 12}
 ```
 
 The check compares only the values that the file states. Each key is optional, but the file must state one value or more.
@@ -104,7 +103,7 @@ The check refuses these entries with exit code 2. The message names the file and
 
 - An unknown key, at the top level, under `scenario` or under an action.
 - A count that is not a whole number 0 or more, a status that is not in the list, and an `exit_code` that `agac run` does not give.
-- An action entry that states no value, such as `classify:` or `classify: {}`.
+- An action entry that states no value, such as `ticket_facts:` or `ticket_facts: {}`.
 - An action that the workflow does not have. The check finds this after the run, in the status file that the run wrote. When the run wrote no result, the check does not read the actions, so it does not refuse a name. The check fails, as [A run that wrote no result](#no-result) says.
 
 The mock and the scenario decide in the same way for the same input, also in a parallel run. Thus a sandbox run gives the same values each time, and a file can state them exactly. See [Each decision is per record](../../guides/sandbox.md#each-decision-is-per-record).
@@ -115,7 +114,7 @@ The run clears and writes only the sandbox output: `agent_io/sandbox/` and `agen
 
 ```bash
 agac dispositions -w my_workflow --sandbox
-agac records -w my_workflow -A classify --sandbox
+agac records -w my_workflow -A ticket_facts --sandbox
 ```
 
 The run holds the run lock of the workflow, as `agac run` does, and the check reads the result before the lock is released. A check and a run of the same workflow cannot run at the same time, and no other run can change the result before the check reads it.

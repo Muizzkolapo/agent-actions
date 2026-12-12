@@ -1,9 +1,9 @@
 """A filtered rerun runs the action it names and what reads it, whatever the action is.
 
-The sandbox template uses each feature once: a guard, versions and their merge, a
-loop with a retrieve entry, a router with two branches and a join, a HITL action and a
-batch action. The
-two high-priority tickets are answered again from each kind of action, offline, and
+The sandbox template uses each feature once: a guard, a retrieve entry, versions and their
+merge, a loop, a router with three branches and a join, a golden check, and a HITL action as
+the last step.
+The three high-priority tickets are answered again from each kind of action, offline, and
 only the actions that read the named one run, on those tickets alone.
 """
 
@@ -21,24 +21,17 @@ ENV = {"OPENAI_API_KEY": ""}
 HIGH_PRIORITY = 'source.priority == "high"'
 RAN = re.compile(r"✓ (\w+)\s+(\d+) records?")
 
+# The three high-priority tickets pass their reply check in round 1, so round 2 runs on none.
 LOOP = {
-    "reply_round_iter1__draft_reply": 2,
-    "reply_round_iter1__check_reply": 2,
-    # The retrieve step of the second round takes the round's guard, so it reads round 1.
-    "reply_round_iter2__draft_reply__help": 2,
-    "reply_round_iter2__draft_reply": 2,
-    "reply_round_iter2__check_reply": 2,
+    "reply_round_iter1__draft_reply": 3,
+    "reply_round_iter1__check_reply": 3,
+    "reply_round_iter2__draft_reply": 0,
+    "reply_round_iter2__check_reply": 0,
 }
-AFTER_THE_LOOP = {"reply_round": 2, "approve_reply": 2, "tag_reply": 2}
-TEAMS = {"billing_team": 1, "support_team": 1, "assigned": 2}
-# The retrieve step of the first round has draft_reply's dependencies, so it reads the merge.
-BELOW_THE_MERGE = {
-    "merge_scores": 2,
-    "reply_round_iter1__draft_reply__help": 2,
-    **LOOP,
-    **TEAMS,
-    **AFTER_THE_LOOP,
-}
+# One ticket is a billing ticket, two are engineering tickets.
+DESKS = {"billing_team": 1, "engineering_team": 2, "support_team": 0, "assigned": 3}
+AFTER_DECIDE = {"decide": 3, "tag_reply": 3, "golden_check": 3, "approve_reply": 3}
+AFTER_THE_CARD = {"check_card": 3, **LOOP, "reply_round": 3, **AFTER_DECIDE}
 
 
 @pytest.fixture(scope="module")
@@ -81,22 +74,49 @@ def _rerun(project: Path, action: str, *flags: str):
 @pytest.mark.parametrize(
     ("action", "ran"),
     [
-        ("classify", {"classify": 2, "score_1": 2, "score_2": 2, **BELOW_THE_MERGE}),
-        # A versioned action is named as the config writes it, and each version runs.
-        ("score", {"score_1": 2, "score_2": 2, **BELOW_THE_MERGE}),
-        ("score_1", {"score_1": 2, **BELOW_THE_MERGE}),
-        # The loop's result: the rounds above it and the router beside it do not run.
-        ("reply_round", AFTER_THE_LOOP),
-        ("reply_round_iter1__draft_reply", {**LOOP, **AFTER_THE_LOOP}),
-        # A router: its two branches, the join, and what reads the join.
-        ("by_queue", {"by_queue": 2, **TEAMS, "approve_reply": 2, "tag_reply": 2}),
-        # One branch holds one of the two tickets.
+        # The retrieve step of answer_card has the dependencies of answer_card, so it reads
+        # ticket_facts. The retrieve step of ticket_facts reads only read_ticket: it keeps
+        # its matches.
         (
-            "billing_team",
-            {"billing_team": 1, "assigned": 1, "approve_reply": 1, "tag_reply": 1},
+            "ticket_facts",
+            {
+                "ticket_facts": 3,
+                "check_facts": 3,
+                "score_1": 3,
+                "score_2": 3,
+                "merge_scores": 3,
+                "answer_card__help": 3,
+                "answer_card": 3,
+                **AFTER_THE_CARD,
+                "by_desk": 3,
+                **DESKS,
+            },
         ),
-        ("approve_reply", {"approve_reply": 2, "tag_reply": 2}),
-        ("tag_reply", {"tag_reply": 2}),
+        # A versioned action is named as the config writes it, and each version runs.
+        ("score", {"score_1": 3, "score_2": 3, "merge_scores": 3, **AFTER_DECIDE}),
+        ("score_1", {"score_1": 3, "merge_scores": 3, **AFTER_DECIDE}),
+        ("answer_card", {"answer_card": 3, **AFTER_THE_CARD}),
+        # The loop's result: the rounds above it and the router beside it do not run.
+        ("reply_round", {"reply_round": 3, **AFTER_DECIDE}),
+        ("reply_round_iter1__draft_reply", {**LOOP, "reply_round": 3, **AFTER_DECIDE}),
+        # A router: its three branches, the join, and what reads the join.
+        ("by_desk", {"by_desk": 3, **DESKS, **AFTER_DECIDE}),
+        # One branch holds two of the three tickets.
+        (
+            "engineering_team",
+            {
+                "engineering_team": 2,
+                "assigned": 2,
+                "decide": 2,
+                "approve_reply": 2,
+                "golden_check": 2,
+                "tag_reply": 2,
+            },
+        ),
+        # The HITL step is the last action: it reads tag_reply and golden_check.
+        ("tag_reply", {"tag_reply": 3, "approve_reply": 3}),
+        ("golden_check", {"golden_check": 3, "approve_reply": 3}),
+        ("approve_reply", {"approve_reply": 3}),
     ],
 )
 def test_only_the_named_action_and_what_reads_it_run_on_the_matching_tickets(project, action, ran):
@@ -108,31 +128,18 @@ def test_only_the_named_action_and_what_reads_it_run_on_the_matching_tickets(pro
 
 
 def test_a_filtered_rerun_of_an_action_does_not_search_again(project):
-    result = _rerun(project, "reply_round_iter1__draft_reply", "--wait")
+    result = _rerun(project, "answer_card", "--wait")
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output[-3000:]
     ran = dict(RAN.findall(output))
-    assert ran["reply_round_iter1__draft_reply"] == "2"
+    assert ran["answer_card"] == "3"
     # Its retrieve step keeps its matches: name the step to search again.
-    assert "reply_round_iter1__draft_reply__help" not in ran
-
-
-def test_a_batch_action_pauses_the_rerun_and_a_plain_run_collects_it(project):
-    paused = _rerun(project, "tag_reply")
-
-    assert paused.returncode == 4, paused.stdout + paused.stderr
-    said = " ".join((paused.stdout + paused.stderr).split())
-    assert "Rerun paused - batch job(s) submitted for: tag_reply" in said
-
-    collected = run_agac(project, "run", "-w", WORKFLOW, "--sandbox", "--wait", env=ENV)
-
-    assert collected.returncode == 0, collected.stdout + collected.stderr
-    assert dict(RAN.findall(collected.stdout + collected.stderr)) == {"tag_reply": "2"}
+    assert "answer_card__help" not in ran
 
 
 def test_the_rerun_reads_and_writes_the_sandbox_output_only(project):
-    result = _rerun(project, "classify", "--wait")
+    result = _rerun(project, "ticket_facts", "--wait")
 
     assert result.returncode == 0, result.stdout + result.stderr
     io_dir = project / "agent_workflow" / WORKFLOW / "agent_io"
@@ -141,9 +148,9 @@ def test_the_rerun_reads_and_writes_the_sandbox_output_only(project):
 
 
 def test_a_dry_run_counts_the_tickets_and_runs_nothing(project):
-    result = _rerun(project, "classify", "--dry-run")
+    result = _rerun(project, "ticket_facts", "--dry-run")
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output
-    assert "2 of 4 record(s) of 'classify' match; the other 2 keep their answers" in output
+    assert "3 of 12 record(s) of 'ticket_facts' match; the other 9 keep their answers" in output
     assert not RAN.findall(output)

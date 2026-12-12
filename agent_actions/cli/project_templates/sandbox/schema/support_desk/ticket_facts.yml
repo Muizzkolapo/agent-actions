@@ -1,0 +1,5 @@
+name: ticket_facts
+fields:
+  - {id: category, type: string, required: true}
+  - {id: customer_asks, type: string, required: true}
+  - {id: quote, type: string, required: true}
