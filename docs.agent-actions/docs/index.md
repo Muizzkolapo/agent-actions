@@ -35,7 +35,7 @@ For the configuration options, see [Installation](./installation.md). If a probl
 
 ## What to build
 
-**[Incident triage](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/incident_triage)**: Classify the severity, assess the impact, assign teams and generate response plans. Parallel evaluators aggregate their results by consensus.
+**[Incident triage](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/incident_triage)**: Triage real incident reports on a local model. Three voters report the impact, a policy in seed data sets the severity, the plan copies steps from past incidents, and a person approves each page.
 
 **[Contract review](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/contract_reviewer)**: Split contracts into clauses and analyze the risk of each clause in parallel. Then aggregate the findings into one report and write an executive summary.
 

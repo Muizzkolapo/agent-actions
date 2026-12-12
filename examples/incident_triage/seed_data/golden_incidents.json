@@ -1,0 +1,14 @@
+[
+  {"incident_id": "INC-02540", "source_row": 2540, "source_service": "Docker", "component": "certificates", "environment": "production", "outage": "down", "customer_facing": true, "security": "none", "severity": "SEV1", "team": "edge-oncall"},
+  {"incident_id": "INC-01845", "source_row": 1845, "source_service": "Nginx", "component": "web_proxy", "environment": "production", "outage": "down", "customer_facing": true, "security": "none", "severity": "SEV1", "team": "edge-oncall"},
+  {"incident_id": "INC-01198", "source_row": 1198, "source_service": "SSL_TLS", "component": "certificates", "environment": "production", "outage": "none", "customer_facing": false, "security": "compromise", "severity": "SEV1", "team": "security-oncall"},
+  {"incident_id": "INC-03140", "source_row": 3140, "source_service": "Nginx", "component": "web_proxy", "environment": "production", "outage": "degraded", "customer_facing": true, "security": "none", "severity": "SEV2", "team": "edge-oncall"},
+  {"incident_id": "INC-01401", "source_row": 1401, "source_service": "Traefik", "component": "web_proxy", "environment": "production", "outage": "degraded", "customer_facing": true, "security": "none", "severity": "SEV2", "team": "edge-oncall"},
+  {"incident_id": "INC-02577", "source_row": 2577, "source_service": "DNS", "component": "dns", "environment": "production", "outage": "down", "customer_facing": false, "security": "none", "severity": "SEV2", "team": "platform-oncall"},
+  {"incident_id": "INC-03470", "source_row": 3470, "source_service": "MySQL", "component": "database", "environment": "production", "outage": "degraded", "customer_facing": false, "security": "none", "severity": "SEV3", "team": "data-oncall"},
+  {"incident_id": "INC-02840", "source_row": 2840, "source_service": "RabbitMQ", "component": "queue", "environment": "production", "outage": "degraded", "customer_facing": false, "security": "none", "severity": "SEV3", "team": "platform-oncall"},
+  {"incident_id": "INC-01527", "source_row": 1527, "source_service": "Nginx", "component": "web_proxy", "environment": "production", "outage": "none", "customer_facing": false, "security": "weakness", "severity": "SEV3", "team": "edge-oncall"},
+  {"incident_id": "INC-00619", "source_row": 619, "source_service": "Kubernetes", "component": "containers", "environment": "production", "outage": "degraded", "customer_facing": false, "security": "none", "severity": "SEV3", "team": "platform-oncall"},
+  {"incident_id": "INC-00770", "source_row": 770, "source_service": "Elasticsearch", "component": "search", "environment": "test", "outage": "none", "customer_facing": false, "security": "none", "severity": "SEV4", "team": "data-oncall"},
+  {"incident_id": "INC-00380", "source_row": 380, "source_service": "RabbitMQ", "component": "queue", "environment": "production", "outage": "none", "customer_facing": false, "security": "none", "severity": "SEV4", "team": "platform-oncall"}
+]

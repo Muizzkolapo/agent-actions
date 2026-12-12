@@ -1,0 +1,87 @@
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
+#
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each incident the facts that a good model writes: the golden
+#    component and impact facts (seed_data/golden_incidents.json), quotes copied from the
+#    report, and steps copied from a past incident that the search finds. A `match` reads
+#    the fields that the action observes: each LLM action observes source.ticket.
+# 3. Four incidents go to a person, as with a good model. INC-00380: voter 2 says that
+#    customers see a degraded service (SEV2), so the voters split. INC-03140, INC-02840
+#    and INC-01527: no past incident that the search finds has the same fault, so they
+#    get no plan.
+# `assess_impact` pins all three voters; an entry for one voter (assess_impact_2) wins.
+
+seed: 2
+
+actions:
+  # The first call of each voter gets a rate limit. retry: sends it again.
+  assess_impact:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  # The first plan of each incident has no `fits`. repair: auto sends it again.
+  generate_response_plan:
+    break_rules: {rules: [not_null], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - match: {source.ticket: "Ingress certificate expired causing all HTTPS connections to fail to services deployed in Docker/Kubernetes."}  # INC-02540
+    actions:
+      extract_incident_details: {pin: {component: certificates, environment: production, symptom: "Every HTTPS connection fails because the ingress certificate expired.", ticket_quote: "Ingress certificate expired causing all HTTPS connections to fail", log_error: "Certificate \"ingress-cert\" has expired"}}
+      assess_impact: {pin: {"outage": "down", "customer_facing": true, "security": "none", "evidence": "Ingress certificate expired causing all HTTPS connections to fail"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-02645", "steps": ["Identify webhook config: kubectl get mutatingwebhookconfiguration -o yaml.", "Rotate certs for webhook server (recreate secret with new certs) and update webhook CABundle in config."], "fits": true}}
+  - match: {source.ticket: "503 Service Temporarily Unavailable from Nginx because all upstreams unhealthy in Kubernetes."}  # INC-01845
+    actions:
+      extract_incident_details: {pin: {component: web_proxy, environment: production, symptom: "Nginx returns 503 because all upstreams are unhealthy.", ticket_quote: "503 Service Temporarily Unavailable from Nginx", log_error: "no live upstreams while connecting to upstream"}}
+      assess_impact: {pin: {"outage": "down", "customer_facing": true, "security": "none", "evidence": "503 Service Temporarily Unavailable from Nginx"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-03282", "steps": ["kubectl get endpoints -n api-namespace and kubectl get pods -l app=api -n api-namespace.", "Fix readiness probe or scale deployment: kubectl scale deployment api --replicas=3 -n api-namespace."], "fits": true}}
+  - match: {source.ticket: "Incident response: private key for api1.corp.local may be compromised."}  # INC-01198
+    actions:
+      extract_incident_details: {pin: {component: certificates, environment: production, symptom: "The private key for api1.corp.local may be compromised.", ticket_quote: "private key for api1.corp.local may be compromised", log_error: "Incident: private key exposure suspected for api1.corp.local"}}
+      assess_impact: {pin: {"outage": "none", "customer_facing": false, "security": "compromise", "evidence": "private key for api1.corp.local may be compromised"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-02822", "steps": ["Immediately revoke existing certificate via CA and generate a new keypair.", "Rotate certificate across all endpoints (Nginx/HAProxy/ALB/Ingress)."], "fits": true}}
+  - match: {source.ticket: "Nginx returns 502 due to socket backlog overflow when many keepalives open."}  # INC-03140
+    actions:
+      extract_incident_details: {pin: {component: web_proxy, environment: production, symptom: "Nginx returns 502 when many keepalive connections are open.", ticket_quote: "Nginx returns 502 due to socket backlog overflow", log_error: "connect() failed (111: Connection refused) while connecting to upstream"}}
+      assess_impact: {pin: {"outage": "degraded", "customer_facing": true, "security": "none", "evidence": "Nginx returns 502 due to socket backlog overflow"}}
+      generate_response_plan: {pin: {"past_incident_id": "", "steps": [], "fits": false}}
+  - match: {source.ticket: "context deadline exceeded on POST /checkout."}  # INC-01401
+    actions:
+      extract_incident_details: {pin: {component: web_proxy, environment: production, symptom: "POST /checkout times out with status 504 at the proxy.", ticket_quote: "context deadline exceeded on POST /checkout", log_error: "upstream timeout"}}
+      assess_impact: {pin: {"outage": "degraded", "customer_facing": true, "security": "none", "evidence": "context deadline exceeded on POST /checkout"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-01408", "steps": ["Increase responseHeaderTimeout and Nginx proxy_read_timeout.", "Optimize PHP-FPM workers."], "fits": true}}
+  - match: {source.ticket: "CoreDNS pods scheduled on tainted nodes; DNS unavailable."}  # INC-02577
+    actions:
+      extract_incident_details: {pin: {component: dns, environment: production, symptom: "DNS is unavailable because no node can schedule the CoreDNS pods.", ticket_quote: "CoreDNS pods scheduled on tainted nodes; DNS unavailable.", log_error: "no nodes available to schedule coredns"}}
+      assess_impact: {pin: {"outage": "down", "customer_facing": false, "security": "none", "evidence": "CoreDNS pods scheduled on tainted nodes; DNS unavailable."}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-04029", "steps": ["Inspect node taints: oc describe node worker-0 | grep Taints.", "If nodes intentionally tainted for maintenance, untaint: oc adm taint nodes worker-0 key:NoSchedule-."], "fits": true}}
+  - match: {source.ticket: "MySQL data directory using unexpected mount with noexec causing binary logs to fail to rotate."}  # INC-03470
+    actions:
+      extract_incident_details: {pin: {component: database, environment: production, symptom: "MySQL cannot rotate its binary logs: permission denied.", ticket_quote: "causing binary logs to fail to rotate", log_error: "Can't create/write to file './mysql-bin.000123' (Errcode: 13 - Permission denied)"}}
+      assess_impact: {pin: {"outage": "degraded", "customer_facing": false, "security": "none", "evidence": "causing binary logs to fail to rotate"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-03267", "steps": ["Ensure PV has correct ownership and permissions matching container user (e.g., chown -R 999:999 /pv/path).", "Use securityContext.fsGroup in Kubernetes to set group ownership for mounted volumes."], "fits": true}}
+  - match: {source.ticket: "'too_many_queues' error when application creates ephemeral queues in high frequency."}  # INC-02840
+    actions:
+      extract_incident_details: {pin: {component: queue, environment: production, symptom: "RabbitMQ refuses new queues: too many queues created per minute.", ticket_quote: "'too_many_queues' error", log_error: "Too many queues created per minute: resource exhaustion"}}
+      assess_impact: {pin: {"outage": "degraded", "customer_facing": false, "security": "none", "evidence": "'too_many_queues' error"}}
+      generate_response_plan: {pin: {"past_incident_id": "", "steps": [], "fits": false}}
+  - match: {source.ticket: "Backend responses include extra `X-Powered-By` header exposing internals—security concern."}  # INC-01527
+    actions:
+      extract_incident_details: {pin: {component: web_proxy, environment: production, symptom: "Backend responses carry an X-Powered-By header that shows internals.", ticket_quote: "Backend responses include extra `X-Powered-By` header exposing internals", log_error: ""}}
+      assess_impact: {pin: {"outage": "none", "customer_facing": false, "security": "weakness", "evidence": "Backend responses include extra `X-Powered-By` header exposing internals"}}
+      generate_response_plan: {pin: {"past_incident_id": "", "steps": [], "fits": false}}
+  - match: {source.ticket: "Pods not scheduled due to taint on nodes."}  # INC-00619
+    actions:
+      extract_incident_details: {pin: {component: containers, environment: production, symptom: "Pods cannot be scheduled because the nodes have a taint.", ticket_quote: "Pods not scheduled due to taint on nodes.", log_error: ""}}
+      assess_impact: {pin: {"outage": "degraded", "customer_facing": false, "security": "none", "evidence": "Pods not scheduled due to taint on nodes."}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-04029", "steps": ["Inspect node taints: oc describe node worker-0 | grep Taints.", "If nodes intentionally tainted for maintenance, untaint: oc adm taint nodes worker-0 key:NoSchedule-."], "fits": true}}
+  - match: {source.ticket: "master_not_discovered_exception on single-node dev cluster in Docker."}  # INC-00770
+    actions:
+      extract_incident_details: {pin: {component: search, environment: test, symptom: "A single-node dev Elasticsearch cluster finds no master.", ticket_quote: "master_not_discovered_exception on single-node dev cluster", log_error: ""}}
+      assess_impact: {pin: {"outage": "none", "customer_facing": false, "security": "none", "evidence": "master_not_discovered_exception on single-node dev cluster"}}
+      generate_response_plan: {pin: {"past_incident_id": "PI-00198", "steps": ["Check pods kubectl get pods -n elasticsearch.", "Inspect config kubectl -n elasticsearch exec -it es-master-0 -- cat /usr/share/elasticsearch/config/elasticsearch.yml and ensure discovery.seed_hosts contains all master-eligible pods and cluster.initial_master_nodes is set only on first bootstrap."], "fits": true}}
+  - match: {source.ticket: "Prometheus exporter shows disconnected nodes intermittently during backups."}  # INC-00380
+    actions:
+      extract_incident_details: {pin: {component: queue, environment: production, symptom: "The exporter shows RabbitMQ nodes as disconnected during backups.", ticket_quote: "Prometheus exporter shows disconnected nodes intermittently during backups.", log_error: ""}}
+      assess_impact: {pin: {"outage": "none", "customer_facing": false, "security": "none", "evidence": "Prometheus exporter shows disconnected nodes intermittently during backups."}}
+      assess_impact_2: {pin: {"outage": "degraded", "customer_facing": true, "security": "none", "evidence": "Prometheus exporter shows disconnected nodes intermittently during backups."}}  # the exact name wins
+      generate_response_plan: {pin: {"past_incident_id": "", "steps": [], "fits": false}}
