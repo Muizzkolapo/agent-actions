@@ -1,6 +1,10 @@
 name: golden_check
 fields:
   - {id: ticket_id, type: string, required: true}
+  - {id: golden_issue_type, type: string, required: true}       # "" when the ticket has no golden record
+  - {id: golden_severity, type: string, required: true}
+  - {id: golden_product_area, type: string, required: true}
+  - {id: golden_assigned_team, type: string, required: true}
   - {id: matches_golden, type: boolean, required: true}
   - {id: matched, type: integer, required: true}      # of 4: type, severity, area, team
   - {id: differences, type: string, required: true}

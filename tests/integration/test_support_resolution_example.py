@@ -88,3 +88,7 @@ def test_the_sandbox_run_sends_only_the_planted_mistake_to_a_person(tmp_path):
     }
     assert matched.pop("T-306") == 3
     assert set(matched.values()) == {4}
+    # The reviewer sees the golden value next to the workflow's call.
+    t306 = next(r["content"] for r in rows if r["content"]["golden_check"]["ticket_id"] == "T-306")
+    assert t306["format_output"]["assigned_team"] == "backend"
+    assert t306["golden_check"]["golden_assigned_team"] == "docs"

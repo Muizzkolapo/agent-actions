@@ -119,6 +119,7 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     if golden is None:
         return {
             "ticket_id": ticket_id,
+            **{f"golden_{field}": "" for field in GOLDEN_FIELDS},
             "matches_golden": False,
             "matched": 0,
             "differences": "no golden record for this ticket",
@@ -130,6 +131,8 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
     ]
     return {
         "ticket_id": ticket_id,
+        # The golden values, so that the reviewer sees them next to the workflow's call.
+        **{f"golden_{field}": str(golden[field]) for field in GOLDEN_FIELDS},
         "matches_golden": not differences,
         "matched": len(GOLDEN_FIELDS) - len(differences),
         "differences": "; ".join(differences),

@@ -193,7 +193,8 @@ actions:
       observe: [format_output.*, seed.golden]
 
   # 9. The last step, HITL: a person reads each triage (the labels, the team, the status
-  #    and its reasons, the reply and the golden check) and approves or rejects it in a
+  #    and its reasons, the reply) next to its golden record (the four golden values, the
+  #    count of fields that match, and each difference), and approves or rejects it in a
   #    browser. A sandbox run approves each record and opens no browser. For your own
   #    tickets, with no golden records, remove golden_check from this step.
   - name: review_triage
@@ -202,11 +203,16 @@ actions:
     granularity: file
     intent: "A person approves each triage before the reply goes out"
     hitl:
-      instructions: "Read the team, the status and its reasons, and the reply. Approve the triage, or reject it with a comment."
+      instructions: "Compare the workflow's type, severity, area and team with the golden values. Read the status, its reasons and the reply. Approve the triage, or reject it with a comment."
       timeout: 600
     context_scope:
       observe:
         - format_output.*
+        - golden_check.golden_issue_type
+        - golden_check.golden_severity
+        - golden_check.golden_product_area
+        - golden_check.golden_assigned_team
+        - golden_check.matched
         - golden_check.matches_golden
         - golden_check.differences
 

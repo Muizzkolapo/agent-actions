@@ -6,8 +6,8 @@ with two tables:
 1. `triage`: one row per ticket, from `format_output`: the type, the severity, the area,
    the team, the team of the routing rules, the status, the reasons, the summary and the
    reply.
-2. `golden`: one row per ticket, from `golden_check`: the match with the golden record and
-   each difference.
+2. `golden`: one row per ticket, from `golden_check`: the four golden values, the count of
+   fields that match the golden record, and each difference.
 
 `python agent_workflow/support_resolution/report.py` then writes:
 

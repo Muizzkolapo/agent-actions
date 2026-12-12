@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "workflow_name": "support_resolution",
+  "workflow_run_id": "run_20261212_091650",
+  "pid": 67008,
+  "host_id": "0e116ad7d46b7375",
+  "started_at": "2026-12-12T09:16:50.151141",
+  "completed_at": null,
+  "status": "running",
+  "execution_order": [
+    "classify_issue",
+    "identify_area",
+    "assess_severity",
+    "assign_team",
+    "summarize_issue",
+    "draft_response",
+    "format_output",
+    "golden_check",
+    "review_triage"
+  ],
+  "levels": [
+    [
+      "classify_issue"
+    ],
+    [
+      "identify_area",
+      "assess_severity"
+    ],
+    [
+      "assign_team",
+      "summarize_issue"
+    ],
+    [
+      "draft_response"
+    ],
+    [
+      "format_output"
+    ],
+    [
+      "golden_check"
+    ],
+    [
+      "review_triage"
+    ]
+  ],
+  "actions": {
+    "classify_issue": {
+      "index": 0,
+      "level": 0,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "classify_issue",
+      "dependencies": [],
+      "record_count": null,
+      "error": null
+    },
+    "identify_area": {
+      "index": 1,
+      "level": 1,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "identify_area",
+      "dependencies": [
+        "classify_issue"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "assess_severity": {
+      "index": 2,
+      "level": 1,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "assess_severity",
+      "dependencies": [
+        "classify_issue"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "assign_team": {
+      "index": 3,
+      "level": 2,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "assign_team",
+      "dependencies": [
+        "assess_severity",
+        "identify_area"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "summarize_issue": {
+      "index": 4,
+      "level": 2,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "summarize_issue",
+      "dependencies": [
+        "assess_severity",
+        "identify_area"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "draft_response": {
+      "index": 5,
+      "level": 3,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "draft_response",
+      "dependencies": [
+        "summarize_issue",
+        "assign_team"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "format_output": {
+      "index": 6,
+      "level": 4,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "format_output",
+      "dependencies": [
+        "draft_response"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "golden_check": {
+      "index": 7,
+      "level": 5,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "golden_check",
+      "dependencies": [
+        "format_output"
+      ],
+      "record_count": null,
+      "error": null
+    },
+    "review_triage": {
+      "index": 8,
+      "level": 6,
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "output_dir": "review_triage",
+      "dependencies": [
+        "golden_check"
+      ],
+      "record_count": null,
+      "error": null
+    }
+  }
+}

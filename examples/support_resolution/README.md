@@ -44,8 +44,8 @@ marked `# use_model`.
 | `summarize_issue` | LLM | `summary`: one line, 5 to 25 words |
 | `draft_response` | LLM | `suggested_response`: 30 to 180 words. Skipped when the severity is low |
 | `format_output` | tool | Applies the routing rules, sets the status and the reasons |
-| `golden_check` | tool | Compares each result with its golden record |
-| `review_triage` | HITL | A person approves or rejects each triage |
+| `golden_check` | tool | Compares each result with its golden record, and passes the golden values on |
+| `review_triage` | HITL | A person sees each triage next to its golden record, and approves or rejects it |
 
 Each model step has a one-field schema file in `schema/support_resolution/` with an `enum`,
 and an `expect:` rule. The `expect:` block in `defaults:` sends a broken answer back to the
