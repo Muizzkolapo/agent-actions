@@ -144,3 +144,24 @@ def test_each_contract_is_reviewed_once_in_a_sandbox_run(tmp_path):
     assert sorted(r["contract_id"] for r in reviews) == sorted(c["contract_id"] for c in contracts)
     assert sum(r["parts"] for r in reviews) > len(contracts) > 1
     assert {r["status"] for r in reviews} == {"lawyer_review", "standard", "check_by_hand"}
+
+
+def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
+    root = tmp_path / "contract_reviewer"
+    shutil.copytree(REPO / "examples" / "contract_reviewer", root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "contract_reviewer", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    shown = run_agac(
+        root, "records", "-w", "contract_reviewer", "-A", "approve_review", "--sandbox"
+    )
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+
+    seed = root / "seed_data" / "golden_contracts.json"
+    golden = {g["contract_id"]: g for g in json.loads(seed.read_text(encoding="utf-8"))}
+    rows = json.loads(shown.stdout[shown.stdout.index("[") :])
+    assert rows
+    for row in rows:
+        check = row["content"]["golden_check"]
+        g = golden[check["contract_id"]]
+        want = {"clauses": sorted(g["clauses"])}
+        assert {k: check["golden_" + k] for k in want} == want
