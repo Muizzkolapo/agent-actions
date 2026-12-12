@@ -117,7 +117,12 @@ client.chat.completions.create(
             "name": "assess_severity",
             "schema": {
                 "type": "object",
-                "properties": {"severity": {"type": "string"}},
+                "properties": {
+                    "severity": {
+                        "type": "string",
+                        "enum": ["critical", "high", "medium", "low"],
+                    },
+                },
                 "required": ["severity"],
                 "additionalProperties": False,
             },

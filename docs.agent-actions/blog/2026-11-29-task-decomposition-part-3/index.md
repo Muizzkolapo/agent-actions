@@ -224,7 +224,7 @@ A rule in a tool can be unit-tested, diffed and read by an auditor. When it fail
 
 A lower-cost model makes more small mistakes, and a local model makes more still. It answers with a category that is not on your list, leaves the summary empty, writes four hundred words for a one-line fix, or leaves a placeholder such as "\[Customer name\]" in the reply. None of these needs a frontier model to fix. Each one can be caught by a rule that costs nothing to run, and the model can be told exactly what it got wrong.
 
-These are the mistakes caught by `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer, and it judges what comes back without changing what is sent to the model. Here is a full block on the reply step:
+These are the mistakes caught by `expect:`. An `expect:` block sits on an action and runs after the schema check, against the same answer, and it judges what comes back without changing what is sent to the model. Here is a fuller block for the reply step than the one that ships, with a stricter `on_exhausted` and one more rule:
 
 ```yaml
 - name: draft_response

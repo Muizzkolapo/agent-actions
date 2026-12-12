@@ -31,13 +31,13 @@ This series applies the same technique to LLM workflows. A job that would otherw
 
 agac enables us to describe the task to be done once in a YAML file, much like the way we define GitHub Actions, so that the workflow is reusable and easy to understand. Each step in the workflow file is an *[action](https://docs.runagac.com/docs/tutorials/concepts#actions)*, which can be a model call, with its own prompt, model and answer shape ([schema](https://docs.runagac.com/docs/reference/schemas)), or a Python function that makes no model call. A Python tool is defined the same way as a model step. It names the fields it reads and declares its own expected schema, just as we do when we define tools for agents. The design approach in agac ensures that every step shares one interface, so steps are interchangeable and pluggable, and you can swap a model step for a tool, or one model for another, without touching the steps around it, and reuse a step in another workflow. The approach is also deliberately opinionated (convention over configuration). There is one way to define a step, so the framework, the engineers and the coding assistants that build on it have a single way of doing things. An action defines everything it needs to get a response, including the predecessor it inherits its input data from. Defining steps this way naturally turns the workflow into a DAG, which gives agac an easy way to plan the order of execution before the run, so that independent actions can run in parallel while dependent actions follow the DAG.
 
-Below are two sample actions from the incident support example we will be using in this article.
+Below are two sample actions from the support example we will be using in this article.
 
 ```yaml
 - name: classify_issue
-  intent: "Classify the issue"
+  intent: "Classify the ticket"
   prompt: $support_resolution.Classify_Issue  # the instructions
-  schema: { issue_type: string }              # the answer's shape
+  schema: classify_issue                      # the answer's shape: schema/support_resolution/classify_issue.yml
   context_scope:
     observe: [source.title, source.body, source.labels] # all it may see
 
@@ -45,7 +45,7 @@ Below are two sample actions from the incident support example we will be using 
   intent: "Rate the severity"
   dependencies: [classify_issue]              # runs after it
   prompt: $support_resolution.Assess_Severity
-  schema: { severity: string }
+  schema: assess_severity
   context_scope:
     observe: [source.title, source.body, classify_issue.issue_type]
     drop: [source.labels]                     # never sent
@@ -104,16 +104,18 @@ Each of these is a narrow task that a lower cost model, hosted or local, can do 
 As stated earlier, because each action names the action it reads its input fields from, the decomposed job is naturally a graph, and agac runs the steps that do not depend on each other at the same time. `assess_severity` and `identify_area` both depend only on classify\_issue, so they run together, and the same is true of `assign_team` and `summarize_issue`. When we run the example, agac prints the plan it has worked out before making any call, much like terraform plan shows what will change before anything is applied, or dbt compile shows the SQL before it runs, as shown below.
 
 <figure className="dia">
-  <img src="/img/blog/task-decomposition/the-plan-before-the-first-call.png" alt="Fig. 2, the plan agac works out before the first call: classify_issue in step 1; assess_severity and identify_area in step 2; assign_team and summarize_issue in step 3; draft_response in step 4; format_output, a Python tool, in step 5" />
+  <img src="/img/blog/task-decomposition/the-plan-before-the-first-call.png" alt="Fig. 2, the plan agac works out before the first call: classify_issue in step 1; assess_severity and identify_area in step 2; assign_team and summarize_issue in step 3; draft_response in step 4; format_output, a Python tool, in step 5; golden_check, a Python tool, in step 6; review_triage, where a person approves each triage, in step 7" />
 </figure>
 
 ```
-Step 1/5 classify_issue
-Step 2/5 2 actions: identify_area, assess_severity
-Step 3/5 2 actions: assign_team, summarize_issue
-Step 4/5 draft_response
-Step 5/5 format_output
-✓ 7 completed
+Step 1/7 classify_issue
+Step 2/7 2 actions: identify_area, assess_severity
+Step 3/7 2 actions: assign_team, summarize_issue
+Step 4/7 draft_response
+Step 5/7 format_output
+Step 6/7 golden_check
+Step 7/7 review_triage
+✓ 41.5s — 9 completed
 ```
 
 agac uses task decomposition to make small and local models usable and reliable without you having to write manual glue code around them. A small or local model that runs on your own machine through Ollama often cannot follow a prompt with six parts and return a valid JSON object with six keys, and making it work usually means writing code to retry, repair and stitch its answers together. The same model can answer "which of these five categories is this ticket?" as a JSON object with one field, reliably and at no cost per call, and agac supplies the glue that would otherwise sit around it, from checking each answer to passing it on to the next step. Once every step asks for one or two fields, most of the steps no longer need a frontier model at all, and the few that do can still use one.
@@ -177,16 +179,16 @@ defaults:
 
 actions:
   - name: classify_issue              # one field from a fixed list: local is enough
-    intent: "Classify the issue"
-    schema: { issue_type: string }
+    intent: "Classify the ticket"
+    schema: classify_issue
     prompt: $support_resolution.Classify_Issue
     context_scope:
       observe: [source.title, source.body, source.labels]
 
   - name: draft_response              # a reply a customer will read: use a hosted model
-    intent: "Draft a response"
+    intent: "Draft a reply to the customer"
     dependencies: [classify_issue]
-    schema: { suggested_response: string }
+    schema: draft_response
     prompt: $support_resolution.Draft_Response
     model_vendor: openai
     model_name: gpt-6-luna
