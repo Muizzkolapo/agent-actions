@@ -73,7 +73,7 @@ def _multi_project(tmp_path, stored):
 def multi_gate(tmp_path, monkeypatch):
     def _gate(stored, *args):
         monkeypatch.chdir(_multi_project(tmp_path, stored))
-        return CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, *args])
+        return CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, *args])
 
     return _gate
 
@@ -101,7 +101,7 @@ def _project(tmp_path, verdicts):
 def gate(tmp_path, monkeypatch):
     def _gate(verdicts, *args):
         monkeypatch.chdir(_project(tmp_path, verdicts))
-        return CliRunner().invoke(cli, ["expect", "report", "-a", WORKFLOW, *args])
+        return CliRunner().invoke(cli, ["expect", "report", "-w", WORKFLOW, *args])
 
     return _gate
 
@@ -241,7 +241,7 @@ def test_records_the_action_could_not_rate_fail_the_gate(tmp_path, monkeypatch):
     backend.close()
     monkeypatch.chdir(root)
 
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "95"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "95"])
     assert result.exit_code != 0, result.output
     assert "2" in result.stderr and "summarize" in result.stderr, result.stderr
 
@@ -276,7 +276,7 @@ def _multi_project_cfg(tmp_path, stored, mutate=None):
 
 def _gate_with(tmp_path, monkeypatch, stored, mutate, *args):
     monkeypatch.chdir(_multi_project_cfg(tmp_path, stored, mutate))
-    return CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, *args])
+    return CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, *args])
 
 
 def _as_file_tool(text):
@@ -341,7 +341,7 @@ def test_unverified_records_are_governed_by_the_threshold(tmp_path, monkeypatch)
     def gate(threshold):
         return (
             CliRunner()
-            .invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", threshold])
+            .invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", threshold])
             .exit_code
         )
 
@@ -357,7 +357,7 @@ def test_the_gate_message_reads_as_a_sentence_under_an_action_filter(tmp_path, m
     monkeypatch.chdir(root)
     result = CliRunner().invoke(
         cli,
-        ["expect", "report", "-a", "verdict_guard", "--action", "publish", "--fail-under", "50"],
+        ["expect", "report", "-w", "verdict_guard", "--action", "publish", "--fail-under", "50"],
     )
     assert result.exit_code != 0
     assert "no action in action" not in result.stderr.lower(), result.stderr
@@ -424,7 +424,7 @@ def test_gating_one_action_that_was_skipped_for_every_record_passes(tmp_path, mo
     )
     monkeypatch.chdir(root)
     result = CliRunner().invoke(
-        cli, ["expect", "report", "-a", MULTI, "--action", "resummarize", "--fail-under", "50"]
+        cli, ["expect", "report", "-w", MULTI, "--action", "resummarize", "--fail-under", "50"]
     )
     assert result.exit_code == 0, result.stderr
 
@@ -433,7 +433,7 @@ def test_a_workflow_whose_every_action_is_disabled_can_still_pass(tmp_path, monk
     """Excluding every action leaves nothing to gate, not something to fail."""
     root = _store(tmp_path, "alloff", [("summarize", [_record(True)] * 2)], mutate=_both_disabled)
     monkeypatch.chdir(root)
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "50"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "50"])
     assert result.exit_code == 0, result.stderr
 
 
@@ -449,7 +449,7 @@ def test_a_disabled_action_does_not_gate_on_verdicts_it_left_behind(tmp_path, mo
         mutate=_as_disabled,
     )
     monkeypatch.chdir(root)
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "50"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "50"])
     assert result.exit_code == 0, result.stderr
 
 
@@ -460,7 +460,7 @@ def test_a_scope_that_truly_declares_nothing_is_still_refused(tmp_path, monkeypa
     monkeypatch.chdir(root)
     result = CliRunner().invoke(
         cli,
-        ["expect", "report", "-a", "verdict_guard", "--action", "publish", "--fail-under", "50"],
+        ["expect", "report", "-w", "verdict_guard", "--action", "publish", "--fail-under", "50"],
     )
     assert result.exit_code != 0, result.output
     assert "declares" in result.stderr
@@ -470,7 +470,7 @@ def test_a_scope_that_truly_declares_nothing_is_still_refused(tmp_path, monkeypa
 def test_a_threshold_that_is_not_a_number_is_a_usage_error(tmp_path, monkeypatch, bad):
     root = _store(tmp_path, f"bad{bad}", [("summarize", [_record(True)] * 2)])
     monkeypatch.chdir(root)
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", bad])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", bad])
     assert result.exit_code == 2, result.output
     assert "ValueError" not in result.output, result.output
 
@@ -491,7 +491,7 @@ def test_an_action_whose_guard_filtered_every_record_does_not_fail_the_gate(tmp_
     backend.close()
     monkeypatch.chdir(root)
 
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "50"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "50"])
     assert result.exit_code == 0, result.stderr
 
 
@@ -508,7 +508,7 @@ def test_an_action_that_simply_never_ran_still_fails_the_gate(tmp_path, monkeypa
     backend.close()
     monkeypatch.chdir(root)
 
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "50"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "50"])
     assert result.exit_code != 0, result.output
     assert "resummarize" in result.stderr
 
@@ -527,7 +527,7 @@ def test_a_scope_with_nothing_to_gate_says_so_rather_than_exiting_quietly(tmp_pa
     """Exit 0 alone reads as "checked and passed" to whoever wired it into CI."""
     root = _store(tmp_path, "quiet", [("summarize", [_record(True)] * 2)], mutate=_both_disabled)
     monkeypatch.chdir(root)
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", MULTI, "--fail-under", "50"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", MULTI, "--fail-under", "50"])
     assert result.exit_code == 0, result.stderr
     assert "Nothing gated" in result.stderr, result.stderr
     assert "summarize" in result.stderr

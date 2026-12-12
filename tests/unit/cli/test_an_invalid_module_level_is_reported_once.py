@@ -42,7 +42,7 @@ def project(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "argv",
-    [["inspect", "-a", WORKFLOW], ["run", "-a", WORKFLOW, "--fresh"]],
+    [["inspect", "-w", WORKFLOW], ["run", "-w", WORKFLOW, "--fresh"]],
     ids=["inspect", "run"],
 )
 def test_an_invalid_module_level_is_reported_once_per_command(project, capsys, argv):
@@ -52,7 +52,7 @@ def test_an_invalid_module_level_is_reported_once_per_command(project, capsys, a
 
 
 def test_the_valid_entries_beside_it_still_apply(project):
-    assert CLI().execute(["run", "-a", WORKFLOW, "--fresh"]) == 0
+    assert CLI().execute(["run", "-w", WORKFLOW, "--fresh"]) == 0
 
     assert logging.getLogger("my_custom_lib").level == logging.ERROR
     assert logging.getLogger("httpx").level == logging.WARNING

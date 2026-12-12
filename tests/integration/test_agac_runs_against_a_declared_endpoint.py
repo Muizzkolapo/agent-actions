@@ -115,7 +115,7 @@ def _env(servers: dict[str, FakeEndpoint]) -> dict[str, str]:
 
 
 def _run(root: Path, env: dict[str, str], *, expect_exit: int = 0) -> str:
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
     output = result.stdout + result.stderr
     assert result.returncode == expect_exit, output
     return output
@@ -332,7 +332,7 @@ endpoints:
 
 
 def _run_verified(root: Path, env: dict[str, str], *, expect_exit: int) -> str:
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh", "--verify-keys", env=env)
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh", "--verify-keys", env=env)
     output = result.stdout + result.stderr
     assert result.returncode == expect_exit, output
     return output
@@ -403,7 +403,7 @@ def test_the_sample_project_probe_shows_each_endpoint_its_own_credential(tmp_pat
             "QL_IGNORE_KEY": "ignore-secret-value-0002",
             "OPENAI_API_KEY": "sk-unused-control-key-00000000000",
         }
-        result = run_agac(root, "run", "-a", "ql_endpoint_probe", "--fresh", env=env)
+        result = run_agac(root, "run", "-w", "ql_endpoint_probe", "--fresh", env=env)
         output = result.stdout + result.stderr
         assert result.returncode == 1, output  # every on_ignore record fails
 

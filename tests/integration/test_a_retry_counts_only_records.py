@@ -105,7 +105,7 @@ actions:
 def _exhausted(tmp_path: Path, provider) -> Path:
     _, url = provider
     project = _project(tmp_path, url)
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
     assert result.returncode == 1, output
     assert "exhausted" in output, output
@@ -131,7 +131,7 @@ def _summaries(project: Path) -> list[dict]:
 def test_the_retry_plan_counts_the_one_record_and_not_the_action(tmp_path, provider):
     project = _exhausted(tmp_path, provider)
 
-    result = run_agac(project, "retry", "-a", WORKFLOW, "--dry-run")
+    result = run_agac(project, "retry", "-w", WORKFLOW, "--dry-run")
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
@@ -145,7 +145,7 @@ def test_the_retry_answers_the_record_and_says_it_cleared_one(tmp_path, provider
     server, _ = provider
     server.answering = True
 
-    result = run_agac(project, "retry", "-a", WORKFLOW)
+    result = run_agac(project, "retry", "-w", WORKFLOW)
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output

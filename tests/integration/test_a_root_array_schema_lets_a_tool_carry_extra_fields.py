@@ -102,7 +102,7 @@ def _no_record_limit(monkeypatch):
 def test_the_root_flag_lets_the_carried_field_through(tmp_path):
     root = _project(tmp_path, "additionalProperties: true\n")
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _got(root) == ["c"]
@@ -111,7 +111,7 @@ def test_the_root_flag_lets_the_carried_field_through(tmp_path):
 def test_without_the_flag_preflight_refuses_a_read_of_the_carried_field(tmp_path):
     root = _project(tmp_path, "")
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode != 0

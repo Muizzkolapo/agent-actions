@@ -87,7 +87,7 @@ def _project(tmp_path, second):
 
 
 def _run(root):
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

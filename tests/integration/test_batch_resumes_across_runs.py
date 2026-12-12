@@ -40,7 +40,7 @@ def _run_workflow(project, workflow, *args, env=None):
     The mock completes a batch at its first status check, so a paused run is a run
     that lost its batch, not one that asked too early.
     """
-    result = run_agac(project, "run", "-a", workflow, "-u", "tools", *args, env=env)
+    result = run_agac(project, "run", "-w", workflow, "-u", "tools", *args, env=env)
     return result.returncode, result.stdout + result.stderr
 
 
@@ -290,7 +290,7 @@ class TestTheRecordHasAnEndOfLife:
         assert _run(project, "--fresh")[0] == EXIT_PAUSED
         assert self._on_disk(project), "the submit recorded nothing"
 
-        cleaned = run_agac(project, "clean", "-a", WORKFLOW, "--all", "-f")
+        cleaned = run_agac(project, "clean", "-w", WORKFLOW, "--all", "-f")
         assert cleaned.returncode == 0, cleaned.stdout + cleaned.stderr
 
         assert self._on_disk(project) == []
@@ -302,7 +302,7 @@ class TestTheRecordHasAnEndOfLife:
         store = project / "agent_workflow" / WORKFLOW / "agent_io" / "store"
         assert not store.exists(), "the fixture already has a store"
 
-        cleaned = run_agac(project, "clean", "-a", WORKFLOW, "--all", "-f")
+        cleaned = run_agac(project, "clean", "-w", WORKFLOW, "--all", "-f")
         assert cleaned.returncode == 0, cleaned.stdout + cleaned.stderr
 
         assert [p.name for p in store.iterdir()] == [f"{WORKFLOW}.db.lock"]

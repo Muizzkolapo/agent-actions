@@ -109,7 +109,7 @@ def test_a_retry_over_a_stamp_from_before_args_still_names_a_later_edit(tmp_path
     _status(root).write_text(json.dumps(status))
     (root / "fail_p1").unlink()
 
-    result = run_agac(root, "retry", "-a", WORKFLOW)
+    result = run_agac(root, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(_status(root).read_text())["stamp"]["args_hash"] == ""

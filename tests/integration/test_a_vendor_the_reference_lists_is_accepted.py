@@ -140,7 +140,7 @@ class TestAWorkflowThatWritesGoogleRunsThroughTheCli:
         root, write = project
         write(vendor)
 
-        result = run_agac(root, "inspect", "-a", WORKFLOW, env={"COLUMNS": "240"})
+        result = run_agac(root, "inspect", "-w", WORKFLOW, env={"COLUMNS": "240"})
         output = result.stdout + result.stderr
 
         assert result.returncode == 0, output

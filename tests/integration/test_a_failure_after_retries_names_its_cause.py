@@ -77,7 +77,7 @@ def test_the_failed_action_leads_with_the_providers_error(tmp_path, on_exhausted
     result = run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "--fresh",
         env={"OPENAI_API_KEY": "not-used", "OPENAI_BASE_URL": _refused_url()},

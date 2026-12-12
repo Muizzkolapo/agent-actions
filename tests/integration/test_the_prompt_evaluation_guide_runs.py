@@ -63,7 +63,7 @@ def _ok(result) -> str:
 
 def test_the_sandbox_run_reports_every_rule_for_every_model_and_picks_a_winner(project):
     _ok(run_agac(project, "inspect", "-w", WORKFLOW))
-    _ok(run_agac(project, "run", "-a", WORKFLOW, "--sandbox"))
+    _ok(run_agac(project, "run", "-w", WORKFLOW, "--sandbox"))
 
     report = json.loads(
         _ok(run_agac(project, "expect", "report", "-w", WORKFLOW, "--sandbox", "--json"))
@@ -101,11 +101,11 @@ def test_the_sandbox_run_reports_every_rule_for_every_model_and_picks_a_winner(p
 
 
 def test_step_8_diffs_a_prompt_change_across_two_runs(project):
-    _ok(run_agac(project, "run", "-a", WORKFLOW, "--sandbox", "--label", "baseline"))
+    _ok(run_agac(project, "run", "-w", WORKFLOW, "--sandbox", "--label", "baseline"))
     prompts = project / "prompt_store" / "eval.md"
     old = "Answer the question from the source text only."
     prompts.write_text(prompts.read_text().replace(old, "Answer from the source text only."))
-    _ok(run_agac(project, "run", "-a", WORKFLOW, "--sandbox", "--rerun", "write_answer_2"))
+    _ok(run_agac(project, "run", "-w", WORKFLOW, "--sandbox", "--rerun", "write_answer_2"))
 
     report = json.loads(
         _ok(

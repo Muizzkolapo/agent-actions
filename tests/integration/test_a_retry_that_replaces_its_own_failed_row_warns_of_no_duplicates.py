@@ -96,7 +96,7 @@ def two_splits(project, monkeypatch):  # noqa: F811
     (project / "tools" / WORKFLOW / "resplit_pages.py").write_text(RESPLIT_TOOL)
 
     monkeypatch.setenv("RESPLIT_BREAKS_ON", BREAKS_ON)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     monkeypatch.delenv("RESPLIT_BREAKS_ON")
     return project
@@ -110,14 +110,14 @@ def test_the_failed_row_is_the_only_one_that_did_not_split(two_splits):
 
 
 def test_a_retry_of_the_failed_row_logs_no_unattributable_warning(two_splits):
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     assert "cannot be attributed" not in result.output
 
 
 def test_the_retry_replaces_the_failed_row_with_its_two_rows_and_nothing_grows(two_splits):
-    CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert len(_rows(two_splits, "resplit")) == RECORDS * 2 * 2
 
@@ -132,7 +132,7 @@ class TestAFanInOverARecordAndItsExpansion:
         selected = _record_ids(diamond, ACTION)[0]
         _fail(diamond, selected, ACTION)
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert result.exit_code == 0, result.output
         assert "cannot be attributed" not in result.output

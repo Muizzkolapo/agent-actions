@@ -98,7 +98,7 @@ def test_a_request_the_server_never_answers_times_out_and_is_retried(tmp_path, h
     root = _project(tmp_path, url)
 
     started = time.monotonic()
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     elapsed = time.monotonic() - started
     output = " ".join((result.stdout + result.stderr).split())
 

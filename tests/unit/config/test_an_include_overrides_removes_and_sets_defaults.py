@@ -669,7 +669,7 @@ class TestTheCommandLine:
     def test_inspect_shows_an_override_refusal_with_the_workflow_file(self, project, monkeypatch):
         root = project([A, _include(override={"bb1": {"intent": "x"}})])
 
-        code, lines, _ = _run(root, monkeypatch, "-a", "wf")
+        code, lines, _ = _run(root, monkeypatch, "-w", "wf")
 
         assert code != 0
         assert (
@@ -681,8 +681,8 @@ class TestTheCommandLine:
     def test_inspect_action_shows_the_values_the_instance_gives(self, project, monkeypatch):
         root = project([A, _include(defaults={"granularity": "file"}), C])
 
-        code, included, _ = _run(root, monkeypatch, "action", "-a", "wf", "b1")
-        _, host, _ = _run(root, monkeypatch, "action", "-a", "wf", "a")
+        code, included, _ = _run(root, monkeypatch, "action", "-w", "wf", "b1")
+        _, host, _ = _run(root, monkeypatch, "action", "-w", "wf", "a")
 
         assert code == 0, "\n".join(included)
         assert "  Granularity  File" in included

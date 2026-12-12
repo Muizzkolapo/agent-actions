@@ -186,7 +186,7 @@ def _project(base: Path, run_mode: str, formats: list[str], **config) -> Path:
 
 
 def _agac(root: Path, *args: str) -> tuple[int, str]:
-    result = run_agac(root, *args, "-a", WORKFLOW, env=ENV)
+    result = run_agac(root, *args, "-w", WORKFLOW, env=ENV)
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

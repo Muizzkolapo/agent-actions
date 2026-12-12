@@ -123,7 +123,7 @@ def _project(tmp_path: Path, passthrough: bool) -> Path:
 def test_the_record_the_guard_skipped_reaches_the_end(tmp_path, passthrough):
     project = _project(tmp_path, passthrough)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

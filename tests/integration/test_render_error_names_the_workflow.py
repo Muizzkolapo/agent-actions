@@ -59,10 +59,10 @@ _FAILURES = {
 }
 
 _ROUTES = {
-    "inspect": ("inspect", "-a", "w"),
-    "expect-list": ("expect", "list", "-a", "w"),
-    "expect-report": ("expect", "report", "-a", "w"),
-    "run": ("run", "-a", "w"),
+    "inspect": ("inspect", "-w", "w"),
+    "expect-list": ("expect", "list", "-w", "w"),
+    "expect-report": ("expect", "report", "-w", "w"),
+    "run": ("run", "-w", "w"),
 }
 
 

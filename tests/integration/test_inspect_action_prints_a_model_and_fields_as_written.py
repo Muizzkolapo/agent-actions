@@ -38,14 +38,14 @@ def project(tmp_path, monkeypatch):
 
 
 def test_a_model_name_with_a_closing_tag_is_printed_as_written(project):
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, "summarize"])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
     assert result.exit_code == 0, result.output
     assert "m[/x]" in result.output
 
 
 def test_a_field_name_with_a_bracket_pair_has_no_stray_backslash(project):
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, "summarize"])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
     assert "metrics[0]" in result.output
     assert "\\" not in result.output

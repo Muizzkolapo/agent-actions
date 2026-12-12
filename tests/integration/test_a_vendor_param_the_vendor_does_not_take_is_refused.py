@@ -47,7 +47,7 @@ def _run(tmp_path: Path, vendor: str, default_params: str):
         json.dumps([{"page_id": "p0", "page_content": "tides"}])
     )
     result = run_agac(
-        root, "run", "-a", WORKFLOW, "--fresh", env={"ANTHROPIC_API_KEY": "sk-not-used"}
+        root, "run", "-w", WORKFLOW, "--fresh", env={"ANTHROPIC_API_KEY": "sk-not-used"}
     )
     return result, " ".join((result.stdout + result.stderr).split())
 

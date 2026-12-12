@@ -139,7 +139,7 @@ def _run_to_the_end(project: Path, *first: str) -> str:
     args = first
     output = ""
     for _ in range(4):
-        code, output = _agac(project, "run", "-a", WORKFLOW, "-u", "tools", *args)
+        code, output = _agac(project, "run", "-w", WORKFLOW, "-u", "tools", *args)
         assert code in (EXIT_RECORD_FAILURES, EXIT_PAUSED), output
         if "run again" not in output:
             return output
@@ -205,7 +205,7 @@ def test_a_batch_retry_of_the_record_finishes_and_its_failure_stands(tmp_path):
     before = _outcome(project)
     assert before["p1"] == ("failed", "failed"), before
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW)
+    code, output = _agac(project, "retry", "-w", WORKFLOW)
 
     assert code == EXIT_RECORD_FAILURES, output
     assert "did not finish" not in output, output

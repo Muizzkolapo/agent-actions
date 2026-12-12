@@ -50,7 +50,7 @@ def roll_pages(data: list) -> FileUDFResult:
 
 
 def _agac(project, *args):
-    result = run_agac(project, *args, "-a", WORKFLOW, env=_env(project))
+    result = run_agac(project, *args, "-w", WORKFLOW, env=_env(project))
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

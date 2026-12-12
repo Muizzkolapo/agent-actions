@@ -55,7 +55,7 @@ def _kept(io_dir: Path) -> set[str]:
 
 @pytest.mark.parametrize(
     "args",
-    [[], ["-a", "wf"], ["-a", "wf", "--force"]],
+    [[], ["-w", "wf"], ["-w", "wf", "--force"]],
     ids=["bare", "workflow", "force"],
 )
 def test_clean_without_target_or_all_lists_the_choices_and_removes_nothing(project, args):
@@ -83,19 +83,19 @@ def test_a_scope_without_a_workflow_names_the_option_it_lacks(project, flag):
     result = CliRunner().invoke(cli, ["clean", flag])
 
     assert result.exit_code == 2
-    assert "Missing option '-w' / '--workflow' / '-a'." in result.stderr
+    assert "Missing option '-w' / '--workflow'." in result.stderr
     assert _kept(project) == {"source", "target", "staging"}
 
 
 def test_clean_target_removes_target_only(project):
-    result = CliRunner().invoke(cli, ["clean", "-a", "wf", "--target", "--force"])
+    result = CliRunner().invoke(cli, ["clean", "-w", "wf", "--target", "--force"])
 
     assert result.exit_code == 0, result.output
     assert _kept(project) == {"source", "staging"}
 
 
 def test_clean_all_removes_target_and_staging_and_keeps_source(project):
-    result = CliRunner().invoke(cli, ["clean", "-a", "wf", "--all", "--force"])
+    result = CliRunner().invoke(cli, ["clean", "-w", "wf", "--all", "--force"])
 
     assert result.exit_code == 0, result.output
     assert _kept(project) == {"source"}
@@ -151,5 +151,5 @@ def test_help_still_marks_the_workflow_required():
 
     assert result.exit_code == 0
     line = next(line for line in result.stdout.splitlines() if "--workflow" in line)
-    assert "-a" in line
+    assert "-w" in line
     assert "[required]" in result.stdout

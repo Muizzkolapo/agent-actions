@@ -180,7 +180,7 @@ def _folding_version(root: Path) -> str:
 
 
 def _run(root: Path, *args: str):
-    return run_agac(root, "run", "-a", WORKFLOW, *args)
+    return run_agac(root, "run", "-w", WORKFLOW, *args)
 
 
 def _settle(root: Path):
@@ -230,7 +230,7 @@ def test_agac_dispositions_counts_the_folded_record_unprocessed_at_the_merge(tmp
     _run(root, "--fresh")
 
     summary = run_agac(
-        root, "dispositions", "-a", WORKFLOW, "--action", "merged", env={"COLUMNS": "200"}
+        root, "dispositions", "-w", WORKFLOW, "--action", "merged", env={"COLUMNS": "200"}
     )
 
     assert summary.returncode == 0, summary.stdout + summary.stderr

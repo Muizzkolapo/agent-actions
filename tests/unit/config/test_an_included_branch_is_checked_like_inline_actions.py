@@ -477,7 +477,7 @@ def _cli(tmp_path: Path, monkeypatch, actions, branches=None, branch_text: str |
     if branch_text is not None:
         (tmp_path / "branches" / "pair.yml").write_text(branch_text)
     monkeypatch.chdir(tmp_path)
-    return CliRunner().invoke(cli, ["inspect", "-a", "wf"]).output.splitlines()
+    return CliRunner().invoke(cli, ["inspect", "-w", "wf"]).output.splitlines()
 
 
 class TestTheCommandLineShowsTheRefusal:

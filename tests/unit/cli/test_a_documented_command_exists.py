@@ -126,10 +126,10 @@ def test_the_scan_still_finds_the_documented_commands():
 @pytest.mark.parametrize(
     "words, path",
     [
-        (["run", "-a", "wf"], ["run"]),
-        (["--debug", "run", "-a", "wf"], ["run"]),
+        (["run", "-w", "wf"], ["run"]),
+        (["--debug", "run", "-w", "wf"], ["run"]),
         (["-vq", "batch", "status"], ["batch", "status"]),
-        (["inspect", "-a", "wf", "action", "summarize"], ["inspect", "action"]),
+        (["inspect", "-w", "wf", "action", "summarize"], ["inspect", "action"]),
         (["docs", "--port", "3000"], ["docs"]),
         (["init", "my_project"], ["init", "new"]),
         (["batch", "<subcommand>", "[options]"], ["batch"]),
@@ -144,7 +144,7 @@ def test_the_walk_reads_a_command_as_agac_does(words, path):
 @pytest.mark.parametrize(
     "words, refused",
     [
-        (["run", "-a", "wf", "--debug"], (["run", "--debug"], "No such option: --debug")),
+        (["run", "-w", "wf", "--debug"], (["run", "--debug"], "No such option: --debug")),
         (["run", "wf.yaml"], (["run", "wf.yaml"], "Got unexpected extra argument (wf.yaml)")),
         (["schema", "--validate"], (["schema", "--validate"], "No such option: --validate")),
     ],
@@ -182,20 +182,20 @@ def test_the_scan_reads_a_command_however_a_block_writes_it(tmp_path):
     page.write_text(
         "agac prose is not read\n"
         "```bash\n"
-        "$ agac run -a wf\n"
+        "$ agac run -w wf\n"
         "FOO=1 agac batch status\n"
         "cd proj && agac docs\n"
-        "agac inspect -a wf --json | jq .\n"
-        "  run: agac expect report -a wf\n"
+        "agac inspect -w wf --json | jq .\n"
+        "  run: agac expect report -w wf\n"
         "```\n",
         encoding="utf-8",
     )
     assert _shown_commands(page) == [
-        (3, ["run", "-a", "wf"]),
+        (3, ["run", "-w", "wf"]),
         (4, ["batch", "status"]),
         (5, ["docs"]),
-        (6, ["inspect", "-a", "wf", "--json"]),
-        (7, ["expect", "report", "-a", "wf"]),
+        (6, ["inspect", "-w", "wf", "--json"]),
+        (7, ["expect", "report", "-w", "wf"]),
     ]
 
 

@@ -65,7 +65,7 @@ def _inspect(tmp_path: Path, rows_type: str) -> tuple[int, str]:
     (root / "tools" / "w" / "pick_rows.py").write_text(_TOOL)
     (root / "agent_actions.yml").write_text(_PROJECT)
     (root / ".env").write_text("OLLAMA_API_KEY=not-used\n")
-    result = run_agac(root, "inspect", "-a", "w")
+    result = run_agac(root, "inspect", "-w", "w")
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

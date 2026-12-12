@@ -51,7 +51,7 @@ def test_only_the_row_with_the_parse_error_fails(project):  # noqa: F811
     config.write_text(config.read_text().rstrip("\n") + "\n" + SHAPE_ACTION)
     (project / "tools" / WORKFLOW / "shape.py").write_text(SHAPE_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     backend = _backend(project)

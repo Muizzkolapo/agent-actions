@@ -18,7 +18,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow TEXT` | The workflow name: the name of its configuration file (required). `-a` names the same option. |
+| `-w, --workflow TEXT` | The workflow name: the name of its configuration file (required). |
 | `--sandbox` | Read the output of sandbox runs (`agac run --sandbox`) in place of the output of real runs. See [Sandbox Runs](../../guides/sandbox.md) |
 | `-A, --action TEXT` | Only the traces of this action. Give `-A`, or one of the filters below, or both. |
 | `--record TEXT` | Only the traces of this record. Give its `target_id` (or its `parent_target_id` if an expansion produced the record), or its `source_guid`. |
@@ -50,7 +50,7 @@ The store keeps this text compressed. Thus `sqlite3` shows the `compiled_prompt`
 
 All filters must match (AND). A length is the length of the text before the store compressed it. Give one of `--list`, `--count` and `--json`, or none of them for the full text.
 
-Without `-w`, the command stops with exit code 2 and prints `Error: Missing option '-w' / '--workflow' / '-a'.` Without `-A` and without a filter, the command stops with exit code 2 and prints `Error: Give -A/--action, or a filter such as --vendor or --empty`. See [The Workflow and the Action](./index.md#the-workflow-and-the-action).
+Without `-w`, the command stops with exit code 2 and prints `Error: Missing option '-w' / '--workflow'.` Without `-A` and without a filter, the command stops with exit code 2 and prints `Error: Give -A/--action, or a filter such as --vendor or --empty`. See [The Workflow and the Action](./index.md#the-workflow-and-the-action).
 
 ## Which Run
 

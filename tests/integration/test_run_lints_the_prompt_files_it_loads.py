@@ -64,7 +64,7 @@ def _run(root: Path, actions: dict[str, str]) -> tuple[int, str]:
         (root / folder).mkdir(parents=True, exist_ok=True)
     _write(root / "agent_actions.yml", _PROJECT)
     _write(root / ".env", "OLLAMA_API_KEY=not-used\n")
-    result = run_agac(root, "run", "-a", "w", "--fresh")
+    result = run_agac(root, "run", "-w", "w", "--fresh")
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 

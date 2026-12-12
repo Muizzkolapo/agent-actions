@@ -86,14 +86,14 @@ def _project(tmp_path: Path, seed: str, files: dict[str, bytes], extra: str) -> 
 
 
 def _run(project: Path) -> str:
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     return output
 
 
 def _output(project: Path) -> str:
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     return result.stdout + result.stderr
 
 
@@ -179,7 +179,7 @@ def test_a_broken_yaml_seed_file_is_refused_as_yaml(tmp_path):
         tmp_path, "$file:rubric.yaml", {"rubric.yaml": b"code: [X1\n"}, "{{ seed.conf.code }}"
     )
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0, output

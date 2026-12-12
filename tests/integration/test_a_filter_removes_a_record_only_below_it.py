@@ -121,7 +121,7 @@ def _workflow(project, actions):
 
 
 def _run_online(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _stored(project, action):

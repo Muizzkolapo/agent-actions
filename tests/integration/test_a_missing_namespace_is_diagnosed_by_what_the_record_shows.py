@@ -121,7 +121,7 @@ def _run(root: Path):
     return run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "--fresh",
         env={"OPENAI_API_KEY": "sk-not-used"},

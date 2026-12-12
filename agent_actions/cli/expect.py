@@ -2,7 +2,7 @@
 
 Surface:
 
-    agac expect list -a <workflow> [--action NAME] [--json]
+    agac expect list -w <workflow> [--action NAME] [--json]
 """
 
 from __future__ import annotations
@@ -568,11 +568,11 @@ def expect() -> None:
 
     \b
     Examples:
-        agac expect list -a my_workflow
-        agac expect list -a my_workflow --action extract_facts
-        agac expect list -a my_workflow --json
-        agac expect report -a my_workflow
-        agac expect report -a my_workflow --fail-under 95
+        agac expect list -w my_workflow
+        agac expect list -w my_workflow --action extract_facts
+        agac expect list -w my_workflow --json
+        agac expect report -w my_workflow
+        agac expect report -w my_workflow --fail-under 95
     """
 
 

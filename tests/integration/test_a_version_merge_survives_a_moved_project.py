@@ -43,13 +43,13 @@ def test_a_version_answered_again_after_a_move_merges_with_the_rest(tmp_path):
     shutil.copytree(
         REPO / "examples" / WORKFLOW, first, ignore=shutil.ignore_patterns("logs", "store")
     )
-    result = run_agac(first, "run", "-a", WORKFLOW, "--fresh", env=ENV)
+    result = run_agac(first, "run", "-w", WORKFLOW, "--fresh", env=ENV)
     assert result.returncode == 0, result.stdout + result.stderr
     before = _merged(first)
     assert before and {row["n_votes"] for row in before} == {2}
 
     moved = first.rename(tmp_path / "moved")
-    result = run_agac(moved, "run", "-a", WORKFLOW, "--rerun", "vote_direct_2", env=ENV)
+    result = run_agac(moved, "run", "-w", WORKFLOW, "--rerun", "vote_direct_2", env=ENV)
     assert result.returncode == 0, result.stdout + result.stderr
 
     after = _merged(moved)

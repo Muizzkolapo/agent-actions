@@ -60,7 +60,7 @@ def expanding(project):  # noqa: F811
     config.write_text(config.read_text().rstrip("\n") + "\n" + SPLIT_ACTION)
     (project / "tools" / WORKFLOW / "split.py").write_text(SPLIT_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -90,7 +90,7 @@ def test_a_retry_does_not_grow_the_stored_output(expanding):
     selected = _record_ids(expanding, ACTION)[0]
     _fail(expanding, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert len(_rows(expanding, "split")) == RECORDS * 2
@@ -104,7 +104,7 @@ def test_the_rows_of_the_retried_record_are_replaced_not_added(expanding):
     assert len(stale) == 2
     _fail(expanding, selected, ACTION)
 
-    CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert stale.isdisjoint({r["source_guid"] for r in _rows(expanding, "split")})
 
@@ -117,7 +117,7 @@ def test_the_rows_of_every_other_record_survive_untouched(expanding):
     assert len(others) == (RECORDS - 1) * 2
     _fail(expanding, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert others <= {r["source_guid"] for r in _rows(expanding, "split")}
@@ -127,7 +127,7 @@ def test_a_second_retry_does_not_grow_it_further(expanding):
     selected = _record_ids(expanding, ACTION)[0]
     for _ in range(2):
         _fail(expanding, selected, ACTION)
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
         assert result.exit_code == 0, result.output
 
     assert len(_rows(expanding, "split")) == RECORDS * 2
@@ -139,7 +139,7 @@ def test_no_row_is_reported_unresolved(expanding):
     selected = _record_ids(expanding, ACTION)[0]
     _fail(expanding, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert "cannot be attributed" not in result.output
 
@@ -179,7 +179,7 @@ def diamond(expanding):
     config.write_text(config.read_text().rstrip("\n") + "\n" + COMBINE_ACTION)
     (expanding / "tools" / WORKFLOW / "combine.py").write_text(COMBINE_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return expanding
 
@@ -204,7 +204,7 @@ def test_repairing_a_record_deletes_no_row_of_another_record(diamond):
     before = {r["source_guid"] for r in _rows(diamond, "combine") if not _built_on(r, replaced)}
     _fail(diamond, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     after = {r["source_guid"] for r in _rows(diamond, "combine")}
@@ -218,7 +218,7 @@ def test_the_rows_built_on_the_split_rows_a_repair_replaced_are_built_again(diam
     replaced = _split_rows_of(diamond, selected)
     _fail(diamond, selected, ACTION)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     rows = _rows(diamond, "combine")
@@ -255,7 +255,7 @@ def test_a_retry_leaves_the_diamond_the_size_it_was(diamond):
     counts = [len(_rows(diamond, "combine"))]
     for _ in range(2):
         _fail(diamond, selected, ACTION)
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
         assert result.exit_code == 0, result.output
         counts.append(len(_rows(diamond, "combine")))
 
@@ -284,7 +284,7 @@ class TestARecordTheLimitDropped:
         _fail(diamond, selected, ACTION)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert result.exit_code == 0, result.output
         after = {r["source_guid"] for r in _rows(diamond, "combine")}
@@ -302,7 +302,7 @@ class TestARecordTheLimitDropped:
         _fail(expanding, selected, ACTION)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert result.exit_code == 0, result.output
         after = {r["source_guid"] for r in _rows(expanding, "split")}
@@ -366,7 +366,7 @@ def file_granularity(project):  # noqa: F811
     config.write_text(config.read_text().rstrip("\n") + "\n" + FILE_SPLIT_ACTION)
     (project / "tools" / WORKFLOW / "fsplit.py").write_text(FILE_SPLIT_TOOL)
 
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 
@@ -405,7 +405,7 @@ class TestAtFileGranularity:
         before = _guids_by_record(_rows(file_granularity, "fsplit"))
         _fail(file_granularity, selected, ACTION)
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert result.exit_code == 0, result.output
         after = _rows(file_granularity, "fsplit")
@@ -428,7 +428,7 @@ class TestAtFileGranularity:
         _fail(file_granularity, selected, ACTION)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
         assert result.exit_code == 0, result.output
         after = _rows(file_granularity, "fsplit")
@@ -446,7 +446,7 @@ class TestAtFileGranularity:
         ids = _record_ids(file_granularity, ACTION)
         _fail(file_granularity, ids[0], ACTION)
 
-        result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", ids[0]])
+        result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", ids[0]])
 
         assert result.exit_code == 0, result.output
         held = {r["source_guid"] for r in _rows(file_granularity, "fsplit")}
@@ -505,7 +505,7 @@ def _invoke(*args):
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     output = result.output
     if "run again" in output.lower():
-        again = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        again = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
         assert again.exit_code == 0, again.output
         output += again.output
     return output
@@ -520,7 +520,7 @@ def split_of_a_split(expanding, monkeypatch):
     config.write_text(config.read_text().rstrip("\n") + "\n" + SPLIT_AGAIN_ACTION + AFTER_ACTION)
     (expanding / "tools" / WORKFLOW / "split_each_split_row.py").write_text(SPLIT_AGAIN_TOOL)
     (expanding / "prompt_store" / f"{WORKFLOW}.md").write_text(AFTER_PROMPT)
-    _invoke("run", "-a", WORKFLOW, "--fresh")
+    _invoke("run", "-w", WORKFLOW, "--fresh")
     assert len(_rows(expanding, "after")) == RECORDS * 4
     return expanding
 
@@ -533,7 +533,7 @@ class TestASplitOfASplit:
         selected = _record_ids(project, ACTION)[0]
         replaced = _split_rows_of(project, selected)
         _fail(project, selected, ACTION)
-        output = _invoke("retry", "-a", WORKFLOW, "--record", selected)
+        output = _invoke("retry", "-w", WORKFLOW, "--record", selected)
         return selected, replaced, output
 
     def test_split2_answers_the_new_split_rows_and_keeps_none_built_on_the_old(
@@ -567,7 +567,7 @@ class TestASplitOfASplit:
         self._retried(split_of_a_split)
         before = {a: _rows(split_of_a_split, a) for a in ("split2", "after")}
 
-        output = _invoke("run", "-a", WORKFLOW)
+        output = _invoke("run", "-w", WORKFLOW)
 
         assert output.count("already complete") == 4, output
         assert {a: _rows(split_of_a_split, a) for a in before} == before
@@ -608,11 +608,11 @@ def test_two_actions_below_a_file_split_answer_the_rows_it_replaced(file_granula
     config = file_granularity / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + ENRICH_ACTION)
     (file_granularity / "tools" / WORKFLOW / "restate.py").write_text(RESTATE_TOOL)
-    _invoke("run", "-a", WORKFLOW, "--fresh")
+    _invoke("run", "-w", WORKFLOW, "--fresh")
     selected = _record_ids(file_granularity, ACTION)[0]
     _fail(file_granularity, selected, ACTION)
 
-    output = _invoke("retry", "-a", WORKFLOW, "--record", selected)
+    output = _invoke("retry", "-w", WORKFLOW, "--record", selected)
 
     fsplit = {r["source_guid"] for r in _rows(file_granularity, "fsplit")}
     for action in ("enrich", "last"):

@@ -309,7 +309,7 @@ def test_a_workflow_runs_from_a_query_to_a_table_on_this_database(settings, tmp_
         seeded.write(topics, ["id", "topic", "bar"], rows, mode=WriteMode.APPEND, types=kinds)
 
     for _ in range(2):
-        result = run_agac(project, "run", "-a", WORKFLOW, "--refresh-input")
+        result = run_agac(project, "run", "-w", WORKFLOW, "--refresh-input")
         output = " ".join((result.stdout + result.stderr).split())
         assert result.returncode == 0, output[-3000:]
 

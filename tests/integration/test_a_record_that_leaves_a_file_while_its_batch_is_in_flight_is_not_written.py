@@ -39,7 +39,7 @@ sys.exit(main())
 
 def _agac_stopped_checking(project):
     subprocess.run(
-        [sys.executable, "-c", _AGAC_STOPPED_CHECKING, "run", "-a", WORKFLOW, "-u", "tools"],
+        [sys.executable, "-c", _AGAC_STOPPED_CHECKING, "run", "-w", WORKFLOW, "-u", "tools"],
         cwd=project,
         capture_output=True,
         text=True,

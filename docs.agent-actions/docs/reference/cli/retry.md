@@ -28,7 +28,7 @@ resumes from where it stopped.
 
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow TEXT` | The workflow name: the name of its configuration file, without the path or the extension (required). `-a` names the same option. |
+| `-w, --workflow TEXT` | The workflow name: the name of its configuration file, without the path or the extension (required). |
 | `--sandbox` | Retry the records of a sandbox run (`agac run --sandbox`). The mock provider answers each LLM action, and the retry reads and writes only the sandbox output. A tool action that the scenario stubs does not run its code. The retry prints one `SANDBOX scenario` line at its end, which counts each pass of `--all`. See [Sandbox Runs](../../guides/sandbox.md) |
 | `--scenario happy\|chaos\|PATH` | With `--sandbox`: the scenario that the mock follows, as for [`run`](./run.md#options). A retry continues the attempt count of each record, online and in a batch, so a fault with `heal_on_attempt` can stop in the retry. A fault with no `heal_on_attempt` fails again. Give `--scenario happy` to retry with no faults. See [The scenario file](../../guides/sandbox.md#scenario) |
 | `--from TEXT` | The action to start the retry from. If you do not give this option, the retry starts from the earliest failure. |
@@ -175,7 +175,7 @@ correct ID:
 
 ```
 Error: Nothing was filtered:
-  Record '3f9a1c2e-...' is unprocessed at 'summarize', and only a failed or exhausted record can be filtered. `agac dispositions -a my_workflow --action summarize --quarantined` lists those.
+  Record '3f9a1c2e-...' is unprocessed at 'summarize', and only a failed or exhausted record can be filtered. `agac dispositions -w my_workflow --action summarize --quarantined` lists those.
 ```
 
 `--filter` does not accept `--from`, `--record` or `--abandon-in-flight`. `--filter` needs
@@ -513,7 +513,7 @@ it clears anything:
 1 action(s) hold no current answer for some of their records (enrich
 (interrupted)). A retry answers only the records it names and carries what each
 action holds for the rest, so it would complete them without those answers. Run
-the workflow first — agac run -a my_workflow — then retry.
+the workflow first — agac run -w my_workflow — then retry.
 ```
 
 Run the workflow to finish those actions. Then retry. `--dry-run` reports the refusal, and
@@ -592,7 +592,7 @@ The retry names the retry that resumes the halted action:
 (halted)). A retry answers only the records it names and carries what each
 action holds for the rest, so it would complete them without those answers.
 First resume extract_facts with a retry from it, which names no record and runs
-it in full — agac retry -a my_workflow --from extract_facts — then retry.
+it in full — agac retry -w my_workflow --from extract_facts — then retry.
 ```
 
 Run that retry. Then run the retry that you wanted. `--dry-run` reports the refusal, and does
@@ -629,7 +629,7 @@ the records that the stopped retry named unanswered, below what it ran again.
 ```
 A retry from extract_facts was stopped before it finished, and a retry from summarize
 starts below it, so it would not answer what that one named. Resume it first — agac
-retry -a my_workflow — then retry from summarize if anything is still failed there.
+retry -w my_workflow — then retry from summarize if anything is still failed there.
 ```
 
 An action that a later run moved forward keeps what it holds. Nothing is restored after each

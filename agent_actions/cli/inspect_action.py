@@ -422,8 +422,8 @@ def action(
 
     \b
     Examples:
-      agac inspect action -a my_workflow extract_facts
-      agac inspect action -a my_workflow generate_question --json
+      agac inspect action -w my_workflow extract_facts
+      agac inspect action -w my_workflow generate_question --json
     """
     ActionCommand(
         agent=agent, user_code=user_code, json_output=json_output, action_name=action_name
@@ -785,8 +785,8 @@ def context(
 
     \b
     Examples:
-      agac inspect context -a my_workflow extract_facts
-      agac inspect context -a my_workflow generate_question --json
+      agac inspect context -w my_workflow extract_facts
+      agac inspect context -w my_workflow generate_question --json
     """
     ContextCommand(
         agent=agent, user_code=user_code, json_output=json_output, action_name=action_name

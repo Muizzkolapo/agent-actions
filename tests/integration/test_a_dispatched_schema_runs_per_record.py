@@ -101,7 +101,7 @@ def keys_by_page(root: Path) -> dict[str, set[str] | None]:
 def test_inspect_passes_it_without_looking_for_a_file(tmp_path):
     root = project(tmp_path)
 
-    result = run_agac(root, "inspect", "-a", "w")
+    result = run_agac(root, "inspect", "-w", "w")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -112,7 +112,7 @@ def test_inspect_passes_it_without_looking_for_a_file(tmp_path):
 def test_each_record_answers_in_the_schema_its_function_picked(tmp_path):
     root = project(tmp_path)
 
-    result = run_agac(root, "run", "-a", "w", "--fresh")
+    result = run_agac(root, "run", "-w", "w", "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     keys = keys_by_page(root)
@@ -133,7 +133,7 @@ def dsp_pick_schema(context_json):
 def test_a_function_returning_none_fails_that_record_alone(tmp_path):
     root = project(tmp_path, tool=_NONE_FOR_P2)
 
-    result = run_agac(root, "run", "-a", "w", "--fresh", env={"COLUMNS": "400"})
+    result = run_agac(root, "run", "-w", "w", "--fresh", env={"COLUMNS": "400"})
     output = result.stdout + result.stderr
 
     assert (
@@ -158,7 +158,7 @@ def test_a_dispatch_inside_a_named_schema_file_is_refused(tmp_path):
         "dispatch_task('dsp_pick_schema')\n"
     )
 
-    result = run_agac(root, "inspect", "-a", "w", env={"COLUMNS": "400"})
+    result = run_agac(root, "inspect", "-w", "w", env={"COLUMNS": "400"})
     output = result.stdout + result.stderr
 
     assert result.returncode == 1, output
@@ -186,7 +186,7 @@ def schemas_by_page(root: Path) -> dict[str, str | None]:
 def test_each_stored_record_names_the_schema_that_wrote_it(tmp_path):
     root = project(tmp_path)
 
-    result = run_agac(root, "run", "-a", "w", "--fresh")
+    result = run_agac(root, "run", "-w", "w", "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert schemas_by_page(root) == {"p1": "topic_answer", "p2": "verdict_answer"}

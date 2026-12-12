@@ -94,7 +94,7 @@ def _flat(result) -> str:
 
 
 def test_run_refuses_an_unset_key_variable_and_names_it_as_unset(tmp_path):
-    result = run_agac(_project(tmp_path), "run", "-a", "demo")
+    result = run_agac(_project(tmp_path), "run", "-w", "demo")
     output = _flat(result)
 
     assert result.returncode == 1, output
@@ -108,7 +108,7 @@ def test_run_refuses_a_set_key_the_server_rejects_as_invalid(
 ):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-refused")
 
-    result = run_agac(_project(tmp_path, refusing_server), "run", "-a", "demo", "--verify-keys")
+    result = run_agac(_project(tmp_path, refusing_server), "run", "-w", "demo", "--verify-keys")
     output = _flat(result)
 
     assert result.returncode == 1, output

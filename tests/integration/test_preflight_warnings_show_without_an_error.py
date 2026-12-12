@@ -122,7 +122,7 @@ def _output(result) -> str:
 
 @pytest.mark.parametrize(
     "command",
-    [("run", "-a", WORKFLOW, "--fresh"), ("inspect", "-a", WORKFLOW)],
+    [("run", "-w", WORKFLOW, "--fresh"), ("inspect", "-w", WORKFLOW)],
     ids=["run", "inspect"],
 )
 def test_a_warning_with_no_error_shows_and_the_command_succeeds(tmp_path, command):
@@ -139,7 +139,7 @@ def test_a_warning_with_no_error_shows_and_the_command_succeeds(tmp_path, comman
 def test_a_workflow_with_nothing_to_warn_about_prints_no_static_warning(tmp_path):
     project = _project(tmp_path)
 
-    result = run_agac(project, "inspect", "-a", WORKFLOW)
+    result = run_agac(project, "inspect", "-w", WORKFLOW)
     output = _output(result)
 
     assert result.returncode == 0, output
@@ -149,7 +149,7 @@ def test_a_workflow_with_nothing_to_warn_about_prints_no_static_warning(tmp_path
 def test_a_misspelt_observe_entry_is_reported_once(tmp_path):
     project = _project(tmp_path, observe="produce.severty")
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = _output(result)
 
     assert result.returncode != 0, output
@@ -161,7 +161,7 @@ def test_a_misspelt_observe_entry_is_reported_once(tmp_path):
 def test_an_observe_of_a_forwarded_field_is_reported_once_naming_where_it_is_stored(tmp_path):
     project = _project(tmp_path, observe="produce.page_content")
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = _output(result)
 
     assert result.returncode != 0, output

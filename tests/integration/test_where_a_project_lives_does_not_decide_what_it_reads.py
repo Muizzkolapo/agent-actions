@@ -52,7 +52,7 @@ def chained(tmp_path, monkeypatch, request):
 
 
 def _run(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *extra])
     assert result.exit_code == 0, result.output
 
 

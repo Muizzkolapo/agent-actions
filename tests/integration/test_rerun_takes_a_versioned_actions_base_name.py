@@ -28,7 +28,7 @@ def _rerun_line(result):
 
 
 def test_rerun_of_a_versioned_actions_base_name_answers_every_version_again(completed):  # noqa: F811
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "vote_direct")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "vote_direct")
 
     assert result.returncode == 0, result.printed
     assert _rerun_line(result) == [
@@ -42,7 +42,7 @@ def test_rerun_of_a_versioned_actions_base_name_answers_every_version_again(comp
 
 
 def test_rerun_of_one_version_leaves_the_other_version_complete(completed):  # noqa: F811
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "vote_direct_1")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "vote_direct_1")
 
     assert result.returncode == 0, result.printed
     assert "vote_direct_2" not in _rerun_line(result)
@@ -53,11 +53,11 @@ def test_rerun_of_an_unknown_name_changes_no_status(completed):  # noqa: F811
     status_file = _status_file(completed)
     before = status_file.read_text()
 
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "no_such_action")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "no_such_action")
 
     assert result.returncode != 0
     assert "--rerun: 'no_such_action' is not an action of" in result.printed
     assert status_file.read_text() == before
-    result = _agac(completed, "run", "-a", WORKFLOW, "--rerun", "recap")
+    result = _agac(completed, "run", "-w", WORKFLOW, "--rerun", "recap")
     assert result.returncode == 0, result.printed
     assert status_file.read_text() != before

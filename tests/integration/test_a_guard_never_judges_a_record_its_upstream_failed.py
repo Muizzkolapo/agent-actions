@@ -245,17 +245,17 @@ class Project:
 
         Each run that asks to be run again pauses for a batch; the last exits *ends_with*.
         """
-        code, output = self.agac("run", "-a", WORKFLOW, "-u", "tools", *args)
+        code, output = self.agac("run", "-w", WORKFLOW, "-u", "tools", *args)
         for _ in range(6):
             if "run again" not in output:
                 assert code == ends_with, output
                 return
             assert code == EXIT_PAUSED, output
-            code, output = self.agac("run", "-a", WORKFLOW, "-u", "tools")
+            code, output = self.agac("run", "-w", WORKFLOW, "-u", "tools")
         pytest.fail(f"the workflow never stopped asking to be run again:\n{output}")
 
     def retry_to_the_end(self, ends_with: int) -> None:
-        code, output = self.agac("retry", "-a", WORKFLOW)
+        code, output = self.agac("retry", "-w", WORKFLOW)
         if "run again" in output:
             assert code == EXIT_PAUSED, output
             self.run_to_the_end(ends_with=ends_with)

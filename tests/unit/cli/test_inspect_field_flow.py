@@ -33,7 +33,7 @@ class TestInspectActionCommand:
 
     def test_action_requires_action_name(self, cli_runner):
         """Test that action name argument is required."""
-        result = cli_runner.invoke(cli, ["inspect", "action", "-a", "test_workflow"])
+        result = cli_runner.invoke(cli, ["inspect", "action", "-w", "test_workflow"])
 
         assert result.exit_code != 0
         assert "Missing argument" in result.output or "required" in result.output.lower()
@@ -64,7 +64,7 @@ class TestPositionalActionNameHelp:
 
         assert result.exit_code == 0
         example_lines = [
-            ln for ln in result.output.splitlines() if f"agac inspect {subcommand} -a" in ln
+            ln for ln in result.output.splitlines() if f"agac inspect {subcommand} -w" in ln
         ]
         assert len(example_lines) >= 2, "Expected two example lines; got:\n" + result.output
 

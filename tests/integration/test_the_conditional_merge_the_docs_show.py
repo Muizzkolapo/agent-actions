@@ -121,7 +121,7 @@ class Project:
         (self.root / "tools" / "classify.py").write_text(TOOL)
 
     def run_to_the_end(self) -> str:
-        args = ["run", "-a", WORKFLOW, "--fresh"]
+        args = ["run", "-w", WORKFLOW, "--fresh"]
         env = {"OPENAI_API_KEY": "sk-not-used"}
         transcript = ""
         for _ in range(6):
@@ -131,7 +131,7 @@ class Project:
             assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), output
             if "run again" not in output:
                 return transcript
-            args = ["run", "-a", WORKFLOW]
+            args = ["run", "-w", WORKFLOW]
         pytest.fail(f"the workflow never stopped asking to be run again:\n{transcript}")
 
     def sent(self, action: str) -> list[str]:

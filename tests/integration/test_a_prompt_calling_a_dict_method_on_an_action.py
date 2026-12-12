@@ -133,7 +133,7 @@ def _project(tmp_path: Path, mode: str, prompt: str) -> Path:
 
 def _run_to_the_end(project: Path) -> str:
     outputs = []
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
@@ -141,7 +141,7 @@ def _run_to_the_end(project: Path) -> str:
         assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), "\n".join(outputs)
         if "run again" not in output:
             return "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 
@@ -206,7 +206,7 @@ def test_a_dict_method_called_on_an_action_renders(tmp_path, mode, prompt, sent)
 def test_a_field_the_schema_lacks_is_still_refused(tmp_path, read, field):
     project = _project(tmp_path, "online", "{{ " + read + " }}\n")
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
 
     output = result.stdout + result.stderr
     assert result.returncode != 0, output

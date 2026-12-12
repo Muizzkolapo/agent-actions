@@ -107,7 +107,7 @@ def _project(tmp_path, stamp_args, stamp_head=TOOL_HEAD):
 
 
 def _run(root, fresh=True):
-    result = run_agac(root, "run", "-a", WORKFLOW, *(["--fresh"] if fresh else []))
+    result = run_agac(root, "run", "-w", WORKFLOW, *(["--fresh"] if fresh else []))
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 
@@ -238,7 +238,7 @@ def test_a_change_to_args_is_an_edit_that_rerun_answers(tmp_path):
     assert code == 0, output
     assert "stamp was edited since it completed (tool arguments)" in output
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--rerun", "stamp")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--rerun", "stamp")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert [s["prefix"] for s in _seen(root) if s["tool"] == "args_stamp"] == ["P-"] * 2 + [

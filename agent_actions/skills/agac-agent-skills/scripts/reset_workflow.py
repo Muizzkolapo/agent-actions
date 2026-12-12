@@ -149,7 +149,7 @@ def release_batch_records(root: Path, base: Path, workflow: str) -> bool:
             f"warning: agent_actions is not importable, so this cannot reclaim what a "
             f"provider recorded locally about {workflow}'s batches, and the store it is "
             f"about to remove is what names them. Keeping store/. Run "
-            f"`agac clean -a {workflow} --all` with the project's interpreter instead, "
+            f"`agac clean -w {workflow} --all` with the project's interpreter instead, "
             f"or re-run this with that interpreter.",
             file=sys.stderr,
         )
@@ -250,7 +250,7 @@ def main() -> None:
         print(f"Soft reset: clearing {status} (keeps DB)")
         remove(status)
         print(
-            f"Done. Run `agac run -a {args.workflow} -u tools` to re-drive the workflow "
+            f"Done. Run `agac run -w {args.workflow} -u tools` to re-drive the workflow "
             "(completed records carry forward; use --full to regenerate everything)."
         )
 

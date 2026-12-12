@@ -100,7 +100,7 @@ def _no_record_limit(monkeypatch):
 def test_a_refused_connection_is_retried_up_to_max_attempts(tmp_path, vendor):
     root, env = _project(tmp_path, vendor)
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
 
     output = result.stdout + result.stderr
     assert "Non-retriable error" not in output, output

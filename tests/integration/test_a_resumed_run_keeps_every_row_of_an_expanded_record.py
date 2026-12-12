@@ -158,7 +158,7 @@ def project(tmp_path, monkeypatch):
 
 
 def _run(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _interrupted_at_gamma(root, monkeypatch):

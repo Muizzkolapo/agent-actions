@@ -18,7 +18,7 @@ agac export -w <workflow-name> [options]
 
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow NAME` | The workflow name (required). `-a` names the same option. |
+| `-w, --workflow NAME` | The workflow name (required). |
 | `-A, --action NAME` | Write only the output of this action. The action must have an output. If no output names it, the command stops and lists the actions that have outputs |
 
 ## Examples

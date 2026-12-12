@@ -168,12 +168,12 @@ def _run(project: Path, *args: str, refuse_retry: bool = False) -> SimpleNamespa
     env = dict(_ENV)
     if refuse_retry:
         env.update(PYTHONPATH=str(project.parent / "site"), REFUSE_RETRY_BATCH="1")
-    result = run_agac(project, "run", "-a", WORKFLOW, *args, env=env)
+    result = run_agac(project, "run", "-w", WORKFLOW, *args, env=env)
     return SimpleNamespace(code=result.returncode, output=result.stdout + result.stderr)
 
 
 def _retry(project: Path) -> SimpleNamespace:
-    result = run_agac(project, "retry", "-a", WORKFLOW, env=_ENV)
+    result = run_agac(project, "retry", "-w", WORKFLOW, env=_ENV)
     return SimpleNamespace(code=result.returncode, output=result.stdout + result.stderr)
 
 

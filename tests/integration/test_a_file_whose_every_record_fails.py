@@ -236,7 +236,7 @@ def test_a_retry_answers_the_file_again_and_its_reader_with_it(
     provider.answers()
     assert _run().exit_code == EXIT_RECORD_FAILURES
     assert provider.pages() == []
-    retried = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    retried = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert retried.exit_code == 0, retried.output
     assert provider.pages() == sorted(PAGES[FAILING])

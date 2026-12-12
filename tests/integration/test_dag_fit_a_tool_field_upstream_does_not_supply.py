@@ -143,7 +143,7 @@ def _dag_fit_block(output: str) -> str:
 
 
 def test_inspect_names_each_field_a_tool_does_not_return(tmp_path):
-    result = run_agac(_project(tmp_path), "inspect", "-a", "wf")
+    result = run_agac(_project(tmp_path), "inspect", "-w", "wf")
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
 
@@ -160,7 +160,7 @@ def test_inspect_names_each_field_a_tool_does_not_return(tmp_path):
 
 
 def test_inspect_does_not_report_what_the_tool_returns_or_declares(tmp_path):
-    result = run_agac(_project(tmp_path), "inspect", "-a", "wf")
+    result = run_agac(_project(tmp_path), "inspect", "-w", "wf")
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
 
@@ -171,7 +171,7 @@ def test_inspect_does_not_report_what_the_tool_returns_or_declares(tmp_path):
 
 
 def test_a_record_tool_that_never_returns_the_field_is_refused(tmp_path):
-    result = run_agac(_project(tmp_path, with_record_tool=True), "inspect", "-a", "wf")
+    result = run_agac(_project(tmp_path, with_record_tool=True), "inspect", "-w", "wf")
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert "a_record" in output and "'id'" in output and "record_note" in output, output

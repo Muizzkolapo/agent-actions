@@ -95,7 +95,7 @@ defaults:
 
 def _run(root: Path, provider: FakeEndpoint, *args: str) -> tuple[int, str]:
     """The exit code and the output, as one line: the console wraps a long message."""
-    result = run_agac(root, "run", "-a", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
+    result = run_agac(root, "run", "-w", WORKFLOW, *args, env={"LAB_URL": provider.base_url})
     return result.returncode, " ".join((result.stdout + result.stderr).split())
 
 
@@ -206,7 +206,7 @@ class TestARetryThatMeetsTheQuota:
         return root
 
     def _retry(self, root: Path, provider: FakeEndpoint) -> tuple[int, str]:
-        result = run_agac(root, "retry", "-a", WORKFLOW, env={"LAB_URL": provider.base_url})
+        result = run_agac(root, "retry", "-w", WORKFLOW, env={"LAB_URL": provider.base_url})
         return result.returncode, " ".join((result.stdout + result.stderr).split())
 
     def test_it_stops_with_the_quota_exit_code_and_one_message(self, one_exhausted, provider):

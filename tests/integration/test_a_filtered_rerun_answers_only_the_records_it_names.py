@@ -24,7 +24,7 @@ FIRST_TWO = "source.ticket_id <= 2"
 
 
 def _agac(project: Path, *args: str, ends_with: int = 0) -> str:
-    result = run_agac(project, *args, "-a", WORKFLOW)
+    result = run_agac(project, *args, "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == ends_with, output[-3000:]
     return output

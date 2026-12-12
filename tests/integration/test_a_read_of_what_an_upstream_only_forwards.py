@@ -142,7 +142,7 @@ def _project(
 
 def _run_to_the_end(project: Path) -> str:
     outputs = []
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
@@ -150,7 +150,7 @@ def _run_to_the_end(project: Path) -> str:
         assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), "\n".join(outputs)
         if "run again" not in output:
             return "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 
@@ -167,7 +167,7 @@ def _dispositions(project: Path, action: str) -> list[str]:
 
 
 def _refused(project: Path, mode: str = "online") -> str:
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert "PreFlightValidationError" in output, output

@@ -70,7 +70,7 @@ def _run(tmp_path, keep):
     )
     (root / "tools" / WORKFLOW).mkdir(parents=True)
     (root / "tools" / WORKFLOW / "final.py").write_text(TOOLS)
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output
     return output
@@ -85,7 +85,7 @@ def test_a_final_action_left_empty_is_named_in_the_summary(tmp_path):
     output = _run(tmp_path, "never")
 
     assert "No records reached the final output: write_out" in output
-    assert "agac dispositions -a final_output --action write_out says why" in output
+    assert "agac dispositions -w final_output --action write_out says why" in output
 
 
 def test_a_final_action_holding_records_is_not(tmp_path):

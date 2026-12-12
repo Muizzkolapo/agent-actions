@@ -224,7 +224,7 @@ def _reasons(root: Path, action: str) -> dict[str, str | None]:
 def test_a_record_a_branch_lacks_below_a_fold_is_not_called_consumed(tmp_path, tail):
     root = _project(tmp_path, tail)
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output

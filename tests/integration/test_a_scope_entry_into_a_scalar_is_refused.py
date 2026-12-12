@@ -109,7 +109,7 @@ def _project(tmp_path: Path, extra: str) -> Path:
 def test_a_passthrough_that_forwards_nothing_is_refused(tmp_path, extra, says):
     project = _project(tmp_path, extra)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode != 0, output
@@ -119,7 +119,7 @@ def test_a_passthrough_that_forwards_nothing_is_refused(tmp_path, extra, says):
 def test_a_key_the_closed_object_lists_still_runs(tmp_path):
     project = _project(tmp_path, "      passthrough: [prep.meta.x]")
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

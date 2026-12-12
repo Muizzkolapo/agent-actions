@@ -66,7 +66,7 @@ def two_mints(expanding):  # noqa: F811
     config = expanding / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + SPLIT2_ACTION)
     (expanding / "tools" / WORKFLOW / "split_once_more.py").write_text(SPLIT2_TOOL)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     assert len(_rows(expanding, "split2")) == RECORDS * 4
     return expanding
@@ -77,7 +77,7 @@ def _made_by(rows: list[dict], guid: str) -> set[str]:
 
 
 def _retry(project, *args: str, exits: int):  # noqa: F811
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, *args])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, *args])
     assert result.exit_code == exits, result.output
     return result
 
@@ -128,7 +128,7 @@ class TestRetryingARowOfTheFirstMint:
         _retry(two_mints, "--record", selected, exits=_ends_with(failed_at))
         settled = sorted(r["source_guid"] for r in _rows(two_mints, "split2"))
 
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
         assert result.exit_code == _ends_with(failed_at), result.output
         assert sorted(r["source_guid"] for r in _rows(two_mints, "split2")) == settled
@@ -164,7 +164,7 @@ def batch_below(two_mints, monkeypatch):
     config.write_text(config.read_text().rstrip("\n") + "\n" + PUBLISH_ACTION)
     (two_mints / "prompt_store" / f"{WORKFLOW}.md").write_text(PUBLISH_PROMPT)
     for _ in range(3):
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
         assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
         if len(_rows(two_mints, "publish")) == RECORDS * 4:
             break
@@ -184,7 +184,7 @@ def test_a_batch_action_below_leaves_the_replacement_as_online_does(batch_below)
     _fail(batch_below, selected, "split")
 
     result = _retry(batch_below, "--record", selected, exits=EXIT_PAUSED)
-    collected = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+    collected = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
     assert collected.exit_code == EXIT_RECORD_FAILURES, collected.output
 
     after = _rows(batch_below, "split2")
@@ -274,7 +274,7 @@ def pairs_in_two_files(project):  # noqa: F811
     config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(config.read_text().rstrip("\n") + "\n" + PAIR_ACTION)
     (project / "tools" / WORKFLOW / "pair_up.py").write_text(PAIR_TOOL)
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return project
 

@@ -20,8 +20,8 @@ REASON = "Error executing UDF 'flat_brackets': RuntimeError: [/note]"
 @pytest.mark.parametrize(
     "args",
     [
-        ["dispositions", "-a", WORKFLOW, "--quarantined"],
-        ["retry", "-a", WORKFLOW, "--dry-run"],
+        ["dispositions", "-w", WORKFLOW, "--quarantined"],
+        ["retry", "-w", WORKFLOW, "--dry-run"],
     ],
     ids=["dispositions-quarantined", "retry-dry-run"],
 )

@@ -35,7 +35,7 @@ The module is a **Click group** (`agent-actions`) with 17 registered commands. E
 
 ## Bootstrap Flow
 
-What happens when a user types `agac run -a my_workflow`:
+What happens when a user types `agac run -w my_workflow`:
 
 ```
 main_entrypoint()                           ← entry point (pyproject.toml console_scripts)
@@ -171,7 +171,7 @@ The split is enforced at two points:
 1. **`ProjectPathsFactory.create_project_paths(auto_create=False)`** -- skips `mkdir()` calls for output directories
 2. **`ConfigRenderingService().render_and_load_config()` without `output_dir`** -- skips writing rendered config to disk
 
-Read-only commands must pass `auto_create=False` explicitly. Forgetting this means `agac schema -a foo` would create empty `agent_io/target/` directories as a side effect.
+Read-only commands must pass `auto_create=False` explicitly. Forgetting this means `agac schema -w foo` would create empty `agent_io/target/` directories as a side effect.
 
 They must also pass `read_only=True` to `load_workflow()`. Forgetting *that* is
 worse than a stray directory: `AgentWorkflow.__init__` otherwise resets every

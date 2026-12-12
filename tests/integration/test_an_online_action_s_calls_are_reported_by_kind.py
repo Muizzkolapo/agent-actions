@@ -86,12 +86,12 @@ def _project(tmp_path: Path) -> Path:
 
 
 def _run(project: Path, *args: str) -> None:
-    result = run_agac(project, "run", "-a", WORKFLOW, *args)
+    result = run_agac(project, "run", "-w", WORKFLOW, *args)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
 def _report(project: Path) -> dict:
-    result = run_agac(project, "usage", "-a", WORKFLOW, "--json")
+    result = run_agac(project, "usage", "-w", WORKFLOW, "--json")
     assert result.returncode == 0, result.stdout + result.stderr
     return json.loads(result.stdout)
 

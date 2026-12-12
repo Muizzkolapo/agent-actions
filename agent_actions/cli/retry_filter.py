@@ -211,7 +211,7 @@ class RetryFilterCommand:
     ) -> str | None:
         action, record_id = target
         listed = (
-            f"agac dispositions -a {self.agent_name} --action {action} --quarantined"
+            f"agac dispositions -w {self.agent_name} --action {action} --quarantined"
             f"{sandbox.flag()}"
         )
         if action not in execution_order:

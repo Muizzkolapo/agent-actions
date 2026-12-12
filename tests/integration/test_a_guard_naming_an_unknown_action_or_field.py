@@ -114,7 +114,7 @@ def _project(tmp_path: Path, condition: str, mode: str = "online", open_schema=F
 
 def _run_to_the_end(project: Path) -> str:
     outputs = []
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
@@ -122,7 +122,7 @@ def _run_to_the_end(project: Path) -> str:
         assert result.returncode in (EXIT_SUCCESS, EXIT_PAUSED), "\n".join(outputs)
         if "run again" not in output:
             return "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 
@@ -174,7 +174,7 @@ def _refused(project: Path, *args: str) -> str:
 def test_a_guard_naming_what_does_not_exist_is_refused_by_run(tmp_path, mode, condition, expected):
     project = _project(tmp_path, condition, mode)
 
-    output = _refused(project, "run", "-a", WORKFLOW, "--fresh")
+    output = _refused(project, "run", "-w", WORKFLOW, "--fresh")
 
     for needle in expected:
         assert needle in output, output
@@ -201,7 +201,7 @@ def test_a_guard_naming_what_does_not_exist_is_refused_by_run(tmp_path, mode, co
 def test_a_guard_naming_what_does_not_exist_is_refused_by_inspect(tmp_path, condition, expected):
     project = _project(tmp_path, condition)
 
-    output = _refused(project, "inspect", "-a", WORKFLOW)
+    output = _refused(project, "inspect", "-w", WORKFLOW)
 
     for needle in expected:
         assert needle in output, output
@@ -250,7 +250,7 @@ def test_a_guard_naming_a_version_base_is_pointed_at_its_branches(tmp_path):
     """Records below a version merge carry `vote_1` and `vote_2`, never `vote`."""
     project = _versioned_project(tmp_path, {"merge_votes": "vote.vote == 'keep'"})
 
-    result = run_agac(project, "inspect", "-a", "map_reduce_fanin_check")
+    result = run_agac(project, "inspect", "-w", "map_reduce_fanin_check")
 
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
@@ -268,6 +268,6 @@ def test_guards_on_branches_versions_and_framework_namespaces_pass(tmp_path):
         },
     )
 
-    result = run_agac(project, "inspect", "-a", "map_reduce_fanin_check")
+    result = run_agac(project, "inspect", "-w", "map_reduce_fanin_check")
 
     assert result.returncode == 0, result.stdout + result.stderr

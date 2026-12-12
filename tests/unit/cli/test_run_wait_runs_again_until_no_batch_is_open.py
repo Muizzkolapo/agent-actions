@@ -163,7 +163,7 @@ def test_poll_and_wait_timeout_are_refused_without_wait(tmp_path, monkeypatch, f
     (tmp_path / "agent_actions.yml").write_text("project_name: p\n")
     monkeypatch.chdir(tmp_path)
 
-    result = CliRunner().invoke(run, ["-a", "wf", *flag])
+    result = CliRunner().invoke(run, ["-w", "wf", *flag])
 
     assert result.exit_code == 2
     assert "--wait" in result.output

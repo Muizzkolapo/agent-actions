@@ -44,11 +44,11 @@ from tests.integration.test_retry_ignores_record_cap import (
 
 
 def _run(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _retry(*args):
-    return CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, *args])
 
 
 def _status(project, action=SECOND):  # noqa: F811

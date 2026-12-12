@@ -161,13 +161,13 @@ class StorageBackend(ABC):
         found = "records no storage format" if stored is None else f"uses storage format {stored}"
         raise StoreFormatError(
             f"The store {store} {found}. This version of agent-actions reads only storage "
-            f"format {self._STORAGE_FORMAT_VERSION}. Run `agac clean -a {workflow_name} --all` "
+            f"format {self._STORAGE_FORMAT_VERSION}. Run `agac clean -w {workflow_name} --all` "
             f"to remove the store, then run the workflow again.",
             context={
                 "store": store,
                 "stored_version": stored,
                 "supported": self._STORAGE_FORMAT_VERSION,
-                "hint": f"Run `agac clean -a {workflow_name} --all` to remove the store, "
+                "hint": f"Run `agac clean -w {workflow_name} --all` to remove the store, "
                 "then run the workflow again.",
             },
         )

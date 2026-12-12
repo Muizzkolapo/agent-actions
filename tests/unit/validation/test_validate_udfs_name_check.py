@@ -44,7 +44,7 @@ def _project(root: Path, agent_stem: str, name_value: str) -> Path:
 def test_validate_udfs_rejects_name_filename_mismatch(tmp_path, monkeypatch):
     udf = _project(tmp_path, "wrong", "real_name")
     monkeypatch.chdir(tmp_path)
-    result = CliRunner().invoke(validate_udfs_cmd, ["-a", "wrong", "-u", str(udf)])
+    result = CliRunner().invoke(validate_udfs_cmd, ["-w", "wrong", "-u", str(udf)])
     assert result.exit_code == 1, result.output
     assert "real_name" in result.output, result.output
     assert "wrong" in result.output, result.output
@@ -53,7 +53,7 @@ def test_validate_udfs_rejects_name_filename_mismatch(tmp_path, monkeypatch):
 def test_validate_udfs_accepts_matching_name(tmp_path, monkeypatch):
     udf = _project(tmp_path, "good", "good")
     monkeypatch.chdir(tmp_path)
-    result = CliRunner().invoke(validate_udfs_cmd, ["-a", "good", "-u", str(udf)])
+    result = CliRunner().invoke(validate_udfs_cmd, ["-w", "good", "-u", str(udf)])
     assert "does not match" not in result.output, result.output
     assert result.exit_code == 0, result.output
 
@@ -62,6 +62,6 @@ def test_validate_udfs_unnamed_config_is_not_reported_as_mismatch(tmp_path, monk
     udf = _project(tmp_path, "blank", "blank")
     (tmp_path / "blank" / "agent_config" / "blank.yml").write_text("{}\n")
     monkeypatch.chdir(tmp_path)
-    result = CliRunner().invoke(validate_udfs_cmd, ["-a", "blank", "-u", str(udf)])
+    result = CliRunner().invoke(validate_udfs_cmd, ["-w", "blank", "-u", str(udf)])
     assert result.exit_code == 1, result.output
     assert "does not match" not in result.output, result.output

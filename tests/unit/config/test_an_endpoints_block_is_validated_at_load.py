@@ -493,11 +493,11 @@ def test_the_refusal_reaches_the_user_through_agac_inspect_and_not_the_boot_line
 
     # Positive control: a valid block does not change the inspect verdict.
     project_file.write_text(base + VALID)
-    ok = run_agac(root, "inspect", "-a", "tool_action", env={"VERTEX_OPENAI_URL": VERTEX_URL})
+    ok = run_agac(root, "inspect", "-w", "tool_action", env={"VERTEX_OPENAI_URL": VERTEX_URL})
     assert ok.returncode == 0, ok.stdout + ok.stderr
 
     project_file.write_text(base + BAD_BLOCK)
-    refused = run_agac(root, "inspect", "-a", "tool_action")
+    refused = run_agac(root, "inspect", "-w", "tool_action")
 
     assert refused.returncode == 1, refused.stdout + refused.stderr
     assert "endpoints.lab-vllm: unknown key 'format'" in refused.stderr

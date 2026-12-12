@@ -80,7 +80,7 @@ def _project(tmp_path: Path) -> Path:
 def test_inspect_prints_one_warning_per_bare_array_field_and_passes(tmp_path):
     project = _project(tmp_path)
 
-    result = run_agac(project, "inspect", "-a", "w")
+    result = run_agac(project, "inspect", "-w", "w")
     output = result.stdout + result.stderr
     flat = " ".join(output.split())
 

@@ -35,10 +35,10 @@ LIST_SEED = {"context_scope": {"seed": ["z.text"]}}
 
 def _same_refusal(cli_project, monkeypatch, included, inline, branches=None, **defaults):  # noqa: F811
     code, with_include, _ = _run(
-        cli_project(included, branches, folder="included", **defaults), monkeypatch, "-a", "wf"
+        cli_project(included, branches, folder="included", **defaults), monkeypatch, "-w", "wf"
     )
     inline_code, without, _ = _run(
-        cli_project(inline, folder="inline", **defaults), monkeypatch, "-a", "wf"
+        cli_project(inline, folder="inline", **defaults), monkeypatch, "-w", "wf"
     )
     assert code != 0 and inline_code != 0
     assert _without_origin(with_include) == without

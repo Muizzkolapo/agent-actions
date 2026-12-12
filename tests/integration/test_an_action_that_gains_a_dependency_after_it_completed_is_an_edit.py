@@ -93,7 +93,7 @@ def _write_workflow(root: Path, *, tag_reads_read: bool) -> None:
 
 
 def _run(root: Path, *extra: str) -> str:
-    result = run_agac(root, "run", "-a", WORKFLOW, "-u", "tools", *extra)
+    result = run_agac(root, "run", "-w", WORKFLOW, "-u", "tools", *extra)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output
     return output

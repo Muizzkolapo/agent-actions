@@ -65,12 +65,12 @@ def _faulted_collect(tmp_path: Path) -> tuple[Path, Path, str]:
     stand_in = tmp_path / "stand_in"
     stand_in.mkdir()
     (stand_in / "sitecustomize.py").write_text(STAND_IN)
-    code, output = _agac(project, stand_in, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(project, stand_in, "run", "-w", WORKFLOW, "--fresh")
     assert code == EXIT_PAUSED, output
     assert _status(project)["finalize"]["status"] == "batch_submitted", output
 
     (project / FAULT).write_text("")
-    code, output = _agac(project, stand_in, "run", "-a", WORKFLOW)
+    code, output = _agac(project, stand_in, "run", "-w", WORKFLOW)
     (project / FAULT).unlink()
     assert code != 0 and ERROR in output, output
     return project, stand_in, output
@@ -87,11 +87,11 @@ def test_the_action_is_failed_with_its_error(tmp_path):
 def test_a_retry_re_runs_it_and_it_completes(tmp_path):
     project, stand_in, _ = _faulted_collect(tmp_path)
 
-    code, output = _agac(project, stand_in, "retry", "-a", WORKFLOW)
+    code, output = _agac(project, stand_in, "retry", "-w", WORKFLOW)
     assert code == 0, output
     assert "Nothing to retry" not in output, output
     assert "finalize" in output and ERROR in output, output
-    code, collected = _agac(project, stand_in, "run", "-a", WORKFLOW)
+    code, collected = _agac(project, stand_in, "run", "-w", WORKFLOW)
     assert code == 0, collected
 
     assert {name: e["status"] for name, e in _status(project).items()} == {

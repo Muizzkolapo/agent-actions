@@ -59,8 +59,8 @@ def workflow_option(
     required: bool = True,
     help: str = "Workflow name: its configuration file name without path or extension",
 ) -> Callable:
-    """The workflow, as ``-w/--workflow`` or ``-a``, passed to the command as *name*."""
-    return click.option("-w", "--workflow", "-a", name, required=required, help=help)
+    """The workflow, as ``-w/--workflow``, passed to the command as *name*."""
+    return click.option("-w", "--workflow", name, required=required, help=help)
 
 
 SANDBOX_READ_HELP = "Read what sandbox runs (agac run --sandbox) stored, not what real runs stored"

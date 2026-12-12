@@ -102,7 +102,7 @@ def _attempts(root: Path, vendor: str, answering, status: int) -> tuple[int, str
     server.status = status
     project, env = _project(root, vendor, url)
 
-    result = run_agac(project, "run", "-a", WORKFLOW, "--fresh", env=env)
+    result = run_agac(project, "run", "-w", WORKFLOW, "--fresh", env=env)
 
     output = result.stdout + result.stderr
     log = project / "agent_workflow" / WORKFLOW / "agent_io" / "logs" / "events.json"

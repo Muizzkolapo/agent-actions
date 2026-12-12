@@ -37,13 +37,13 @@ def project(tmp_path, monkeypatch):
 
 
 def test_the_prompt_is_printed_as_written(project):
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, "summarize"])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
     assert result.exit_code == 0, result.output
     assert "[INST] Summarize {{ source.page_content }} [/INST]" in result.output
 
 
 def test_the_guard_clause_is_printed_as_written(project):
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, "summarize"])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
     assert 'source.page_content != "[/note]"' in result.output

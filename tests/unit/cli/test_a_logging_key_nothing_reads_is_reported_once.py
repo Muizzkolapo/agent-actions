@@ -35,13 +35,13 @@ def test_an_unread_logging_key_is_reported_once_per_command(project, capsys):
     config = project / "agent_actions.yml"
     config.write_text(config.read_text().rstrip("\n") + "\nlogging:\n  file:\n    path: run.log\n")
 
-    assert CLI().execute(["inspect", "-a", WORKFLOW]) == 0
+    assert CLI().execute(["inspect", "-w", WORKFLOW]) == 0
 
     err = capsys.readouterr().err
     assert err.count("ignoring logging.file.path:") == 1
 
 
 def test_a_project_without_a_logging_block_reports_nothing(project, capsys):
-    assert CLI().execute(["inspect", "-a", WORKFLOW]) == 0
+    assert CLI().execute(["inspect", "-w", WORKFLOW]) == 0
 
     assert "ignoring logging" not in capsys.readouterr().err

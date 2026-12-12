@@ -79,7 +79,7 @@ def _agac(root: Path, *args: str):
 def _run_to_completion(root: Path, workflow: str) -> list:
     ran = []
     for _ in range(4):
-        result = _agac(root, "run", "-a", workflow, *(["--fresh"] if not ran else []))
+        result = _agac(root, "run", "-w", workflow, *(["--fresh"] if not ran else []))
         ran.append(result)
         if result.returncode != EXIT_PAUSED:
             break
@@ -139,9 +139,9 @@ def test_the_run_completes_and_stores_the_record_whole(tmp_path, workflow, actio
     assert sorted(dispositions.values()) == ["success", "success"]
     assert _depth_and_leaf(_deep_value_of(rows)) == (DEPTH, LEAF)
 
-    retried = _agac(root, "retry", "-a", workflow)
+    retried = _agac(root, "retry", "-w", workflow)
     assert retried.returncode == 0, _output(retried)
-    again = _agac(root, "run", "-a", workflow)
+    again = _agac(root, "run", "-w", workflow)
     assert again.returncode == 0, _output(again)
     assert sorted(_stored(root, workflow, action)[0].values()) == ["success", "success"]
 
@@ -156,13 +156,13 @@ def test_a_tool_that_observes_the_deep_field_runs_and_a_retry_reaches_the_record
     """
     root = _project(tmp_path, "tool_action", "online", observe_deep=True)
 
-    ran = _agac(root, "run", "-a", "tool_action", "--fresh")
+    ran = _agac(root, "run", "-w", "tool_action", "--fresh")
 
     assert ran.returncode == EXIT_RECORD_FAILURES, _output(ran)
     first = _stored(root, "tool_action", "flatten")[0]
     assert sorted(first.values()) == ["failed", "success"]
 
-    retried = _agac(root, "retry", "-a", "tool_action")
+    retried = _agac(root, "retry", "-w", "tool_action")
 
     assert retried.returncode == EXIT_RECORD_FAILURES, _output(retried)
     assert "malformed JSON" not in retried.stdout + retried.stderr
@@ -199,9 +199,9 @@ def test_an_llm_action_that_observes_the_deep_field_sends_it_and_a_retry_runs(tm
     contexts = [t["llm_context"] or "" for t in _traces(root, "batch_field_rules", "summarize")]
     assert any(deep in c for c in contexts), "the deep field never reached the request"
 
-    retried = _agac(root, "retry", "-a", "batch_field_rules")
+    retried = _agac(root, "retry", "-w", "batch_field_rules")
     assert retried.returncode == 0, _output(retried)
-    again = _agac(root, "run", "-a", "batch_field_rules")
+    again = _agac(root, "run", "-w", "batch_field_rules")
     assert again.returncode == 0, _output(again)
     assert sorted(_stored(root, "batch_field_rules", "summarize")[0].values()) == [
         "success",

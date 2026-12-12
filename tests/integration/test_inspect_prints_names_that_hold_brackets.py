@@ -45,7 +45,7 @@ def project(tmp_path, monkeypatch):
 
 
 def test_the_consumers_of_an_action_are_printed_as_written(project):
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, "summarize"])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
     assert result.exit_code == 0, result.output
     assert f"{ODD}  (depends on)" in result.output
@@ -54,21 +54,21 @@ def test_the_consumers_of_an_action_are_printed_as_written(project):
 def test_the_input_of_an_action_that_depends_on_one_with_brackets(project):
     """The same action read from the other side: its input names `summarize`, and the
     action under inspection is the odd one."""
-    result = CliRunner().invoke(cli, ["inspect", "action", "-a", WORKFLOW, ODD])
+    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, ODD])
 
     assert result.exit_code == 0, result.output
     assert "summarize" in result.output
 
 
 def test_the_context_of_an_action_with_brackets_in_its_name(project):
-    result = CliRunner().invoke(cli, ["inspect", "context", "-a", WORKFLOW, ODD])
+    result = CliRunner().invoke(cli, ["inspect", "context", "-w", WORKFLOW, ODD])
 
     assert result.exit_code == 0, result.output
     assert "summarize" in result.output
 
 
 def test_a_schema_field_with_a_closing_tag_is_printed_in_the_context(project):
-    result = CliRunner().invoke(cli, ["inspect", "context", "-a", WORKFLOW, ODD])
+    result = CliRunner().invoke(cli, ["inspect", "context", "-w", WORKFLOW, ODD])
 
     assert result.exit_code == 0, result.output
     assert "[/x]" in result.output

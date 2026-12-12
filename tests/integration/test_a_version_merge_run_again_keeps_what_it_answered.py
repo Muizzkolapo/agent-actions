@@ -175,7 +175,7 @@ def _agac(root, *args, before_collect=None):
             break
         if before_collect is not None:
             before_collect(root)
-        result = run_agac(root, "run", "-a", WORKFLOW, env=env)
+        result = run_agac(root, "run", "-w", WORKFLOW, env=env)
     return result
 
 
@@ -272,18 +272,18 @@ def test_a_retry_of_one_merge_record_leaves_the_others_answers_as_they_were(proj
     _stage(project, items=["alpha", "beta", "gamma"], items2=["delta", "epsilon"])
     if mode == "online":
         _fail(project, "gamma")
-        result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+        result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
         _stop_failing(project)
     else:
         result = _agac(
-            project, "run", "-a", WORKFLOW, "--fresh", before_collect=_provider_fails("gamma")
+            project, "run", "-w", WORKFLOW, "--fresh", before_collect=_provider_fails("gamma")
         )
 
     assert result.returncode == EXIT_RECORD_FAILURES, _output(result)
     assert _status(project, MERGE) == "completed_with_failures", _output(result)
     assert _answered_by_the_merge(_rows(project, MERGE)["items.json"]) == ["alpha", "beta"]
 
-    result = _agac(project, "retry", "-a", WORKFLOW)
+    result = _agac(project, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     merged = _rows(project, MERGE)
@@ -305,7 +305,7 @@ def test_a_merge_stopped_in_a_later_file_keeps_the_answers_of_the_files_before(p
     _stage(project, items=["alpha", "beta", "gamma"], items2=["delta", "epsilon"])
     _fail(project, "delta", raising="interrupt")
 
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode != 0, _output(result)
     assert _answered_by_the_merge(_rows(project, MERGE)["items.json"]) == [
@@ -315,7 +315,7 @@ def test_a_merge_stopped_in_a_later_file_keeps_the_answers_of_the_files_before(p
     ]
 
     _stop_failing(project)
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     merged = _rows(project, MERGE)
@@ -335,13 +335,13 @@ def test_a_file_every_version_holds_empty_leaves_the_merge_and_its_reader_holdin
     _configure(project, mode)
     _stage(project, kept=["alpha"], filtered=["beta", "gamma"])
 
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, _output(result)
     assert _answered_by_the_merge(_rows(project, MERGE)["filtered.json"]) == ["beta", "gamma"]
 
     _empty_and_run_from_the_first_stage(project, "filtered")
-    result = _agac(project, "run", "-a", WORKFLOW)
+    result = _agac(project, "run", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     assert _rows(project, "vote_direct_1").get("filtered.json", []) == []
@@ -361,13 +361,13 @@ def test_a_retry_after_a_file_every_version_holds_empty_brings_none_of_it_back(p
     _configure(project, mode)
     _stage(project, kept=["alpha", "delta"], filtered=["beta", "gamma"])
 
-    result = _agac(project, "run", "-a", WORKFLOW, "--fresh")
+    result = _agac(project, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, _output(result)
 
     # Answered again from the first stage, so alpha is asked again and fails.
     _empty_and_run_from_the_first_stage(project, "filtered")
-    rerun = ("run", "-a", WORKFLOW, "--rerun", "stage_items")
+    rerun = ("run", "-w", WORKFLOW, "--rerun", "stage_items")
     if mode == "online":
         _fail(project, "alpha")
         result = _agac(project, *rerun)
@@ -378,7 +378,7 @@ def test_a_retry_after_a_file_every_version_holds_empty_brings_none_of_it_back(p
     assert result.returncode == EXIT_RECORD_FAILURES, _output(result)
     assert _status(project, MERGE) == "completed_with_failures", _output(result)
 
-    result = _agac(project, "retry", "-a", WORKFLOW)
+    result = _agac(project, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, _output(result)
     merged = _rows(project, MERGE)

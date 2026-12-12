@@ -9,7 +9,7 @@ from tests.integration.test_run_warns_on_a_bare_inline_array import _message, _p
 def test_validate_udfs_prints_each_bare_array_warning_once(tmp_path):
     project = _project(tmp_path)
 
-    result = run_agac(project, "validate-udfs", "-a", "w", "-u", "tools")
+    result = run_agac(project, "validate-udfs", "-w", "w", "-u", "tools")
     output = result.stdout + result.stderr
     flat = " ".join(output.split())
 

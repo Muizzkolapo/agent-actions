@@ -49,13 +49,13 @@ def project(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(root)
     monkeypatch.setenv("COLUMNS", "240")
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     return root
 
 
 def test_the_quarantined_table_prints_a_reason_with_a_closing_tag(project):
-    result = CliRunner().invoke(cli, ["dispositions", "-a", WORKFLOW, "--quarantined"])
+    result = CliRunner().invoke(cli, ["dispositions", "-w", WORKFLOW, "--quarantined"])
 
     assert result.exit_code == 0, result.output
     assert "[/note]" in result.output
@@ -63,7 +63,7 @@ def test_the_quarantined_table_prints_a_reason_with_a_closing_tag(project):
 
 def test_the_table_still_names_the_failed_record_and_its_action(project):
     """Control: the reason is the only cell whose text is free."""
-    result = CliRunner().invoke(cli, ["dispositions", "-a", WORKFLOW, "--quarantined"])
+    result = CliRunner().invoke(cli, ["dispositions", "-w", WORKFLOW, "--quarantined"])
 
     assert "flatten" in result.output
     assert "failed" in result.output

@@ -111,7 +111,7 @@ def _rows(root, action):
 
 
 def _run(*extra):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *extra])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *extra])
     assert result.exit_code == 0, result.output
     return result
 

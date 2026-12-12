@@ -61,5 +61,5 @@ def test_the_run_completes_and_the_other_record_is_answered(
         backend.close()
     assert "success" in held
     assert "failed" not in held, held
-    again = _invoke("run", "-a", WORKFLOW)
+    again = _invoke("run", "-w", WORKFLOW)
     assert again.exit_code == 0, again.output

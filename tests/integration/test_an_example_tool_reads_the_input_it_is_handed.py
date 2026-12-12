@@ -40,7 +40,7 @@ def test_each_contract_report_names_its_contract_and_clauses(tmp_path):
     )
     contracts = json.loads((workflow / "agent_io" / "staging" / "contracts.json").read_text())
 
-    result = run_agac(root, "run", "-a", "contract_reviewer", "--fresh")
+    result = run_agac(root, "run", "-w", "contract_reviewer", "--fresh")
     assert result.returncode == 0, result.stdout + result.stderr
 
     backend = get_storage_backend(str(workflow), "contract_reviewer")
@@ -462,7 +462,7 @@ def test_the_marketplace_listing_gets_the_normalized_product_identity_end_to_end
     text = re.sub(r"(?m)^(\s*)record_limit: \d+", r"\1record_limit: 1", text)
     config.write_text(text)
 
-    result = run_agac(root, "run", "-a", "product_listing_enrichment", "--fresh")
+    result = run_agac(root, "run", "-w", "product_listing_enrichment", "--fresh")
     assert result.returncode == 0, result.stdout + result.stderr
 
     backend = get_storage_backend(str(workflow), "product_listing_enrichment")

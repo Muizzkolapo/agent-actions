@@ -113,14 +113,14 @@ def _project(tmp_path: Path, mode: str, prompt: str) -> Path:
 def _run(project: Path) -> tuple[int, str]:
     """`agac run --fresh`, then `agac run` while a batch is left to collect."""
     outputs = []
-    args = ["run", "-a", WORKFLOW, "--fresh"]
+    args = ["run", "-w", WORKFLOW, "--fresh"]
     for _ in range(4):
         result = run_agac(project, *args)
         output = result.stdout + result.stderr
         outputs.append(output)
         if result.returncode != EXIT_PAUSED:
             return result.returncode, "\n".join(outputs)
-        args = ["run", "-a", WORKFLOW]
+        args = ["run", "-w", WORKFLOW]
     pytest.fail("the workflow never stopped asking to be run again:\n" + "\n".join(outputs))
 
 

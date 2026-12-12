@@ -132,7 +132,7 @@ def _stage(root: Path, name: str, records) -> None:
 
 
 def _run(root: Path, *extra: str):
-    result = run_agac(root, "run", "-a", WORKFLOW, "-u", "tools", "--sandbox", *extra)
+    result = run_agac(root, "run", "-w", WORKFLOW, "-u", "tools", "--sandbox", *extra)
     output = " ".join((result.stdout + result.stderr).split())
     _SENT.setdefault(root, []).extend(
         int(n) for n in re.findall(r"submitted: (\d+) requests", output)

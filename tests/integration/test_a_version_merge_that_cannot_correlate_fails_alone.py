@@ -111,7 +111,7 @@ def test_the_merge_fails_its_reader_is_skipped_and_the_other_branches_finish(
     root, stand_in = project
     (root / FAULT).write_text(fault)
 
-    result = _agac(root, stand_in, "run", "-a", WORKFLOW, "--fresh", "--execution-mode", execution)
+    result = _agac(root, stand_in, "run", "-w", WORKFLOW, "--fresh", "--execution-mode", execution)
     output = result.stdout + result.stderr
 
     assert FAULTS[fault] in output, output
@@ -129,10 +129,10 @@ def test_the_merge_fails_its_reader_is_skipped_and_the_other_branches_finish(
 def test_once_the_fault_clears_the_merge_and_its_reader_answer_every_record(project, recover):
     root, stand_in = project
     (root / FAULT).write_text("store")
-    _agac(root, stand_in, "run", "-a", WORKFLOW, "--fresh")
+    _agac(root, stand_in, "run", "-w", WORKFLOW, "--fresh")
     (root / FAULT).unlink()
 
-    result = _agac(root, stand_in, recover, "-a", WORKFLOW)
+    result = _agac(root, stand_in, recover, "-w", WORKFLOW)
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

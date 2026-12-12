@@ -101,14 +101,14 @@ class Project:
         )
 
     def run_to_the_end(self) -> None:
-        args = ["run", "-a", WORKFLOW, "--fresh"]
+        args = ["run", "-w", WORKFLOW, "--fresh"]
         for _ in range(6):
             result = self.agac(*args)
             output = result.stdout + result.stderr
             assert result.returncode == 0, output
             if "run again" not in output:
                 return
-            args = ["run", "-a", WORKFLOW]
+            args = ["run", "-w", WORKFLOW]
         pytest.fail(f"the workflow never stopped asking to be run again:\n{output}")
 
     def _query(self, sql: str, *params: str) -> list[tuple]:

@@ -80,7 +80,7 @@ def _project(tmp_path: Path) -> Path:
 def test_run_prints_a_warning_for_each_bare_array_field_and_none_for_typed_ones(tmp_path):
     project = _project(tmp_path)
 
-    result = run_agac(project, "run", "-a", "w", "--fresh")
+    result = run_agac(project, "run", "-w", "w", "--fresh")
     output = result.stdout + result.stderr
     flat = " ".join(output.split())
 
@@ -94,7 +94,7 @@ def test_run_prints_a_warning_for_each_bare_array_field_and_none_for_typed_ones(
 def test_run_prints_each_bare_array_warning_once(tmp_path):
     project = _project(tmp_path)
 
-    result = run_agac(project, "run", "-a", "w", "--fresh")
+    result = run_agac(project, "run", "-w", "w", "--fresh")
     output = result.stdout + result.stderr
     flat = " ".join(output.split())
 

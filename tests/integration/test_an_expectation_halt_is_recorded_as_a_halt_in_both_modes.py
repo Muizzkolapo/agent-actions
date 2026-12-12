@@ -28,7 +28,7 @@ def _agac(project: Path, *args: str) -> tuple[int, str]:
     result = run_agac(
         project,
         *args,
-        "-a",
+        "-w",
         WORKFLOW,
         *tools,
     )

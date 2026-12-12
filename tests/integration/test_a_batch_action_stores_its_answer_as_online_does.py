@@ -75,10 +75,10 @@ def _run(project, *, run_mode: str, json_mode: bool):
     """Run the workflow to its end in the given mode; a batch takes a second run to collect."""
     config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(_CONFIG.format(run_mode=run_mode, json_mode=str(json_mode).lower()))
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     if run_mode == "batch" and result.exit_code == EXIT_PAUSED:
         assert "run again" in result.output, "the batch did not pause on submission"
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
     return result
 
 
@@ -144,7 +144,7 @@ def _submit(project, *, json_mode: bool) -> str:
     """Submit the batch and leave it uncollected; return its id."""
     config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
     config.write_text(_CONFIG.format(run_mode="batch", json_mode=str(json_mode).lower()))
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == EXIT_PAUSED, result.output
     paths = ProjectPathsFactory.create_project_paths(
         WORKFLOW, WORKFLOW, auto_create=False, project_root=project
@@ -161,7 +161,7 @@ def _submit(project, *, json_mode: bool) -> str:
 def _retrieved_answers(project, batch_id: str) -> list:
     """The answers `agac batch retrieve` writes to its results file."""
     result = CliRunner().invoke(
-        cli, ["batch", "retrieve", "-a", WORKFLOW, "--action", "summarize", "--batch-id", batch_id]
+        cli, ["batch", "retrieve", "-w", WORKFLOW, "--action", "summarize", "--batch-id", batch_id]
     )
     assert result.exit_code == 0, result.output
     results_file = Path(result.output.strip().splitlines()[-1])
@@ -208,7 +208,7 @@ def test_batch_retrieve_warns_and_writes_raw_answers_when_a_limit_variable_is_ba
     monkeypatch.setenv("AGAC_RECORD_LIMIT", "abc")
 
     result = CliRunner().invoke(
-        cli, ["batch", "retrieve", "-a", WORKFLOW, "--action", "summarize", "--batch-id", batch_id]
+        cli, ["batch", "retrieve", "-w", WORKFLOW, "--action", "summarize", "--batch-id", batch_id]
     )
 
     assert result.exit_code == 0, result.output

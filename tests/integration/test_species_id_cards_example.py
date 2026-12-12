@@ -36,7 +36,7 @@ def project(tmp_path_factory) -> Path:
 @pytest.fixture(scope="module")
 def run(project) -> str:
     """Run the example offline in a copy, and hand back the CLI output."""
-    result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh")
+    result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh")
     output = result.stdout + result.stderr
     assert result.returncode == 0, f"run failed:\n{output[-3000:]}"
     return output
@@ -44,7 +44,7 @@ def run(project) -> str:
 
 def _records(project: Path, action: str) -> list[dict]:
     result = run_agac(
-        project, "records", "-a", WORKFLOW, "-A", action, "--field", f"content.{action}"
+        project, "records", "-w", WORKFLOW, "-A", action, "--field", f"content.{action}"
     )
     assert result.returncode == 0, result.stdout + result.stderr
     return json.loads(result.stdout)

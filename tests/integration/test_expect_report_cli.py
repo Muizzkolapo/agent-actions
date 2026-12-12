@@ -165,7 +165,7 @@ def run(project, monkeypatch):
     monkeypatch.chdir(project)
 
     def _run(*args):
-        return CliRunner().invoke(cli, ["expect", "report", "-a", WORKFLOW, *args])
+        return CliRunner().invoke(cli, ["expect", "report", "-w", WORKFLOW, *args])
 
     return _run
 
@@ -202,7 +202,7 @@ def test_a_workflow_with_an_empty_store_says_so_rather_than_printing_nothing(
     root = tmp_path / "empty"
     shutil.copytree(SOURCE, root, ignore=shutil.ignore_patterns("logs"))
     monkeypatch.chdir(root)
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", WORKFLOW])
     assert result.exit_code == 0, result.output
     assert "no verdict" in result.output.lower() or "no stored" in result.output.lower()
 
@@ -280,7 +280,7 @@ def test_a_guard_skipped_record_is_not_counted_as_unverified():
 def test_an_action_with_no_stored_verdicts_reports_that_it_has_none(tmp_path, monkeypatch):
     stored = {"summarize": [_stored("summarize", {}, _verdict(_outcome("len", passed=True)))]}
     monkeypatch.chdir(_two_action_project(tmp_path, stored))
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", OTHER, "--action", "resummarize"])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", OTHER, "--action", "resummarize"])
     assert result.exit_code == 0, result.output
     assert "no stored verdict" in result.output.lower()
 
@@ -292,7 +292,7 @@ def test_a_report_does_not_create_a_store_for_a_workflow_that_never_ran(tmp_path
     store = root / "agent_workflow" / WORKFLOW / "agent_io" / "store"
     monkeypatch.chdir(root)
 
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", WORKFLOW])
     assert result.exit_code == 0, result.output
     assert not store.exists(), (
         f"a read-only report created {sorted(p.name for p in store.iterdir())}"
@@ -304,7 +304,7 @@ def test_an_imperfect_rate_is_not_rendered_as_a_perfect_one(tmp_path, monkeypatc
         _stored("summarize", {}, _verdict(_outcome("len", passed=i > 0))) for i in range(200)
     ]
     monkeypatch.chdir(_two_action_project(tmp_path, {"summarize": records}))
-    result = CliRunner().invoke(cli, ["expect", "report", "-a", OTHER])
+    result = CliRunner().invoke(cli, ["expect", "report", "-w", OTHER])
     assert "100%" not in result.output, "199/200 rendered as a perfect rate"
 
 

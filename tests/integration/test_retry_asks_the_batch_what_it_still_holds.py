@@ -70,7 +70,7 @@ def _submit_and_finish(root):
     staging.write_text(
         json.dumps([{"page_id": f"p{i}", "page_content": f"page {i}"} for i in range(RECORDS)])
     )
-    code, output = _agac(root, "run", "-a", WORKFLOW, "--fresh")
+    code, output = _agac(root, "run", "-w", WORKFLOW, "--fresh")
     assert code == EXIT_PAUSED, output
     assert "run again" in output
     backend = _backend(root)
@@ -101,7 +101,7 @@ def test_a_batch_holding_unanswered_records_is_owed_whatever_the_action_says(
     _set_disposition(project, named, "failed")
     _set_action_status(project, left_as)
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", named)
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", named)
 
     assert code != 0, output
     assert "finished, not collected" in _unwrapped(output), output
@@ -116,7 +116,7 @@ def test_a_batch_whose_records_all_failed_is_not_owed(finished_not_collected):
     _set_action_status(project, "failed")
     named = sorted(_dispositions(project))[0]
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", named, "--dry-run")
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", named, "--dry-run")
 
     assert code == 0, output
     assert "would be refused" not in _unwrapped(output), output
@@ -128,7 +128,7 @@ def test_a_dry_run_over_a_finished_batch_says_so_and_changes_nothing(finished_no
     _set_disposition(project, named, "failed")
     before = _dispositions(project)
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", named, "--dry-run")
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", named, "--dry-run")
 
     assert code == 0, output
     assert "would be refused" in _unwrapped(output), output
@@ -144,7 +144,7 @@ def test_a_repair_batch_is_owed_though_its_record_still_has_its_old_row(
     project = submitted_and_collected
     first, second = sorted(_dispositions(project))[:2]
     _set_disposition(project, first, "failed")
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", first)
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", first)
     assert code == EXIT_PAUSED and "run again" in output, output
     backend = _backend(project)
     try:
@@ -156,7 +156,7 @@ def test_a_repair_batch_is_owed_though_its_record_still_has_its_old_row(
         backend.close()
     _set_disposition(project, second, "failed")
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", second)
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", second)
 
     assert code != 0, output
     assert "finished, not collected" in _unwrapped(output), output
@@ -172,7 +172,7 @@ def test_abandoning_gets_past_an_action_left_collecting_or_failed(finished_not_c
     _set_action_status(project, left_as)
 
     code, output = _agac(
-        project, "retry", "-a", WORKFLOW, "--record", named, "--abandon-in-flight"
+        project, "retry", "-w", WORKFLOW, "--record", named, "--abandon-in-flight"
     )
 
     assert code == EXIT_PAUSED, output
@@ -209,18 +209,18 @@ def test_a_reader_behind_an_uncollected_batch_is_left_to_the_batch(
     named = _deferred_ids(project)[0]
     _set_disposition(project, named, "failed")
 
-    code, output = _agac(project, "retry", "-a", WORKFLOW, "--record", named)
+    code, output = _agac(project, "retry", "-w", WORKFLOW, "--record", named)
     assert code != 0, output
     assert "finished, not collected" in _unwrapped(output), output
 
     code, output = _agac(
-        project, "retry", "-a", WORKFLOW, "--record", named, "--abandon-in-flight"
+        project, "retry", "-w", WORKFLOW, "--record", named, "--abandon-in-flight"
     )
     assert code == EXIT_PAUSED, output
 
     # The retry stops at its own submission, and the run that collects it runs the
     # reader whole; the records the abandoned batch held are failures a retry reaches.
-    _cycle(project, "run", "-a", WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
-    _cycle(project, "retry", "-a", WORKFLOW, ends_with=EXIT_SUCCESS)
+    _cycle(project, "run", "-w", WORKFLOW, ends_with=EXIT_RECORD_FAILURES)
+    _cycle(project, "retry", "-w", WORKFLOW, ends_with=EXIT_SUCCESS)
     assert len(_rows_at(project, ACTION)) == RECORDS
     assert _rows_at(project, "tagger") == _rows_at(project, ACTION)

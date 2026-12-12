@@ -30,7 +30,7 @@ _NOW = {}
 
 
 def _agac(project: Path, *args: str) -> SimpleNamespace:
-    result = run_agac(project, "run", "-a", WORKFLOW, "-u", "tools", *args, env=_NOW)
+    result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", *args, env=_NOW)
     io_dir = project / "agent_workflow" / WORKFLOW / "agent_io"
     status = json.loads((io_dir / ".agent_status.json").read_text())[CLI_ACTION]["status"]
     return SimpleNamespace(
@@ -39,7 +39,7 @@ def _agac(project: Path, *args: str) -> SimpleNamespace:
 
 
 def _retry(project: Path) -> SimpleNamespace:
-    result = run_agac(project, "retry", "-a", WORKFLOW, env=_NOW)
+    result = run_agac(project, "retry", "-w", WORKFLOW, env=_NOW)
     return SimpleNamespace(code=result.returncode, output=result.stdout + result.stderr)
 
 

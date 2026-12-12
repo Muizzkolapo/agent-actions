@@ -28,7 +28,7 @@ def test_every_incident_reaches_the_triage_output(tmp_path):
     )
     incidents = json.loads(next((workflow / "agent_io" / "staging").glob("*.json")).read_text())
 
-    result = run_agac(root, "run", "-a", "incident_triage", "--fresh")
+    result = run_agac(root, "run", "-w", "incident_triage", "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output

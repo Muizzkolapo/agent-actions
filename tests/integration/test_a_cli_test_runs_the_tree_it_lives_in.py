@@ -127,9 +127,9 @@ def test_a_pythonpath_already_set_stays_on_the_path_behind_this_tree(
         pytest.param('run(\n    [\n        "agac",\n        "x",\n    ]\n)', id="wrapped list"),
         pytest.param('run([shutil.which("agac"), "x"])', id="lookup"),
         pytest.param('run([sys.executable, "-m", "agent_actions.cli.main", "x"])', id="module"),
-        pytest.param('run("agac run -a wf", shell=True)', id="shell string"),
-        pytest.param('run(f"agac run -a {wf}", shell=True)', id="shell f-string"),
-        pytest.param('run(args="agac run -a wf", shell=True)', id="shell string by keyword"),
+        pytest.param('run("agac run -w wf", shell=True)', id="shell string"),
+        pytest.param('run(f"agac run -w {wf}", shell=True)', id="shell f-string"),
+        pytest.param('run(args="agac run -w wf", shell=True)', id="shell string by keyword"),
     ],
 )
 def test_the_audit_sees_agac_launched_as_a(launch):

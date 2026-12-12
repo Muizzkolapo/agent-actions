@@ -196,7 +196,7 @@ def run(tmp_path_factory):
         )
         + MERGE % textwrap.indent(_shown(SKILL, 'data["evaluate_1"]'), "    ")
     )
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     return root, result
 
 

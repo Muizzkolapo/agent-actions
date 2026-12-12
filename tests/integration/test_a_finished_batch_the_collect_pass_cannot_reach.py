@@ -61,7 +61,7 @@ sys.exit(main())
 
 def _agac(project: Path, *args: str, unreachable: str = "") -> SimpleNamespace:
     result = subprocess.run(
-        [sys.executable, "-c", _AGAC_OUT_OF_REACH, "run", "-a", WORKFLOW, "-u", "tools", *args],
+        [sys.executable, "-c", _AGAC_OUT_OF_REACH, "run", "-w", WORKFLOW, "-u", "tools", *args],
         cwd=project,
         capture_output=True,
         text=True,

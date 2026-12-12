@@ -65,7 +65,7 @@ def _output(result) -> str:
 
 
 def test_an_unset_variable_without_a_default_refuses_the_load(tmp_path):
-    result = run_agac(_project(tmp_path), "inspect", "-a", "w")
+    result = run_agac(_project(tmp_path), "inspect", "-w", "w")
     output = _output(result)
 
     assert result.returncode == 1, output
@@ -77,7 +77,7 @@ def test_an_unset_variable_without_a_default_refuses_the_load(tmp_path):
 def test_the_value_comes_from_the_dotenv(tmp_path):
     root = _project(tmp_path, f"{VARIABLE}=from-dotenv\n")
 
-    result = run_agac(root, "run", "-a", "w")
+    result = run_agac(root, "run", "-w", "w")
     output = _output(result)
 
     assert result.returncode == 0, output
@@ -87,7 +87,7 @@ def test_the_value_comes_from_the_dotenv(tmp_path):
 def test_the_shell_outranks_the_dotenv(tmp_path):
     root = _project(tmp_path, f"{VARIABLE}=from-dotenv\n")
 
-    result = run_agac(root, "run", "-a", "w", env={VARIABLE: "from-shell"})
+    result = run_agac(root, "run", "-w", "w", env={VARIABLE: "from-shell"})
     output = _output(result)
 
     assert result.returncode == 0, output

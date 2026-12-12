@@ -116,7 +116,7 @@ def _late(project, dependencies, observe, *, extra="", guard=None):
 
 
 def _run(*args):
-    return CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    return CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
 
 
 def _status(project, action):

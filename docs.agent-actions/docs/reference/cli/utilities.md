@@ -194,7 +194,7 @@ The command does not remove the indexes of the [knowledge bases](../../guides/kn
 **Options:**
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow TEXT` | The workflow name (required). `-a` names the same option. |
+| `-w, --workflow TEXT` | The workflow name (required). |
 | `-f, --force` | Skip the interactive confirmation |
 | `--target` | Remove `agent_io/target/`, your generated output |
 | `--all` | Remove all directories, which include target, staging, the durable store and the sandbox output. Also remove the data that a provider recorded locally about the batches of this workflow. You cannot recover the removed data |
@@ -279,7 +279,7 @@ agac status -w <workflow-name> [options]
 **Options:**
 | Option | Description |
 |--------|-------------|
-| `-w, --workflow TEXT` | The workflow name (required). `-a` names the same option. |
+| `-w, --workflow TEXT` | The workflow name (required). |
 | `--sandbox` | Show the status of the last sandbox run (`agent_io/sandbox/.agent_status.json`). See [Sandbox Runs](../../guides/sandbox.md) |
 | `--json` | Print the status of each action and the status of the run as one JSON document |
 

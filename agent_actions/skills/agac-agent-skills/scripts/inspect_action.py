@@ -49,12 +49,12 @@ def main() -> None:
 
     print("=== Config & Schema ===")
     rc1 = run(
-        base + ["inspect", "action", "-a", args.workflow, "-u", args.tools, args.action_name], root
+        base + ["inspect", "action", "-w", args.workflow, "-u", args.tools, args.action_name], root
     )
 
     print("\n=== Context (template variables) ===")
     rc2 = run(
-        base + ["inspect", "context", "-a", args.workflow, "-u", args.tools, args.action_name],
+        base + ["inspect", "context", "-w", args.workflow, "-u", args.tools, args.action_name],
         root,
     )
 

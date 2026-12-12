@@ -54,7 +54,7 @@ def _stop_the_check(root, how: str) -> None:
             "-c",
             _AGAC_WHOSE_CHECK_STOPS,
             "run",
-            "-a",
+            "-w",
             WORKFLOW,
             "-u",
             "tools",

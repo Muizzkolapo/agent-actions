@@ -122,7 +122,7 @@ def run_example(example: Example) -> RunContext:
 
     # Run agac CLI
     result = subprocess.run(
-        ["agac", "run", "-a", example.workflow, "--fresh"],
+        ["agac", "run", "-w", example.workflow, "--fresh"],
         cwd=project_dir,
         capture_output=True,
         text=True,

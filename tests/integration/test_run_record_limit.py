@@ -132,7 +132,7 @@ class TestTheFlag:
     def test_a_value_that_cannot_cap_anything_is_refused(self, project, value):
         """Refused for being out of range, not for the option being unknown —
         click answers both with exit 2 and a message naming the flag."""
-        result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--record-limit", value])
+        result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--record-limit", value])
 
         assert result.exit_code == 2, result.output
         assert "No such option" not in result.output, result.output
@@ -191,7 +191,7 @@ class TestItActuallyCapsARun:
         _stage(project, 6)
 
         result = CliRunner().invoke(
-            cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
+            cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
         )
 
         assert result.exit_code == 0, result.output
@@ -201,7 +201,7 @@ class TestItActuallyCapsARun:
         """The control: otherwise a cap that did nothing would look the same."""
         _stage(project, 6)
 
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _processed(project) == 6
@@ -212,7 +212,7 @@ class TestItActuallyCapsARun:
         _stage(project, 6)
 
         result = CliRunner().invoke(
-            cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
+            cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
         )
 
         assert result.exit_code == 0, result.output
@@ -225,7 +225,7 @@ class TestItActuallyCapsARun:
         _stage(project, 6)
 
         result = CliRunner().invoke(
-            cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "10", "--fresh"]
+            cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "10", "--fresh"]
         )
 
         assert result.exit_code == 0, result.output
@@ -237,7 +237,7 @@ class TestItActuallyCapsARun:
         that fires when nothing was dropped spends that signal."""
         _stage(project, 6)
 
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert "record-limit" not in result.output, result.output
@@ -254,7 +254,7 @@ class TestItActuallyCapsARun:
             )
 
         result = CliRunner().invoke(
-            cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
+            cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
         )
 
         assert result.exit_code == 0, result.output
@@ -271,11 +271,11 @@ class TestARunThatAlreadyCompleted:
 
     def test_capping_a_completed_run_reprocesses_it(self, project):
         _stage(project, 6)
-        first = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
         assert _processed(project) == 6
 
-        second = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "2"])
+        second = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "2"])
 
         assert second.exit_code == 0, second.output
         assert _processed(project) == 2, "the cap was ignored on an already-completed action"
@@ -284,12 +284,12 @@ class TestARunThatAlreadyCompleted:
         """Otherwise a truncated run is served as a complete one indefinitely."""
         _stage(project, 6)
         first = CliRunner().invoke(
-            cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
+            cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "2", "--fresh"]
         )
         assert first.exit_code == 0, first.output
         assert _processed(project) == 2
 
-        second = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW])
+        second = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW])
 
         assert second.exit_code == 0, second.output
         assert _processed(project) == 6, "a truncated run was served as a complete one"
@@ -303,12 +303,12 @@ class TestARunCappedByTheEnvironment:
     def test_lifting_the_variable_reprocesses_what_it_truncated(self, project, monkeypatch):
         _stage(project, 6)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
-        first = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
         assert _processed(project) == 2
 
         monkeypatch.delenv("AGAC_RECORD_LIMIT")
-        second = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW])
+        second = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW])
 
         assert second.exit_code == 0, second.output
         assert _processed(project) == 6, "a truncated run was served as a complete one"
@@ -317,10 +317,10 @@ class TestARunCappedByTheEnvironment:
         """The control: invalidating on every run would satisfy the test above."""
         _stage(project, 6)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
-        first = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
 
-        second = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW])
+        second = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW])
 
         assert second.exit_code == 0, second.output
         assert "already complete" in second.output, second.output
@@ -331,7 +331,7 @@ class TestARunCappedByTheEnvironment:
         _stage(project, 6)
         monkeypatch.setenv("AGAC_RECORD_LIMIT", "2")
 
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, "flatten")["record_limit"] == 2
@@ -342,7 +342,7 @@ class TestARunCappedByTheEnvironment:
         _stage(project, 6)
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
 
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, "flatten")["record_limit"] is None
@@ -401,7 +401,7 @@ class TestALimitOnAnActionBelowTheFirst:
             backend.close()
 
     def test_it_truncates_that_action_and_not_the_one_above(self, chained):
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert self._rows(chained, "flatten") == 6, "the limit reached the wrong action"
@@ -430,7 +430,7 @@ class TestARunThatLostAFile:
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
         self._stage_one_good_one_broken(project)
 
-        result = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        result = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
 
         assert result.exit_code == 0, result.output
         assert _stamp(project, "flatten")["records_processed"] is None
@@ -443,14 +443,14 @@ class TestARunThatLostAFile:
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
         staging = self._stage_one_good_one_broken(project)
 
-        first = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--fresh"])
+        first = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--fresh"])
         assert first.exit_code == 0, first.output
 
         # The transient failure clears: the file reads now.
         (staging / "zzz_lost.json").write_text(
             json.dumps([{"page_content": f"recovered {i}"} for i in range(9)])
         )
-        second = CliRunner().invoke(cli, ["run", "-a", TOOL_WORKFLOW, "--record-limit", "6"])
+        second = CliRunner().invoke(cli, ["run", "-w", TOOL_WORKFLOW, "--record-limit", "6"])
 
         assert second.exit_code == 0, second.output
         assert "already complete" not in second.output, (

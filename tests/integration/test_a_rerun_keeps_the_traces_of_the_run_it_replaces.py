@@ -79,7 +79,7 @@ def _config(root):
 
 
 def _run(*args):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, *args])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, *args])
     assert result.exit_code in (EXIT_SUCCESS, EXIT_PAUSED), result.output
     return result
 
@@ -196,11 +196,11 @@ def test_a_retry_keeps_the_traces_of_the_records_it_does_not_ask_again(online, m
         return answer(api_key, agent_config, prompt_config, context_data, schema)
 
     monkeypatch.setattr(AgacClient, "call_json", staticmethod(beta_is_refused))
-    CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     before = {t["source_guid"]: t["run_id"] for t in _traces(online, ACTION)}
     refused["on"] = False
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW])
 
     assert result.exit_code == 0, result.output
     after = _current(online, ACTION)
@@ -233,7 +233,7 @@ def test_a_labelled_run_is_read_by_its_label(online):
 
 
 def test_a_blank_label_is_refused(online):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--label", " "])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--label", " "])
 
     assert result.exit_code == 2
     assert "needs a name" in result.output
@@ -298,7 +298,7 @@ def test_a_batch_rerun_of_a_reader_keeps_the_run_it_replaces(project):
 
 @pytest.mark.parametrize("word", ["current", "all", "previous"])
 def test_a_label_that_run_reads_as_a_keyword_is_refused(online, word):
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--label", word])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--label", word])
 
     assert result.exit_code == 2
     assert f"'{word}' is a word --run reads as itself" in result.output

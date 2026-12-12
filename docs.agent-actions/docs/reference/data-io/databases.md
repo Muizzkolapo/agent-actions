@@ -147,7 +147,7 @@ the database.
 To read the query again:
 
 ```bash
-agac run -a my_workflow --refresh-input
+agac run -w my_workflow --refresh-input
 ```
 
 The new rows replace the snapshot only once they are all read, so a refresh

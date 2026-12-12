@@ -54,7 +54,7 @@ def _agac_run(root: Path, workflow: str, **env: str):
     return run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         workflow,
         "--fresh",
         env={"OPENAI_API_KEY": "sk-not-used", **env},

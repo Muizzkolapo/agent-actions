@@ -60,7 +60,7 @@ def _project(
 
 
 def _run(root: Path):
-    return run_agac(root, "run", "-a", WORKFLOW, "--fresh", env={"OPENAI_API_KEY": "sk-not-used"})
+    return run_agac(root, "run", "-w", WORKFLOW, "--fresh", env={"OPENAI_API_KEY": "sk-not-used"})
 
 
 @pytest.mark.parametrize(

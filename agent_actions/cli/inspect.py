@@ -2,9 +2,9 @@
 
 Surface:
 
-    agac inspect -a <workflow>                 # validated action list
-    agac inspect action  -a <workflow> ACTION  # action drill-down
-    agac inspect context -a <workflow> ACTION  # template variables
+    agac inspect -w <workflow>                 # validated action list
+    agac inspect action  -w <workflow> ACTION  # action drill-down
+    agac inspect context -w <workflow> ACTION  # template variables
 """
 
 from __future__ import annotations
@@ -147,12 +147,12 @@ def inspect(
 
     \b
     Examples:
-        agac inspect -a my_workflow
-        agac inspect action  -a my_workflow extract_facts
-        agac inspect context -a my_workflow extract_facts
+        agac inspect -w my_workflow
+        agac inspect action  -w my_workflow extract_facts
+        agac inspect context -w my_workflow extract_facts
     """
-    # Forward group-level `-a` / `-u` to the invoked subcommand so
-    # `agac inspect -a foo action <name>` works.
+    # Forward group-level `-w` / `-u` to the invoked subcommand so
+    # `agac inspect -w foo action <name>` works.
     if ctx.invoked_subcommand is not None:
         defaults: dict[str, str] = {}
         if agent_opt:

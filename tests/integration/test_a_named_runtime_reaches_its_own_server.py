@@ -124,7 +124,7 @@ actions:
     page = [{"page_id": "p0", "page_content": "Page text."}]
     (directory / "agent_io" / "staging" / "pages.json").write_text(json.dumps(page))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env=env)
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env=env)
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     return output

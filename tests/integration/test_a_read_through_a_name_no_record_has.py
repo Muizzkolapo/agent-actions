@@ -125,7 +125,7 @@ def _run(project: Path, *extra: str):
     return run_agac(
         project,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         *extra,
     )

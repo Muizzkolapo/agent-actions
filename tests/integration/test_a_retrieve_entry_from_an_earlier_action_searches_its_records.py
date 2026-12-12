@@ -133,7 +133,7 @@ def _stage(root: Path, name: str, tickets) -> None:
 
 
 def _run(root: Path, *extra: str, code: int = 0) -> str:
-    result = run_agac(root, "run", "-a", WORKFLOW, "-u", "tools", *extra)
+    result = run_agac(root, "run", "-w", WORKFLOW, "-u", "tools", *extra)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == code, output
     return output
@@ -225,7 +225,7 @@ class TestEachRecordSearchesTheOthers:
     def test_inspect_notes_what_the_step_searches(self, tmp_path):
         root = _project(tmp_path)
 
-        result = run_agac(root, "inspect", "-a", WORKFLOW, "-u", "tools")
+        result = run_agac(root, "inspect", "-w", WORKFLOW, "-u", "tools")
 
         output = " ".join((result.stdout + result.stderr).split())
         assert result.returncode == 0, output
@@ -360,7 +360,7 @@ class TestTheCorpus:
         _run(root)
         assert _folder(root).is_dir()
 
-        result = run_agac(root, "clean", "-a", WORKFLOW, "--all", "--force")
+        result = run_agac(root, "clean", "-w", WORKFLOW, "--all", "--force")
 
         assert result.returncode == 0, result.stdout + result.stderr
         assert not _folder(root).parent.exists()
@@ -382,7 +382,7 @@ class TestARetriedRecord:
         _run(root, code=3)
         (root / "fail.marker").unlink()
 
-        result = run_agac(root, "retry", "-a", WORKFLOW)
+        result = run_agac(root, "retry", "-w", WORKFLOW)
         output = " ".join((result.stdout + result.stderr).split())
 
         assert result.returncode == 0, output

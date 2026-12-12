@@ -68,7 +68,7 @@ def project(tmp_path_factory) -> Path:
     (root / "schema" / WORKFLOW / "tag_out.yml").write_text(
         "name: tag_out\nfields:\n  - id: tag\n    type: string\n"
     )
-    result = run_agac(root, "run", "-a", WORKFLOW)
+    result = run_agac(root, "run", "-w", WORKFLOW)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (workflow / "agent_io" / "store" / f"{WORKFLOW}.db").is_file()
     return root

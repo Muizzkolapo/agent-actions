@@ -124,7 +124,7 @@ All workflow data is in `agent_io/store/<workflow>.db`. The framework manages th
 The store records the storage format that wrote it. Each command that opens the store refuses a store that records a different format, older or newer, or no format. The error names the store file. `--fresh` does not repair this store, because `--fresh` clears rows and keeps the file. To use the workflow again, remove the store:
 
 ```bash
-agac clean -a <workflow> --all
+agac clean -w <workflow> --all
 ```
 
 `agac clean --all` also removes `staging/` and `target/`. Stage your input again before the next run.

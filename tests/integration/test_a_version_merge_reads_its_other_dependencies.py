@@ -168,7 +168,7 @@ def _agac(root: Path, *args: str) -> str:
     result = run_agac(
         root,
         *args,
-        "-a",
+        "-w",
         WORKFLOW,
         env={"OPENAI_API_KEY": "sk-not-used"},
     )
@@ -218,7 +218,7 @@ def test_a_tool_merging_versions_reads_its_sibling_dependency(tmp_path, tally):
 def test_a_retried_record_of_a_version_merge_reads_its_sibling_dependency(tmp_path):
     root = _project(tmp_path, _RECORD_TOOL)
     (root / "fail_beta_once").write_text("")
-    run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    run_agac(root, "run", "-w", WORKFLOW, "--fresh")
     assert [note for _, note in _notes(_tally_rows(root))] == ["direct-alpha", "direct-gamma"]
 
     (root / "fail_beta_once").unlink()

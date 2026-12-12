@@ -48,7 +48,7 @@ def crashed(tmp_path_factory):
     result = run_agac(
         project,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         "-u",
         "tools",
@@ -157,7 +157,7 @@ def unreadable(tmp_path_factory):
         staged.write_text("{ not valid json ][")
 
     result = run_agac(
-        project, "run", "-a", WORKFLOW, "-u", "tools", "--fresh", env={"COLUMNS": "240"}
+        project, "run", "-w", WORKFLOW, "-u", "tools", "--fresh", env={"COLUMNS": "240"}
     )
     return result.stdout + result.stderr
 

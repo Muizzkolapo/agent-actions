@@ -41,20 +41,20 @@ def _stopped(tmp_path: Path, finalize: str) -> Path:
     _run(project, "--fresh", ends_with=EXIT_RECORD_FAILURES)
     (project / "FAIL_AT").unlink()
     (project / "STOP").write_text("")
-    stopped = _agac(project, "retry", "-a", WORKFLOW, code=130)
+    stopped = _agac(project, "retry", "-w", WORKFLOW, code=130)
     (project / "STOP").unlink()
     assert _statuses(project)["finalize"] == "pending", stopped
     return project
 
 
 def _try(project: Path, *args: str) -> tuple[int, str]:
-    result = run_agac(project, "retry", "-a", WORKFLOW, *args)
+    result = run_agac(project, "retry", "-w", WORKFLOW, *args)
     return result.returncode, result.stdout + result.stderr
 
 
 def _resume(project: Path, finalize: str) -> str:
     output = _agac(
-        project, "retry", "-a", WORKFLOW, code=EXIT_PAUSED if finalize == "batch" else EXIT_SUCCESS
+        project, "retry", "-w", WORKFLOW, code=EXIT_PAUSED if finalize == "batch" else EXIT_SUCCESS
     )
     if finalize == "batch":
         output += _run(project, ends_with=EXIT_SUCCESS)
@@ -81,7 +81,7 @@ class TestFromBelowTheStoppedRetry:
 
         assert code != 0, output
         assert "Nothing to retry" not in output, output
-        assert f"agac retry -a {WORKFLOW}" in output and "flatten" in output, output
+        assert f"agac retry -w {WORKFLOW}" in output and "flatten" in output, output
 
     def test_the_next_retry_resumes_the_stopped_one(self, tmp_path, finalize, below):
         project = _stopped(tmp_path, finalize)

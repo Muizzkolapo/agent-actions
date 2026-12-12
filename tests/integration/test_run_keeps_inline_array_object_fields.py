@@ -87,7 +87,7 @@ def test_run_accepts_items_that_match_the_inline_object_fields(tmp_path):
         [{"page_id": "p1", "page_content": "a"}, {"page_id": "p2", "page_content": "b"}],
     )
 
-    result = run_agac(project, "run", "-a", "w", "--fresh")
+    result = run_agac(project, "run", "-w", "w", "--fresh")
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
@@ -103,7 +103,7 @@ def test_run_refuses_an_item_without_a_required_inline_object_field(tmp_path):
         [{"page_id": "p1", "page_content": "a"}, {"page_id": "p2", "page_content": "bad"}],
     )
 
-    result = run_agac(project, "run", "-a", "w", "--fresh")
+    result = run_agac(project, "run", "-w", "w", "--fresh")
     output = result.stdout + result.stderr
 
     dispositions = _dispositions(project)

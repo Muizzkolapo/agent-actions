@@ -214,7 +214,7 @@ PAIRED = sorted(f"L-{item}|R-{item}-{n}" for item in ("a", "b", "c") for n in (1
 def test_each_split_record_is_paired_with_the_record_it_came_from(tmp_path, dependencies):
     root = _project(tmp_path, _config(dependencies))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(_rows(root, "left")) == 3
@@ -225,7 +225,7 @@ def test_each_split_record_is_paired_with_the_record_it_came_from(tmp_path, depe
 def test_a_split_branch_read_through_a_later_action_is_paired_too(tmp_path):
     root = _project(tmp_path, _config("left, right", after_split=True))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == sorted(
@@ -236,7 +236,7 @@ def test_a_split_branch_read_through_a_later_action_is_paired_too(tmp_path):
 def test_two_branches_split_from_one_record_fail_the_fan_in(tmp_path):
     root = _project(tmp_path, _config("left, right", left_impl="split_left"))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode != 0
     output = result.stdout + result.stderr
@@ -248,7 +248,7 @@ def test_two_branches_split_from_one_record_fail_the_fan_in(tmp_path):
 def test_a_source_filtered_out_of_one_branch_drops_the_other_branchs_split_records(tmp_path):
     root = _project(tmp_path, _config("left, right", left_guard='source.item_id != "b"'))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == [joined for joined in PAIRED if "-b" not in joined]
@@ -323,7 +323,7 @@ def test_two_split_branches_fail_the_fan_in_after_keeping_one_record_of_a_split(
     of each split. No record of one branch is any record of the other's, so nothing pairs."""
     root = _project(tmp_path, _split_then_kept(keep_left=keep_left, keep_right=keep_right))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     _assert_refused(
         result,
@@ -379,7 +379,7 @@ def test_a_branch_that_splits_a_source_beside_branches_over_an_expansion_of_it_f
     `right` split the same source on its own, so none of its records pairs with theirs."""
     root = _project(tmp_path, _expansion_beside_a_split(with_right=True))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     _assert_refused(result, root, "right")
 
@@ -387,7 +387,7 @@ def test_a_branch_that_splits_a_source_beside_branches_over_an_expansion_of_it_f
 def test_branches_over_one_expansion_pair_record_by_record(tmp_path):
     root = _project(tmp_path, _expansion_beside_a_split(with_right=False))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == sorted(
@@ -426,7 +426,7 @@ def test_a_split_gathered_into_one_record_pairs_with_another_split_of_its_source
     it, so it is that source's record: each of `left`'s split records pairs with it."""
     root = _project(tmp_path, _gathered("split_left"))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == GATHERED_BESIDE_A_SPLIT
@@ -441,7 +441,7 @@ def _stored(root: Path, action: str) -> list[dict]:
 def test_a_split_gathered_into_one_record_carries_the_identity_of_its_source(tmp_path):
     root = _project(tmp_path, _gathered("tag_left"))
 
-    result = run_agac(root, "run", "-a", WORKFLOW, "--fresh")
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
 
     assert result.returncode == 0, result.stdout + result.stderr
     by_item = {
@@ -456,10 +456,10 @@ def test_a_split_gathered_into_one_record_carries_the_identity_of_its_source(tmp
 
 def test_a_retry_of_a_failed_gather_pairs_it_with_the_other_split(tmp_path):
     root = _project(tmp_path, _gathered("split_left"))
-    failed = run_agac(root, "run", "-a", WORKFLOW, "--fresh", env={"GATHER_FAILS": "1"})
+    failed = run_agac(root, "run", "-w", WORKFLOW, "--fresh", env={"GATHER_FAILS": "1"})
     assert _joined(root) == [], failed.stdout + failed.stderr
 
-    result = run_agac(root, "retry", "-a", WORKFLOW)
+    result = run_agac(root, "retry", "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(_stored(root, "gather")) == 3
@@ -469,10 +469,10 @@ def test_a_retry_of_a_failed_gather_pairs_it_with_the_other_split(tmp_path):
 def test_a_retry_of_one_split_record_rewrites_the_gather_in_place(tmp_path):
     """A FILE tool is handed the whole file again; nothing lands beside the old rows."""
     root = _project(tmp_path, _gathered("split_left"))
-    run_agac(root, "run", "-a", WORKFLOW, "--fresh", env={"GATHER_FAILS": "1"})
+    run_agac(root, "run", "-w", WORKFLOW, "--fresh", env={"GATHER_FAILS": "1"})
     record = next(row["source_guid"] for row in _stored(root, "right"))
 
-    result = run_agac(root, "retry", "-a", WORKFLOW, "--from", "gather", "--record", record)
+    result = run_agac(root, "retry", "-w", WORKFLOW, "--from", "gather", "--record", record)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(_stored(root, "gather")) == 3

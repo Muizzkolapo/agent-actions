@@ -98,7 +98,7 @@ def _dispositions(root: Path) -> list[tuple[str, str]]:
 def _start(root: Path, env: dict[str, str]) -> subprocess.Popen[str]:
     merged = {**os.environ, **env, "PYTHONPATH": str(REPO)}
     return subprocess.Popen(
-        [str(AGAC), "run", "-a", WORKFLOW, "--fresh"],
+        [str(AGAC), "run", "-w", WORKFLOW, "--fresh"],
         cwd=root,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -135,7 +135,7 @@ def test_an_interrupted_concurrent_run_resumes_each_record_once(tmp_path):
         assert kept < ROWS, "the run finished before the interrupt; slow the stub"
 
         sent_before_resume = len(lab.requests)
-        resumed = run_agac(root, "run", "-a", WORKFLOW, env=env)
+        resumed = run_agac(root, "run", "-w", WORKFLOW, env=env)
         sent_on_resume = len(lab.requests) - sent_before_resume
 
     assert resumed.returncode == 0, resumed.stdout + resumed.stderr

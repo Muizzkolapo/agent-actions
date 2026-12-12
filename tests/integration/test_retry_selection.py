@@ -36,7 +36,7 @@ def test_named_retry_preserves_other_failure_and_output(chained):  # noqa: F811
     finally:
         backend.close()
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
     assert _disposition(chained, selected, SECOND) == "success"
@@ -67,7 +67,7 @@ def test_retry_does_not_admit_new_staging_records_under_guard(project):  # noqa:
     )
     _fail(project, selected)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert _disposition(project, selected) == "success"
@@ -84,7 +84,7 @@ def test_retry_resolves_only_selected_file_past_file_limit(project):  # noqa: F8
     staging = project / "agent_workflow" / WORKFLOW / "agent_io" / "staging"
     second = staging / "z_pages.json"
     second.write_text(json.dumps([{"page_content": "second file"}]))
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     backend = _backend(project)
     try:
@@ -100,7 +100,7 @@ def test_retry_resolves_only_selected_file_past_file_limit(project):  # noqa: F8
     # An unrelated staged file must never be opened by this retry.
     (staging / "pages.json").write_text("not JSON")
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert "Failed to process file pages.json" not in result.output
@@ -148,7 +148,7 @@ def test_retry_writes_no_node_level_disposition_for_a_file_it_never_opens(
             '    guard: { condition: \'source.page_content != "drop me"\', on_false: "filter" }\n',
         )
     )
-    assert CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"]).exit_code == 0
+    assert CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"]).exit_code == 0
     backend = _backend(project)
     try:
         selected = backend.read_target(ACTION, "a_pages.json")[0]["source_guid"]
@@ -158,7 +158,7 @@ def test_retry_writes_no_node_level_disposition_for_a_file_it_never_opens(
     written.clear()
     _fail(project, selected)
 
-    result = CliRunner().invoke(cli, ["retry", "-a", WORKFLOW, "--record", selected])
+    result = CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--record", selected])
 
     assert result.exit_code == 0, result.output
     assert _disposition(project, selected) == "success"

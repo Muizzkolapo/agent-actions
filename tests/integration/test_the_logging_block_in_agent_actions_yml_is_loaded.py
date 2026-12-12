@@ -43,7 +43,7 @@ def _add_logging_block(root: Path, block: str) -> None:
 
 
 def _run(root: Path) -> str:
-    result = CliRunner().invoke(cli, ["run", "-a", WORKFLOW, "--fresh"])
+    result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW, "--fresh"])
     assert result.exit_code == 0, result.output
     return result.output
 

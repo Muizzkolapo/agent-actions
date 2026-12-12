@@ -273,7 +273,7 @@ def run_workflow(project, responses, *, by_action=None):
             side_effect=fake_invoke,
         ),
     ):
-        result = CliRunner().invoke(cli, ["run", "-a", WF], catch_exceptions=False)
+        result = CliRunner().invoke(cli, ["run", "-w", WF], catch_exceptions=False)
     return Run(result, prompts, project.path)
 
 

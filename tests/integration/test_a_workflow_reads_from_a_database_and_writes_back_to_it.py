@@ -40,7 +40,7 @@ CONNECTIONS = "connections:\n  warehouse:\n    type: sqlite\n    path: warehouse
 
 
 def _agac(project: Path, *args: str) -> str:
-    result = run_agac(project, *args, "-a", WORKFLOW)
+    result = run_agac(project, *args, "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 0, output[-3000:]
     return output
@@ -136,7 +136,7 @@ def test_a_row_that_leaves_the_query_takes_no_other_row_back_to_the_model(projec
 def test_a_write_that_fails_says_the_results_are_stored_and_how_to_write_them(project):
     _sql(project, "CREATE TABLE published (unrelated TEXT NOT NULL)")
 
-    result = run_agac(project, "run", "-a", WORKFLOW)
+    result = run_agac(project, "run", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode != 0
@@ -166,7 +166,7 @@ def test_a_retry_that_repairs_a_record_writes_it_to_the_table(project):
         encoding="utf-8",
     )
     (tools.parent / "fail").touch()
-    first = run_agac(project, "run", "-a", WORKFLOW)
+    first = run_agac(project, "run", "-w", WORKFLOW)
     assert first.returncode != 0, first.stdout + first.stderr
     assert [row[0] for row in _published(project)] == [2]
 
@@ -185,7 +185,7 @@ def test_an_export_while_a_run_holds_the_workflow_is_refused(project):
     before = _published(project)
 
     with hold_run_lock(project / IO, WORKFLOW):
-        result = run_agac(project, "export", "-a", WORKFLOW)
+        result = run_agac(project, "export", "-w", WORKFLOW)
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode != 0, output
@@ -216,7 +216,7 @@ def test_a_retry_whose_outputs_cannot_be_written_clears_nothing(project):
         ),
         encoding="utf-8",
     )
-    first = run_agac(project, "run", "-a", WORKFLOW)
+    first = run_agac(project, "run", "-w", WORKFLOW)
     assert first.returncode != 0, first.stdout + first.stderr
     before = _statuses(project)
     settings = project / "agent_actions.yml"
@@ -224,7 +224,7 @@ def test_a_retry_whose_outputs_cannot_be_written_clears_nothing(project):
         settings.read_text(encoding="utf-8").replace(CONNECTIONS, ""), encoding="utf-8"
     )
 
-    result = run_agac(project, "retry", "-a", WORKFLOW)
+    result = run_agac(project, "retry", "-w", WORKFLOW)
 
     output = " ".join((result.stdout + result.stderr).split())
     assert result.returncode != 0, output
@@ -250,12 +250,12 @@ def test_retry_all_writes_the_tables_once_after_its_last_pass(project):
     )
     for topic in ("photosynthesis", "plate_tectonics"):
         (tools.parent / f"fail_{topic}").touch()
-    first = run_agac(project, "run", "-a", WORKFLOW)
+    first = run_agac(project, "run", "-w", WORKFLOW)
     assert first.returncode != 0, first.stdout + first.stderr
     # Pass 1 repairs one record and leaves the other, so a second pass runs.
     (tools.parent / "fail_photosynthesis").unlink()
 
-    result = run_agac(project, "retry", "-a", WORKFLOW, "--all")
+    result = run_agac(project, "retry", "-w", WORKFLOW, "--all")
 
     output = " ".join((result.stdout + result.stderr).split())
     assert "Pass 2" in output, output[-3000:]
@@ -278,7 +278,7 @@ def test_a_misspelled_output_refuses_a_fresh_run_before_it_clears_the_store(proj
     _sql(project, "DELETE FROM published")
     config = _misspell_the_connection(project)
 
-    refused = run_agac(project, "run", "-a", WORKFLOW, "--fresh")
+    refused = run_agac(project, "run", "-w", WORKFLOW, "--fresh")
     output = " ".join((refused.stdout + refused.stderr).split())
     assert refused.returncode != 0
     assert "No connection named 'warehose'" in output, output
@@ -299,10 +299,10 @@ def test_a_misspelled_output_refuses_a_retry_before_it_resets_anything(project):
         ),
         encoding="utf-8",
     )
-    assert run_agac(project, "run", "-a", WORKFLOW).returncode != 0
+    assert run_agac(project, "run", "-w", WORKFLOW).returncode != 0
     _misspell_the_connection(project)
 
-    refused = run_agac(project, "retry", "-a", WORKFLOW)
+    refused = run_agac(project, "retry", "-w", WORKFLOW)
     output = " ".join((refused.stdout + refused.stderr).split())
     assert refused.returncode != 0
     assert "No connection named 'warehose'" in output, output
@@ -333,7 +333,7 @@ def test_a_limit_that_cut_nothing_still_writes_the_outputs(project):
 
 
 def test_a_run_started_in_a_subfolder_checks_its_outputs_against_the_project(project):
-    result = run_agac(project / "agent_workflow", "run", "-a", WORKFLOW)
+    result = run_agac(project / "agent_workflow", "run", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode == 0, output[-3000:]
@@ -353,7 +353,7 @@ def test_a_retry_with_nothing_to_retry_ends_cleanly_though_an_output_cannot_be_w
     _agac(project, "run")
     _misspell_the_connection(project)
 
-    result = run_agac(project, "retry", "-a", WORKFLOW)
+    result = run_agac(project, "retry", "-w", WORKFLOW)
     output = " ".join((result.stdout + result.stderr).split())
 
     assert result.returncode == 0, output
@@ -375,7 +375,7 @@ def test_a_retry_of_a_sampled_run_does_not_write_its_outputs(project):
         encoding="utf-8",
     )
     (tools.parent / "fail").touch()
-    assert run_agac(project, "run", "-a", WORKFLOW, "--record-limit", "2").returncode != 0
+    assert run_agac(project, "run", "-w", WORKFLOW, "--record-limit", "2").returncode != 0
     (tools.parent / "fail").unlink()
 
     output = _agac(project, "retry")

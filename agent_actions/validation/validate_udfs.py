@@ -382,7 +382,6 @@ class ValidateUDFsCommand:
 @click.option(
     "-w",
     "--workflow",
-    "-a",
     "agent",
     required=True,
     help="Workflow name: its configuration file name without path or extension",

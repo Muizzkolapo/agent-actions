@@ -258,7 +258,7 @@ def _run(root: Path, *args: str, env: dict[str, str] | None = None):
     return run_agac(
         root,
         "run",
-        "-a",
+        "-w",
         WORKFLOW,
         *args,
         env={**(env or {})},
@@ -311,7 +311,7 @@ def test_a_later_command_leaves_the_dropped_record_as_the_drop_only_tool_does(tm
     root = _project(tmp_path, "split_a_drop_c")
     _run(root, "--fresh")
 
-    result = run_agac(root, command, "-a", WORKFLOW)
+    result = run_agac(root, command, "-w", WORKFLOW)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _joined(root) == ONLINE_SPLIT

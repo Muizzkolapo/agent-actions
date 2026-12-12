@@ -72,7 +72,7 @@ class TestTheCommandLine:
         wf = _project(tmp_path)
         monkeypatch.chdir(tmp_path)
 
-        result = CliRunner().invoke(cli, [*command, "-a", wf])
+        result = CliRunner().invoke(cli, [*command, "-w", wf])
 
         output = _flat(result.output)
         assert result.exit_code == 0, result.output
@@ -83,7 +83,7 @@ class TestTheCommandLine:
         wf = _project(tmp_path)
         monkeypatch.chdir(tmp_path)
 
-        result = CliRunner().invoke(cli, ["run", "-a", wf])
+        result = CliRunner().invoke(cli, ["run", "-w", wf])
 
         output = _flat(result.output)
         assert result.exit_code != 0

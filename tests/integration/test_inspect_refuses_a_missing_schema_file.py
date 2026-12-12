@@ -123,7 +123,7 @@ def _prompt_traces(project: Path) -> dict[str, int]:
 def test_both_commands_refuse_each_action_naming_a_missing_schema(tmp_path, command):
     project = _project(tmp_path, with_files=False)
 
-    result = run_agac(project, *command, "-a", "w")
+    result = run_agac(project, *command, "-w", "w")
     output = result.stdout + result.stderr
 
     assert result.returncode == 1, output
@@ -135,8 +135,8 @@ def test_both_commands_refuse_each_action_naming_a_missing_schema(tmp_path, comm
 def test_the_same_workflow_runs_when_the_schema_files_exist(tmp_path):
     project = _project(tmp_path, with_files=True)
 
-    inspected = run_agac(project, "inspect", "-a", "w")
-    ran = run_agac(project, "run", "-a", "w", "--fresh")
+    inspected = run_agac(project, "inspect", "-w", "w")
+    ran = run_agac(project, "run", "-w", "w", "--fresh")
 
     assert inspected.returncode == 0, inspected.stdout + inspected.stderr
     assert ran.returncode == 0, ran.stdout + ran.stderr

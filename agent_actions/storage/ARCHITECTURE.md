@@ -454,7 +454,7 @@ no tables is a store not yet created, so it is not refused.
 
 `create_readonly()` applies the same check. The check comes before any read or write,
 so a store of another format is never changed. The error names the store file and tells
-the user to run `agac clean -a <workflow> --all`, which removes the store. `agac run
+the user to run `agac clean -w <workflow> --all`, which removes the store. `agac run
 --fresh` does not help: it deletes rows and keeps the file. Nothing deletes a store
 automatically. `agac clean --all` cannot read the batch registry of such a store, so it
 removes the store without reclaiming local batch records. The docs scanner skips it with

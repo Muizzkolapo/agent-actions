@@ -181,7 +181,7 @@ class _Project:
         result = run_agac(
             self.root,
             command,
-            "-a",
+            "-w",
             WORKFLOW,
             *args,
             env={
