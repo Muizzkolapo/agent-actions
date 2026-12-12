@@ -12,8 +12,22 @@ from agent_actions import udf_tool
 
 def _flat(text: str) -> str:
     # One form for a text match: lower case, one kind of quote mark, single spaces.
-    text = text.lower().replace("’", "'").replace("‘", "'").replace('\\"', '"')
+    text = text.lower().replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     return re.sub(r"\s+", " ", text).strip()
+
+
+# A one-word ticket quote ("down") or a step of one or two words ("Restart") shows
+# nothing. A ticket is short ("'too_many_queues' error"), and a log error can be one token
+# ("OOMKilled").
+QUOTE_MIN_WORDS = 2
+STEP_MIN_WORDS = 3
+
+
+def _contains(text: str, phrase: str, min_words: int) -> bool:
+    # Whole words only: "down" is not in "slowdown".
+    return len(phrase.split()) >= max(min_words, 1) and (
+        re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+    )
 
 
 @udf_tool()
@@ -26,10 +40,10 @@ def check_details(data: dict[str, Any]) -> dict[str, Any]:
 
     problems = []
     quote = _flat(str(details.get("ticket_quote") or ""))
-    if not quote or quote not in _flat(str(source.get("ticket") or "")):
+    if not _contains(_flat(str(source.get("ticket") or "")), quote, QUOTE_MIN_WORDS):
         problems.append("the ticket quote is not in the ticket")
     error = _flat(str(details.get("log_error") or ""))
-    if error and error not in _flat(str(source.get("log") or "")):
+    if error and not _contains(_flat(str(source.get("log") or "")), error, min_words=1):
         problems.append("the log error is not in the log")
     component = str(details.get("component") or "")
     if component not in components:
@@ -57,7 +71,11 @@ def check_plan(data: dict[str, Any]) -> dict[str, Any]:
     elif not steps:
         problems.append("the plan has no step")
     else:
-        problems += [f"not in {past_id}: {s}" for s in steps if _flat(s) not in found[past_id]]
+        problems += [
+            f"not in {past_id}: {s}"
+            for s in steps
+            if not _contains(found[past_id], _flat(s), STEP_MIN_WORDS)
+        ]
     ok = not problems
     return {
         "past_incident_id": past_id if ok else "",
@@ -101,8 +119,9 @@ def golden_check(data: dict[str, Any]) -> dict[str, Any]:
         "severity": triage.get("severity", ""),
         "team": teams[0] if teams else "",
     }
+    golden = {key: str(golden.get(key) or "") for key in got}
     differences = [
-        f"{key}: {got[key] or 'none'}, golden {golden[key]}"
+        f"{key}: {got[key] or 'none'}, golden {golden[key] or 'none'}"
         for key in got
         if got[key] != golden[key]
     ]

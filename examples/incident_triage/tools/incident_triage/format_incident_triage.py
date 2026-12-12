@@ -9,6 +9,18 @@ from typing import Any
 from agent_actions import udf_tool
 
 
+def _failed(answer: dict[str, Any]) -> list[str]:
+    """The ids of every rule that an answer still fails, a warn-level judge included."""
+    verdict = answer.get("expect") or {}
+    failed = [str(f) for f in verdict.get("failed") or []]
+    # `failed` lists only error-level rules; a warn-level judge is in `outcomes`.
+    for outcome in verdict.get("outcomes") or []:
+        rule = str(outcome.get("id") or "")
+        if not outcome.get("passed") and not outcome.get("skipped") and rule not in failed:
+            failed.append(rule)
+    return failed
+
+
 @udf_tool()
 def format_incident_triage(data: dict[str, Any]) -> list[dict[str, Any]]:
     details = data.get("extract_incident_details") or {}
@@ -25,9 +37,14 @@ def format_incident_triage(data: dict[str, Any]) -> list[dict[str, Any]]:
         reasons.append(
             "the voters do not agree on the severity: " + str(severity.get("vote_summary", ""))
         )
-    judged = (details.get("expect") or {}).get("failed") or []
-    if judged:
-        reasons.append("the judge doubts the details: " + ", ".join(str(j) for j in judged))
+    votes = int(severity.get("vote_count") or 0)
+    if votes < 3:
+        reasons.append(f"only {votes} of 3 voters answered")
+    reasons += list(severity.get("voter_problems") or [])
+    for action, answer in (("the details", details), ("the summary", summary)):
+        failed = _failed(answer)
+        if failed:
+            reasons.append(f"{action} fail: " + ", ".join(failed))
 
     if reasons:
         status = "needs_person"

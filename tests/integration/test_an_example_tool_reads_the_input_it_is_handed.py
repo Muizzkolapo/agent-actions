@@ -120,6 +120,54 @@ def test_the_severity_is_the_policy_of_the_majority_facts():
     assert test_system["final_severity"] == "SEV4"
 
 
+def test_missing_or_unknown_votes_never_lower_the_severity_in_silence():
+    module = _tool("incident_triage", "aggregate_severity_votes")
+    details = {"environment": "production"}
+    none_voted = module.aggregate_severity_votes(
+        {"extract_incident_details": details, "seed": {"oncall_policy": _policy()}}
+    )
+    assert (none_voted["vote_count"], none_voted["final_severity"]) == (0, "SEV1")
+    partial = {"outage": "partial", "customer_facing": True, "security": "none"}
+    kept = dict(partial, expect={"failed": ["known_outage"]})
+    unknown = module.aggregate_severity_votes(
+        {
+            "assess_impact_1": kept,
+            "assess_impact_2": kept,
+            "assess_impact_3": {"outage": "down", "customer_facing": True, "security": "none"},
+            "extract_incident_details": details,
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert (unknown["outage"], unknown["final_severity"]) == ("down", "SEV1")
+    assert unknown["voter_problems"] == [
+        "assess_impact_1 fails: known_outage",
+        "assess_impact_2 fails: known_outage",
+    ]
+
+
+def test_a_check_of_the_details_matches_whole_words():
+    module = _tool("incident_triage", "triage_checks")
+    checked = module.check_details(
+        {
+            "source": {"ticket": "Checkout slowdown after deploy", "log": "pod OOMKilled"},
+            "extract_incident_details": {
+                "component": "containers",
+                "ticket_quote": "down",
+                "log_error": "OOMKilled",
+            },
+            "seed": {"oncall_policy": _policy()},
+        }
+    )
+    assert checked["problems"] == ["the ticket quote is not in the ticket"]
+    golden = module.golden_check(
+        {
+            "format_triage_output": {"incident_id": "INC-1", "component": "dns", "teams": []},
+            "seed": {"golden": [{"incident_id": "INC-1", "component": "dns"}]},
+        }
+    )
+    assert (golden["golden_team"], golden["component_match"]) == ("", True)
+
+
 def test_a_triage_is_formatted_from_what_each_action_answered():
     module = _tool("incident_triage", "format_incident_triage")
     # One key per observed action; one whose guard skipped the record is there as None.
@@ -127,7 +175,12 @@ def test_a_triage_is_formatted_from_what_each_action_answered():
         "source": {"incident_id": "INC-1"},
         "extract_incident_details": {"symptom": "Checkout fails."},
         "check_details": {"component": "web_proxy", "problems": []},
-        "aggregate_severity": {"final_severity": "SEV2", "is_split_decision": False},
+        "aggregate_severity": {
+            "final_severity": "SEV2",
+            "is_split_decision": False,
+            "vote_count": 3,
+            "voter_problems": [],
+        },
         "assign_response_team": {
             "assigned_teams": ["edge-oncall"],
             "channel": "#edge-incidents",
@@ -147,6 +200,22 @@ def test_a_triage_is_formatted_from_what_each_action_answered():
     (failed,) = module.format_incident_triage(answered)
     assert failed["status"] == "needs_person"
     assert failed["reasons"] == ["no fit"]
+
+    answered["check_plan"] = {"past_incident_id": "PI-1", "steps": ["Roll back."], "problems": []}
+    answered["aggregate_severity"] = dict(answered["aggregate_severity"], vote_count=2)
+    answered["extract_incident_details"] = {
+        "symptom": "Checkout fails.",
+        "expect": {
+            "failed": [],
+            "outcomes": [{"id": "symptom_is_faithful", "passed": False, "skipped": False}],
+        },
+    }
+    (doubted,) = module.format_incident_triage(answered)
+    assert doubted["status"] == "needs_person"
+    assert doubted["reasons"] == [
+        "only 2 of 3 voters answered",
+        "the details fail: symptom_is_faithful",
+    ]
 
 
 def test_bisac_codes_are_validated_against_what_review_classification_answered():

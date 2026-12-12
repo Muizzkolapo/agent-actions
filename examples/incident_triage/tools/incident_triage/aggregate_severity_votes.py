@@ -22,7 +22,22 @@ def severity_of(facts: dict[str, Any], policy: dict[str, Any]) -> str:
     return str(policy.get("default_severity", "SEV4"))
 
 
-def _majority(values: list[Any], fallback: Any) -> Any:
+def failed_rules(answer: dict[str, Any]) -> list[str]:
+    """The ids of every rule that an answer still fails, a warn-level judge included."""
+    verdict = answer.get("expect") or {}
+    failed = [str(f) for f in verdict.get("failed") or []]
+    # `failed` lists only error-level rules; a warn-level judge is in `outcomes`.
+    for outcome in verdict.get("outcomes") or []:
+        rule = str(outcome.get("id") or "")
+        if not outcome.get("passed") and not outcome.get("skipped") and rule not in failed:
+            failed.append(rule)
+    return failed
+
+
+def _majority(values: list[Any], fallback: Any, allowed: Any = None) -> Any:
+    # A value that the policy does not list counts as no vote, so the fallback applies.
+    if allowed:
+        values = [v for v in values if v in allowed]
     if not values:
         return fallback
     value, count = Counter(values).most_common(1)[0]
@@ -33,13 +48,22 @@ def _majority(values: list[Any], fallback: Any) -> Any:
 def aggregate_severity_votes(data: dict[str, Any]) -> dict[str, Any]:
     """Take the majority of each fact, then the severity from the policy."""
     policy = (data.get("seed") or {}).get("oncall_policy") or {}
+    known = policy.get("facts") or {}
     votes = [data.get(name) or {} for name in VOTERS]
+    # A voter that failed arrives as None: format_incident_triage names the missing votes.
+    voter_problems = [
+        f"{name} fails: {', '.join(failed_rules(v))}"
+        for name, v in zip(VOTERS, votes, strict=True)
+        if failed_rules(v)
+    ]
     votes = [v for v in votes if v]
     # With no majority, the worse value wins: a person can lower a severity later.
     facts = {
-        "outage": _majority([v.get("outage") for v in votes], "down"),
+        "outage": _majority([v.get("outage") for v in votes], "down", known.get("outage")),
         "customer_facing": _majority([bool(v.get("customer_facing")) for v in votes], True),
-        "security": _majority([v.get("security") for v in votes], "weakness"),
+        "security": _majority(
+            [v.get("security") for v in votes], "weakness", known.get("security")
+        ),
     }
     environment = (data.get("extract_incident_details") or {}).get("environment", "production")
     each = [
@@ -51,6 +75,8 @@ def aggregate_severity_votes(data: dict[str, Any]) -> dict[str, Any]:
         **facts,
         "votes": each,
         "is_split_decision": len(set(each)) > 1,
+        "vote_count": len(votes),
+        "voter_problems": voter_problems,
         "vote_summary": "; ".join(
             f"{sev}: {v.get('outage')}, customer-facing {bool(v.get('customer_facing'))}, "
             f"security {v.get('security')}"

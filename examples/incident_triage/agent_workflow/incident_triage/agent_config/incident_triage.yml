@@ -67,6 +67,8 @@ actions:
       repair: auto
       max_iterations: 2
       expectations:
+        # The values of these two rules are the keys of `components` and of
+        # `facts.environment` in seed_data/oncall_policy.json: change both together.
         - id: known_component
           type: accepted_values
           field: component
@@ -122,6 +124,8 @@ actions:
     expect:
       repair: auto
       expectations:
+        # The keys of `facts.outage` and `facts.security` in seed_data/oncall_policy.json,
+        # and the enum of schema/incident_triage/impact.yml: change all three together.
         - id: known_outage
           type: accepted_values
           field: outage
