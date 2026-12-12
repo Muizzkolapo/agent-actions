@@ -178,6 +178,7 @@ defaults:
   json_mode: true
   model_vendor: ollama_local
   model_name: gemma4:e2b              # local, no API cost
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
 
 actions:                                # two of the nine, the others as in the table above
   - name: classify_issue              # one field from a fixed list: local is enough
@@ -221,7 +222,7 @@ agac run -w support_resolution --wait
 agac preview -w support_resolution --action assign_team
 ```
 
-The shipped example runs on Gemma 4 E2B, a local model, through [Ollama](https://ollama.com/download), so it needs no API key, and `use_model.sh` pulls the model the first time. The run stops at its last step, `review_triage`, and prints the address of a page where you see each triage next to its golden record and approve or reject it. To try it with no model at all, [` agac ](https://docs.runagac.com/docs/guides/sandbox) `[`sandbox check -w support_resolution`](https://docs.runagac.com/docs/guides/sandbox) runs the same workflow against a scripted model and checks what each step produced.
+The shipped example runs on Gemma 4 E2B, a local model, through [Ollama](https://ollama.com/download), so it needs no API key, and `use_model.sh` pulls the model the first time. The run stops at its last step, `review_triage`, and prints the address of a page where you see each triage next to its golden record and approve or reject it. To try it with no model at all, [`agac sandbox check -w support_resolution`](https://docs.runagac.com/docs/guides/sandbox) runs the same workflow against a scripted model and checks what each step produced.
 
 Another approach I use personally is to build the workflow together with a coding assistant. agac ships with skills that a coding assistant such as Claude Code or Codex can use to create a workflow, so I describe the job, let the assistant draft the actions, schemas and prompts, and then we run it, inspect the results and improve it over a few short iterations. Because there is one way to define a step, the assistant has a clear pattern to follow, and the checks agac runs before each run catch its mistakes early.
 

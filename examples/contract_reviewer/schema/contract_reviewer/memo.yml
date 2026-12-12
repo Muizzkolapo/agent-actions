@@ -1,0 +1,3 @@
+name: memo
+fields:
+  - {id: memo, type: string, required: true}

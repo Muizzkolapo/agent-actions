@@ -1,0 +1,5 @@
+name: summarize_issue
+fields:
+  - id: summary
+    type: string
+    required: true

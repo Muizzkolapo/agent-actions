@@ -1,8 +1,83 @@
-# The scenario of `agac run -w book_catalog_enrichment --sandbox`.
+# The sandbox scenario of `agac run --sandbox`. A real run does not read this file.
 #
-# `retrieve_candidates` calls the Open Library API. With `stub: true` its code does not
-# run in a sandbox run: the mock builds its output from the `search_book_catalog` schema.
-# Thus the sandbox run is offline. A real run does not read this file.
+# 1. Faults: each fault heals on the second attempt of its record, so the run completes
+#    and you see the recovery paths work: retry and repair.
+# 2. Pins: the mock writes random text, so each check would fail. The pins under
+#    `records` give each book the answers that a good model writes: the golden class
+#    (seed_data/golden_books.json), a quote and topics copied from the description, a
+#    note, and the first candidate of the search. A `match` reads the fields that the
+#    action observes: each LLM action here observes source.title.
+# 3. One book goes to a person, as with a good model that makes one mistake. HMS Beagle:
+#    the quote is a paraphrase, so check_class does not find it in the description.
+
+seed: 2
+
 actions:
-  retrieve_candidates:
-    stub: true
+  # The first call of each book gets a rate limit. retry: sends it again.
+  classify_book:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  # The first note of each book is too short. repair: auto sends it again.
+  write_note:
+    break_rules: {rules: [word_count_between], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - match: {source.title: "Riches Untold (Chronicles of the Golden Frontier #1)"}  # OL14854768W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "P", "evidence": "She was used to reading other people's stories", "topics": ["newspaper", "boomtown"]}}
+      write_note: {pin: {"note": "A novel. Jennifer DeSpain is used to reading other people's stories, and now she writes them, as a young woman makes a new life in a mining boomtown on the frontier and finds work at a newspaper there."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Bad judgment"}  # OL1882892W, 4 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "P", "evidence": "In her second collection of poems", "topics": ["poems", "love and marriage"]}}
+      write_note: {pin: {"note": "A second collection of poems by Cathleen Calbert. The poems consider what it means to be human, and how the individual is signified by gender, race, cultural privilege and sexual orientation, in realistic and surrealistic narratives."}}
+      pick_similar: {pin: {"picks": [{"number": 1, "reason": "Both books share the subject poems."}]}}
+  - match: {source.title: "Extragalactic background radiation"}  # OL3517692W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "Q", "evidence": "the formation and evolution of structure in the universe", "topics": ["Extragalactic Background Radiation", "cosmology"]}}
+      write_note: {pin: {"note": "The book asks what the extragalactic background radiation, from gamma-rays through to radio waves, tells us about the formation and evolution of structure in the universe, and reviews the theory and the observations of each band."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Slow death by rubber duck: the secret danger of everyday things"}  # OL13855891W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "R", "evidence": "Pollution is no longer just about belching smokestacks", "topics": ["pollution", "toxins"]}}
+      write_note: {pin: {"note": "The book shows that the most dangerous pollution now comes from common items in homes and workplaces. The authors test the toxins in everyday products on their own bodies, and show the effects on people and families across the globe."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Plácido Domingo"}  # OL2646004W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "M", "evidence": "one of today's greatest and most popular tenors", "topics": ["opera", "tenors"]}}
+      write_note: {pin: {"note": "A biography of Placido Domingo, the tenor, conductor and ambassador for opera. The book follows his diverse career, from opera to musicals, folk songs and popular tunes, and the work behind his performances on the stage."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Gunfire around the Gulf"}  # OL2010717W, 4 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "E", "evidence": "naval battles for the ports around the Gulf", "topics": ["Civil War", "naval battles"]}}
+      write_note: {pin: {"note": "The book re-creates the naval battles of the Civil War for the ports around the Gulf of Mexico, including New Orleans, Mobile Bay and Vicksburg, and examines the ships, the men and the strategy on both sides."}}
+      pick_similar: {pin: {"picks": [{"number": 1, "reason": "Both books share the subject Civil War."}]}}
+  - match: {source.title: "Justice Kennedy's jurisprudence"}  # OL13770215W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "K", "evidence": "the word liberty in the Constitution", "topics": ["Constitution", "liberty"]}}
+      write_note: {pin: {"note": "The book examines the jurisprudence of Justice Kennedy. It argues that his decisions follow one view: that judges have a duty to give the word liberty in the Constitution its full meaning, with respect for human dignity."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "The etchings and engravings of Edgar Holloway"}  # OL3263527W, 1 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "N", "evidence": "the British etching revival of the 1930s", "topics": ["etchings and engravings", "family, friends and travels"]}}
+      write_note: {pin: {"note": "A catalogue of the etchings and engravings of Edgar Holloway, a key figure of the British etching revival of the 1930s. The prints follow his technical and artistic development, and record his family, his friends and his travels."}}
+      pick_similar: {pin: {"picks": [{"number": 1, "reason": "Both books share the subject etchings and engravings."}]}}
+  - match: {source.title: "You look beautiful like that"}  # OL12350361W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "T", "evidence": "commercial photographers from Mali", "topics": ["portraits", "photographers"]}}
+      write_note: {pin: {"note": "The book presents portraits by Seydou Keita and Malick Sidibe, two commercial photographers from Mali, taken in Bamako before and after independence, with excerpts from recent interviews with the two photographers about their work."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "HMS Beagle"}  # OL1422794W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "V", "evidence": "a famous survey ship of the Royal Navy", "topics": ["HMS Beagle", "Darwin"]}}
+      write_note: {pin: {"note": "A biography of HMS Beagle and its crew: the details of its construction, its rebuildings and its voyages, including the voyage with Darwin, and the search for its final resting place."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Five hundred years of book design"}  # OL23686W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "Z", "evidence": "What decisions lie behind the way a book is designed?", "topics": ["book design", "typographer"]}}
+      write_note: {pin: {"note": "The book asks what decisions lie behind the way a book is designed, and how the choices of a designer, a publisher or a printer help or hinder readers, with examples from five hundred years of printed books."}}
+      pick_similar: {pin: {"picks": []}}
+  - match: {source.title: "Unmentionables"}  # OL3285299W, 0 candidates
+    actions:
+      classify_book: {pin: {"lcc_class": "G", "evidence": "traces the history of underwear", "topics": ["underwear", "social history"]}}
+      write_note: {pin: {"note": "The book traces the history of underwear, from a 5,300-year-old iceman to modern fashion, and shows how the clothes under the clothes changed with the social history of each age, with photographs and advertisements."}}
+      pick_similar: {pin: {"picks": []}}

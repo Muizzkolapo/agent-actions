@@ -176,8 +176,8 @@ The table below shows how each data-engineering technique appears in agac. There
 | Quarantine | Invalid rows are set aside with the reason, not deleted and not passed on | A failed or exhausted status, listed by `agac dispositions --quarantined` |
 | Lineage | You can trace every output back to the input that produced it | Each record carries `source_guid` and `target_id`. A record after the first action also carries `parent_target_id` |
 | Incremental runs | A rerun processes only what is new or changed, and keeps what is done | Records already answered keep their answers, and a crashed run resumes where it stopped |
-| Targeted rebuild | Rebuild one step and everything after it, and nothing else | ` agac run  ``-w` `support_resolution --rerun assign_team` |
-| Full refresh | Throw away all results and start again | ` agac run  ``-w` `support_resolution --fresh` |
+| Targeted rebuild | Rebuild one step and everything after it, and nothing else | `agac run -w support_resolution --rerun assign_team` |
+| Full refresh | Throw away all results and start again | `agac run -w support_resolution --fresh` |
 | Batch processing | Send many rows at once at a lower price, when you can wait | `run_mode: batch` uses the provider's batch API where the provider has one. For Ollama, agac runs the batch itself |
 | Audit log | Every change to a row is recorded | The record's state history, and the `prompt_trace` table |
 

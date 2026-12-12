@@ -1,0 +1,8 @@
+# The values of outage and security are the keys of `facts` in seed_data/oncall_policy.json.
+# Keep the lists the same.
+name: impact
+fields:
+  - {id: outage, type: string, required: true, enum: [down, degraded, none]}
+  - {id: customer_facing, type: boolean, required: true}
+  - {id: security, type: string, required: true, enum: [compromise, weakness, none]}
+  - {id: evidence, type: string, required: true}

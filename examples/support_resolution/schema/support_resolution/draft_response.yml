@@ -1,0 +1,11 @@
+name: draft_response
+fields:
+  - id: suggested_response
+    type: string
+    required: true
+expectations:
+- id: reply_has_text
+  type: word_count_between
+  field: suggested_response
+  params: { min: 30, max: 180 }
+  hint: Write the whole reply, 30 to 180 words.

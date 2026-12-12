@@ -1,7 +1,5 @@
-# Support Resolution Prompts — Field-by-Field Construction
-#
-# Each prompt asks for ONE answer. No JSON formatting required.
-# Works with any model that can follow a simple instruction.
+# support_resolution prompts. Each prompt asks for one field, and its last line names it.
+# agac sends the schema of the action with the prompt, so the answer is JSON.
 
 {prompt Classify_Issue}
 You are a support ticket classifier.
@@ -19,7 +17,7 @@ Classify this ticket into exactly ONE of these categories:
 - account_issue
 - performance
 
-Answer with the category name only. Nothing else.
+Return the category in issue_type, for example {"issue_type": "bug"}.
 {end_prompt}
 
 {prompt Assess_Severity}
@@ -37,7 +35,7 @@ Rate the severity as exactly ONE of:
 - medium (feature degraded, workaround exists)
 - low (cosmetic, minor inconvenience, nice-to-have)
 
-Answer with the severity level only. Nothing else.
+Return the level in severity, for example {"severity": "high"}.
 {end_prompt}
 
 {prompt Identify_Area}
@@ -49,7 +47,7 @@ You are identifying which product area a support ticket belongs to.
 
 **Issue Type**: {{ classify_issue.issue_type }}
 
-Which product area is affected? Answer with ONE of:
+Which product area is affected? Choose ONE of:
 - authentication
 - api
 - billing
@@ -59,7 +57,7 @@ Which product area is affected? Answer with ONE of:
 - infrastructure
 - documentation
 
-Answer with the area name only. Nothing else.
+Return the area in product_area, for example {"product_area": "api"}.
 {end_prompt}
 
 {prompt Assign_Team}
@@ -71,7 +69,8 @@ You are routing a support ticket to the right team.
 
 **Routing Rules**: {{ seed.routing_rules }}
 
-Based on the routing rules, which team should handle this? Answer with the team name only. Nothing else.
+Which team should handle this ticket, by the routing rules?
+Return the team in assigned_team, for example {"assigned_team": "backend"}.
 {end_prompt}
 
 {prompt Summarize_Issue}
@@ -86,6 +85,7 @@ You are writing a one-line summary for a triage dashboard.
 Write a single sentence (max 20 words) summarizing the issue for a triage dashboard.
 Do not include severity or category — those are already shown separately.
 Just describe what is broken or requested.
+Return the sentence in summary, for example {"summary": "CSV export fails for every user."}.
 {end_prompt}
 
 {prompt Draft_Response}
@@ -103,4 +103,5 @@ Write a short, empathetic customer response (3-5 sentences) that:
 3. Sets expectation on next steps
 
 Keep it professional but human. Do not use placeholder names.
+Return the reply in suggested_response.
 {end_prompt}

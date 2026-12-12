@@ -1,0 +1,5 @@
+name: details_check
+fields:
+  - {id: component, type: string, required: true}
+  - {id: team, type: string, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}

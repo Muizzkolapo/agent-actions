@@ -1,0 +1,15 @@
+name: similar_candidates
+fields:
+  - id: candidates
+    type: array
+    required: true
+    items:
+      type: object
+      required: [number, work_id, title, lcc_class, subjects]
+      properties:
+        number: {type: integer}
+        work_id: {type: string}
+        title: {type: string}
+        lcc_class: {type: string}
+        subjects: {type: array, items: {type: string}}
+  - {id: candidate_count, type: integer, required: true}

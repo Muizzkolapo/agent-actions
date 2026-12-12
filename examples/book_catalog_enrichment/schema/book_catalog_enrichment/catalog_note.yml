@@ -1,0 +1,3 @@
+name: catalog_note
+fields:
+  - {id: note, type: string, required: true}

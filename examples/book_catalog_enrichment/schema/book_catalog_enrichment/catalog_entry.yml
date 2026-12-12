@@ -1,0 +1,21 @@
+name: catalog_entry
+fields:
+  - {id: book_id, type: string, required: true}
+  - {id: title, type: string, required: true}
+  - {id: lcc_class, type: string, required: true}
+  - {id: class_name, type: string, required: true}
+  - {id: evidence, type: string, required: true}
+  - {id: topics, type: array, items: {type: string}, required: true}
+  - {id: note, type: string, required: true}
+  - id: similar
+    type: array
+    required: true
+    items:
+      type: object
+      required: [work_id, title, reason]
+      properties:
+        work_id: {type: string}
+        title: {type: string}
+        reason: {type: string}
+  - {id: status, type: string, required: true}
+  - {id: reasons, type: array, items: {type: string}, required: true}

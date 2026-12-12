@@ -1,0 +1,5 @@
+name: plan_check
+fields:
+  - {id: past_incident_id, type: string, required: true}
+  - {id: steps, type: array, items: {type: string}, required: true}
+  - {id: problems, type: array, items: {type: string}, required: true}

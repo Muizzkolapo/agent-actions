@@ -78,12 +78,12 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 
 | Example | Pattern | Key Features |
 |---|---|---|
-| [Review Analyzer](examples/review_analyzer) | Parallel consensus | 3 independent scorers, vote aggregation, guard on quality threshold |
-| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | Split clauses, analyze each, aggregate risk summary |
-| [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM generates copy, tool fetches pricing, LLM optimizes |
-| [Book Catalog Enrichment](examples/book_catalog_enrichment) | Multi-step enrichment | BISAC classification, marketing copy, SEO metadata, reading level |
-| [Incident Triage](examples/incident_triage) | Parallel consensus | Severity classification, impact assessment, team assignment, response plan |
-| [Support Resolution](examples/support_resolution) | Non-JSON pipeline | Classify, route, and draft responses using `output_field` — works with any model including local Ollama |
+| [Review Analyzer](examples/review_analyzer) | Facts, then a policy | Problems with quotes that a tool checks, a reply checked by expect rules, a per-category count, a person approves each reply |
+| [Contract Reviewer](examples/contract_reviewer) | Map-reduce | `chunk_config` splits real contracts into parts, quoted clauses are checked and confirmed, a file tool joins each contract, a person approves each review |
+| [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM reports facts, tools check them against the text, LLM writes the listing, a person approves |
+| [Book Catalog Enrichment](examples/book_catalog_enrichment) | Grounded enrichment | Library of Congress class with a quote check, a catalog note, similar books from a catalog search, a person approves |
+| [Incident Triage](examples/incident_triage) | Facts, then a policy | Three voters report the impact, a policy sets the severity, steps come from past incidents, a person approves each page |
+| [Support Resolution](examples/support_resolution) | One field per step | Six one-field model steps, the routing rules decide the team in code, a person approves each triage |
 | [Ticket Triage Warehouse](examples/ticket_triage_warehouse) | Database in, tables out | Reads tickets from a database query, writes the results back as tables; runs offline on SQLite |
 
 ## Providers

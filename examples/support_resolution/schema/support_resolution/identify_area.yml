@@ -1,0 +1,6 @@
+name: identify_area
+fields:
+  - id: product_area
+    type: string
+    required: true
+    enum: [authentication, api, billing, reports, integrations, ui, infrastructure, documentation]

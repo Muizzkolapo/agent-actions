@@ -1,0 +1,6 @@
+name: assess_severity
+fields:
+  - id: severity
+    type: string
+    required: true
+    enum: [critical, high, medium, low]

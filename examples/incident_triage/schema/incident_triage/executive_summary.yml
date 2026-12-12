@@ -1,0 +1,3 @@
+name: executive_summary
+fields:
+  - {id: summary, type: string, required: true}
