@@ -109,3 +109,18 @@ def test_same_key_repeated_within_one_function_still_deduped():
     # Per-source dedup must still collapse a repeat within the same function.
     src = "def f(data):\n    return data.get('bad'), data['bad'], data.get('bad')\n"
     assert len(find_unknown_bus_namespaces({"f": src}, {"author"})) == 1
+
+
+def test_a_read_of_retrieve_names_the_step_key_to_read():
+    src = "def use_matches(data):\n    return data.get('retrieve')\n"
+    findings = find_unknown_bus_namespaces({"use_matches": src}, {"write_reply"})
+    assert len(findings) == 1
+    assert "'<action>__<entry>'" in findings[0]
+    assert "data['write_reply__help']['matches']" in findings[0]
+
+
+def test_a_read_of_another_unknown_key_has_no_retrieve_hint():
+    src = "def f(data):\n    return data.get('typo')\n"
+    findings = find_unknown_bus_namespaces({"f": src}, {"write_reply"})
+    assert len(findings) == 1
+    assert "context_scope.retrieve" not in findings[0]

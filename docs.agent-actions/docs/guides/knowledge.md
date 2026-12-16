@@ -188,6 +188,17 @@ The step is a step like the others. Agent Actions stores its matches, and the co
 
 In the prompt and in a guard of the action, `retrieve.help` is the output of `write_reply__help`. Text in a `{% raw %}` block or a `{# #}` comment of the prompt does not change. The prompt of an action with `retrieve` entries cannot use `retrieve` as a local name (`{% set retrieve %}`, a loop variable or a macro): the load refuses it. An action without entries, and a workflow without entries, can use the name as before. Another action can read the same matches: it observes `write_reply__help.matches` and depends on `write_reply`, or on an action downstream of it.
 
+A tool reads the matches under the step name, not under `retrieve`. A tool action with its own entry `help` reads `data["<action>__help"]`. Another tool action reads the step name that it observes. A tool of `write_reply` reads them like this:
+
+```python
+@udf_tool()
+def use_matches(data):
+    found = data.get("write_reply__help") or {}
+    return {"top": [m["id"] for m in found.get("matches", [])]}
+```
+
+`data["retrieve"]` does not exist in a tool, and the preflight warns about it.
+
 The load refuses these entries:
 
 - `retrieve` under `defaults:` or under `default_agent_config:`. Write it on each action that searches.
