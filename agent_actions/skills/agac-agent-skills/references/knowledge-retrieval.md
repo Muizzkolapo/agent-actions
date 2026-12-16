@@ -77,6 +77,16 @@ action's dependencies and observe. The step has the action's dependencies, so a 
 filtered upstream or sent to another branch is not searched. `agac records`, `agac inspect`, `--rerun`,
 `sandbox_expected.yml` and messages use that name.
 
+A tool reads the matches under that name, not under `retrieve` (`data["retrieve"]` does not exist
+in a tool):
+
+```python
+@udf_tool()
+def use_matches(data):
+    found = data.get("write_reply__help") or {}
+    return {"top": [m["id"] for m in found.get("matches", [])]}
+```
+
 Output: `retrieve.help = {matches: [{id, rank, score, text, title, origin, hash, metadata}], count, query, index}`.
 `score` is higher for better and compares matches of one query only.
 

@@ -91,11 +91,17 @@ def find_unknown_bus_namespaces(sources: dict[str, str], valid_namespaces: set[s
             if key in valid_namespaces or (owner, key) in seen:
                 continue
             seen.add((owner, key))
-            findings.append(
+            finding = (
                 f"{owner}: reads bus namespace '{key}' which is not an action name "
                 f"in the workflow. The bus is keyed by action name — check for an "
                 f"impl-name/action-name mismatch (a wrong key reads an empty dict silently)."
             )
+            if key == "retrieve":
+                finding += (
+                    " A tool reads the matches of a context_scope.retrieve entry under its "
+                    "step name '<action>__<entry>', as data['write_reply__help']['matches']."
+                )
+            findings.append(finding)
     return findings
 
 
