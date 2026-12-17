@@ -473,7 +473,7 @@ python3 scripts/reset_workflow.py {workflow} --full
 
 1. **In a tool, a namespace typo can give empty data, not an error.** `data.get("extrct", {})` returns nothing. Use `data.require("extract")`: it raises and names the keys that the tool received. (Preflight refuses a typo in a prompt, an `observe` entry or a guard.)
 2. **A field that the schema does not declare is dropped.** The model can return it, and the next action still does not see it.
-3. **A configuration edit alone runs nothing again.** The next run names the edit. Run `agac run -w {workflow} --rerun <action>` to answer the records again.
+3. **A configuration edit alone runs nothing again.** The next run names the edit. Run `agac run -w {workflow} --rerun <action>` to answer the records again. `--rerun <loop>` answers every iteration of the loop again; with `--where`, give `<loop>_iter1__<first action>`.
 4. **`--fresh` throws away all paid output.** Use `--rerun <action>` to change one action, and keep the rest.
 5. **The run finds tools through `tool_path`.** Set `tool_path` in `agent_actions.yml` (or in the workflow file), or give `-u tools`. Otherwise `impl:` names a function that the run cannot find.
 

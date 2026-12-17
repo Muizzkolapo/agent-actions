@@ -129,6 +129,12 @@ The loop is unrolled when the workflow loads, into `max_iterations` instances of
 
 Each iteration is an ordinary action in the status file, the storage and the run output. A stop after any iteration, then `agac run`, starts the next iteration; finished iterations do not run again.
 
+## Run a Loop Again {/* #loop-rerun */}
+
+`agac run --rerun <loop>` answers each record again in each iteration of the loop, and then the loop name and each action that reads it. Use it after an edit to a prompt or a tool of the branch. `--rerun round_iter2__check` answers again only from that iteration.
+
+A filtered rerun (`--where` or `--records`) chooses the records of one action, and a loop stores its records per iteration. Thus `--rerun <loop> --where ...` stops, and names the action to give: an action that starts iteration 1, such as `--rerun round_iter1__write --where ...`. That rerun answers again each iteration and the loop name for the records that it chooses.
+
 ## What the Load Refuses {/* #loop-refusals */}
 
 The load, and so `agac inspect` and `agac run`, refuse:

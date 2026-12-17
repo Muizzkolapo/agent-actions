@@ -96,8 +96,7 @@ def _rerun(project: Path, action: str, *flags: str):
         ("score", {"score_1": 3, "score_2": 3, "merge_scores": 3, **AFTER_DECIDE}),
         ("score_1", {"score_1": 3, "merge_scores": 3, **AFTER_DECIDE}),
         ("answer_card", {"answer_card": 3, **AFTER_THE_CARD}),
-        # The loop's result: the rounds above it and the router beside it do not run.
-        ("reply_round", {"reply_round": 3, **AFTER_DECIDE}),
+        # A loop is named by the action that starts its first round: each round runs.
         ("reply_round_iter1__draft_reply", {**LOOP, "reply_round": 3, **AFTER_DECIDE}),
         # A router: its three branches, the join, and what reads the join.
         ("by_desk", {"by_desk": 3, **DESKS, **AFTER_DECIDE}),
@@ -125,6 +124,16 @@ def test_only_the_named_action_and_what_reads_it_run_on_the_matching_tickets(pro
     output = result.stdout + result.stderr
     assert result.returncode == 0, output[-3000:]
     assert {name: int(count) for name, count in RAN.findall(output)} == ran, output[-3000:]
+
+
+def test_a_filtered_rerun_of_a_loop_names_the_action_that_starts_it(project):
+    result = _rerun(project, "reply_round", "--wait")
+
+    output = " ".join((result.stdout + result.stderr).split())
+    assert result.returncode != 0, output[-3000:]
+    assert "'reply_round' is a loop" in output
+    assert "--rerun reply_round_iter1__draft_reply" in output
+    assert not RAN.findall(output)
 
 
 def test_a_filtered_rerun_of_an_action_does_not_search_again(project):

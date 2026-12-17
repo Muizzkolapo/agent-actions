@@ -17,6 +17,7 @@ from rich.markup import escape
 
 from agent_actions.config import sandbox
 from agent_actions.config.defaults import StorageDefaults
+from agent_actions.config.loops import loop_members
 from agent_actions.errors import ConfigurationError, enrich_exception_context
 from agent_actions.llm.config.vendor import effective_run_mode
 from agent_actions.llm.providers.local_batch_records import (
@@ -170,8 +171,15 @@ class AgentWorkflow:
         logger.info("--rerun: %s answer every record again", ", ".join(reopened))
 
     def _rerun_actions(self) -> list[str]:
-        """The actions ``--rerun`` names: each action, or every version of a versioned one."""
+        """The actions ``--rerun`` names: each action, every version of a versioned one, and
+        every iteration of a loop with the loop's result.
+        """
         expanded = expand_version_base_names(list(self.config.rerun), list(self.action_configs))
+        expanded = [
+            member
+            for name in expanded
+            for member in (loop_members(name, self.action_configs) or [name])
+        ]
         return list(dict.fromkeys(expanded))
 
     def _check_rerun_names_an_action(self) -> None:
