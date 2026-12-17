@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "agent_actions.is_sandbox_run() tells a tool whether the command runs with --sandbox, so a tool that writes its own file outside agac's folders can keep a sandbox run from overwriting the file of a real run (#2022)"
+time: 2026-12-17T12:00:00Z

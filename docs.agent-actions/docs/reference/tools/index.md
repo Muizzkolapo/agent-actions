@@ -381,6 +381,29 @@ actions:
 
 Agent Actions still imports the module of a stubbed tool, so do not call the service at the top level of the module. You cannot stub a tool with `granularity: File`, unless it is terminal (`terminal: true`): then the stub runs nothing. A real run does not read the scenario file. See [Stub a tool action](../../guides/sandbox.md#stub-a-tool-action).
 
+### Keep a Sandbox Run from Overwriting Real Files
+
+Agent Actions keeps its own output apart in a sandbox run. It does not move a file that a tool writes itself, such as a report or a side file outside `agent_io/`. In a sandbox run, the LLM actions above the tool give mock answers. Thus a tool that writes the same path in both runs replaces real data with mock data.
+
+Call `is_sandbox_run()` to know the run mode. It returns `True` in `agac run --sandbox`, `agac retry --sandbox` and `agac sandbox check`, and `False` in a real run:
+
+```python
+import json
+from pathlib import Path
+
+from agent_actions import is_sandbox_run, udf_tool
+
+
+@udf_tool()
+def write_report(data):
+    folder = Path("out/sandbox" if is_sandbox_run() else "out")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "result.json").write_text(json.dumps(data["score"]))
+    return {"written": str(folder / "result.json")}
+```
+
+This keeps the tool in the test: the sandbox run runs its code, and writes to its own folder. To not run the code at all, stub the tool. See [Stub a Tool That Calls a Service in a Sandbox Run](#stub-a-tool-that-calls-a-service-in-a-sandbox-run).
+
 ### Unique Function Names
 
 Each tool name must be unique across all files. If necessary, use the domain as a prefix of the name:
