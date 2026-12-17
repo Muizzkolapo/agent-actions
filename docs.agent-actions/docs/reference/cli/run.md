@@ -132,7 +132,11 @@ Each other HTTP 429 is a rate limit. The [retry policy](../execution/retry.md) r
 
 In batch mode, the same rule applies when the provider refuses a batch at submission with one of these answers.
 The run stops at that file. A batch that another file already has at the provider stays, and the next run collects it.
-A billing error that a provider reports for one record inside the results of a finished batch fails that record.
+The rule also applies to the results of a finished batch. If one line of the results has one of these answers,
+the run stops when it collects that batch, and it fails no record of the file. The run forgets each batch of that file,
+also a retry or a repair batch. After you add credits, the next run sends the whole file again: a record that got an
+answer in that batch is sent again and paid for again. A retry batch that the provider refuses with one of these answers
+stops the run in the same way. The other files of the action keep their batches.
 
 ## Wait for Batch Jobs {/* #wait-for-batch-jobs */}
 

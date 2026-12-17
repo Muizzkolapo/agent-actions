@@ -4,10 +4,11 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from agent_actions.errors import is_action_fatal
+from agent_actions.errors import ProviderQuotaStop, is_action_fatal
 from agent_actions.llm.batch.processing.reconciler import BatchResultReconciler
 from agent_actions.llm.batch.services.shared import recovery_preparator
 from agent_actions.llm.providers.batch_base import BaseBatchClient, BatchResult
+from agent_actions.llm.providers.error_wrapper import find_quota_error
 from agent_actions.processing.types import RecoveryMetadata, RetryMetadata
 
 if TYPE_CHECKING:
@@ -121,6 +122,11 @@ def submit_retry_batch(
             # Not transient: the next pass would hit the identical fatal error,
             # on the same records, every time.
             raise
+        vendor = str((agent_config or {}).get("model_vendor") or "").lower()
+        quota = find_quota_error(e, vendor) if vendor else None
+        if quota is not None:
+            # Returned as None, the records would be failed as never answered.
+            raise ProviderQuotaStop(vendor, quota.provider_message) from e
         # Transient: the next pass re-enters and can send the same records again.
         logger.warning("Failed to submit retry batch: %s", e, exc_info=True)
         return None

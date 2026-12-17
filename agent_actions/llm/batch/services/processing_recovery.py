@@ -194,6 +194,7 @@ def process_recovery_batch(
             file_name=file_name,
             agent_config=None if answers_side_calls else agent_config or {},
             usage_kind=entry.usage_kind,
+            vendor=entry.provider,
             model=(state.side_model if answers_side_calls else None)
             or (agent_config or {}).get("model_name"),
         )

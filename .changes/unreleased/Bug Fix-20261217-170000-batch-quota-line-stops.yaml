@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A quota or billing answer in the results of a finished batch stops the run with exit code 5, as online and batch submission do: the records of that file are not failed, every batch of the file is forgotten, and the next run sends the file again. A retry batch refused for quota stops the same way. OpenAI batch errors keep their code (insufficient_quota) (#2018)"
+time: 2026-12-17T17:00:00Z

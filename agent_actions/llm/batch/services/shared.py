@@ -27,6 +27,7 @@ def retrieve_and_reconcile(
     agent_config: dict[str, Any] | None = None,
     usage_kind: str = MAIN,
     model: str | None = None,
+    vendor: str | None = None,
 ) -> list[BatchResult]:
     """Retrieve batch results from provider and log reconciliation.
 
@@ -39,6 +40,9 @@ def retrieve_and_reconcile(
     readable answer is settled as its mode's online call ends it (`settle_unanswered`),
     and an ``add_dispatch`` action's answers hold the schema each record's dispatch chose.
     Every later step (a rule, a repair prompt, the stored record) reads that answer.
+
+    Given *vendor*, a line that the provider answered with a quota or billing stop raises
+    ``ProviderQuotaStop``: its record is not failed, and the next run sends it again.
     """
     from agent_actions.llm.batch.processing.batch_result_strategy import dispatch_results
     from agent_actions.llm.batch.processing.reconciler import (
@@ -53,6 +57,8 @@ def retrieve_and_reconcile(
         kind=usage_kind,
         model=model or (agent_config or {}).get("model_name"),
     )
+    if vendor:
+        stop_on_a_quota_answer(vendor, batch_results)
     if agent_config is not None:
         json_mode = agent_config.get("json_mode", get_default("json_mode"))
         if not json_mode:
@@ -86,6 +92,19 @@ def retrieve_and_reconcile(
     )
 
     return batch_results
+
+
+def stop_on_a_quota_answer(vendor: str, batch_results: list[BatchResult]) -> None:
+    """Raise ``ProviderQuotaStop`` for the first line that says the quota is used up."""
+    from agent_actions.errors import ProviderQuotaStop
+    from agent_actions.llm.providers.error_wrapper import is_quota_answer
+    from agent_actions.logging.filters import _redact_sensitive_data
+
+    for result in batch_results:
+        if result.success or not result.error:
+            continue
+        if is_quota_answer(vendor, result.error_status, str(result.error)):
+            raise ProviderQuotaStop(vendor, _redact_sensitive_data(str(result.error)))
 
 
 def count_batch_usage(
