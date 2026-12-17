@@ -44,6 +44,16 @@ def is_active() -> bool:
     return _active
 
 
+def is_sandbox_run() -> bool:
+    """Whether this command runs with ``--sandbox``: the public form of ``is_active``.
+
+    agac keeps its own output apart in a sandbox run, not the files a tool writes itself.
+    A tool that writes outside agac's folders checks this, so mock data never replaces
+    the file of a real run.
+    """
+    return _active
+
+
 @contextmanager
 def sandbox_mode(enabled: bool) -> Iterator[None]:
     global _active

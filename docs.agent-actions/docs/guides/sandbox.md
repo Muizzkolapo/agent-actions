@@ -334,6 +334,8 @@ The two kinds of run share these items:
 
 `--fresh` with `--sandbox` clears the sandbox output only.
 
+Agent Actions does not move a file that a tool writes itself, outside these locations. In a sandbox run, such a tool writes to the same path as in a real run, from mock data. Make the tool call `agent_actions.is_sandbox_run()` and write to another path when it returns `True`. See [Keep a Sandbox Run from Overwriting Real Files](../reference/tools/index.md#keep-a-sandbox-run-from-overwriting-real-files).
+
 ## Read the Sandbox Output
 
 Give `--sandbox` to a command to read the sandbox output in place of the real output:

@@ -12,6 +12,7 @@ os.environ.setdefault("DEFER_PYDANTIC_BUILD", "false")
 from agent_actions.__version__ import __version__  # noqa: E402
 
 if TYPE_CHECKING:
+    from agent_actions.config.sandbox import is_sandbox_run
     from agent_actions.expectations.registry import expectation_check
     from agent_actions.traces.user_metrics import compare_metric
     from agent_actions.utils.udf_management.registry import FileUDFResult, udf_tool
@@ -22,6 +23,7 @@ __all__ = [
     "FileUDFResult",
     "expectation_check",
     "compare_metric",
+    "is_sandbox_run",
 ]
 
 # Resolved on first access so importing the package does not load the expectation
@@ -29,6 +31,7 @@ __all__ = [
 _LAZY_EXPORTS = {
     "expectation_check": "agent_actions.expectations.registry",
     "compare_metric": "agent_actions.traces.user_metrics",
+    "is_sandbox_run": "agent_actions.config.sandbox",
     "udf_tool": "agent_actions.utils.udf_management.registry",
     "FileUDFResult": "agent_actions.utils.udf_management.registry",
 }

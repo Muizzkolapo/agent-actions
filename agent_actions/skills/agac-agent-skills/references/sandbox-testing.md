@@ -38,7 +38,7 @@ Through the MCP server (`agac mcp`), `run_workflow`, `retry_workflow`, `inspect_
 |------|------------------|
 | LLM action | The mock answers. The answer meets the schema and the deterministic `expect:` rules. An output field copies the upstream field of the same name when observe names that field exactly (not with a wildcard; under `context_block: auto`, not a field the prompt prints). The same input gets the same answer in each run |
 | `llm_judge` rule | The judge passes, unless the scenario sets `judge.pass_rate` |
-| Tool action | Runs its own code. A tool that the scenario stubs does not run: the mock builds its output from its schema. A stubbed terminal tool runs nothing and passes its records on |
+| Tool action | Runs its own code. A tool that the scenario stubs does not run: the mock builds its output from its schema. A stubbed terminal tool runs nothing and passes its records on. agac moves only its own output: a tool that writes its own file checks `agent_actions.is_sandbox_run()` and writes elsewhere when it is `True` |
 | HITL action | Approves each record. No review UI opens |
 | Guards, context scope, dispositions, store | Real |
 | Output | `agent_io/sandbox/` and `agent_io/store/{workflow}.sandbox.db` |
