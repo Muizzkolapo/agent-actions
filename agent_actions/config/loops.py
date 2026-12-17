@@ -60,6 +60,27 @@ def is_loop_pick(config: Mapping[str, Any] | None) -> bool:
     return spec is not None and spec["tool"] == PICK and isinstance(spec.get("loop"), dict)
 
 
+def loop_members(loop: str, configs: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """The action of every iteration of *loop*, then the loop's pick; empty if not a loop."""
+    if not is_loop_pick(configs.get(loop)):
+        return []
+    rounds = [
+        name
+        for name, config in configs.items()
+        if "_include" in config and (loop_of(config) or {}).get("name") == loop
+    ]
+    return [*rounds, loop]
+
+
+def loop_starts(loop: str, configs: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """The actions that start iteration 1 of *loop*: they read no action of the iteration."""
+    first = instance_name(loop, 1) + "__"
+    members = [name for name in loop_members(loop, configs) if name.startswith(first)]
+    return [
+        name for name in members if not set(configs[name].get("dependencies") or []) & set(members)
+    ]
+
+
 def unroll_loops(
     data: dict[str, Any],
     workflow_file: str,

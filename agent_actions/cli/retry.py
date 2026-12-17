@@ -9,7 +9,7 @@ import datetime
 import json
 import logging
 import traceback
-from collections.abc import Callable, Container, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +162,21 @@ def _halted_among(failures: dict[str, list[dict]], actions: list[str]) -> list[s
             for row in failures.get(action, [])
         )
     ]
+
+
+def _refuse_a_loop(action: str, configs: Mapping[str, Any]) -> None:
+    """Stop a filtered rerun that names a loop: its records are stored per iteration."""
+    from agent_actions.config.loops import loop_starts
+
+    starts = loop_starts(action, configs)
+    if not starts:
+        return
+    names = ", ".join(f"--rerun {name}" for name in starts)
+    raise click.ClickException(
+        f"'{action}' is a loop: --where and --records choose the records of one action, and "
+        f"a loop stores its records per iteration. Give the action that starts the loop: "
+        f"{names}. It answers every iteration and the loop again for those records."
+    )
 
 
 def _stored_rows(backend, action: str):
@@ -1463,6 +1478,8 @@ class RetryCommand:
         from agent_actions.prompt.context.scope_inference import expand_version_base_names
 
         action = self.args.from_action or ""
+        configs = workflow.services.core.action_runner.action_configs or {}
+        _refuse_a_loop(action, configs)
         # A versioned action is stored under each version's name, as `--rerun` reads it.
         starts = [name for name in expand_version_base_names([action], execution_order)]
         starts = [name for name in execution_order if name in starts]
@@ -1470,7 +1487,6 @@ class RetryCommand:
             raise click.ClickException(
                 f"Action '{action}' not found in execution order: {execution_order}"
             )
-        configs = workflow.services.core.action_runner.action_configs or {}
         upstream = expand_version_base_names(
             list((configs.get(starts[0]) or {}).get("dependencies") or []), execution_order
         )
