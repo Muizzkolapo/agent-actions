@@ -93,10 +93,13 @@ actions:
     terminal: true
     intent: "Write one CSV row per message, with the labels, the reply and the failed checks"
     args: {output_dir: output}
-    # Three wildcards: each column of the CSV file, the labels with their `expect`
-    # verdict, and the reply. The guard skips spam, so a spam row has no draft_reply
-    # fields; a wildcard reads only the fields that the row has. With wildcards on
-    # several actions, each key keeps its namespace (`source.id`,
-    # `classify_message.expect`), as the preflight warning says; write_table reads them so.
+    # source.* gives each column of the CSV file. The guard skips spam, so a spam row
+    # has no reply: the `?` gives it null.
     context_scope:
-      observe: [source.*, classify_message.*, draft_reply.*]
+      observe:
+        - source.*
+        - classify_message.category
+        - classify_message.urgency
+        - classify_message.summary
+        - classify_message.expect          # the verdict: the rules that the answer fails
+        - draft_reply.reply?

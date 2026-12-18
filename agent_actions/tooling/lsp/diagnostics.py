@@ -5,7 +5,11 @@ from pathlib import Path
 from lsprotocol import types as lsp
 
 from agent_actions.record.envelope import RECORD_FRAMEWORK_FIELDS
-from agent_actions.utils.constants import RUNTIME_BUS_NAMESPACES, SPECIAL_NAMESPACES
+from agent_actions.utils.constants import (
+    RUNTIME_BUS_NAMESPACES,
+    SPECIAL_NAMESPACES,
+    VERDICT_KEY,
+)
 
 from .models import Location, ProjectIndex, ReferenceType
 from .resolver import resolve_reference
@@ -104,7 +108,7 @@ def collect_diagnostics(file_path: Path, index: ProjectIndex) -> list[lsp.Diagno
 
             # Skip field validation for wildcard pattern (action.*)
             # The * means "all fields from this action's output"
-            if field and field != "*":
+            if field and field != "*" and not _reads_verdict(reference, field):
                 schema_fields = _get_action_schema_fields(index, file_path, action_name)
                 if schema_fields and field not in schema_fields:
                     diagnostics.append(
@@ -235,6 +239,16 @@ def _named_upstreams(action) -> set[str]:
             if namespace not in RUNTIME_BUS_NAMESPACES:
                 named.add(namespace)
     return named
+
+
+def _reads_verdict(reference, field: str) -> bool:
+    """Whether an observe or passthrough entry reads the action's `expect` verdict.
+
+    Pre-flight takes the verdict, and any key under it, as part of the namespace, with or
+    without an `expect:` block (a `defaults:` level can give one). A `drop` names a field
+    of the action's context, where pre-flight refuses it.
+    """
+    return field.split(".", 1)[0] == VERDICT_KEY and reference.context_list != "drop"
 
 
 def _reads_own_entry(reference, actions: dict, file_path: Path) -> bool:

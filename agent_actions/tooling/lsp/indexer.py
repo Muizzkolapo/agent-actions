@@ -810,6 +810,7 @@ def _index_workflow_lines(  # noqa: C901
                                 start,
                                 start + len(value),
                                 value,
+                                context_list=current_context_list,
                             )
 
         # Only the anchor line is taken here -- both spellings, inline and block, and either
@@ -849,6 +850,7 @@ def _add_reference(
     start: int,
     end: int,
     raw_text: str,
+    context_list: str | None = None,
 ) -> None:
     """Add a reference to the index."""
     index.references_by_file[yaml_file].append(
@@ -863,6 +865,7 @@ def _add_reference(
                 end_column=end,
             ),
             raw_text=raw_text,
+            context_list=context_list,
         )
     )
 

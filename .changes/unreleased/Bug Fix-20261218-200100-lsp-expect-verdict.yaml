@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The editor no longer reports an `observe` or `passthrough` entry that reads the `expect` verdict of an action, such as `classify_message.expect`, as a field that the action does not have, because pre-flight accepts it; the csv_classify example observes its fields by name again (follow-up to #2041)."
+time: 2026-12-18T20:01:00Z

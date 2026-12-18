@@ -1538,7 +1538,11 @@ class TestTheIndexAgreesWithTheDocument:
                             refs = scope.get(directive) or []
                             if isinstance(refs, str):
                                 refs = [refs]
-                            if [str(r) for r in refs] != list(got):
+                            want_refs = [str(r) for r in refs]
+                            if directive == "observe":
+                                # The index keeps the reference an optional entry names.
+                                want_refs = [r.removesuffix("?") for r in want_refs]
+                            if want_refs != list(got):
                                 mismatches.append(
                                     f"{file_path.name}::{name}.{directive} {got} != {refs}"
                                 )
