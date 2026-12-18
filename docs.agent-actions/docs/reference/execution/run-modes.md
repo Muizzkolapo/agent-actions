@@ -150,6 +150,8 @@ There is one exception. If the provider refuses a batch because the quota of the
 The run exits with code `5` and fails no record (see [quota stop](../cli/run.md#quota-stop)).
 After you add credits, the next run sends that file and the files after it.
 
+The same applies when a line of the results of a finished batch says that the quota is at its limit. The run stops when it collects that batch, fails no record, and the next run sends that file again.
+
 Run the workflow again. The next run sends again the records of the refused file that have no
 answer yet. The run keeps the records that the action already answered, in that file or in any
 other file. The run keeps a batch that is still at the provider for another file. The run

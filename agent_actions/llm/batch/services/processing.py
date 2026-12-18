@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:
     from agent_actions.storage.backend import StorageBackend
 from agent_actions.errors import (
+    BatchQuotaStop,
     ProcessingError,
     is_action_fatal,
     mark_action_fatal,
@@ -74,6 +75,7 @@ from agent_actions.llm.batch.services.retry_serialization import (
 )
 from agent_actions.llm.batch.services.shared import retrieve_and_reconcile
 from agent_actions.llm.providers.batch_base import BatchResult
+from agent_actions.llm.providers.local_batch_records import release_local_batch_record
 from agent_actions.output.writer import target_relative_path
 from agent_actions.processing.enrichment import EnrichmentPipeline
 from agent_actions.processing.result_collector import CollectionStats, _safe_set_disposition
@@ -688,9 +690,15 @@ class BatchProcessingService:
         Returns:
             Output file path if successful, None if recovery is pending
         """
-        # Branch B: Recovery batch — delegate to recovery handler
-        if entry.recovery_type is not None:
-            return self._process_recovery_batch(
+        # Branch B: Recovery batch — delegate to recovery handler; Branch A: original batch.
+        process = (
+            self._process_recovery_batch
+            if entry.recovery_type is not None
+            else self._process_original_batch
+        )
+        owner = entry.parent_file_name or file_name
+        try:
+            return process(
                 batch_id=batch_id,
                 file_name=file_name,
                 entry=entry,
@@ -700,17 +708,31 @@ class BatchProcessingService:
                 action_name=action_name,
                 workflow_metadata=workflow_metadata,
             )
+        except BatchQuotaStop:
+            # Any other quota stop, as an online judge call in finalize raises, keeps the batch.
+            self._forget_for_a_quota_stop(manager, owner, self._resolve_action_name(action_name))
+            raise
 
-        # Branch A: Original batch
-        return self._process_original_batch(
-            batch_id=batch_id,
-            file_name=file_name,
-            entry=entry,
-            output_directory=output_directory,
-            agent_config=agent_config,
-            manager=manager,
-            action_name=action_name,
-            workflow_metadata=workflow_metadata,
+    def _forget_for_a_quota_stop(
+        self, manager: BatchRegistryManager, owner: str, action_name: str
+    ) -> None:
+        """Forget every batch of *owner*, so the next run sends the file again.
+
+        A quota answer fails no record: the records keep no disposition but the
+        ``deferred`` that the next run clears. The file's answered records are sent again.
+        """
+        for name, job in manager.get_all_jobs().items():
+            if name != owner and job.parent_file_name != owner:
+                continue
+            manager.remove_batch_job(name)
+            if job.batch_id:
+                release_local_batch_record(job.batch_id)
+        if self._storage_backend is not None:
+            RecoveryStateManager.delete(self._storage_backend, action_name, owner)
+        logger.warning(
+            "%s: the provider answered with a quota or billing stop. The batches of the file "
+            "are forgotten, and the next run sends the file again",
+            owner,
         )
 
     def _process_original_batch(
@@ -756,6 +778,7 @@ class BatchProcessingService:
             file_name=file_name,
             agent_config=agent_config or {},
             usage_kind=entry.usage_kind,
+            vendor=entry.provider,
         )
 
         retry_config = (agent_config or {}).get("retry")

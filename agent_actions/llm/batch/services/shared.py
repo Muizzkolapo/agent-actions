@@ -27,6 +27,7 @@ def retrieve_and_reconcile(
     agent_config: dict[str, Any] | None = None,
     usage_kind: str = MAIN,
     model: str | None = None,
+    vendor: str | None = None,
 ) -> list[BatchResult]:
     """Retrieve batch results from provider and log reconciliation.
 
@@ -39,6 +40,9 @@ def retrieve_and_reconcile(
     readable answer is settled as its mode's online call ends it (`settle_unanswered`),
     and an ``add_dispatch`` action's answers hold the schema each record's dispatch chose.
     Every later step (a rule, a repair prompt, the stored record) reads that answer.
+
+    Given *vendor*, a line that the provider answered with a quota or billing stop raises
+    ``BatchQuotaStop``: its record is not failed, and the next run sends it again.
     """
     from agent_actions.llm.batch.processing.batch_result_strategy import dispatch_results
     from agent_actions.llm.batch.processing.reconciler import (
@@ -53,6 +57,8 @@ def retrieve_and_reconcile(
         kind=usage_kind,
         model=model or (agent_config or {}).get("model_name"),
     )
+    if vendor:
+        stop_on_a_quota_answer(vendor, batch_results)
     if agent_config is not None:
         json_mode = agent_config.get("json_mode", get_default("json_mode"))
         if not json_mode:
@@ -86,6 +92,43 @@ def retrieve_and_reconcile(
     )
 
     return batch_results
+
+
+def stop_on_a_quota_answer(vendor: str, batch_results: list[BatchResult]) -> None:
+    """Raise ``BatchQuotaStop`` for the first line that says the quota is used up."""
+    from agent_actions.errors import BatchQuotaStop
+    from agent_actions.llm.providers.error_wrapper import is_quota_answer
+    from agent_actions.logging.filters import _redact_sensitive_data
+
+    for result in batch_results:
+        if result.success or not result.error:
+            continue
+        if is_quota_answer(vendor, result.error_status, str(result.error)):
+            raise BatchQuotaStop(vendor, _redact_sensitive_data(str(result.error)))
+
+
+def submit_recovery_batch(
+    provider: BaseBatchClient,
+    agent_config: dict[str, Any] | None,
+    *,
+    tasks: list[dict[str, Any]],
+    batch_name: str,
+    output_directory: str | None,
+) -> tuple[str, str]:
+    """Submit a recovery round; a refusal for quota raises ``BatchQuotaStop``."""
+    from agent_actions.errors import BatchQuotaStop
+    from agent_actions.llm.providers.error_wrapper import find_quota_error
+
+    try:
+        return provider.submit_batch(
+            tasks=tasks, batch_name=batch_name, output_directory=output_directory
+        )
+    except Exception as e:
+        vendor = str((agent_config or {}).get("model_vendor") or "").lower()
+        quota = find_quota_error(e, vendor) if vendor else None
+        if quota is None:
+            raise
+        raise BatchQuotaStop(vendor, quota.provider_message) from e
 
 
 def count_batch_usage(
