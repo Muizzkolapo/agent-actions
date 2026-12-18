@@ -343,8 +343,11 @@ class WorkflowEventLogger:
     ):
         """Record terminal state for a run killed by Ctrl-C, SIGTERM or cancellation, or
         stopped by a provider's quota: its actions read interrupted, which a run resumes."""
+        error_type = type(interrupt).__name__
         if isinstance(interrupt, ProviderQuotaStop):
             reason = str(interrupt)
+            # A batch's quota stop reads as the run's one kind of quota stop.
+            error_type = ProviderQuotaStop.__name__
             # The CLI reads this, as it does on an error, and prints nothing more.
             interrupt._already_displayed = True  # type: ignore[attr-defined]
         else:
@@ -361,7 +364,7 @@ class WorkflowEventLogger:
                 workflow_name=self.agent_name,
                 error_message=reason,
                 error_detail=reason,
-                error_type=type(interrupt).__name__,
+                error_type=error_type,
                 elapsed_time=elapsed_time,
                 failed_action=failed_action,
             )

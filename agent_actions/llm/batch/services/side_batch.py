@@ -189,8 +189,14 @@ def submit_side_batch(
         logger.warning("%s request for %s could not be sent: %s", kind.capitalize(), key, error)
     if not requests:
         return SideSubmission(batch_id=None, requests={}, sent=sent, unsent=unsent)
-    batch_id, _status = provider.submit_batch(
-        tasks=tasks, batch_name=batch_name, output_directory=output_directory
+    from agent_actions.llm.batch.services.shared import submit_recovery_batch
+
+    batch_id, _status = submit_recovery_batch(
+        provider,
+        agent_config,
+        tasks=tasks,
+        batch_name=batch_name,
+        output_directory=output_directory,
     )
     logger.info(
         "%s batch %s submitted as %s: %d request(s) for %d call(s)",

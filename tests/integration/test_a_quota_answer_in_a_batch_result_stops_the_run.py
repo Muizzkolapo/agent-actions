@@ -17,6 +17,7 @@ import pytest
 
 from agent_actions.errors import ProviderQuotaStop, VendorAPIError
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+from agent_actions.llm.batch.services.processing import BatchProcessingService
 from agent_actions.llm.providers.batch_base import BatchResult
 from tests.integration.test_a_collect_pass_leaves_collected_files_alone import (
     _Action,
@@ -189,3 +190,53 @@ def test_a_retry_batch_refused_for_quota_stops_the_run_and_fails_nothing(tmp_pat
     assert "credit balance" in stopped.value.provider_message
     assert _registry(action) == []
     assert _failures(action) == []
+
+
+def test_a_quota_stop_in_finalize_keeps_the_batch_and_the_next_run_does_not_resend_it(
+    tmp_path, monkeypatch
+):
+    """An online judge call in finalize can raise the stop. The batch is answered and paid
+    for, so the file keeps it, and the next run collects it again instead of resending."""
+    action = _action(tmp_path)
+    finalize = BatchProcessingService._finalize_batch_output
+
+    def judge_out_of_quota(self, **kwargs):
+        if kwargs["identity"].file_name == "page2.json":
+            raise ProviderQuotaStop("openai", "You exceeded your current quota")
+        return finalize(self, **kwargs)
+
+    monkeypatch.setattr(BatchProcessingService, "_finalize_batch_output", judge_out_of_quota)
+
+    with pytest.raises(ProviderQuotaStop):
+        action.run(FILES)
+
+    assert _registry(action) == ["page1.json", "page2.json"]
+
+    monkeypatch.undo()
+    action.run(FILES)
+
+    assert sorted(action.provider.names.values()) == ["page1.json", "page2.json"]
+    assert action.files() == {
+        "page1.json": ["processed:a1@batch-1"],
+        "page2.json": ["processed:b1@batch-2"],
+    }
+    assert _failures(action) == []
+
+
+def test_a_result_download_refused_for_quota_does_not_forget_the_batch(tmp_path):
+    """The batch is finished at the provider: only reading its results failed."""
+    action = _action(tmp_path)
+    download = action.provider.retrieve_results
+
+    def refuse_the_download(batch_id, output_directory=None):
+        if action.provider.names[batch_id] == "page2.json":
+            cause = _PaymentRequired("Your credit balance is too low")
+            raise VendorAPIError("API error retrieving batch results", cause=cause) from cause
+        return download(batch_id, output_directory)
+
+    action.provider.retrieve_results = refuse_the_download
+
+    action.run(FILES)
+
+    assert _registry(action) == ["page1.json", "page2.json"]
+    assert sorted(action.provider.names.values()) == ["page1.json", "page2.json"]

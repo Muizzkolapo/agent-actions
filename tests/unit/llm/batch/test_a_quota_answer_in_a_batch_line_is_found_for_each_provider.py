@@ -13,8 +13,12 @@ from unittest.mock import MagicMock
 import pytest
 from ollama import ResponseError
 
-from agent_actions.errors import ProviderQuotaStop
-from agent_actions.llm.batch.services.shared import retrieve_and_reconcile, stop_on_a_quota_answer
+from agent_actions.errors import BatchQuotaStop, ProviderQuotaStop, VendorAPIError
+from agent_actions.llm.batch.services.shared import (
+    retrieve_and_reconcile,
+    stop_on_a_quota_answer,
+    submit_recovery_batch,
+)
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
 from agent_actions.llm.providers.batch_base import BatchResult
 from agent_actions.llm.providers.ollama.batch_client import OllamaBatchClient
@@ -102,7 +106,7 @@ def test_a_quota_line_stops_with_the_vendor_and_its_text(case):
     vendor, line = QUOTA_LINES[case]
     result = line()
 
-    with pytest.raises(ProviderQuotaStop) as stopped:
+    with pytest.raises(BatchQuotaStop) as stopped:
         stop_on_a_quota_answer(vendor, [result])
 
     assert stopped.value.provider == vendor
@@ -145,5 +149,45 @@ def test_a_retrieval_that_names_the_vendor_stops():
         _openai(429, "You exceeded your current quota", "insufficient_quota"),
     ]
 
-    with pytest.raises(ProviderQuotaStop):
+    with pytest.raises(BatchQuotaStop):
         retrieve_and_reconcile(provider, "batch-1", None, vendor="openai")
+
+
+class _PaymentRequired(Exception):
+    status_code = 402
+
+
+def _refusing(error: Exception) -> MagicMock:
+    provider = MagicMock()
+    provider.submit_batch.side_effect = error
+    return provider
+
+
+def test_a_recovery_round_refused_for_quota_is_a_batch_quota_stop():
+    cause = _PaymentRequired("Your credit balance is too low")
+    refused = VendorAPIError("API error during batch submission", cause=cause)
+    refused.__cause__ = cause
+
+    with pytest.raises(BatchQuotaStop) as stopped:
+        submit_recovery_batch(
+            _refusing(refused),
+            {"model_vendor": "OpenAI"},
+            tasks=[{"custom_id": "r1"}],
+            batch_name="page.json_repair_1",
+            output_directory=None,
+        )
+
+    assert stopped.value.provider == "openai"
+    assert "credit balance" in stopped.value.provider_message
+    assert isinstance(stopped.value, ProviderQuotaStop)
+
+
+def test_a_recovery_round_refused_for_another_reason_raises_that_error():
+    with pytest.raises(ConnectionError):
+        submit_recovery_batch(
+            _refusing(ConnectionError("reset")),
+            {"model_vendor": "openai"},
+            tasks=[{"custom_id": "r1"}],
+            batch_name="page.json_repair_1",
+            output_directory=None,
+        )

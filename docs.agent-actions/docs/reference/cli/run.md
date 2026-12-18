@@ -135,8 +135,11 @@ The run stops at that file. A batch that another file already has at the provide
 The rule also applies to the results of a finished batch. If one line of the results has one of these answers,
 the run stops when it collects that batch, and it fails no record of the file. The run forgets each batch of that file,
 also a retry or a repair batch. After you add credits, the next run sends the whole file again: a record that got an
-answer in that batch is sent again and paid for again. A retry batch that the provider refuses with one of these answers
-stops the run in the same way. The other files of the action keep their batches.
+answer in that batch is sent again and paid for again. A retry, repair or judge batch that the provider refuses with one
+of these answers stops the run in the same way. The other files of the action keep their batches.
+An online call that the run makes while it collects a batch can also get one of these answers, for example a judge with
+`judge_mode: online`. Then the run stops, but it keeps the batch, and the next run collects that batch again.
+It does not send the file again.
 
 ## Wait for Batch Jobs {/* #wait-for-batch-jobs */}
 

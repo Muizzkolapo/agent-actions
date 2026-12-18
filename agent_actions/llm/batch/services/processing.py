@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:
     from agent_actions.storage.backend import StorageBackend
 from agent_actions.errors import (
+    BatchQuotaStop,
     ProcessingError,
-    ProviderQuotaStop,
     is_action_fatal,
     mark_action_fatal,
     raised_by_exhaustion_policy,
@@ -75,7 +75,6 @@ from agent_actions.llm.batch.services.retry_serialization import (
 )
 from agent_actions.llm.batch.services.shared import retrieve_and_reconcile
 from agent_actions.llm.providers.batch_base import BatchResult
-from agent_actions.llm.providers.error_wrapper import find_quota_error
 from agent_actions.llm.providers.local_batch_records import release_local_batch_record
 from agent_actions.output.writer import target_relative_path
 from agent_actions.processing.enrichment import EnrichmentPipeline
@@ -709,16 +708,10 @@ class BatchProcessingService:
                 action_name=action_name,
                 workflow_metadata=workflow_metadata,
             )
-        except ProviderQuotaStop:
+        except BatchQuotaStop:
+            # Any other quota stop, as an online judge call in finalize raises, keeps the batch.
             self._forget_for_a_quota_stop(manager, owner, self._resolve_action_name(action_name))
             raise
-        except Exception as e:
-            # A recovery round the provider refused for quota, as its submission raised it.
-            quota = find_quota_error(e, entry.provider) if entry.provider else None
-            if quota is None:
-                raise
-            self._forget_for_a_quota_stop(manager, owner, self._resolve_action_name(action_name))
-            raise ProviderQuotaStop(entry.provider, quota.provider_message) from e
 
     def _forget_for_a_quota_stop(
         self, manager: BatchRegistryManager, owner: str, action_name: str

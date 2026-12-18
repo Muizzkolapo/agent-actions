@@ -16,8 +16,9 @@ from agent_actions.cli.exit_codes import (
     RunOutcome,
 )
 from agent_actions.cli.run import RunCommand
-from agent_actions.errors import ProviderQuotaStop
+from agent_actions.errors import BatchQuotaStop, ProviderQuotaStop
 from agent_actions.utils.path_utils import reset_path_manager
+from agent_actions.workflow.execution_events import WorkflowEventLogger
 
 MESSAGE = (
     "Provider quota or billing stop (ollama_cloud): monthly usage limit reached. "
@@ -93,3 +94,25 @@ def test_wait_does_not_run_again_after_a_stop(tmp_path):
     code, _ = _run(tmp_path, ProviderQuotaStop("lab", "no credit"), wait=True, poll=1)
 
     assert code == EXIT_QUOTA_STOP
+
+
+def test_a_quota_stop_in_a_batch_result_exits_5_with_the_same_message(tmp_path, capsys):
+    code, _ = _run(tmp_path, BatchQuotaStop("ollama_cloud", "monthly usage limit reached"))
+
+    assert code == EXIT_QUOTA_STOP
+    assert capsys.readouterr().err.strip() == MESSAGE
+
+
+def test_the_workflow_reports_a_batch_quota_stop_as_a_quota_stop():
+    """The progress line reads the type to say the run stopped, not failed."""
+    events = WorkflowEventLogger("wf", ["classify"], MagicMock(), MagicMock())
+    events.services.support.manifest_manager = None
+    stop = BatchQuotaStop("ollama_cloud", "monthly usage limit reached")
+
+    with patch("agent_actions.workflow.execution_events.fire_event") as fire:
+        events.handle_workflow_interrupt(stop)
+
+    reported = fire.call_args.args[0]
+    assert reported.error_type == "ProviderQuotaStop"
+    assert reported.error_message == MESSAGE
+    assert stop._already_displayed
