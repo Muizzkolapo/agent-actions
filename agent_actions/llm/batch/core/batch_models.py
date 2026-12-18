@@ -38,6 +38,9 @@ class BatchJobEntry:
     # collect pass once it has failed the records of a batch the provider ended
     # before it finished, which has no results to write.
     collected_at: str | None = None
+    # The model the batch was sent to; its usage is counted under it, whatever model the
+    # run that collects it is configured with (`agac run --model` changes it for one run).
+    model_name: str | None = None
 
     def __post_init__(self):
         """Warn on a status outside BatchStatus, which a registry an earlier version

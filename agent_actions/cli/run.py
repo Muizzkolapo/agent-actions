@@ -33,7 +33,11 @@ from agent_actions.cli.exit_codes import (
 )
 from agent_actions.cli.workflow_loader import load_workflow
 from agent_actions.config import sandbox
-from agent_actions.config.model_override import default_label, parse_model_overrides
+from agent_actions.config.model_override import (
+    default_label,
+    model_flags,
+    parse_model_overrides,
+)
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.project_paths import ProjectPaths, ProjectPathsFactory
 from agent_actions.errors import AgentActionsError, ProviderQuotaStop
@@ -332,8 +336,24 @@ class RunCommand:
             f"Stopped waiting after {time.monotonic() - started:.0f}s: batch "
             f"job(s) still open for: {', '.join(self._open_batches)}. Run again "
             "to check them and continue: "
-            f"agac run -w {self.args.agent}{sandbox.run_flags()} --wait"
+            f"agac run -w {self.args.agent}{self._continue_flags()} --wait"
         )
+        self._warn_to_continue_under_the_overrides()
+
+    def _warn_to_continue_under_the_overrides(self) -> None:
+        if not self.args.model_overrides:
+            return
+        click.echo(
+            f"Warning: a batch is out under{model_flags(self.args.model_overrides)}. "
+            "Continue with the same --model flags: a run without them collects the batch, "
+            "and answers the later actions and sends any retry under the config's models.",
+            err=True,
+        )
+
+    def _continue_flags(self) -> str:
+        """The flags a printed command that continues this run repeats: a run loads the
+        config again, so one without ``--model`` goes on under the config's models."""
+        return sandbox.run_flags() + model_flags(self.args.model_overrides)
 
     def _run_holding_the_lock(
         self, paths: ProjectPaths, project_root: Path | None, *, resuming: bool = False
@@ -507,21 +527,24 @@ class RunCommand:
         else:
             summary = state_mgr.get_summary()
             status_parts = ", ".join(f"{k}: {v}" for k, v in summary.items())
+            again = f"agac run -w {self.args.agent}{self._continue_flags()}"
             if outcome is RunOutcome.PAUSED_FOR_BATCH:
                 batch_actions = state_mgr.get_batch_submitted_actions(execution_order)
                 then = (
                     "--wait checks them again."
                     if self.args.wait
-                    else "Run again to check status and continue."
+                    else f"Run again to check status and continue: {again}"
                 )
                 click.echo(
                     f"Workflow paused - batch job(s) submitted for: "
                     f"{', '.join(batch_actions)} ({status_parts}). {then}"
                 )
+                if not self.args.wait:
+                    self._warn_to_continue_under_the_overrides()
             else:
                 click.echo(
                     f"Workflow paused for: {self.args.agent} ({status_parts}). "
-                    f"Run again to continue."
+                    f"Run again to continue: {again}"
                 )
 
 

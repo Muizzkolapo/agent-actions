@@ -734,6 +734,7 @@ class BatchSubmissionService:
                     file_name=file_key,
                     is_versioned_agent=agent_config.get("is_versioned_agent"),
                     version_base_name=agent_config.get("version_base_name"),
+                    model_name=agent_config.get("model_name"),
                 )
                 # A FAILED or CANCELLED entry falls through the resubmission
                 # guard and is overwritten here; the batch it named stops being

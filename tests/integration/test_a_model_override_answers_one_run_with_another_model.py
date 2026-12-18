@@ -8,6 +8,7 @@ answered with, and the next plain run uses the config's model again.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -176,3 +177,42 @@ def test_a_model_override_that_cannot_apply_is_refused_before_any_call(project, 
     assert result.returncode != 0
     assert says in " ".join((result.stdout + result.stderr).split())
     assert _newest_run(project).get("label") is None
+
+
+def test_a_batch_run_says_to_continue_with_its_model_and_its_batch_counts_under_it(
+    tmp_path,
+):
+    created = run_agac(tmp_path, "init", "starter", "--template", "sandbox", env=ENV)
+    assert created.returncode == 0, created.stdout + created.stderr
+    project = tmp_path / "starter"
+    config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    text = config.read_text(encoding="utf-8")
+    assert "  run_mode: online\n" in text
+    config.write_text(text.replace("  run_mode: online\n", "  run_mode: batch\n"))
+
+    def run(*flags: str) -> str:
+        result = run_agac(project, "run", "-w", WORKFLOW, "--sandbox", *flags, env=ENV)
+        assert result.returncode == 4, result.stdout + result.stderr
+        return " ".join((result.stdout + result.stderr).split())
+
+    sent = run("--model", "*=model-b")
+    assert (
+        "Run again to check status and continue: "
+        f"agac run -w {WORKFLOW} --sandbox --model '*=model-b'" in sent
+    )
+    assert "Warning: a batch is out under --model '*=model-b'." in sent
+
+    # A plain run collects the batch under the config's model, yet the batch was sent to
+    # model-b, and its calls are counted as model-b's.
+    collected = run()
+    assert re.search(rf"continue: agac run -w {WORKFLOW} --sandbox(?! --model)", collected)
+    assert "Warning: a batch is out under" not in collected
+    (main,) = _newest_run(project)["actions"]["ticket_facts"]["usage"]["by_kind"]
+    assert (main["kind"], main["batch"], main["model"]) == ("main", True, "model-b")
+
+    stopped = run("--model", "*=model-b", "--wait", "--wait-timeout", "0")
+    assert (
+        f"to check them and continue: agac run -w {WORKFLOW} --sandbox --model '*=model-b' "
+        "--wait" in stopped
+    )
+    assert "Warning: a batch is out under --model '*=model-b'." in stopped

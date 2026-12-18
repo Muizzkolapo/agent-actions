@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shlex
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -113,3 +114,8 @@ def apply_model_overrides(
 def default_label(overrides: Iterable[tuple[str, str]]) -> str:
     """The run label of a run that overrides models and was given no ``--label``."""
     return "model " + ",".join(f"{action}={model}" for action, model in overrides)
+
+
+def model_flags(overrides: Iterable[tuple[str, str]]) -> str:
+    """The ``--model`` flags of *overrides* for a printed command, each with a leading space."""
+    return "".join(f" --model {shlex.quote(f'{action}={model}')}" for action, model in overrides)
