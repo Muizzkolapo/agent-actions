@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
+from agent_actions.validation.preflight import key_verifier
 from agent_actions.validation.preflight.key_verifier import (
     ProbeResult,
     ProbeTarget,
@@ -15,6 +16,20 @@ from agent_actions.validation.preflight.key_verifier import (
     _probe_openai,
     verify_keys,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_requests(monkeypatch):
+    """Fail any test here whose probe reaches a real vendor API."""
+    sent: list[str] = []
+
+    def refuse(self, request, *args, **kwargs):
+        sent.append(str(request.url))
+        raise httpx.ConnectError("unit tests must not reach the network", request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", refuse)
+    yield
+    assert not sent, f"a unit test sent a real request: {sent}"
 
 
 class TestProbeOpenai:
@@ -193,20 +208,14 @@ class TestVerifyKeys:
         ok_openai = ProbeResult(vendor="openai", ok=True)
         ok_groq = ProbeResult(vendor="groq", ok=True)
 
-        from agent_actions.validation.preflight import key_verifier
-
-        original_registry = key_verifier._PROBE_REGISTRY.copy()
-        key_verifier._PROBE_REGISTRY["openai"] = lambda _target: ok_openai
-        key_verifier._PROBE_REGISTRY["groq"] = lambda _target: ok_groq
-        try:
+        probes = {"openai": lambda _target: ok_openai, "groq": lambda _target: ok_groq}
+        with patch.dict(key_verifier._PROBE_REGISTRY, probes):
             results = verify_keys(
                 [
                     ProbeTarget("openai", "sk-validkey12345678901234567890"),
                     ProbeTarget("groq", "gsk_validkey1234567890123456"),
                 ]
             )
-        finally:
-            key_verifier._PROBE_REGISTRY.update(original_registry)
 
         assert len(results) == 2
         vendors = {r.vendor for r in results}
@@ -226,10 +235,8 @@ class TestVerifyKeys:
         """Auth failure from a probe is returned as ok=False."""
         fail = ProbeResult(vendor="openai", ok=False, error="Incorrect API key")
 
-        with patch(
-            "agent_actions.validation.preflight.key_verifier._probe_openai",
-            return_value=fail,
-        ):
+        # verify_keys calls the registry entry; patching _probe_openai would not reach it.
+        with patch.dict(key_verifier._PROBE_REGISTRY, {"openai": lambda _target: fail}):
             results = verify_keys([ProbeTarget("openai", "sk-badkey123456789012345678901")])
 
         assert len(results) == 1

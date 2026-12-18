@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "The verify_keys unit tests patch the probe registry that verify_keys calls, so no test sends a real request to a vendor API (the auth-failure test called api.openai.com and its result depended on the network)"
+time: 2026-12-18T20:02:00Z
