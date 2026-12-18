@@ -52,7 +52,7 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 |---|---|---|
 | `extract_review_facts` | LLM | The product, the sentiment, and each problem with its category and a quote. The schema limits the category to the names of the policy (`enum`). An `llm_judge` rule judges the problems |
 | `check_facts` | tool | Keeps a problem only when its quote is in the review. The review needs a reply when it is negative and keeps a problem |
-| `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote |
+| `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote. A file with no kept problem gives no row (`on_empty: skip`), and the action completes |
 | `draft_reply` | LLM, guard | Drafts the reply for a review that needs one. The guard skips the others, and they go on. `expect` rules: 25 to 110 words, no promise of a refund, replacement, discount or voucher (`no_forbidden_phrases`), and a judge |
 | `format_review_output` | tool | `reply_ready`, `no_reply`, or `needs_person` when a check failed, with the reasons |
 | `golden_check` | tool | Compares the sentiment, the problems and "reply or not" with the golden record, and passes the golden values on |

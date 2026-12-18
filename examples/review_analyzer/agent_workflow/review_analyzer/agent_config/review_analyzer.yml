@@ -96,6 +96,8 @@ actions:
   # each problem category, for the product team. A file tool gets the observed fields as
   # flat keys (review_id, sentiment, problems, kept). A FileUDFResult row with
   # source_index None belongs to no single review. The rows go to the table `problems`.
+  # on_empty: skip: a file where check_facts kept no problem gives no row, and that is a
+  # valid result. Each review then passes through, and the action does not fail.
   - name: count_problems
     dependencies: [check_facts]
     kind: tool
@@ -103,6 +105,7 @@ actions:
     granularity: file
     intent: "Count the reviews of each problem category, with an example quote"
     schema: problem_counts
+    on_empty: skip
     context_scope:
       observe: [source.review_id, check_facts.sentiment, check_facts.problems, check_facts.kept]
 
