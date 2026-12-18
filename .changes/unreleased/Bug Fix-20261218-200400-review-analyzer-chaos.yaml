@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The review_analyzer example completes a sandbox run with the chaos scenario: count_problems no longer fails when no review keeps a problem, and a review it cannot read is logged, not counted (found while running every example in the sandbox)."
+time: 2026-12-18T20:04:00Z

@@ -182,6 +182,42 @@ def test_the_problems_are_counted_once_per_file():
     ]
 
 
+def test_a_review_the_tool_cannot_read_is_not_counted_and_is_logged(caplog):
+    module = _tool("count_problems")
+    with caplog.at_level("WARNING"):
+        result = module.count_problems(
+            [
+                {
+                    "review_id": "R-1",
+                    "sentiment": "negative",
+                    "problems": ["build_or_durability", None, ""],
+                    "kept": [None, {"category": "build_or_durability", "quote": "it broke"}],
+                },
+                {"review_id": "R-2", "sentiment": None, "problems": None, "kept": None},
+                {"review_id": "R-3"},
+            ]
+        )
+    assert [output["data"] for output in result.outputs] == [
+        {
+            "category": "build_or_durability",
+            "reviews": 1,
+            "negative_reviews": 1,
+            "review_ids": ["R-1"],
+            "example_quote": "it broke",
+        }
+    ]
+    assert "2 of 3 review(s)" in caplog.text
+    assert "R-2, R-3" in caplog.text
+
+
+def test_a_file_with_no_kept_problem_gives_no_row():
+    module = _tool("count_problems")
+    result = module.count_problems(
+        [{"review_id": "R-1", "sentiment": "positive", "problems": [], "kept": []}]
+    )
+    assert result.outputs == []
+
+
 def test_the_golden_check_names_each_difference():
     module = _tool("review_checks")
     golden = [
@@ -244,3 +280,26 @@ def test_the_review_page_shows_the_golden_values_next_to_the_result(tmp_path):
             "needs_reply": g["needs_reply"],
         }
         assert {k: check["golden_" + k] for k in want} == want
+
+
+def test_the_chaos_preset_completes(tmp_path):
+    # The mock writes quotes that are not in the reviews: check_facts keeps no problem, so
+    # count_problems gives no row. on_empty: skip lets the action complete.
+    root = tmp_path / "review_analyzer"
+    shutil.copytree(EXAMPLE, root, ignore=_RUN_OUTPUT)
+    result = run_agac(
+        root,
+        "run",
+        "-w",
+        "review_analyzer",
+        "-u",
+        "tools",
+        "--sandbox",
+        "--wait",
+        "--scenario",
+        "chaos",
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode in (0, 3), output[-3000:]
+    assert "SANDBOX scenario chaos:" in output
+    assert "Failed actions" not in output, output[-3000:]
