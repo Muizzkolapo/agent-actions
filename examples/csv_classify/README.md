@@ -32,7 +32,7 @@ of the workflow as its comment says, and put `OPENAI_API_KEY` in `.env`.
 |---|---|---|
 | `classify_message` | LLM | `category`, `urgency` and `summary` of each row. Two `accepted_values` rules check the labels, and an `llm_judge` rule checks the summary. `repair: auto` sends a broken answer back with the reason, up to 3 tries |
 | `draft_reply` | LLM | A reply of 20 to 120 words. The guard `classify_message.category != "spam"` skips spam (`on_false: skip`) |
-| `write_table` | tool, one file | Writes one CSV row per message, with the column `failed_checks`: the rules that an answer still fails after the last try |
+| `write_table` | tool, one file | Writes one CSV row per message: every column of the input file, the labels, the reply, and the column `failed_checks` (the rules that an answer still fails after the last try). A row that fails `classify_message` (for example, a server error after the last retry) is not in the table until `agac retry -w csv_classify` repairs it |
 
 ## The files
 
@@ -50,7 +50,11 @@ of the workflow as its comment says, and put `OPENAI_API_KEY` in `.env`.
 
 1. Put your file in `agent_workflow/csv_classify/agent_io/staging/`, and remove
    `messages.csv`.
-2. Change the column names in the prompts and in `observe:` (`source.<column>`).
+2. Change the column names in the prompts and in the `observe:` lists of
+   `classify_message` and `draft_reply` (`source.<column>`). `write_table` observes
+   `source.*`, so the table gets every column of your file with no change to the tool.
 3. Change the categories in the prompt and in the `known_category` rule.
 4. Run `agac run -w csv_classify -u tools --sandbox --wait` after each change. Change the
-   pins in `sandbox.yml` when the rows change, or remove the `records:` block.
+   pins in `sandbox.yml` when the rows change, or remove the `records:` block. A `match`
+   reads a column that `classify_message` observes: keep `source.id` in its `observe:`,
+   or change the `match` entries to one of your columns.

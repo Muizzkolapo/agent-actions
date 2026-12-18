@@ -62,7 +62,7 @@ actions:
             rule: "The summary is one sentence that says what the customer reports or asks for. It does not reply to the customer."
 
   # Guard: spam gets no reply. skip, not filter: the row still reaches write_table, which
-  # reads draft_reply as empty.
+  # writes an empty reply.
   - name: draft_reply
     dependencies: [classify_message]
     intent: "Draft a short reply to the customer"
@@ -93,12 +93,10 @@ actions:
     terminal: true
     intent: "Write one CSV row per message, with the labels, the reply and the failed checks"
     args: {output_dir: output}
+    # Three wildcards: each column of the CSV file, the labels with their `expect`
+    # verdict, and the reply. The guard skips spam, so a spam row has no draft_reply
+    # fields; a wildcard reads only the fields that the row has. With wildcards on
+    # several actions, each key keeps its namespace (`source.id`,
+    # `classify_message.expect`), as the preflight warning says; write_table reads them so.
     context_scope:
-      observe:
-        - source.id
-        - source.channel
-        - classify_message.category
-        - classify_message.urgency
-        - classify_message.summary
-        - classify_message.expect
-        - draft_reply.reply?        # ? : the guard skips spam, so the field can be empty
+      observe: [source.*, classify_message.*, draft_reply.*]

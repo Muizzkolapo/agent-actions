@@ -3,7 +3,8 @@
 `agac sandbox check` runs the workflow with the mock and sandbox.yml: each CSV row is one
 record, retry heals a rate limit, repair heals a short reply, and the guard skips the two
 spam rows. The chaos preset completes too. The tool writes the CSV table of a sandbox run
-to its own folder, so it never replaces the table of a real run.
+to its own folder, so it never replaces the table of a real run. The table keeps every
+column of the CSV file and lists the rules that an answer still fails.
 """
 
 from __future__ import annotations
@@ -39,6 +40,10 @@ def test_the_sandbox_check_holds_and_the_table_has_one_row_per_csv_row(project):
     assert result.returncode == 0, result.stdout + result.stderr
 
     rows = _table(project)
+    assert list(rows[0]) == [
+        *("id", "channel", "message"),
+        *("category", "urgency", "summary", "reply", "failed_checks"),
+    ]
     assert [row["id"] for row in rows] == [f"M-{n:02d}" for n in range(1, 21)]
     spam = [row for row in rows if row["category"] == "spam"]
     assert [row["id"] for row in spam] == ["M-07", "M-15"]
@@ -55,3 +60,40 @@ def test_the_chaos_preset_completes(project):
     assert result.returncode == 0, output[-3000:]
     assert "SANDBOX scenario chaos:" in output
     assert len(_table(project)) == 20
+
+
+def test_failed_checks_lists_the_rules_that_an_answer_still_fails(project):
+    scenario = project / "broken_labels.yml"
+    scenario.write_text(
+        "seed: 1\n"
+        "actions:\n"
+        "  classify_message:\n"
+        "    break_rules: {rules: [accepted_values], rate: 1.0, heal_on_attempt: 9}\n"
+    )
+    result = run_agac(
+        project, "run", "-w", WORKFLOW, "-u", "tools", "--sandbox", "--scenario", str(scenario)
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output[-3000:]
+
+    rows = _table(project)
+    assert len(rows) == 20
+    assert {row["failed_checks"] for row in rows} == {"known_category, known_urgency"}
+
+
+def test_the_table_takes_its_columns_from_the_csv_file(project):
+    staging = project / "agent_workflow" / WORKFLOW / "agent_io" / "staging"
+    (staging / "messages.csv").unlink()
+    (staging / "tickets.csv").write_text(
+        "id,channel,customer,message\n"
+        'T-2,chat,Ana,"I cannot log in since this morning."\n'
+        'T-1,email,Ben,"How do I share a notebook with my team?"\n'
+    )
+    (project / "sandbox.yml").unlink()
+    result = run_agac(project, "run", "-w", WORKFLOW, "-u", "tools", "--sandbox")
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output[-3000:]
+
+    rows = _table(project)
+    assert list(rows[0])[:4] == ["id", "channel", "customer", "message"]
+    assert [(row["id"], row["customer"]) for row in rows] == [("T-1", "Ben"), ("T-2", "Ana")]

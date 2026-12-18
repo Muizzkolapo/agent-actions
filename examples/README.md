@@ -43,7 +43,7 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 | Guards (conditional execution) | All except product_listing_enrichment |
 | Multi-vendor model selection | incident_triage, product_listing_enrichment |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards, csv_classify (expect) |
-| Seed data injection | All |
+| Seed data injection | review_analyzer, incident_triage, product_listing_enrichment, support_resolution, contract_reviewer, book_catalog_enrichment, species_id_cards |
 | Progressive context (observe/drop/passthrough) | All |
 | Map-Reduce + FILE granularity | contract_reviewer, review_analyzer |
 | HITL (human-in-the-loop) review | book_catalog_enrichment, review_analyzer, product_listing_enrichment |
