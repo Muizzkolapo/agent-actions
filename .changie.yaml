@@ -30,3 +30,9 @@ replacements:
   - path: agent_actions/__version__.py
     find: '(?m)^__version__ = ".*"'
     replace: '__version__ = "{{.VersionNoPrefix}}"'
+  - path: server.json
+    find: '"version": "[^"]*"'
+    replace: '"version": "{{.VersionNoPrefix}}"'
+  - path: plugins/agac/.claude-plugin/plugin.json
+    find: '"version": "[^"]*"'
+    replace: '"version": "{{.VersionNoPrefix}}"'

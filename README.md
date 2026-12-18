@@ -109,6 +109,7 @@ Switch providers per-action by changing `model_vendor`.
 - **Observability** — per-action timing, token counts, and structured event logs
 - **MCP tools in a workflow** — `kind: mcp` calls a tool of an MCP server (dbt, a database, any stdio server) for each record, with no Python tool ([docs](docs.agent-actions/docs/reference/configuration/mcp-servers.md))
 - **MCP server** — `agac mcp` lets an AI assistant (Claude Code, Claude Desktop, Cursor) validate, run, retry and inspect workflows; every run is an offline sandbox run unless you start it with `--allow-real-runs` ([docs](docs.agent-actions/docs/reference/cli/mcp.md))
+- **AI coding tools** — install the skills and the MCP server in Claude Code with one command: `claude plugin install agac --marketplace Muizzkolapo/agent-actions --scope project`. Codex and Cursor steps are in the [docs](docs.agent-actions/docs/guides/ai-coding-tools.md)
 - **Interactive docs** — `agac docs` builds and serves a visual workflow dashboard
 
 ## Documentation
@@ -130,3 +131,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs via [Issues](https://github.
 ## License
 
 [Apache License 2.0](LICENSE)
+
+<!-- mcp-name: io.github.Muizzkolapo/agent-actions -->

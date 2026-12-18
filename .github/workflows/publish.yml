@@ -40,9 +40,30 @@ jobs:
               print(re.search(r'__version__ = \"(.+)\"', f.read()).group(1))
           ")
 
+          SERVER_VERSION=$(python3 -c "
+          import json
+          with open('server.json') as f:
+              print(json.load(f)['version'])
+          ")
+
+          SERVER_PACKAGE_VERSION=$(python3 -c "
+          import json
+          with open('server.json') as f:
+              print(' '.join(p['version'] for p in json.load(f)['packages']))
+          ")
+
+          PLUGIN_VERSION=$(python3 -c "
+          import json
+          with open('plugins/agac/.claude-plugin/plugin.json') as f:
+              print(json.load(f)['version'])
+          ")
+
           echo "Git tag version:    $TAG_VERSION"
           echo "pyproject.toml:     $PYPROJECT_VERSION"
           echo "__version__.py:     $MODULE_VERSION"
+          echo "server.json:        $SERVER_VERSION"
+          echo "server.json pkg:    $SERVER_PACKAGE_VERSION"
+          echo "plugin.json:        $PLUGIN_VERSION"
 
           if [ "$TAG_VERSION" != "$PYPROJECT_VERSION" ]; then
             echo "::error::Tag version ($TAG_VERSION) does not match pyproject.toml ($PYPROJECT_VERSION)"
@@ -51,6 +72,21 @@ jobs:
 
           if [ "$TAG_VERSION" != "$MODULE_VERSION" ]; then
             echo "::error::Tag version ($TAG_VERSION) does not match __version__.py ($MODULE_VERSION)"
+            exit 1
+          fi
+
+          if [ "$TAG_VERSION" != "$SERVER_VERSION" ]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match server.json version ($SERVER_VERSION)"
+            exit 1
+          fi
+
+          if [ "$TAG_VERSION" != "$SERVER_PACKAGE_VERSION" ]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match server.json packages[].version ($SERVER_PACKAGE_VERSION)"
+            exit 1
+          fi
+
+          if [ "$TAG_VERSION" != "$PLUGIN_VERSION" ]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match plugins/agac/.claude-plugin/plugin.json ($PLUGIN_VERSION)"
             exit 1
           fi
 
@@ -66,6 +102,7 @@ jobs:
           unzip -l dist/agent_actions-*.whl | grep py.typed
           uv pip install --force-reinstall dist/*.whl
           uv run agac --help > /dev/null
+          uv run agent-actions --help > /dev/null
           uv run agac-lsp --help > /dev/null
 
       - name: Publish to PyPI

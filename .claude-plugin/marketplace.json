@@ -1,0 +1,15 @@
+{
+  "name": "agent-actions",
+  "description": "The agent-actions plugin for Claude Code",
+  "owner": {
+    "name": "Muizz Kolapo",
+    "url": "https://github.com/Muizzkolapo"
+  },
+  "plugins": [
+    {
+      "name": "agac",
+      "source": "./plugins/agac",
+      "description": "Skills that teach Claude Code to design, build, run and check agent-actions workflows, and the agac MCP server (sandbox runs only by default)."
+    }
+  ]
+}
