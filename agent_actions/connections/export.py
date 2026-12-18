@@ -105,8 +105,10 @@ def _cell(value: Any) -> Any:
 
 
 def _stored_records(backend: StorageBackend, action: str) -> Iterator[dict[str, Any]]:
+    # Not read_target: it resets a guard-skipped record to active for a downstream reader,
+    # and a replace needs to tell a skip from a failure.
     for relative_path in backend.list_target_files(action):
-        yield from backend.read_target(action, relative_path)
+        yield from backend.read_target_for_rewrite(action, relative_path)
 
 
 def write_output(

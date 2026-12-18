@@ -11,7 +11,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import sqlite3
 
+import pytest
+import yaml
+
+from agent_actions.connections.export import write_outputs
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from tests._support.agac_cli import REPO, run_agac
 
 EXAMPLE = REPO / "examples" / "review_analyzer"
@@ -210,6 +216,18 @@ def test_a_review_the_tool_cannot_read_is_not_counted_and_is_logged(caplog):
     assert "R-2, R-3" in caplog.text
 
 
+def test_a_file_where_no_review_has_a_list_of_problems_is_refused():
+    # A misspelled field after an edit reads None for each review: that is not "no problem".
+    module = _tool("count_problems")
+    with pytest.raises(ValueError, match="none of the 2 review"):
+        module.count_problems(
+            [
+                {"review_id": "R-1", "sentiment": "negative", "problems": None, "kept": []},
+                {"review_id": "R-2", "sentiment": "positive"},
+            ]
+        )
+
+
 def test_a_file_with_no_kept_problem_gives_no_row():
     module = _tool("count_problems")
     result = module.count_problems(
@@ -303,3 +321,41 @@ def test_the_chaos_preset_completes(tmp_path):
     assert result.returncode in (0, 3), output[-3000:]
     assert "SANDBOX scenario chaos:" in output
     assert "Failed actions" not in output, output[-3000:]
+
+
+def _write_problems_table(root) -> list[tuple]:
+    """Write the example's `problems` output from its sandbox store, as a real run would."""
+    workflow = root / "agent_workflow" / "review_analyzer"
+    config = yaml.safe_load((workflow / "agent_config" / "review_analyzer.yml").read_text())
+    store = workflow / "agent_io" / "store" / "review_analyzer.sandbox.db"
+    backend = SQLiteBackend.create_readonly(store.resolve())
+    actions = [action["name"] for action in config["actions"]]
+    write_outputs(backend, config["outputs"], root, actions=actions, only_action="count_problems")
+    with sqlite3.connect(root / "output" / "review_analyzer.db") as db:
+        return db.execute("SELECT category, reviews FROM problems ORDER BY category").fetchall()
+
+
+def test_the_problems_table_holds_the_counts_of_the_last_run_only(tmp_path):
+    # A sandbox run writes no table, so the test writes it from the sandbox store.
+    root = tmp_path / "review_analyzer"
+    shutil.copytree(EXAMPLE, root, ignore=_RUN_OUTPUT)
+    result = run_agac(root, "run", "-w", "review_analyzer", "--sandbox", "--wait")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(_write_problems_table(root)) == 7
+
+    # The chaos run keeps no problem: count_problems gives no row, so the table is empty.
+    result = run_agac(
+        root,
+        "run",
+        "-w",
+        "review_analyzer",
+        "-u",
+        "tools",
+        "--sandbox",
+        "--wait",
+        "--fresh",
+        "--scenario",
+        "chaos",
+    )
+    assert result.returncode in (0, 3), (result.stdout + result.stderr)[-3000:]
+    assert _write_problems_table(root) == []

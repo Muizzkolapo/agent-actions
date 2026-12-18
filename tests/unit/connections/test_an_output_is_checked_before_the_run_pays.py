@@ -60,7 +60,7 @@ class _Stored:
     def list_target_files(self, action):
         return ["part-00000.json"]
 
-    def read_target(self, action, relative_path):
+    def read_target_for_rewrite(self, action, relative_path):
         return [r for r in self._records if action in r["content"]]
 
 

@@ -253,8 +253,9 @@ answers a sample (`--record-limit`, `--file-limit`, `AGAC_RECORD_LIMIT` or
 `agac export` writes the tables once every record is answered. A limit too large to cut
 anything writes the tables. A `replace` table is left as it was when its action answered
 none of the records it holds and one of them failed, so an outage does not empty it. It
-is emptied when the action holds no records, or when its guard filtered every record. If the write
-fails, the results are still in the store. Write them again, without calling a model, with
+is emptied when the action holds no records, or when each record passed with no answer:
+its guard skipped or filtered it, or the action kept an empty answer (`on_empty: skip`).
+If the write fails, the results are still in the store. Write them again, without calling a model, with
 [`agac export`](../cli/export.md):
 
 ```bash
