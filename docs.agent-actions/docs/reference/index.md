@@ -26,6 +26,7 @@ The reference section documents the features of Agent Actions in detail. Use it 
 
 - [Architecture](./architecture/): The DAG execution model
 - [Data I/O](./data-io/): File formats and directories
+- [Stability Policy](./stability.md): Which changes come only in a major release, and the deprecation rules
 
 ## Core Concepts
 
