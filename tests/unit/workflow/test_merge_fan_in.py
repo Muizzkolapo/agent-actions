@@ -281,3 +281,31 @@ def test_a_folded_record_already_blocked_keeps_its_own_cause():
     blocked = next(r for r in merged if r["source_guid"] == "B")
     assert blocked["_state"] == "failed"
     assert "fan_in_consumed_into" not in (blocked.get("metadata") or {})
+
+
+def test_records_of_one_branch_sharing_a_correlation_id_are_named_in_a_warning(caplog):
+    """Two records of different identity under one id merge into one; say so (#2021)."""
+
+    def keyed(branch: str, guid: str) -> dict:
+        return {**_record(branch, guid, guid), "version_correlation_id": "corr-shared"}
+
+    with caplog.at_level("WARNING", logger="agent_actions.workflow.merge"):
+        merge_fan_in(
+            [
+                ("iter2", [keyed("iter2", "a"), keyed("iter2", "b")]),
+                ("iter1", [keyed("iter1", "a"), keyed("iter1", "b")]),
+            ]
+        )
+
+    assert "corr-shared" in caplog.text
+    assert "'a', 'b'" in caplog.text
+
+
+def test_branches_of_one_record_under_one_correlation_id_warn_of_nothing(caplog):
+    def keyed(branch: str) -> dict:
+        return {**_record(branch, "a", branch), "version_correlation_id": "corr-a"}
+
+    with caplog.at_level("WARNING", logger="agent_actions.workflow.merge"):
+        merge_fan_in([("left", [keyed("left")]), ("right", [keyed("right")])])
+
+    assert "version_correlation_id" not in caplog.text

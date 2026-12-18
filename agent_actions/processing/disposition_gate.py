@@ -13,6 +13,7 @@ SQL queries across files within the same action.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import sqlite3
@@ -348,7 +349,51 @@ def rows_written_again_unchanged(
             unchanged.add(was["source_guid"])
 
     rows = [was if was is not None else row for was, row in zip(out, produced, strict=True)]
+    _correlate_apart_from_rows_put_back(rows, [was is not None for was in out])
     return rows, frozenset(unchanged)
+
+
+def _correlate_apart_from_rows_put_back(rows: list[dict[str, Any]], put_back: list[bool]) -> None:
+    """Give each row of *rows* not put back a correlation id no row put back holds.
+
+    An expansion mints a row's id from its position, and a row put back keeps the id of
+    its stored position: once rows move, a new row can take the id of a row kept, and a
+    fan-in below merges the two records into one. The id derived instead is the same in
+    every run and version branch that puts back the same rows.
+    """
+    kept = {
+        cid
+        for row, back in zip(rows, put_back, strict=True)
+        if back and (cid := _correlation(row))
+    }
+    if not kept:
+        return
+    taken = {cid for row in rows if (cid := _correlation(row))}
+    for at, row in enumerate(rows):
+        cid = _correlation(row)
+        if put_back[at] or cid not in kept:
+            continue
+        attempt = 1
+        while (fresh := _derived_correlation(cid, attempt)) in taken:
+            attempt += 1
+        taken.add(fresh)
+        rows[at] = {**row, "version_correlation_id": fresh}
+        logger.debug(
+            "Row %s took correlation id %s of a row put back; it holds %s instead",
+            row.get("source_guid"),
+            cid,
+            fresh,
+        )
+
+
+def _correlation(row: dict[str, Any]) -> str | None:
+    cid = row.get("version_correlation_id")
+    return cid if isinstance(cid, str) and cid else None
+
+
+def _derived_correlation(cid: str, attempt: int) -> str:
+    digest = hashlib.sha256(f"{cid}:apart:{attempt}".encode()).hexdigest()
+    return f"corr_{digest[:16]}"
 
 
 def guard_skips_as_stored(
