@@ -37,6 +37,7 @@ const sidebars: SidebarsConfig = {
         'guides/knowledge',
         'guides/prompt-evaluation',
         'guides/editor-setup',
+        'guides/ai-coding-tools',
         {
           type: 'category',
           label: 'AI Assistant Skills',

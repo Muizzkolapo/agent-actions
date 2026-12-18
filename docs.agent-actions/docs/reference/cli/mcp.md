@@ -127,5 +127,6 @@ A usual session of an assistant:
 
 ## See Also
 
+- [Use agac from Your AI Coding Tool](../../guides/ai-coding-tools.md): the install steps for Claude Code, Codex and Cursor, and the Claude Code plugin
 - [Sandbox Runs](../../guides/sandbox.md)
 - [skills Command](./skills)

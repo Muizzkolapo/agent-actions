@@ -155,6 +155,10 @@ class OpenAICompatibleResponseMixin:
             body = response_data.get("body")
             error = body.get("error") if isinstance(body, dict) else None
             message = error.get("message") if isinstance(error, dict) else None
+            code = error.get("code") if isinstance(error, dict) else None
+            # The code (insufficient_quota) is what tells a quota stop from a rate limit.
+            if message and isinstance(code, str) and code not in message:
+                message = f"{message} ({code})"
             return f"HTTP {status_code}: {message}" if message else f"HTTP {status_code}"
         return None
 

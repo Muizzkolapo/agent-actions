@@ -79,6 +79,7 @@ To compare Agent Actions with LangChain, LangGraph, DSPy and Pydantic AI job by 
 
 | Example | Pattern | Key Features |
 |---|---|---|
+| [CSV Classify](examples/csv_classify) | CSV in, checks, CSV out | An LLM labels each row of a CSV file, `expect:` rules (`accepted_values`, `llm_judge`) repair broken answers, a guard skips spam, a tool writes a CSV table; the start for CSV work |
 | [Review Analyzer](examples/review_analyzer) | Facts, then a policy | Problems with quotes that a tool checks, a reply checked by expect rules, a per-category count, a person approves each reply |
 | [Contract Reviewer](examples/contract_reviewer) | Map-reduce | `chunk_config` splits real contracts into parts, quoted clauses are checked and confirmed, a file tool joins each contract, a person approves each review |
 | [Product Listing Enrichment](examples/product_listing_enrichment) | Tool + LLM hybrid | LLM reports facts, tools check them against the text, LLM writes the listing, a person approves |
@@ -109,6 +110,7 @@ Switch providers per-action by changing `model_vendor`.
 - **Observability** — per-action timing, token counts, and structured event logs
 - **MCP tools in a workflow** — `kind: mcp` calls a tool of an MCP server (dbt, a database, any stdio server) for each record, with no Python tool ([docs](docs.agent-actions/docs/reference/configuration/mcp-servers.md))
 - **MCP server** — `agac mcp` lets an AI assistant (Claude Code, Claude Desktop, Cursor) validate, run, retry and inspect workflows; every run is an offline sandbox run unless you start it with `--allow-real-runs` ([docs](docs.agent-actions/docs/reference/cli/mcp.md))
+- **AI coding tools** — install the skills and the MCP server in Claude Code with one command: `claude plugin install agac --marketplace Muizzkolapo/agent-actions --scope project`. Codex and Cursor steps are in the [docs](docs.agent-actions/docs/guides/ai-coding-tools.md)
 - **Interactive docs** — `agac docs` builds and serves a visual workflow dashboard
 
 ## Documentation
@@ -130,3 +132,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs via [Issues](https://github.
 ## License
 
 [Apache License 2.0](LICENSE)
+
+<!-- mcp-name: io.github.Muizzkolapo/agent-actions -->

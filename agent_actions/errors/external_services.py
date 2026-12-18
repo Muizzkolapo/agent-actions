@@ -83,6 +83,15 @@ class ProviderQuotaStop(BaseException):
         )
 
 
+class BatchQuotaStop(ProviderQuotaStop):
+    """A quota stop in a batch's results or in the submission of its recovery round.
+
+    Only this stop makes a collect pass forget the file's batches, so the next run sends
+    the file again. Any other ``ProviderQuotaStop`` raised while a file is collected
+    leaves its batch in the registry, to be collected again.
+    """
+
+
 class ResponseTruncatedError(VendorAPIError):
     """Raised when the output budget ran out before the model wrote any answer.
 

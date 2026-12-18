@@ -1,6 +1,6 @@
 ---
 name: agac-agent-skills
-description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, branches, include, as:, route, join, loop, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, or agac knowledge.
+description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, branches, include, as:, route, join, loop, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, CSV input, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, or agac knowledge.
 ---
 
 # Agent Actions Workflow Builder
@@ -65,6 +65,8 @@ defaults:
 ```
 
 To read input rows from a database instead of `staging/`, set `data_source: {type: database, connection: <name>, sql: <query>}`; to write an action's results to a table, add a top-level `outputs:` block. Connections are named in `agent_actions.yml`, with credentials as `${NAME}`. See [references/database-io.md](references/database-io.md).
+
+To read a CSV file, set `file_type: [csv]`: each row is one record, and the header row names the fields (`source.<column>`). For CSV work, start from the example `csv_classify` (`agac init example csv_classify`): an LLM labels each row, `expect:` rules (`accepted_values`, `llm_judge` with `repair: auto`) check it, a guard skips rows, and a FILE tool writes a CSV table. It runs with `--sandbox` and no API key.
 
 ## Data Model
 

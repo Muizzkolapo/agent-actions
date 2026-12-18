@@ -42,6 +42,7 @@ from agent_actions.errors.configuration import (
 # External service errors
 from agent_actions.errors.external_services import (
     AnthropicError,
+    BatchQuotaStop,
     ExternalServiceError,
     NetworkError,
     PromptTooLargeError,
@@ -156,6 +157,7 @@ __all__ = [
     "VendorAPIError",
     "AnthropicError",
     "NetworkError",
+    "BatchQuotaStop",
     "ProviderQuotaStop",
     "QuotaExceededError",
     "RateLimitError",

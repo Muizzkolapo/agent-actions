@@ -66,6 +66,9 @@ Issues = "https://github.com/Muizzkolapo/agent-actions/issues"
 
 [project.scripts]
 agac = "agent_actions.cli.main:main"
+# The PyPI package name, so `uvx agent-actions mcp` (how an MCP registry client starts a PyPI
+# server) finds a command.
+agent-actions = "agent_actions.cli.main:main"
 agac-lsp = "agent_actions.tooling.lsp.server:main"
 
 [project.optional-dependencies]
@@ -108,6 +111,9 @@ exclude = [
     ".claude/",
     "MagicMock/",
     "tasks/",
+    # The Claude Code plugin and its marketplace; plugins/ links to agent_actions/skills/.
+    ".claude-plugin/",
+    "plugins/",
     # Output a run of a bundled template can leave in the package folder; agent_io/staging/
     # is the template's input.
     "agent_actions/cli/project_templates/**/agent_io/*",

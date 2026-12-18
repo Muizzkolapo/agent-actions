@@ -37,3 +37,9 @@ def test_batch_module_importable() -> None:
     """Regression: agent_actions.llm.batch must ship in the package."""
     import agent_actions.llm.batch  # noqa: F401
     import agent_actions.llm.batch.batch_cli  # noqa: F401
+
+
+def test_the_package_name_is_also_a_command() -> None:
+    """`uvx agent-actions mcp`, as an MCP registry client starts the server, needs it."""
+    scripts = _load_pyproject()["project"]["scripts"]
+    assert scripts["agent-actions"] == "agent_actions.cli.main:main"
