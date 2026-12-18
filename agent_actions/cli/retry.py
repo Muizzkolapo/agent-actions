@@ -15,6 +15,7 @@ from typing import Any
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
@@ -35,6 +36,8 @@ from agent_actions.cli.exit_codes import (
     RunOutcome,
     actions_with_record_failures,
     classify_outcome,
+    failure_limit_breach_of,
+    failure_limit_message,
     report_quota_stop,
 )
 from agent_actions.cli.rerun_selection import RecordFilter, Selection, select_records
@@ -75,6 +78,7 @@ from agent_actions.storage.backend import (
 )
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.workflow.failure_limit import failure_limit_breach
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +149,12 @@ def _read_manifest(path: Path) -> dict[str, Any] | None:
     except (json.JSONDecodeError, OSError) as e:
         logger.warning("Corrupt retry manifest at %s: %s — ignoring", path, e)
         return None
+
+
+def _over_failure_limit(workflow: Any, backend: Any, action: str) -> bool:
+    """Whether *action* holds more bad records than its ``failure_limit`` allows."""
+    setting = (workflow.action_configs.get(action) or {}).get("failure_limit")
+    return isinstance(setting, dict) and failure_limit_breach(backend, action, setting) is not None
 
 
 def _halted_among(failures: dict[str, list[dict]], actions: list[str]) -> list[str]:
@@ -312,7 +322,8 @@ class RetryCommand:
             code = EXIT_CODES[outcome]
             if code == EXIT_SUCCESS and left:
                 code = EXIT_RECORD_FAILURES
-            if outcome in (RunOutcome.PAUSED_FOR_BATCH, RunOutcome.PAUSED) or not left:
+            stopped = (RunOutcome.PAUSED_FOR_BATCH, RunOutcome.PAUSED, RunOutcome.FAILURE_LIMIT)
+            if outcome in stopped or not left:
                 return code
             if before <= left:
                 self.console.print(
@@ -493,7 +504,19 @@ class RetryCommand:
             lambda action: actions_below(backend, action),
         )
         record_ids = {r["record_id"] for r in target_records}
-        repairing = self._records_this_repair_may_process(record_ids, downstream_actions, failures)
+        above_limit = [a for a in execution_order if _over_failure_limit(workflow, backend, a)]
+        breached = next((a for a in above_limit if a in downstream_actions), None)
+        # A failure limit stopped the run at one of them, so the actions after it may hold
+        # no answer. A rerun answers its selection alone, and `--record` that record.
+        over_limit = None if self.args.record or self._selection is not None else breached
+        self._refuse_below_a_kept_failure_limit(
+            [a for a in above_limit if a not in downstream_actions and state_mgr.is_completed(a)]
+        )
+        repairing = (
+            set()
+            if over_limit
+            else self._records_this_repair_may_process(record_ids, downstream_actions, failures)
+        )
         owed = self._batches_owed(backend, downstream_actions)
 
         # Above the dry-run return as well as the manifest: a refusal costs nothing
@@ -510,6 +533,14 @@ class RetryCommand:
                 halted=_halted_among(failures, downstream_actions),
                 holding_a_batch=holding,
                 reading_a_batch={reader for action in holding for reader in readers(action)},
+                above_limit=breached,
+            )
+        elif over_limit:
+            self.console.print(
+                f"\n[cyan]{over_limit} is above its failure_limit, so this retry resumes "
+                f"{'it' if over_limit == from_action else from_action} in full: it and the "
+                f"actions after it run on every record they hold no stored answer for, not "
+                f"only those listed.[/cyan]"
             )
         elif _halted_among(failures, [from_action]):
             self.console.print(
@@ -595,7 +626,7 @@ class RetryCommand:
                 snapshot_dispositions,
                 halted_above=_halted_among(failures, execution_order[:from_idx]),
             )
-            outcome = classify_outcome(state_mgr, execution_order)
+            outcome = classify_outcome(state_mgr, execution_order, workflow)
         except ProviderQuotaStop as stop:
             outcome = RunOutcome.QUOTA_STOP
             error_message = str(stop)
@@ -625,7 +656,7 @@ class RetryCommand:
         # reinstate the failures this run just re-decided.
         _delete_manifest(manifest_file)
 
-        self._report(outcome, state_mgr, execution_order)
+        self._report(outcome, state_mgr, execution_order, workflow)
         self._reran = True
         self._outputs_to_write = (
             (workflow, project_root, downstream_actions)
@@ -668,9 +699,17 @@ class RetryCommand:
                 "[/yellow]"
             )
 
-    def _report(self, outcome: RunOutcome, state_mgr, execution_order: list[str]) -> None:
+    def _report(
+        self, outcome: RunOutcome, state_mgr, execution_order: list[str], workflow: Any = None
+    ) -> None:
         """Print the sentence for *outcome*; the exit code is read from the outcome alone."""
-        if outcome is RunOutcome.FAILED:
+        breach = failure_limit_breach_of(workflow)
+        if breach is not None:
+            self.console.print(
+                f"\n[red]{escape(failure_limit_message(breach, self.agent_name))}[/red]",
+                soft_wrap=True,
+            )
+        elif outcome is RunOutcome.FAILED:
             self._report_failures(state_mgr, execution_order)
         elif outcome is RunOutcome.RECORD_FAILURES:
             partial = actions_with_record_failures(state_mgr, execution_order)
@@ -1067,6 +1106,25 @@ class RetryCommand:
             and not (row["record_id"] == NODE_LEVEL_RECORD_ID and row["action_name"] in completed)
         ]
 
+    def _refuse_below_a_kept_failure_limit(self, kept: list[str]) -> None:
+        """Refuse when a completed action this run keeps is over its ``failure_limit``.
+
+        The run stops at it before anything below it answers again.
+        """
+        if not kept:
+            return
+        action = kept[0]
+        reason = (
+            f"{action} is above its failure_limit and this {self._word} keeps it as it is, "
+            f"so the run would stop there before it answered anything again. Repair it "
+            f"first — agac retry -w {self.agent_name} --from {action}{sandbox.run_flags()} — "
+            f"or change failure_limit of '{action}', then {self._again}."
+        )
+        if self.args.dry_run:
+            self.console.print(f"\n[yellow]This {self._word} would be refused: {reason}[/yellow]")
+            return
+        raise click.ClickException(reason)
+
     def _refuse_to_narrow_the_unfinished(
         self,
         state_mgr,
@@ -1076,6 +1134,7 @@ class RetryCommand:
         halted: Sequence[str] = (),
         holding_a_batch: Container[str] = (),
         reading_a_batch: Container[str] = (),
+        above_limit: str | None = None,
     ) -> None:
         """Refuse a repair that would narrow an action holding no answer for some record.
 
@@ -1123,7 +1182,14 @@ class RetryCommand:
         remedy = (
             f"Run the workflow first — agac run -w {self.agent_name}{flag} — then {self._again}."
         )
-        if halted:
+        if above_limit and not halted:
+            # A plain run would stop at the limit again.
+            remedy = (
+                f"First repair {above_limit}, which is above its failure_limit, with a retry "
+                f"from it that names no record — agac retry -w {self.agent_name} --from "
+                f"{above_limit}{flag} — then {self._again}."
+            )
+        elif halted:
             resume = (
                 f"resume {halted[0]} with a retry from it, which names no record and runs it "
                 f"in full — agac retry -w {self.agent_name} --from {halted[0]}{flag} — "

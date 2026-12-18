@@ -277,7 +277,7 @@ class TestTheIncludeDefaultsAreRefusedInFull:
             "— did you mean 'record_limit'?; valid defaults keys are api_key, base_url, "
             "batch_max_workers, chunk_config, chunk_overlap, chunk_size, compare, context_block, "
             "context_scope, context_window, data_source, enable_prompt_caching, expect, "
-            "file_limit, "
+            "failure_limit, file_limit, "
             "frequency_penalty, "
             "granularity, guard_timeout, hitl_timeout, is_operational, json_mode, kind, "
             "max_tokens, model_name, "

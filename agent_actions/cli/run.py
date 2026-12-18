@@ -29,6 +29,8 @@ from agent_actions.cli.exit_codes import (
     RunOutcome,
     actions_with_record_failures,
     classify_outcome,
+    failure_limit_breach_of,
+    failure_limit_message,
     report_quota_stop,
 )
 from agent_actions.cli.workflow_loader import load_workflow
@@ -47,6 +49,7 @@ from agent_actions.prompt.handler import PromptLoader
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.tooling.docs.run_tracker import RunTracker
 from agent_actions.validation.prompt_validator import PromptValidator
+from agent_actions.workflow.failure_limit import FailureLimitRefusal
 
 if TYPE_CHECKING:
     from agent_actions.workflow.coordinator import AgentWorkflow
@@ -375,6 +378,8 @@ class RunCommand:
                     file_limit=self.args.file_limit,
                     model_overrides=self.args.model_overrides,
                 )
+            except FailureLimitRefusal as refusal:
+                raise click.ClickException(str(refusal)) from None
             finally:
                 PromptValidator().validate(prompt_files)
 
@@ -392,7 +397,7 @@ class RunCommand:
             use_parallel = self._determine_execution_mode(workflow)
             self._run_workflow_execution(workflow, use_parallel)
             state_mgr = workflow.services.core.state_manager
-            outcome = classify_outcome(state_mgr, workflow.execution_order)
+            outcome = classify_outcome(state_mgr, workflow.execution_order, workflow)
             self._open_batches = state_mgr.get_batch_submitted_actions(workflow.execution_order)
             self._report(outcome, workflow)
             if sandbox.is_active():
@@ -520,6 +525,10 @@ class RunCommand:
                 f"{sandbox.flag()}; repair them with agac retry -w {self.args.agent}"
                 f"{sandbox.run_flags()}."
             )
+        elif outcome is RunOutcome.FAILURE_LIMIT:
+            breach = failure_limit_breach_of(workflow)
+            assert breach is not None
+            click.echo(failure_limit_message(breach, self.args.agent), err=True)
         elif outcome is RunOutcome.SUCCESS:
             # All complete prints nothing more; guard-skipped actions get the sentence.
             if not state_mgr.is_workflow_complete():

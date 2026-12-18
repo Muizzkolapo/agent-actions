@@ -16,7 +16,7 @@ To answer again records that did **not** fail, use [`agac run --rerun ACTION --w
 
 A retry takes the same lock as [`run`](./run.md#concurrent-runs). If a run or another retry of the workflow is in progress, the retry exits 75 with `Another run of workflow '<workflow>' is in progress`. `--filter` also takes the lock, because `--filter` rewrites dispositions, stored rows, the status file and the retry manifest. `--dry-run` writes nothing and does not take the lock.
 
-A retry uses the same [exit codes](./run.md#exit-codes) as a run. The code is `0` when no action holds a failed or exhausted record. The code is `1` when an action failed. The code is `3` when a failed or exhausted record remains. The code is `4` when the retry submitted a batch, or stopped before every action ended. The code is `0` when there is nothing to retry, and for `--dry-run` and `--filter`. The code is `1` when the workflow has no store, because it did not run. This is also true with `--dry-run`, `--filter` and `--all`. See [Errors](#errors).
+A retry uses the same [exit codes](./run.md#exit-codes) as a run. The code is `0` when no action holds a failed or exhausted record. The code is `1` when an action failed, or when the [failure limit](./run.md#failure-limit) of an action stopped the retry. The code is `3` when a failed or exhausted record remains. The code is `4` when the retry submitted a batch, or stopped before every action ended. The code is `0` when there is nothing to retry, and for `--dry-run` and `--filter`. The code is `1` when the workflow has no store, because it did not run. This is also true with `--dry-run`, `--filter` and `--all`. See [Errors](#errors).
 
 If the workflow declares [`outputs:`](../data-io/databases.md#writing-results), the retry checks them before it clears a disposition or writes its manifest. An output that cannot be written stops the retry, and the store does not change. `--dry-run` shows the same error. When the retry ends with each action complete, it writes the tables, as `run` does. With `--all`, it writes them once, after the last pass. If the write fails, the results stay stored: write them again with [`agac export`](./export.md).
 
@@ -93,6 +93,7 @@ Thus the count of open failures can stay the same from one pass to the next. The
   is not collected. The exit code is `4`. Collect the batch with `agac run`. Then run `retry --all` again.
 - A pass stopped before every action ended, with no open batch. The exit code is `4`.
 - A provider answered that its [quota is at its limit](./run.md#quota-stop). The exit code is `5`.
+- The [failure limit](./run.md#failure-limit) of an action stopped a pass. The exit code is `1`.
 
 When failures are left, the exit code is `3`. It is `1` when an action failed as a whole in the last pass
 (see [Exit codes](./run.md#exit-codes)).
@@ -615,6 +616,31 @@ run while that action is halted. In this case:
   (`agac retry --from <halted>`). That retry runs the skipped action again.
 
 Before you run this retry, resume the halted action.
+
+## A retry resumes an action above its failure limit in full {/* #failure-limit */}
+
+A [failure limit](./run.md#failure-limit) stops the run after an action that has too many bad
+records. The actions after it did not run, so they hold no answer. A retry narrowed to the
+failed records would complete them without the other records. Thus a retry with no `--record`
+names no record when its start action, or an action after it, is above its failure limit:
+
+1. The retry clears the failures of its start action and asks for these records again.
+2. The actions keep their other answers.
+3. Each action after the start action runs on each record for which it holds no stored answer.
+
+The retry then counts the records of each action again. If a share is still above
+`max_share`, the retry stops before the next action and exits `1`.
+
+A plain `agac retry` starts at the first action that has failed records. When that action is
+above the action that stopped the run, the retry does not ask that action's failed records
+again. To repair them, use the command that the stop message names:
+`agac retry -w <workflow> --from <action>`.
+
+These retries are refused before they change anything, and the error names that command:
+
+- A retry with `--record`, or a filtered rerun, when an action after the start holds no answer.
+- A retry that starts below a completed action above its failure limit. The run would stop at
+  that action first.
 
 ## When a retry is interrupted
 

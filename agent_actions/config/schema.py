@@ -575,6 +575,47 @@ class CompareConfig(BaseModel):
         return self
 
 
+# The checked records an action's failure limit may count as bad.
+FailureLimitCount = Literal["failed", "exhausted", "failed_checks", "passthrough"]
+_DEFAULT_FAILURE_LIMIT_COUNT: tuple[FailureLimitCount, ...] = ("failed", "exhausted")
+
+
+class FailureLimitConfig(BaseModel):
+    """When too many checked records of one action are bad, stop the run before the next action.
+
+    Checked records are all records but unprocessed, guard-skipped, filtered, skipped and
+    deferred ones. An action's block merges over the workflow's ``defaults:`` block key by key.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_undeclared_keys(cls, data: Any) -> Any:
+        return refuse_undeclared_keys(data, cls, "failure_limit")
+
+    max_share: float = Field(
+        default=0.2,
+        strict=True,
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+        description="The run stops when the share of bad records is above this (0-1)",
+    )
+    min_records: int = Field(
+        default=20,
+        strict=True,
+        ge=1,
+        description="The fewest checked records an action needs before the limit applies",
+    )
+    count: list[FailureLimitCount] = Field(
+        default_factory=lambda: list(_DEFAULT_FAILURE_LIMIT_COUNT),
+        min_length=1,
+        description="The dispositions that count as bad: failed, exhausted, failed_checks, "
+        "passthrough",
+    )
+
+
 class ActionConfig(_RetryValidators):
     """Configuration for a workflow action."""
 
@@ -631,6 +672,10 @@ class ActionConfig(_RetryValidators):
     )
     retry: RetryConfig | None = Field(
         default=None, description="Retry configuration for transport-layer failures"
+    )
+    failure_limit: FailureLimitConfig | None = Field(
+        default=None,
+        description="Stop the run after this action when too many of its records are bad",
     )
     prompt: str | None = Field(default=None, description="Prompt template or reference")
     dependencies: list[str] = Field(
@@ -925,6 +970,11 @@ class DefaultsConfig(_RetryValidators):
         default=None,
         description="Default comparison settings; an action's own compare: block merges over "
         "this key by key, and its metrics by name",
+    )
+    failure_limit: FailureLimitConfig | None = Field(
+        default=None,
+        description="Default failure limit; an action's own failure_limit: block merges over "
+        "this key by key",
     )
 
     # --- Expander-consumed keys ---
@@ -1243,6 +1293,7 @@ __all__ = [
     "HitlConfig",
     "VersionConfig",
     "RetryConfig",
+    "FailureLimitConfig",
     "ActionConfig",
     "StorageConfig",
     "DefaultsConfig",

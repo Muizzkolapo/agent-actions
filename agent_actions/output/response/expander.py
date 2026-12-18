@@ -34,6 +34,7 @@ from .expander_merge import (
     layered_defaults,
     merge_compare,
     merge_expect,
+    merge_failure_limit,
     merge_vendor_params,
     observe_judge_context_refs,
     process_chunk_config,
@@ -302,6 +303,13 @@ class ActionExpander:
         compare = merge_compare(defaults.get("compare"), action.get("compare"))
         if compare is not None:
             agent["compare"] = compare
+
+        # Read when the action ends: not part of any edit hash, so it runs nothing again.
+        failure_limit = merge_failure_limit(
+            defaults.get("failure_limit"), action.get("failure_limit")
+        )
+        if failure_limit is not None:
+            agent["failure_limit"] = failure_limit
 
         # Left out when unset, so a project's default_agent_config value still applies.
         vendor_params = merge_vendor_params(

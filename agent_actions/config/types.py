@@ -146,6 +146,7 @@ class ActionConfigDict(TypedDict, total=False):
     # Optional features
     add_dispatch: bool
     retry: dict[str, Any]
+    failure_limit: dict[str, Any]
     on_empty: str  # "warn" | "error" | "skip"
     defaults: dict[str, Any]  # output fields a tool UDF synthesizes; read by the dag-fit check
 

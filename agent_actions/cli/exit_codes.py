@@ -7,7 +7,9 @@ from typing import Any
 
 import click
 
+from agent_actions.config import sandbox
 from agent_actions.errors import ProviderQuotaStop
+from agent_actions.workflow.failure_limit import FailureLimitBreach
 
 EXIT_SUCCESS = 0
 EXIT_FAILED = 1
@@ -27,6 +29,7 @@ class RunOutcome(str, Enum):
     PAUSED = "paused"
     FAILED = "failed"
     QUOTA_STOP = "quota_stop"
+    FAILURE_LIMIT = "failure_limit"
 
 
 EXIT_CODES: dict[RunOutcome, int] = {
@@ -36,6 +39,7 @@ EXIT_CODES: dict[RunOutcome, int] = {
     RunOutcome.PAUSED: EXIT_PAUSED,
     RunOutcome.FAILED: EXIT_FAILED,
     RunOutcome.QUOTA_STOP: EXIT_QUOTA_STOP,
+    RunOutcome.FAILURE_LIMIT: EXIT_FAILED,
 }
 
 # The run history keeps its three statuses; the documentation site reads no other.
@@ -47,6 +51,8 @@ TRACKER_STATUSES: dict[RunOutcome, str] = {
     RunOutcome.FAILED: "FAILED",
     # Nothing failed and the next run goes on from where this one stopped.
     RunOutcome.QUOTA_STOP: "PAUSED",
+    # Bad records stopped it: the output is not written, as after a failed action.
+    RunOutcome.FAILURE_LIMIT: "FAILED",
 }
 
 
@@ -63,12 +69,17 @@ def run_status(state_mgr: Any) -> str:
     return "FAILED" if state_mgr.has_any_failed() else "SUCCESS"
 
 
-def classify_outcome(state_mgr: Any, execution_order: list[str]) -> RunOutcome:
+def classify_outcome(
+    state_mgr: Any, execution_order: list[str], workflow: Any = None
+) -> RunOutcome:
     """The outcome the action statuses stand for: `run_status`, told apart further.
 
     A pause is for a batch when an action waits on one, and a finished workflow has
     record failures when an action completed holding a failed or exhausted record.
+    A *workflow* that an action's failure limit stopped outranks the statuses.
     """
+    if failure_limit_breach_of(workflow) is not None:
+        return RunOutcome.FAILURE_LIMIT
     status = run_status(state_mgr)
     if status == "FAILED":
         return RunOutcome.FAILED
@@ -79,6 +90,23 @@ def classify_outcome(state_mgr: Any, execution_order: list[str]) -> RunOutcome:
     if actions_with_record_failures(state_mgr, execution_order):
         return RunOutcome.RECORD_FAILURES
     return RunOutcome.SUCCESS
+
+
+def failure_limit_breach_of(workflow: Any) -> FailureLimitBreach | None:
+    """The failure limit breach that stopped *workflow*'s run, or None."""
+    breach = getattr(workflow, "failure_limit_breach", None)
+    return breach if isinstance(breach, FailureLimitBreach) else None
+
+
+def failure_limit_message(breach: FailureLimitBreach, workflow: str) -> str:
+    """The breach, and how to read the records, repair them or change the limit."""
+    return (
+        f"{breach.message()} The actions after it did not run. See the records with "
+        f"agac dispositions -w {workflow} -A {breach.action} --quarantined{sandbox.flag()}; "
+        f"repair them with agac retry -w {workflow} --from {breach.action}"
+        f"{sandbox.run_flags()}, or change "
+        f"failure_limit of '{breach.action}'."
+    )
 
 
 def report_quota_stop(stop: ProviderQuotaStop) -> None:
