@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_TIMEOUT_SECONDS = 300.0
 START_TIMEOUT_SECONDS = 60.0
+# How long a write that found the pipe closed waits for the server to finish exiting.
+EXIT_WAIT_SECONDS = 1.0
 
 
 class McpError(Exception):
@@ -44,6 +46,7 @@ class McpSession:
         self._env = {**os.environ, **(env or {})}
         self._cwd = cwd
         self._process: subprocess.Popen[str] | None = None
+        self._reader: threading.Thread | None = None
         self._next_id = 0
         self._lock = threading.Lock()
         self._writing = threading.Lock()
@@ -70,7 +73,8 @@ class McpSession:
             raise McpError(
                 f"MCP server '{self.name}' did not start ({' '.join(self._argv)}): {error}"
             ) from error
-        threading.Thread(target=self._read, name=f"mcp-{self.name}", daemon=True).start()
+        self._reader = threading.Thread(target=self._read, name=f"mcp-{self.name}", daemon=True)
+        self._reader.start()
         self._request(
             "initialize",
             {
@@ -105,15 +109,21 @@ class McpSession:
         return result
 
     def close(self) -> None:
+        """Stop the server and reap it; its output pipe is closed by the reader at its end."""
         process = self._process
-        if process is None or process.poll() is not None:
+        if process is None:
             return
         try:
+            # A failed flush still closes the pipe; a server that no longer reads is killed.
             if process.stdin:
                 process.stdin.close()
             process.wait(timeout=5)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as error:
+            logger.debug("MCP server '%s' did not stop at once: %s", self.name, error)
             process.kill()
+            process.wait()
+        if self._reader is not None:
+            self._reader.join(timeout=1)
 
     def _request(self, method: str, params: dict[str, Any], *, timeout: float) -> dict[str, Any]:
         with self._lock:
@@ -145,18 +155,31 @@ class McpSession:
         process = self._process
         if process is None or process.stdin is None:
             raise McpError(f"MCP server '{self.name}' is not running")
+        method = message["method"]
+        # A notification expects no answer, so a server that stopped is left for the next
+        # request to report, under its own method.
+        is_request = "id" in message
         # A server that stops is seen before the write, at the write, or by the reader
         # after it; the order is timing, so all three raise the same error.
         if process.poll() is not None:
-            raise self._stopped(message["method"])
-        with self._writing:
-            try:
+            if is_request:
+                raise self._stopped(method)
+            return
+        try:
+            with self._writing:
                 process.stdin.write(json.dumps(message) + "\n")
                 process.stdin.flush()
-            except BrokenPipeError as error:
-                raise self._stopped(message["method"]) from error
-            except OSError as error:
-                raise McpError(f"MCP server '{self.name}' stopped: {error}") from error
+        except BrokenPipeError as error:
+            if not is_request:
+                return
+            if _has_exited(process):
+                raise self._stopped(method) from error
+            raise McpError(
+                f"MCP server '{self.name}' did not take {method}: "
+                f"it closed its input while still running ({error})"
+            ) from error
+        except OSError as error:
+            raise McpError(f"MCP server '{self.name}' stopped: {error}") from error
 
     def _stopped(self, method: str) -> McpError:
         return McpError(f"MCP server '{self.name}' did not answer {method}: it stopped")
@@ -165,20 +188,21 @@ class McpSession:
         process = self._process
         if process is None or process.stdout is None:
             return
-        for line in process.stdout:
-            try:
-                message = json.loads(line)
-            except ValueError:
-                logger.debug("MCP server '%s' wrote a line that is not JSON", self.name)
-                continue
-            if isinstance(message, dict) and isinstance(message.get("id"), int):
-                if "result" in message or "error" in message:
-                    with self._arrived:
-                        self._replies[message["id"]] = message
-                        self._arrived.notify_all()
+        with process.stdout:
+            for line in process.stdout:
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    logger.debug("MCP server '%s' wrote a line that is not JSON", self.name)
                     continue
-            # A server request or notification: this client offers no capability to answer.
-            logger.debug("MCP server '%s' sent %s; ignored", self.name, message.get("method"))
+                if isinstance(message, dict) and isinstance(message.get("id"), int):
+                    if "result" in message or "error" in message:
+                        with self._arrived:
+                            self._replies[message["id"]] = message
+                            self._arrived.notify_all()
+                        continue
+                # A server request or notification: this client offers no capability to answer.
+                logger.debug("MCP server '%s' sent %s; ignored", self.name, message.get("method"))
         with self._arrived:
             self._ended = True
             self._arrived.notify_all()
@@ -222,6 +246,15 @@ def _text_of(result: Mapping[str, Any]) -> str:
         if isinstance(item, dict) and item.get("type") == "text"
     ]
     return " ".join(texts).strip() or "no message"
+
+
+def _has_exited(process: subprocess.Popen[str]) -> bool:
+    """Whether *process* exits within a moment; a dying server closes its pipes first."""
+    try:
+        process.wait(timeout=EXIT_WAIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
 
 
 def _version() -> str:
