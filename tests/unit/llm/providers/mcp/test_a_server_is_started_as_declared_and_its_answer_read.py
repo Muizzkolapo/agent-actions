@@ -87,6 +87,61 @@ def test_a_server_that_does_not_start_is_not_started_again_for_each_record(tmp_p
         pool.close_all()
 
 
+def _exited_at_start(monkeypatch, *, seen_running: bool):
+    """Start each server and wait for it to exit before the first request is written.
+
+    With *seen_running*, the check before the write still finds it running, so the
+    write itself finds the pipe closed.
+    """
+    import subprocess
+
+    from agent_actions.llm.providers.mcp import session
+
+    started = subprocess.Popen
+
+    def popen(*args, **kwargs):
+        process = started(*args, **kwargs)
+        process.wait()
+        if seen_running:
+            process.poll = lambda: None
+        return process
+
+    monkeypatch.setattr(session.subprocess, "Popen", popen)
+
+
+@pytest.mark.parametrize(
+    ("order", "script"),
+    [
+        ("exited before the first write", "import sys; sys.exit(3)"),
+        ("exited between the check and the write", "import sys; sys.exit(3)"),
+        (
+            "exited after it read the first request",
+            "import sys; sys.stdin.readline(); sys.exit(3)",
+        ),
+    ],
+)
+def test_a_server_that_stops_at_start_is_named_the_same_way_whenever_it_stops(
+    tmp_path, monkeypatch, order, script
+):
+    import sys
+
+    from agent_actions.llm.providers.mcp.session import McpError, McpSession
+
+    if order != "exited after it read the first request":
+        _exited_at_start(
+            monkeypatch, seen_running=order == "exited between the check and the write"
+        )
+    server = McpSession("dead", sys.executable, ["-c", script], cwd=tmp_path)
+
+    try:
+        with pytest.raises(
+            McpError, match=r"^MCP server 'dead' did not answer initialize: it stopped$"
+        ):
+            server.start()
+    finally:
+        server.close()
+
+
 def test_a_command_that_does_not_exist_is_named(tmp_path):
     from agent_actions.llm.providers.mcp.session import McpError, SessionPool
 
