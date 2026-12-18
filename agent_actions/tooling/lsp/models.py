@@ -37,6 +37,7 @@ class Reference:
     value: str  # The reference value (e.g., "workflow.PromptName")
     location: Location  # Where the reference appears
     raw_text: str  # The original text (e.g., "$workflow.PromptName")
+    context_list: str | None = None  # observe, passthrough or drop, for a CONTEXT_FIELD
 
 
 @dataclass
