@@ -136,3 +136,20 @@ class TestRunExitsWithTheCodeOfItsOutcome:
 
     def test_a_run_with_a_failed_action_still_exits_1(self, tmp_path):
         assert self._run(tmp_path, C, F, S) == EXIT_FAILED
+
+
+def test_a_run_a_failure_limit_stopped_exits_1_whatever_the_statuses(tmp_path):
+    from agent_actions.workflow.failure_limit import FailureLimitBreach
+
+    state = _state(tmp_path, P, ActionStatus.PENDING, ActionStatus.PENDING)
+    stopped = MagicMock(
+        failure_limit_breach=FailureLimitBreach("extract", 3, 10, ("failed",), 0.2)
+    )
+
+    found = classify_outcome(state, ORDER, stopped)
+
+    assert found is RunOutcome.FAILURE_LIMIT
+    assert EXIT_CODES[found] == EXIT_FAILED
+    assert TRACKER_STATUSES[found] == "FAILED"
+    # A workflow with no breach (or a mock of one) is read from its statuses.
+    assert classify_outcome(state, ORDER, MagicMock()) is RunOutcome.PAUSED

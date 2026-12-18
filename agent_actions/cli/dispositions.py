@@ -29,14 +29,9 @@ from agent_actions.record.reasons import (
     EXPECTATIONS_FAILED,
     GUARD_SKIP_REASONS,
     HALTED_ON_EXHAUSTED,
-    SENT_ELSEWHERE,
 )
 from agent_actions.storage.backend import (
     DISPOSITION_DEFERRED,
-    DISPOSITION_EXHAUSTED,
-    DISPOSITION_FAILED,
-    DISPOSITION_FILTERED,
-    DISPOSITION_PASSTHROUGH,
     DISPOSITION_SKIPPED,
     DISPOSITION_SUCCESS,
     DISPOSITION_UNPROCESSED,
@@ -44,6 +39,7 @@ from agent_actions.storage.backend import (
     NODE_LEVEL_RECORD_ID,
 )
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.storage.disposition_counts import record_counts, sent_elsewhere
 
 logger = logging.getLogger(__name__)
 
@@ -67,38 +63,6 @@ TABLE_COUNTS = {
 COUNT_KEYS = (*TABLE_COUNTS, DISPOSITION_SKIPPED, DISPOSITION_DEFERRED)
 
 
-def _counts(rows: list[dict]) -> dict[str, int]:
-    """An action's record rows under every key of ``COUNT_KEYS``; they add up to the rows."""
-    held: dict[str, int] = {}
-    for row in rows:
-        disposition = row.get("disposition", "unknown")
-        held[disposition] = held.get(disposition, 0) + 1
-    guard_skipped = sum(
-        1
-        for row in rows
-        if row.get("disposition") == DISPOSITION_UNPROCESSED
-        and row.get("reason") in GUARD_SKIP_REASONS
-    )
-    failed_checks = sum(
-        1
-        for row in rows
-        if row.get("disposition") == DISPOSITION_SUCCESS
-        and row.get("reason") == EXPECTATIONS_FAILED
-    )
-    return {
-        "success": held.get(DISPOSITION_SUCCESS, 0) - failed_checks,
-        "failed_checks": failed_checks,
-        "failed": held.get(DISPOSITION_FAILED, 0),
-        "exhausted": held.get(DISPOSITION_EXHAUSTED, 0),
-        "guard_skipped": guard_skipped,
-        "unprocessed": held.get(DISPOSITION_UNPROCESSED, 0) - guard_skipped,
-        "passthrough": held.get(DISPOSITION_PASSTHROUGH, 0),
-        "filtered": held.get(DISPOSITION_FILTERED, 0),
-        "skipped": held.get(DISPOSITION_SKIPPED, 0),
-        "deferred": held.get(DISPOSITION_DEFERRED, 0),
-    }
-
-
 def dispositions_report(backend, workflow: str, actions: list[str]) -> dict[str, Any]:
     """What ``agac dispositions --json`` prints: every count of each of *actions*.
 
@@ -113,11 +77,11 @@ def dispositions_report(backend, workflow: str, actions: list[str]) -> dict[str,
     for action in actions:
         rows = backend.get_disposition(action, snapshots=False)
         held = [row for row in rows if row.get("record_id") != NODE_LEVEL_RECORD_ID]
-        records = [row for row in held if not _sent_elsewhere(row)]
+        records = [row for row in held if not sent_elsewhere(row)]
         entries.append(
             {
                 "name": action,
-                "counts": _counts(records),
+                "counts": record_counts(records),
                 "total": len(records),
                 "sent_elsewhere": len(held) - len(records),
                 "records": None if stored is None else stored.get(action, 0),
@@ -177,7 +141,7 @@ def _state(row: dict) -> str:
     disposition = str(row.get("disposition", "unknown"))
     if disposition == DISPOSITION_UNPROCESSED and row.get("reason") in GUARD_SKIP_REASONS:
         return "guard_skipped"
-    if _sent_elsewhere(row):
+    if sent_elsewhere(row):
         return "sent_elsewhere"
     if disposition == DISPOSITION_SUCCESS and row.get("reason") == EXPECTATIONS_FAILED:
         return "failed_checks"
@@ -473,7 +437,3 @@ def dispositions(
         )
     command = DispositionsCommand(agent, action, quarantined, as_json, record)
     command.execute(project_root=project_root)
-
-
-def _sent_elsewhere(row: dict) -> bool:
-    return row.get("disposition") == DISPOSITION_FILTERED and row.get("reason") == SENT_ELSEWHERE

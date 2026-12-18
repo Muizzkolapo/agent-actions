@@ -92,6 +92,8 @@ To recover from a bad action without paying again for the actions before it, rea
 
 `scripts/run_health.py` reads `agac dispositions --json` and `.agent_status.json`. It stops your loop when an action keeps far less usable output than normal.
 
+agac can also do this check itself: set `failure_limit` (`max_share`, `min_records`, `count`) in `defaults:` or on an action, and `agac run` and `agac retry` stop after an action above it and exit 1. The script stays useful to check every action after the run, with limits of your own.
+
 ```bash
 python3 scripts/run_health.py -w <workflow>                    # default limits
 python3 scripts/run_health.py -w <workflow> --max-bad 0.2 --min-records 20

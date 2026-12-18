@@ -207,6 +207,7 @@ actions:
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `vendor_params` | object | Other request parameters of the vendor SDK, passed through as written. See [Vendor parameters](#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs of the action: metrics to leave out, a direction, margin or kind for each metric, the default margin, the gate, `alpha`, `min_pairs` and the correction. An edit runs nothing again. See [The compare: block](../cli/traces.md#the-compare-block) |
+| `failure_limit` | object | Stop the run after this action when too many of its checked records are bad: `max_share` (default 0.2), `min_records` (default 20) and `count` (default `[failed, exhausted]`). An edit runs nothing again. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
 
 :::note[Vendor-Specific Parameter Mapping]
 Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`) to the API keys of each vendor:

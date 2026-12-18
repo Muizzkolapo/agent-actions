@@ -324,6 +324,15 @@ def merge_vendor_params(base: Any, override: Any) -> dict[str, Any] | None:
     return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
 
 
+def merge_failure_limit(base: Any, override: Any) -> dict[str, Any] | None:
+    """*override*'s ``failure_limit:`` over *base*'s, key by key; None when neither sets one."""
+    base = base if isinstance(base, dict) else None
+    override = override if isinstance(override, dict) else None
+    if base is None and override is None:
+        return None
+    return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+
+
 def merge_compare(base: Any, override: Any) -> dict[str, Any] | None:
     """*override*'s ``compare:`` over *base*'s, key by key; ``metrics`` merge by name.
 

@@ -42,6 +42,7 @@ from agent_actions.workflow.executor import (
     action_is_halted,
     edits_since_its_work_began,
 )
+from agent_actions.workflow.failure_limit import FailureLimitBreach, failure_limit_breach
 from agent_actions.workflow.managers.state import (
     KEPT_ANSWERS_UNDER,
     MID_PROCESSING_STATUSES,
@@ -70,6 +71,7 @@ class AgentWorkflow:
         """
         self.config = config
         self.runtime = RuntimeContext(state=WorkflowState(), console=Console(stderr=True))
+        self.failure_limit_breach: FailureLimitBreach | None = None
 
         # Config pipeline (fires WorkflowInitializationStartEvent internally)
         self.metadata = load_workflow_configs(config, self.console)
@@ -554,6 +556,9 @@ class AgentWorkflow:
 
                     if not level_complete:
                         return
+                    # The actions of a level run at once, so they are checked when it ends.
+                    if self._stops_at_failure_limit(level_actions):
+                        return
 
                 state_mgr = self.services.core.state_manager
                 duration = (datetime.now() - workflow_start).total_seconds()
@@ -645,6 +650,10 @@ class AgentWorkflow:
                             executor.verify_completion_status(action_name)
 
                     pending = [a for a in level_actions if not state_mgr.is_completed(a)]
+                    if self._stops_at_failure_limit(
+                        [a for a in level_actions if a not in pending]
+                    ):
+                        break
                     level_start = datetime.now()
                     fire_step_start(level_idx, len(levels), level_actions, pending)
 
@@ -659,7 +668,7 @@ class AgentWorkflow:
                                     idx, action_name, total_actions
                                 )
                             running = ""
-                            if should_stop:
+                            if should_stop or self._stops_at_failure_limit([action_name]):
                                 stop = True
                                 break
                     finally:
@@ -718,6 +727,24 @@ class AgentWorkflow:
                     e, elapsed_time=duration, failed_action=running
                 )
                 raise
+
+    def _stops_at_failure_limit(self, actions: Iterable[str]) -> bool:
+        """Keep the first completed action of *actions* over its ``failure_limit``; True if one is.
+
+        A completed action carried from an earlier run is checked as well, so a run that
+        stopped stops again until the records are repaired or the limit is changed.
+        """
+        state_mgr = self.services.core.state_manager
+        for action in actions:
+            setting = self.action_configs.get(action, {}).get("failure_limit")
+            if setting is None or not state_mgr.is_completed(action):
+                continue
+            breach = failure_limit_breach(self.storage_backend, action, setting)
+            if breach is not None:
+                logger.debug(breach.message())
+                self.failure_limit_breach = breach
+                return True
+        return False
 
     def _workflow_setting(self, key: str) -> Any:
         """A top-level key of the workflow file as written; the config load has checked it."""

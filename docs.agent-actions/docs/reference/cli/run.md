@@ -78,7 +78,7 @@ or a CI job can read the code. It does not have to read the text that the comman
 | Code | Status | Meaning |
 |------|--------|---------|
 | `0` | Success | Each action completed or was skipped, and no action holds a failed or exhausted record |
-| `1` | Failed | An action failed, or an error ended the command |
+| `1` | Failed | An action failed, an error ended the command, or the [failure limit](#failure-limit) of an action stopped the run |
 | `2` | Usage error | The command line is not valid. Nothing ran |
 | `3` | Finished with failures | The workflow finished, but an action holds a record with the disposition `failed` or `exhausted`. The command names these actions. [`agac dispositions --quarantined`](./dispositions) lists the records, and [`agac retry`](./retry) repairs them |
 | `4` | Paused | A batch is open, or the run stopped before every action ended. Run the workflow again to continue. For a batch, you can also use `--wait` |
@@ -87,7 +87,8 @@ or a CI job can read the code. It does not have to read the text that the comman
 | `130` | Interrupted | The user stopped the command (Ctrl+C). The batch jobs stay open |
 
 The code comes from the statuses of the actions in `agent_io/.agent_status.json`, which
-[`agac status`](./utilities#status) shows. An action that holds no successful record
+[`agac status`](./utilities#status) shows. A stop by a [failure limit](#failure-limit) is the
+exception: the code is `1`, also when the statuses show a paused run. An action that holds no successful record
 has the status `failed`. Thus the code is `1`, not `3`, when each record of an action failed.
 A failed action has priority: when one action failed and another action holds failed records, the code is `1`.
 A filtered record, a record that a guard skipped, or a record below a failed record does not change the code.
@@ -133,6 +134,72 @@ Each other HTTP 429 is a rate limit. The [retry policy](../execution/retry.md) r
 In batch mode, the same rule applies when the provider refuses a batch at submission with one of these answers.
 The run stops at that file. A batch that another file already has at the provider stays, and the next run collects it.
 A billing error that a provider reports for one record inside the results of a finished batch fails that record.
+
+## Stop the Run When Too Many Records Fail {/* #failure-limit */}
+
+A run can end with few usable records and no error. For example, a judge votes FAIL, the
+repair rounds are used up, and a guard filters the record. Set `failure_limit` to stop the
+run after an action that has too many bad records. Then the later actions do not run, and
+you do not pay for them.
+
+```yaml
+defaults:
+  failure_limit:
+    max_share: 0.2               # stop when more than 20% of the checked records are bad
+    min_records: 20              # apply the limit only from 20 checked records
+    count: [failed, exhausted]   # the dispositions that are bad
+actions:
+  - name: extract
+    failure_limit: {max_share: 0.5}   # merges over defaults: key by key
+```
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `max_share` | `0.2` | A number from 0 to 1. The run stops when the share of bad records is more than this number. `1` never stops the run |
+| `min_records` | `20` | An integer of 1 or more. The limit applies only when the action has this number of checked records or more |
+| `count` | `[failed, exhausted]` | A list of one or more of `failed`, `exhausted`, `failed_checks` and `passthrough`. These records are bad |
+
+The names are the counts of [`agac dispositions --json`](./dispositions). Set the key in
+`defaults:`, on an action, or on both. The block of an action merges over the block of
+`defaults:` key by key. Without the key, nothing changes. An edit of the key runs no action
+again.
+
+When an action completes, the run counts its records:
+
+1. The checked records are the records that the action answered: `success`, `failed_checks`,
+   `failed`, `exhausted` and `passthrough`.
+2. The run does not check `unprocessed`, `guard_skipped`, `filtered`, `skipped` and `deferred`
+   records. The action did not answer them.
+3. The bad records are the checked records of the dispositions that `count` names.
+4. When the action has `min_records` checked records or more, and the share of bad records is
+   more than `max_share`, the run stops before the next action.
+
+The run prints one message and exits with code `1`. The message names the action, the
+counts, the share and the limit:
+
+```text
+Run stopped by the failure limit of 'extract': 3 of its 10 checked records are failed or exhausted (30.0%), above max_share 0.2 (20.0%). The actions after it did not run. See the records with agac dispositions -w my_workflow -A extract --quarantined; repair them with agac retry -w my_workflow, or change failure_limit of 'extract'.
+```
+
+The run keeps the answers of the action. The action shows `completed_with_failures` (or
+`completed`) in [`agac status`](./utilities#status), and the later actions show `pending`. The
+run does not write the declared `outputs:`.
+
+These rules also apply:
+
+- Batch mode: the run counts the records when it collects the results of the batch, not when it
+  submits the batch. `--wait` ends at the stop.
+- Parallel execution: the actions of one step run at the same time. The run counts them when
+  the step ends, and starts no later step. In a sequential run, the run counts each action when
+  it completes.
+- A later `agac run` counts the records of the action again, and stops again, until the share is
+  in the limit. To continue:
+  - Repair the records with [`agac retry`](./retry.md#failure-limit). The retry starts at the
+    action and runs the actions after it on each record.
+  - Answer each record of the action again with `--rerun <action>`, for example after a
+    prompt edit.
+  - Make the limit larger, or set `max_share: 1` on the action.
+- `agac retry` applies the limit as `agac run` does.
 
 ## Wait for Batch Jobs {/* #wait-for-batch-jobs */}
 
