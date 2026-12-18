@@ -42,4 +42,4 @@ def test_batch_module_importable() -> None:
 def test_the_package_name_is_also_a_command() -> None:
     """`uvx agent-actions mcp`, as an MCP registry client starts the server, needs it."""
     scripts = _load_pyproject()["project"]["scripts"]
-    assert scripts["agent-actions"] == scripts["agac"] == "agent_actions.cli.main:main"
+    assert scripts["agent-actions"] == "agent_actions.cli.main:main"

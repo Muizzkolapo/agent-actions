@@ -16,7 +16,8 @@ import yaml
 from agent_actions.cli.skills import get_bundled_skills_path
 
 _ROOT = Path(__file__).resolve().parents[2]
-_PLUGIN = _ROOT / "plugins" / "agac"
+_PLUGIN = _ROOT / "plugins/agac"
+_CLI_ENTRY = "agent_actions.cli.main:main"
 
 
 def _json(path: Path) -> dict:
@@ -53,7 +54,7 @@ def test_the_registry_entry_starts_agac_mcp_from_the_pypi_package() -> None:
     assert package["transport"] == {"type": "stdio"}
     assert package["packageArguments"][0] == {"type": "positional", "value": "mcp"}
     # `uvx <identifier>` runs the command named as the package.
-    assert project["scripts"][project["name"]] == project["scripts"]["agac"]
+    assert project["scripts"][project["name"]] == _CLI_ENTRY
 
 
 def test_the_package_readme_proves_ownership_of_the_registry_name() -> None:
@@ -77,10 +78,10 @@ def test_the_plugin_links_each_bundled_skill() -> None:
 
 def test_the_plugin_server_runs_agac_mcp_in_the_session_project() -> None:
     servers = _json(_PLUGIN / ".mcp.json")["mcpServers"]
+    ((name, server),) = servers.items()
 
-    assert servers == {
-        "agac": {"command": "agac", "args": ["mcp", "--project", "${CLAUDE_PROJECT_DIR}"]}
-    }
+    assert server == {"command": name, "args": ["mcp", "--project", "${CLAUDE_PROJECT_DIR}"]}
+    assert _project()["scripts"][name] == _CLI_ENTRY
 
 
 def test_the_marketplace_lists_the_plugin_under_its_own_name() -> None:

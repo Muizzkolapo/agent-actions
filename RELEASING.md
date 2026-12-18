@@ -43,8 +43,10 @@ sed -i '' 's/"version": "[^"]*"/"version": "X.Y.Z"/' server.json plugins/agac/.c
 uv lock                                 # the lock records the project version too
 ```
 
-A test fails while these versions differ. The plugin version decides when Claude
-Code users get new skills: the plugin updates only when its version changes.
+A test fails while these versions differ. An installed Claude Code plugin updates
+only when its version changes. The marketplace reads the plugin from `main`, not
+from the tag, so a new install gets the skills on `main`; the version labels the
+last release.
 
 `changie batch` empties `.changes/unreleased/`, but the **Changelog Entry** CI job
 fails any PR whose `.changes/unreleased/` is empty. So the release PR carries one

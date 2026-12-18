@@ -59,7 +59,7 @@ You can also install the plugin in a Claude Code session:
 
 The plugin names each skill with the prefix `agac:`, for example `agac:agac-workflow-design`. The plugin server has no `--allow-real-runs`, so it runs sandbox runs only. To permit real runs, use option B and add `--allow-real-runs` to the server command.
 
-The plugin gets new skills only when its version changes. Its version is the agent-actions version of each release. To get a new version, run these commands, then start Claude Code again:
+The marketplace reads the plugin from the head of the default branch (`main`), not from a release tag. Thus a new install gets the skills as they are on `main`, which can be newer than the release that the plugin version names. The plugin version is the agent-actions version of the last release. An installed plugin updates only when its version changes, that is, at the next release. To get a new version, run these commands, then start Claude Code again:
 
 ```bash
 claude plugin marketplace update agent-actions
