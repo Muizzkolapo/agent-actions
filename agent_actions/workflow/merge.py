@@ -326,6 +326,31 @@ def _aggregate_unpaired(
     )
 
 
+def _warn_of_records_sharing_a_correlation_id(
+    groups: dict[str, list[tuple[str, dict[str, Any]]]],
+) -> None:
+    """Warn of each correlation id one branch holds for records of different identities.
+
+    The fan-in merges such records into one record, and the others are lost.
+    """
+    shared: list[tuple[str, str, list[str]]] = []
+    for key, members in groups.items():
+        guids: dict[str, set[str]] = {}
+        for branch, record in members:
+            if record.get("source_guid"):
+                guids.setdefault(branch, set()).add(str(record["source_guid"]))
+        shared.extend(
+            (key, branch, sorted(held)) for branch, held in guids.items() if len(held) > 1
+        )
+    if shared:
+        logger.warning(
+            "Fan-in: %d version_correlation_id(s) are each held by records of different "
+            "source_guid in one branch, and each such group merges into one record: %s",
+            len(shared),
+            shared[:5],
+        )
+
+
 def merge_fan_in(sources: list[tuple[str, Any]]) -> list[Any]:  # noqa: C901
     """Merge the records of a fan-in's branches, one record per logical record.
 
@@ -361,6 +386,8 @@ def merge_fan_in(sources: list[tuple[str, Any]]) -> list[Any]:  # noqa: C901
         groups.setdefault(key, []).append((branch, record))
         if record.get("source_guid"):
             group_of_guid.setdefault(str(record["source_guid"]), key)
+    if universal_key == "version_correlation_id":
+        _warn_of_records_sharing_a_correlation_id(groups)
 
     def branches(key: str) -> set[str]:
         return {branch for branch, _ in groups[key]}

@@ -162,8 +162,7 @@ def _child(guid: str, summary: str, record: str = "b", **extra: Any) -> dict[str
         summary,
         parent_source_guid=record,
         producer_source_guids=[record],
-        version_correlation_id=f"corr-{guid}",
-        **extra,
+        **{"version_correlation_id": f"corr-{guid}", **extra},
     )
 
 
@@ -283,6 +282,59 @@ class TestARowMintedAnIdentityIsMatchedByWhatItHolds:
         _, unchanged = rows_written_again_unchanged(produced, stored)
 
         assert unchanged == frozenset()
+
+
+class TestARowMintedBesideARowPutBackHoldsACorrelationOfItsOwn:
+    """An expansion mints a row's correlation from its position, and a row put back
+    keeps the one of its stored position: once a new row moves the others, it can take
+    the correlation of a row kept, and a fan-in below merges the two (#2021)."""
+
+    def _moved(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        stored = [
+            _child("s1", "part 1", version_correlation_id="corr-at-0"),
+            _child("s2", "part 2", version_correlation_id="corr-at-1"),
+        ]
+        produced = [
+            _child("n1", "part 1", run=2, version_correlation_id="corr-at-0"),
+            _child("n9", "inserted", run=2, version_correlation_id="corr-at-1"),
+            _child("n2", "part 2", run=2, version_correlation_id="corr-at-2"),
+        ]
+        return stored, produced
+
+    def test_no_two_rows_share_a_correlation(self):
+        stored, produced = self._moved()
+
+        out, unchanged = rows_written_again_unchanged(produced, stored)
+
+        assert unchanged == {"s1", "s2"}
+        assert [row["source_guid"] for row in out] == ["s1", "n9", "s2"]
+        ids = [row["version_correlation_id"] for row in out]
+        assert len(set(ids)) == 3
+
+    def test_the_rows_put_back_keep_their_stored_correlation(self):
+        stored, produced = self._moved()
+
+        out, _ = rows_written_again_unchanged(produced, stored)
+
+        assert [out[0]["version_correlation_id"], out[2]["version_correlation_id"]] == [
+            "corr-at-0",
+            "corr-at-1",
+        ]
+
+    def test_the_new_row_takes_the_same_correlation_in_every_run(self):
+        first, _ = rows_written_again_unchanged(*reversed(self._moved()))
+        again, _ = rows_written_again_unchanged(*reversed(self._moved()))
+
+        assert first[1]["version_correlation_id"] == again[1]["version_correlation_id"]
+        assert first[1]["version_correlation_id"] != "corr-at-1"
+
+    def test_a_new_row_whose_correlation_no_row_put_back_holds_keeps_it(self):
+        stored, produced = self._moved()
+        produced[1]["version_correlation_id"] = "corr-elsewhere"
+
+        out, _ = rows_written_again_unchanged(produced, stored)
+
+        assert out[1] is produced[1]
 
 
 def _skip(guid: str, page: str, run: int = 1, **extra: Any) -> dict[str, Any]:

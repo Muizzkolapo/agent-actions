@@ -382,6 +382,13 @@ back the identity of that stored row. Two rows of a file that hold the same cont
 matched, because nobody can tell which row was which. The downstream actions answer these
 rows again.
 
+A row that takes back its stored identity also takes back its stored
+`version_correlation_id`. A new row can get the id of the position that a kept row had in
+the previous run, for example when the tool writes a new row in the middle of the file.
+Then the new row gets a different id. Thus no two rows of a file have the same id, and a
+fan-in below, such as a loop result, never merges two records into one. A fan-in that finds
+records of different identities under one id in one branch writes a warning that names them.
+
 A downstream FILE tool is the exception. Each of its rows may depend on all records of the
 file. Thus the downstream FILE tool keeps its data only if the file was written again as the
 rows that it held, all unchanged. In all other cases, the downstream FILE
