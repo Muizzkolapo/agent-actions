@@ -4,6 +4,7 @@ from pathlib import Path
 
 from lsprotocol import types as lsp
 
+from agent_actions.config.paths import PathType
 from agent_actions.record.envelope import RECORD_FRAMEWORK_FIELDS
 from agent_actions.utils.constants import (
     RUNTIME_BUS_NAMESPACES,
@@ -11,7 +12,7 @@ from agent_actions.utils.constants import (
     VERDICT_KEY,
 )
 
-from .models import Location, ProjectIndex, ReferenceType
+from .models import ActionMetadata, Location, ProjectIndex, Reference, ReferenceType
 from .resolver import resolve_reference
 
 # The evaluator promotes every record key EXCEPT `content`, whose namespaces it spreads
@@ -119,6 +120,8 @@ def collect_diagnostics(file_path: Path, index: ProjectIndex) -> list[lsp.Diagno
                             lsp.DiagnosticSeverity.Error,
                         )
                     )
+
+    diagnostics.extend(_cycle_diagnostics(file_path, index, references))
 
     duplicates = index.duplicate_actions_by_file.get(file_path, set())
     if duplicates:
@@ -254,16 +257,124 @@ def _reads_verdict(reference, field: str) -> bool:
 def _reads_own_entry(reference, actions: dict, file_path: Path) -> bool:
     """Whether a `retrieve.<entry>` reference names an entry of the action it is written in."""
     entry = reference.value.split(".")[1] if reference.value.count(".") else ""
+    owner = _owner_at(reference.location.line, actions, file_path)
+    return owner is not None and entry in owner.retrieve_entries
+
+
+def _owner_at(line: int, actions: dict, file_path: Path) -> ActionMetadata | None:
+    """The action whose text holds *line* of *file_path*."""
     steps = {f"{a.name}__{e}" for a in actions.values() for e in a.retrieve_entries}
     above = [
         a
         for a in actions.values()
-        if a.name not in steps
-        and a.location.file_path == file_path
-        and a.location.line <= reference.location.line
+        if a.name not in steps and a.location.file_path == file_path and a.location.line <= line
     ]
-    owner = max(above, key=lambda a: a.location.line, default=None)
-    return owner is not None and entry in owner.retrieve_entries
+    return max(above, key=lambda a: a.location.line, default=None)
+
+
+_CYCLE_REFUSAL = '"Cyclic dependency detected in the workflow"'
+
+
+def _cycle_diagnostics(
+    file_path: Path, index: ProjectIndex, references: list[Reference]
+) -> list[lsp.Diagnostic]:
+    """Report each observe or passthrough entry that names its own action or one downstream.
+
+    The run order takes each action such an entry names as an upstream of the reader, so
+    pre-flight stops the run on the cycle. The graph holds only the edges the file declares;
+    an edge the load adds (a route case, a retrieve step) is missing, which can hide a cycle
+    but never makes one up. A `drop` entry names no upstream.
+    """
+    actions = index.file_actions.get(file_path, {})
+    graph = _run_order_graph(index, actions)
+    diagnostics: list[lsp.Diagnostic] = []
+    for action in actions.values():
+        if action.name not in graph:
+            continue
+        for directive, entries in (
+            ("observe", action.context_observe),
+            ("passthrough", action.context_passthrough),
+        ):
+            for entry in entries:
+                ref = entry.strip().removesuffix("?")
+                upstream = _run_order_node(ref.split(".", 1)[0], actions) if "." in ref else None
+                if upstream == action.name:
+                    message = (
+                        f"`{action.name}` reads `{ref}`, its own action. An action reads only the "
+                        "actions upstream of it, so the read makes a cycle and pre-flight stops "
+                        f"the run: {_CYCLE_REFUSAL}."
+                    )
+                elif upstream is not None and (
+                    path := _run_order_path(graph, upstream, action.name)
+                ):
+                    message = (
+                        f"`{action.name}` reads `{ref}`, but `{upstream}` depends on "
+                        f"`{action.name}` ({' → '.join(f'`{name}`' for name in path)}), so the "
+                        f"read makes a cycle and pre-flight stops the run: {_CYCLE_REFUSAL}."
+                    )
+                else:
+                    continue
+                written = next(
+                    (
+                        r
+                        for r in references
+                        if r.type == ReferenceType.CONTEXT_FIELD
+                        and r.context_list == directive
+                        and r.value == ref
+                        and _owner_at(r.location.line, actions, file_path) is action
+                    ),
+                    None,
+                )
+                if written is not None:
+                    location, where = written.location, ""
+                else:
+                    location, where = _in_this_file(action.location, file_path, index)
+                diagnostics.append(
+                    _build_diagnostic(location, message + where, lsp.DiagnosticSeverity.Error)
+                )
+    return diagnostics
+
+
+def _run_order_node(name: str, actions: dict[str, ActionMetadata]) -> str | None:
+    """The action of this file that *name* runs as: itself, or the base of a version variant."""
+    if name in SPECIAL_NAMESPACES:
+        return None
+    if name in actions:
+        return name
+    return next((a.name for a in actions.values() if name in a.version_variants), None)
+
+
+def _run_order_graph(index: ProjectIndex, actions: dict[str, ActionMetadata]) -> dict[str, set]:
+    """Each action's declared upstreams: its `dependencies`, or what its entry reads.
+
+    The reads are left out, so that only the read against the declared order is reported,
+    not every legal read on the cycle it closes. A branch output is left out: its
+    dependencies name the actions of its branch file.
+    """
+    branches = index.root / PathType.BRANCHES.value
+    return {
+        action.name: {n for name in action.dependencies if (n := _run_order_node(name, actions))}
+        for action in actions.values()
+        if not action.location.file_path.is_relative_to(branches)
+    }
+
+
+def _run_order_path(graph: dict[str, set], start: str, goal: str) -> list[str] | None:
+    """The shortest chain of upstreams from *start* to *goal*, both included, or None."""
+    came_from: dict[str, str | None] = {start: None}
+    pending = [start]
+    while pending:
+        current = pending.pop(0)
+        if current == goal:
+            path = [current]
+            while (previous := came_from[path[-1]]) is not None:
+                path.append(previous)
+            return path[::-1]
+        for upstream in sorted(graph.get(current, ())):
+            if upstream not in came_from:
+                came_from[upstream] = current
+                pending.append(upstream)
+    return None
 
 
 def _guard_is_unresolvable(action, index: ProjectIndex, file_path: Path, variable: str) -> bool:
