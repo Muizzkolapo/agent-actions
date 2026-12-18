@@ -155,3 +155,6 @@ class RunCommandArgs(BaseModel):
     label: str | None = Field(
         None, description="A name people read for each run this command starts"
     )
+    model_overrides: tuple[tuple[str, str], ...] = Field(
+        (), description="(action or '*', model_name) to answer with this run, not the config's"
+    )

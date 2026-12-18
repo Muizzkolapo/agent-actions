@@ -259,6 +259,7 @@ def run_in_sandbox(
         abandon_in_flight=True,
         refresh_input=False,
         rerun=(),
+        model_overrides=(),
         where=None,
         records=None,
         dry_run=False,
