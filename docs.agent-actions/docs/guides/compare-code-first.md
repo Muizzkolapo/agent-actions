@@ -1,0 +1,45 @@
+---
+title: Compared with Code-First Frameworks
+description: What you write by hand on a code-first framework such as LangChain, LangGraph, DSPy or Pydantic AI, and the Agent Actions key or command that does the same job
+sidebar_position: 3
+---
+
+# Compared with Code-First Frameworks
+
+This page compares Agent Actions with code-first frameworks: LangChain, LangGraph, DSPy and Pydantic AI. In a code-first framework, you write the workflow in Python. In Agent Actions, you declare the workflow in YAML, and the framework does the jobs in the table below.
+
+The table has one row for each job that a workflow over many records must do. For each job, it shows the usual code-first approach and the Agent Actions key or command. Each statement about another framework links to the official documentation of that framework.
+
+## Where the Comparison Comes From
+
+The maintainer built the same task in each framework, in the documented style of that framework. Each code-first build had 136 to 186 lines of Python. Each build wrote its own thread pool, a thread-safe call counter, a `try/except` for each record and its own validate-and-repair step. No build stored a state for each record, resumed after a crash or used a provider batch API.
+
+This benchmark is the maintainer's own, and it is not public yet. See [issue #2005](https://github.com/Muizzkolapo/agent-actions/issues/2005). The table does not depend on the benchmark: each row links to the documentation that gives the facts.
+
+## Job by Job
+
+| Job | Usual code-first approach | Agent Actions |
+|-----|---------------------------|---------------|
+| Run many records at once | You write a thread pool or an `asyncio` loop, with a limit on the requests in flight. LangChain gives [`Runnable.batch`](https://reference.langchain.com/python/langchain-core/runnables/base/Runnable/batch) with `max_concurrency` in its config. DSPy gives [`dspy.Parallel`](https://dspy.ai/api/modules/Parallel/) | [`record_concurrency`](../reference/configuration/index.md#record-concurrency) on an online LLM action sends up to that number of records at the same time (1 to 32). `--concurrency-limit` on [`agac run`](../reference/cli/run.md#options) sets the number of actions at the same time |
+| Stop one failure from stopping the run | You write a `try/except` around each record and keep a list of the failures. LangChain `batch` with `return_exceptions=True` returns the exception in place of the output of that input ([reference](https://reference.langchain.com/python/langchain-core/runnables/base/Runnable/batch)) | A record that fails stops at that action as [`failed` or `exhausted`](./record-lifecycle.md#terminal-states-when-a-record-stops). The other records continue, and the action ends as `completed_with_failures`. [`retry:`](../reference/execution/retry.md) retries a rate limit, a network error or a server error, with backoff. [`agac dispositions`](../reference/cli/dispositions.md) shows which records stopped, and where |
+| Validate and repair output | You validate each answer against a schema, and write a loop that asks the model again. Pydantic AI runs [output validators](https://ai.pydantic.dev/output/) that raise `ModelRetry` to ask the model again. A LangChain agent sends a schema error back to the model through `ToolStrategy` ([structured output](https://docs.langchain.com/oss/python/langchain/structured-output)) | [`schema:`](../reference/schemas/index.md) and an [`expect:`](../reference/validation/expectations.md) block with `repair: auto` and `max_iterations`. A response that the schema rejects is [generated again](../reference/validation/output-validation.md#regenerating-on-schema-failure). `expect:` rules also check the content, with deterministic checks or `llm_judge` |
+| Resume after a crash | You store each answer, and at the start you skip the records that have an answer. LangGraph keeps the state with a [checkpointer](https://docs.langchain.com/oss/python/langgraph/checkpointers): you invoke the graph again with the same `thread_id`. Pydantic AI gives [durable execution](https://ai.pydantic.dev/durable_execution/overview/) with Temporal, DBOS or Prefect | Run the same `agac run` command again. The run skips the completed actions and resumes from the failure point. It keeps the records that a stopped action finished. See [Action Status](../reference/execution/artifacts.md#action-status-agent_statusjson) |
+| Fix one step for failed records only | You find the records that failed, and write a script that runs that step and the steps after it for those records | [`agac retry -w <workflow> --from <action>`](../reference/cli/retry.md) runs the failed or exhausted records again, from that action through the actions after it. For records that did not fail, use [`agac run --rerun <action> --where <expression>`](../reference/cli/run.md#rerun-selected-records). The other records keep their answers, and the run calls no model for them |
+| Use batch APIs at half price | You write the code that makes the batch file, submits it, polls it, downloads the results and matches each result to its record. The [OpenAI Batch API](https://developers.openai.com/api/docs/guides/batch) and the [Anthropic Message Batches API](https://platform.claude.com/docs/en/build-with-claude/batch-processing) cost 50% of the standard price | [`run_mode: batch`](../reference/execution/run-modes.md#batch-mode) on an action or under `defaults:`. [`agac run --wait`](../reference/cli/run.md#wait-for-batch-jobs) submits, checks and collects the batch with one command. The savings are about 50% for OpenAI and Anthropic, and vary for Gemini and Groq. See [Provider Support](../reference/execution/run-modes.md#provider-support) |
+| Control what each step sees | You select in code the fields that go into each prompt | [`context_scope`](../reference/context/context-scope.md) on each action: `observe` adds fields to the context, `drop` removes them and `passthrough` sends fields to the output. Each action must declare it, or the pre-flight check fails |
+| Count calls and cost | You write a thread-safe counter, or you read the usage of each response. LangChain gives [`UsageMetadataCallbackHandler`](https://docs.langchain.com/oss/python/langchain/models) for token usage. Pydantic AI reports the usage of a run and limits it with [`UsageLimits`](https://ai.pydantic.dev/api/usage/) | [`agac usage -w <workflow>`](../reference/cli/usage.md) shows the calls and the tokens of each action, by kind (`main`, `repair`, `judge`) and by pricing (`online`, `batch`). With a [`prices:`](../reference/cli/usage.md#estimated-cost) block in `agent_actions.yml`, it also shows an estimated cost |
+| Test with no model | You replace the model with a fake model in your tests. LangChain gives [`GenericFakeChatModel`](https://docs.langchain.com/oss/python/langchain/test/unit-testing). Pydantic AI gives [`TestModel` and `FunctionModel`](https://ai.pydantic.dev/testing/) | [`agac run --sandbox`](./sandbox.md) runs the workflow end to end with an offline mock provider, with no API key and no edit to the workflow. A scenario file adds faults. [`agac sandbox check`](../reference/cli/sandbox.md) compares the result with the expected outcomes |
+
+## When Not to Use Agent Actions
+
+Agent Actions runs a workflow that you declare before the run, over a set of records. Some jobs need a different tool:
+
+- **Open-ended chat agents.** An agent that selects its next step at run time, in a conversation, does not fit a workflow that you declare before the run. LangGraph describes itself as an orchestration framework and runtime for long-running, stateful agents. See the [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview). Pydantic AI also builds agents. See [Agents](https://ai.pydantic.dev/agent/).
+- **Prompt optimization from a dataset.** DSPy [optimizers](https://dspy.ai/current/diving-deeper/choosing-an-optimizer/) tune the instructions, the few-shot examples or the weights of a program against a metric and a training set. Agent Actions has no optimizer. It can measure a prompt on a fixed set of inputs across models, but it does not change the prompt. See [Prompt Evaluation](./prompt-evaluation.md).
+- **Vector search.** A [knowledge base](./knowledge.md) of Agent Actions searches a local index with `keyword` and `fuzzy` methods. These methods find words, not meanings. `vector` search comes in a later version, and the load refuses `index: [vector]` now. See [Search Methods](./knowledge.md#search-methods). A tool action can call a vector database and return its matches. See [External Retrieval](./knowledge.md#external-retrieval). For an application that is mainly vector search, LangChain gives [vector stores and retrievers](https://docs.langchain.com/oss/python/langchain/knowledge-base).
+
+## See Also
+
+- [Design Patterns](./design-patterns.md): the workflow patterns of Agent Actions
+- [Record Lifecycle](./record-lifecycle.md): the states of a record and its audit trail
+- [Sandbox Runs](./sandbox.md): run a workflow offline, with no model

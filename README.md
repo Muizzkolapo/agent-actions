@@ -17,8 +17,7 @@
 
 Declarative LLM orchestration. Define workflows in YAML — each action gets its own model, context window, schema, and pre-check gate. The framework handles DAG resolution, parallel execution, batch processing, and output validation.
 
-> [!WARNING]
-> **Experimental** — Under active development. Expect breaking changes. [Open an issue](https://github.com/Muizzkolapo/agent-actions/issues) with feedback.
+> **Beta.** Stable within a major version; see the [stability policy](https://docs.runagac.com/docs/reference/stability).
 
 <p align="center">
   <picture>
@@ -73,6 +72,8 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | Schema validation + auto-repair | Built in | DIY | Not available |
 | Batch processing (1000s of records) | Built in | For-loops | Loop nodes |
 | The YAML *is* the documentation | Yes | No | Visual graph |
+
+To compare Agent Actions with LangChain, LangGraph, DSPy and Pydantic AI job by job, see [Compared with Code-First Frameworks](docs.agent-actions/docs/guides/compare-code-first.md).
 
 ## Examples
 
