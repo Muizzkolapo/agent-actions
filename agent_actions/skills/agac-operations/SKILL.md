@@ -39,6 +39,7 @@ agac run -w <workflow> -u tools --wait             # wait for open batches, then
 agac run -w <workflow> -u tools --rerun <action>   # run <action> and its readers again; keep the rest
 agac run -w <workflow> -u tools --rerun <action> --where '<guard expression>'   # only the matching records; --dry-run counts them first
 agac run -w <workflow> -u tools --rerun <action> --records ids.txt             # only the listed source_guids
+agac run -w <workflow> -u tools --rerun <action> --model <action>=<model>     # one run with another model (vendor stays); '*=<model>' sets every LLM action
 agac retry -w <workflow> --all                     # retry from the earliest failure until no pass helps
 agac retry -w <workflow> --filter <action>:<record_id> --reason "<why>"   # stop retrying one record
 agac run -w <workflow> -u tools --refresh-input    # read a database source's query again (refused while a batch is open)
@@ -169,6 +170,7 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | Which runs does the store keep, and their labels? | `agac traces -w <workflow> --runs` |
 | What did an earlier run prompt and answer? | `agac traces -w <workflow> -A <action> --run <run id or label> --list` |
 | What changed after I edited the prompt? | `agac traces -w <workflow> -A <action> --diff previous current` |
+| Which model answers better on the same records? | `agac run -w <workflow> --rerun <action> --model <action>=<model>`, then `agac traces -w <workflow> -A <action> --diff previous current` |
 | Did the change move a field by more than chance? | `agac traces -w <workflow> -A <action> --diff previous current --stats` |
 | Gate CI on rule pass rates and empty answers after a model swap | `agac traces -w <workflow> -A <action> --diff baseline.json.gz current --stats --margin 0.03 --fail-on inferior` |
 | How do I keep a baseline past retention or for CI? | `agac traces -w <workflow> -A <action> --run <label> --save-run baseline.json.gz` |

@@ -37,6 +37,7 @@ class WorkflowRuntimeConfig:
     project_root: Path | None = None
     record_limit: int | None = None
     file_limit: int | None = None
+    model_overrides: tuple[tuple[str, str], ...] = ()
     rendered_workflow: str | None = None
 
     def resolve_project_root(self) -> Path:

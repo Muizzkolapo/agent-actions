@@ -51,7 +51,7 @@ def test_a_paused_rerun_that_waits_names_no_command_to_run():
 @pytest.mark.parametrize("active", [True, False])
 def test_the_wait_timeout_names_the_flag_only_in_a_sandbox(active, capsys):
     command = object.__new__(RunCommand)
-    command.args = type("Args", (), {"agent": "wf"})()
+    command.args = type("Args", (), {"agent": "wf", "model_overrides": ()})()
     command._open_batches = ["classify"]
     with sandbox.sandbox_mode(active):
         command._stop_waiting(0.0)
@@ -76,7 +76,7 @@ def test_a_paused_run_that_waits_says_it_waits(wait, then, capsys):
     from types import SimpleNamespace
 
     command = object.__new__(RunCommand)
-    command.args = SimpleNamespace(agent="wf", wait=wait)
+    command.args = SimpleNamespace(agent="wf", wait=wait, model_overrides=())
     state = SimpleNamespace(
         get_summary=lambda: {"completed": 3},
         get_batch_submitted_actions=lambda order: ["classify"],

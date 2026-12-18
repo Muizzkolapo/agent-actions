@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "agac run --model ACTION=MODEL, or '*=MODEL' for every LLM action, answers one run with another model without a workflow edit, and the traces, the run history and the default run label name the model that answered. A run that pauses for a batch prints the command to continue with the same --model flags, and a batch counts in agac usage under the model it was sent to (#2025)"
+time: 2026-12-18T12:01:00Z

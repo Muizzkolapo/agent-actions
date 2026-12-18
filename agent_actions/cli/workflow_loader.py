@@ -31,6 +31,7 @@ def load_workflow(
     read_only: bool = False,
     record_limit: int | None = None,
     file_limit: int | None = None,
+    model_overrides: Sequence[tuple[str, str]] = (),
 ) -> AgentWorkflow:
     """Render the workflow config and construct an AgentWorkflow from it.
 
@@ -79,6 +80,7 @@ def load_workflow(
             project_root=project_root,
             record_limit=record_limit,
             file_limit=file_limit,
+            model_overrides=tuple(model_overrides),
             rendered_workflow=rendered_workflow,
         ),
         read_only=read_only,

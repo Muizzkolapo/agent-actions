@@ -33,6 +33,11 @@ from agent_actions.cli.exit_codes import (
 )
 from agent_actions.cli.workflow_loader import load_workflow
 from agent_actions.config import sandbox
+from agent_actions.config.model_override import (
+    default_label,
+    model_flags,
+    parse_model_overrides,
+)
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.project_paths import ProjectPaths, ProjectPathsFactory
 from agent_actions.errors import AgentActionsError, ProviderQuotaStop
@@ -331,8 +336,24 @@ class RunCommand:
             f"Stopped waiting after {time.monotonic() - started:.0f}s: batch "
             f"job(s) still open for: {', '.join(self._open_batches)}. Run again "
             "to check them and continue: "
-            f"agac run -w {self.args.agent}{sandbox.run_flags()} --wait"
+            f"agac run -w {self.args.agent}{self._continue_flags()} --wait"
         )
+        self._warn_to_continue_under_the_overrides()
+
+    def _warn_to_continue_under_the_overrides(self) -> None:
+        if not self.args.model_overrides:
+            return
+        click.echo(
+            f"Warning: a batch is out under{model_flags(self.args.model_overrides)}. "
+            "Continue with the same --model flags: a run without them collects the batch, "
+            "and answers the later actions and sends any retry under the config's models.",
+            err=True,
+        )
+
+    def _continue_flags(self) -> str:
+        """The flags a printed command that continues this run repeats: a run loads the
+        config again, so one without ``--model`` goes on under the config's models."""
+        return sandbox.run_flags() + model_flags(self.args.model_overrides)
 
     def _run_holding_the_lock(
         self, paths: ProjectPaths, project_root: Path | None, *, resuming: bool = False
@@ -352,15 +373,17 @@ class RunCommand:
                     verify_keys=self.args.verify_keys and not resuming,
                     record_limit=self.args.record_limit,
                     file_limit=self.args.file_limit,
+                    model_overrides=self.args.model_overrides,
                 )
             finally:
                 PromptValidator().validate(prompt_files)
 
         if self.args.refresh_input and not resuming:
             self._say_when_nothing_is_refreshed(workflow)
-        tracker, run_id = start_tracked_run(
-            workflow, self.agent_name, project_root, self.args.label
-        )
+        label = self.args.label
+        if label is None and self.args.model_overrides:
+            label = default_label(self.args.model_overrides)
+        tracker, run_id = start_tracked_run(workflow, self.agent_name, project_root, label)
 
         outcome = RunOutcome.FAILED
         error_message = None
@@ -504,22 +527,34 @@ class RunCommand:
         else:
             summary = state_mgr.get_summary()
             status_parts = ", ".join(f"{k}: {v}" for k, v in summary.items())
+            again = f"agac run -w {self.args.agent}{self._continue_flags()}"
             if outcome is RunOutcome.PAUSED_FOR_BATCH:
                 batch_actions = state_mgr.get_batch_submitted_actions(execution_order)
                 then = (
                     "--wait checks them again."
                     if self.args.wait
-                    else "Run again to check status and continue."
+                    else f"Run again to check status and continue: {again}"
                 )
                 click.echo(
                     f"Workflow paused - batch job(s) submitted for: "
                     f"{', '.join(batch_actions)} ({status_parts}). {then}"
                 )
+                if not self.args.wait:
+                    self._warn_to_continue_under_the_overrides()
             else:
                 click.echo(
                     f"Workflow paused for: {self.args.agent} ({status_parts}). "
-                    f"Run again to continue."
+                    f"Run again to continue: {again}"
                 )
+
+
+def _model_overrides(
+    ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
+) -> tuple[tuple[str, str], ...]:
+    try:
+        return parse_model_overrides(values)
+    except ValueError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
 
 @click.command()
@@ -610,6 +645,19 @@ class RunCommand:
     ),
 )
 @click.option(
+    "--model",
+    "model_overrides",
+    metavar="ACTION=MODEL",
+    multiple=True,
+    callback=_model_overrides,
+    help=(
+        "Answer LLM action ACTION with model MODEL this run only, not the model_name its "
+        "config sets. '*=MODEL' sets every LLM action; an ACTION entry wins over '*'. The "
+        "vendor stays the action's. Give it more than once to set several actions. With "
+        "--rerun ACTION, it answers every record of ACTION again with MODEL"
+    ),
+)
+@click.option(
     "--where",
     metavar="EXPRESSION",
     default=None,
@@ -687,6 +735,7 @@ def run(
     abandon_in_flight: bool = False,
     refresh_input: bool = False,
     rerun: tuple[str, ...] = (),
+    model_overrides: tuple[tuple[str, str], ...] = (),
     where: str | None = None,
     records: str | None = None,
     dry_run: bool = False,
@@ -719,6 +768,8 @@ def run(
         agac run -w my_agent --wait --poll 60 --wait-timeout 86400
         agac run -w my_agent --sandbox
         agac run -w my_agent --rerun classify --label shorter-prompt
+        agac run -w my_agent --rerun classify --model classify=gpt-4o-mini
+        agac run -w my_agent --model '*=gpt-4o-mini'
     """
     if abandon_in_flight and not fresh:
         raise click.UsageError(
@@ -740,6 +791,7 @@ def run(
         abandon_in_flight=abandon_in_flight,
         refresh_input=refresh_input,
         rerun=rerun,
+        model_overrides=model_overrides,
         where=where,
         records=records,
         dry_run=dry_run,
@@ -773,6 +825,7 @@ def rerun_selected_records(args: RunCommandArgs, project_root: Path | None) -> N
         "--refresh-input": args.refresh_input,
         "--record-limit": args.record_limit is not None,
         "--file-limit": args.file_limit is not None,
+        "--model": bool(args.model_overrides),
     }
     for flag, given in refused.items():
         if given:

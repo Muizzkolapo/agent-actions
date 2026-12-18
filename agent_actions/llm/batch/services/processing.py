@@ -779,6 +779,7 @@ class BatchProcessingService:
             agent_config=agent_config or {},
             usage_kind=entry.usage_kind,
             vendor=entry.provider,
+            model=entry.model_name,
         )
 
         retry_config = (agent_config or {}).get("retry")
