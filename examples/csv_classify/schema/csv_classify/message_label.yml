@@ -1,0 +1,14 @@
+name: message_label
+fields:
+  - id: category
+    type: string
+    required: true
+    description: "billing, bug, account, how_to, feedback or spam"
+  - id: urgency
+    type: string
+    required: true
+    description: "low, normal or high"
+  - id: summary
+    type: string
+    required: true
+    description: "One sentence: what the customer reports or asks for"

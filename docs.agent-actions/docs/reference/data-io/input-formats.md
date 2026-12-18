@@ -88,6 +88,8 @@ A file saved with a UTF-8 byte order mark (as the Excel "CSV UTF-8" format does)
 read without the mark. Thus the name of the first column is only its header. A `.tsv`
 file is read in the same way, split on tabs.
 
+The example [`csv_classify`](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/csv_classify) reads a CSV file with `file_type: [csv]`. An LLM labels each row, `expect:` rules check the labels, and a tool writes a CSV table. To get it, run `agac init example csv_classify`.
+
 ## Excel Input
 
 The same rule applies to `.xlsx` through the sheet, not through the file. A sheet

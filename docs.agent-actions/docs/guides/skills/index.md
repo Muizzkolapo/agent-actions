@@ -19,6 +19,8 @@ agac skills install --codex    # OpenAI Codex: .codex/skills/
 
 The command copies all four skills. It does not replace a skill that is already in the target folder. After you upgrade agent-actions, add `--force` to replace the installed skills with the new ones. See [skills Command](../../reference/cli/skills.md).
 
+Claude Code can also install the skills and the MCP server as one plugin. See [Use agac from Your AI Coding Tool](../ai-coding-tools.md).
+
 ## The Four Skills
 
 | Skill | Use it to | The assistant loads it for |

@@ -59,6 +59,7 @@ The log line before the warning names the `agac dispositions` command that shows
 | `--abandon-in-flight` | With `--fresh`: drop a batch that is still open, and give up its results. Without `--fresh`, the command stops with a usage error |
 | `--refresh-input` | Read the query of each `database` data source again. Rows that did not change keep their answers. New and changed rows are answered. Rows that the query no longer returns are forgotten. If a batch is still open, the run stops before it starts and exits with code 2, because the batch answers the rows that it was sent. Collect the batch first. To discard the open batch and read the query again, add `--fresh --abandon-in-flight`. `--fresh` alone does not read the query again: it keeps the snapshot. See [Databases](../data-io/databases.md#the-snapshot). This flag does not read the database source of a [knowledge base](../../guides/knowledge.md#a-database-source) again. Use `agac knowledge build --refresh` for that |
 | `--rerun ACTION` | Answer each record of `ACTION` again, under the configuration as it is now. Do the same for each action that reads the output of `ACTION`. You can give the name of a versioned action as the configuration writes it. The flag then runs each version of the action again. Give the flag more than one time to run more than one action again in the same run (`--rerun classify --rerun summarize`). Each other action keeps its answers. Use this flag after a configuration edit. An edit alone runs nothing again (see [When you edit the workflow](#when-you-edit-the-workflow)). `ACTION` can be the step of a `retrieve` entry, `<action>__<entry>`: the step searches again for each record. `--rerun <action>` also searches again for each `retrieve` entry of the action. See [The generated step](../../guides/knowledge.md#the-generated-step). `ACTION` can be the name of a [loop](../configuration/loops.md#loop-rerun): each iteration of the loop runs again. If the workflow does not have a name, the run stops before it starts, and names each name that it does not have |
+| `--model ACTION=MODEL` | Answer the LLM action `ACTION` with the model `MODEL` for this run only. The workflow file does not change. `*=MODEL` sets each LLM action. Give the flag more than one time to set more than one action. An `ACTION` entry has priority over `*`. Only `model_name` changes: the vendor stays the vendor of the action. Add `--rerun ACTION` to answer each record again with `MODEL`. If no action has the name, or the action is not an LLM action, the run stops before it starts and lists the LLM actions. See [Answer with another model for one run](#model-override) |
 | `--where EXPRESSION` | With one `--rerun ACTION`: answer again only the records of `ACTION` that the expression matches, at `ACTION` and at each action that reads it. Each other record keeps its answers. The expression is a [guard](../execution/guards.md) condition. See [Rerun selected records](#rerun-selected-records) |
 | `--records FILE` | With one `--rerun ACTION`: answer again only the records that `FILE` lists. `FILE` has one `source_guid` on each line. The command skips blank lines and lines that start with `#`. With `--where` also, a record must be in the list and match the expression. See [Rerun selected records](#rerun-selected-records) |
 | `--dry-run` | With `--where` or `--records`: print the count and the ids of the records that match. The command changes nothing and calls no model |
@@ -133,7 +134,14 @@ Each other HTTP 429 is a rate limit. The [retry policy](../execution/retry.md) r
 
 In batch mode, the same rule applies when the provider refuses a batch at submission with one of these answers.
 The run stops at that file. A batch that another file already has at the provider stays, and the next run collects it.
-A billing error that a provider reports for one record inside the results of a finished batch fails that record.
+The rule also applies to the results of a finished batch. If one line of the results has one of these answers,
+the run stops when it collects that batch, and it fails no record of the file. The run forgets each batch of that file,
+also a retry or a repair batch. After you add credits, the next run sends the whole file again: a record that got an
+answer in that batch is sent again and paid for again. A retry, repair or judge batch that the provider refuses with one
+of these answers stops the run in the same way. The other files of the action keep their batches.
+An online call that the run makes while it collects a batch can also get one of these answers, for example a judge with
+`judge_mode: online`. Then the run stops, but it keeps the batch, and the next run collects that batch again.
+It does not send the file again.
 
 ## Stop the Run When Too Many Records Fail {/* #failure-limit */}
 
@@ -328,6 +336,73 @@ You do not need `--fresh` to read new input. `--rerun` answers each record again
 The two flags do not limit [`agac retry`](./retry). A repair walks each file that holds a record that the repair
 named. If the repair stopped before one of these files, the cleared disposition of that record would stay unwritten.
 A limit exists to prevent this type of erasure.
+
+## Answer with Another Model for One Run {/* #model-override */}
+
+`--model ACTION=MODEL` sets the model of an LLM action for one run. You do not edit the workflow file, so you cannot forget to change it back.
+With `--rerun`, this is a model A/B test on the same records:
+
+```bash
+# Answer each record of classify again with another model
+agac run -w my_workflow --rerun classify --model classify=gpt-4o-mini
+
+# Set each LLM action; summarize keeps a model of its own
+agac run -w my_workflow --rerun extract --model '*=gpt-4o-mini' --model summarize=gpt-4o
+
+# Compare the answers of the two models
+agac traces -w my_workflow -A classify --diff previous current
+```
+
+These rules apply:
+
+- `ACTION` is the name of an LLM action. It can also be the name of a versioned action as the configuration writes it (each version gets the model), or of a [loop](../configuration/loops.md) (each LLM action of each iteration gets the model).
+- `*` sets each LLM action. An entry for one action has priority over `*`, and the name of one version or of one loop iteration action has priority over the name of its versioned action or loop.
+- Only `model_name` changes. The vendor, the API key and the endpoint stay those of the action. Thus `MODEL` must be a model of that vendor.
+- A tool action, a HITL action or a name that the workflow does not have stops the run before it starts (exit 1). The error lists the LLM actions.
+- One action with two different models stops the command with a usage error (exit 2).
+- `--model` does not go with `--where` or `--records` (exit 2).
+- `agac retry` does not have the flag.
+
+Without `--rerun`, the model answers only the records that the run answers. An action that is complete keeps its answers, and the run reports a model edit for it (see [When you edit the workflow](#when-you-edit-the-workflow)).
+
+The run records the model that answered:
+
+- Each [prompt trace](../data-io/prompt-traces.md) holds the model of its call. `agac traces --diff` shows the model of each side.
+- `agac usage` shows the model of each call. A batch counts under the model that it was sent to, also when a run without `--model` collects it. A retry or repair batch counts under the model of the run that sends it. In a sandbox run, an online call counts under the model of the mock.
+- The run history (`artefact/runs.json`) holds the model of each LLM action that ran, as the configuration of that run sets it.
+- A run without `--label` gets the label `model <ACTION>=<MODEL>,...`, for example `model classify=gpt-4o-mini`. Thus `agac traces --runs` shows the override, and `agac traces --run 'model classify=gpt-4o-mini'` reads the run. A `--label` that you give stays as it is.
+
+The store also records the model of each answer. A later run without `--model` uses the model of the workflow file again. It answers nothing again, and it reports a model edit for each action that holds answers of the other model:
+
+```
+classify was edited since it completed (model): its answers stand, and only records it has
+not answered use the edit. Run again with --rerun classify to answer every record under the edit
+```
+
+The answers of the other model stay until `--rerun classify` answers the records again with the model of the workflow file. Then the report stops.
+
+### In batch mode {/* #model-override-batch */}
+
+Each run loads the workflow file again, and `--model` applies only to the run that you give it to.
+Thus, when an action has `run_mode: batch`, continue a run that paused for a batch with the same `--model` flags, or give `--wait`:
+
+```bash
+agac run -w my_workflow --model '*=gpt-4o-mini'          # submits a batch, exit 4
+agac run -w my_workflow --model '*=gpt-4o-mini'          # collects it, and goes on with gpt-4o-mini
+agac run -w my_workflow --model '*=gpt-4o-mini' --wait   # or: wait for each batch in one command
+```
+
+The pause message and the `--wait-timeout` message print the command with the `--model` flags that you gave, and a warning says to repeat them.
+A run without `--model` collects the batch as it was sent. The batch counts in `agac usage` under its own model.
+But that run answers each later action under the model of the workflow file, and it sends each retry or repair batch under that model.
+It also reports a model edit for each action whose batch was sent under `--model`, although the workflow file did not change:
+
+```
+classify was edited since its batch was sent (model): the batch is collected as it was sent.
+Run again with --rerun classify to answer every record under the edit
+```
+
+If you did not edit the model in the workflow file, this report comes only from `--model`. You do not have to rerun the action.
 
 ## Rerun selected records {/* #rerun-selected-records */}
 

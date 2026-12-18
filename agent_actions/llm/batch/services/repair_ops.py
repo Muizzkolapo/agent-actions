@@ -221,7 +221,10 @@ def submit_repair_batch(
 
     Returns the submission, or None when there is nothing to send or preparation admitted no task.
     """
-    from agent_actions.llm.batch.services.shared import recovery_preparator
+    from agent_actions.llm.batch.services.shared import (
+        recovery_preparator,
+        submit_recovery_batch,
+    )
 
     repair_records: list[dict[str, Any]] = []
     feedback_by_id: dict[str, RepairFeedback] = {}
@@ -263,7 +266,9 @@ def submit_repair_batch(
         logger.warning("No tasks prepared for repair batch (file_name=%s)", file_name)
         return None
 
-    batch_id, _status = provider.submit_batch(
+    batch_id, _status = submit_recovery_batch(
+        provider,
+        agent_config,
         tasks=prepared.tasks,
         batch_name=batch_name,
         output_directory=output_directory,

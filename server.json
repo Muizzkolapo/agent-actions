@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Muizzkolapo/agent-actions",
+  "title": "Agent Actions",
+  "description": "Validate, run, retry and inspect agent-actions workflows. Sandbox runs only by default.",
+  "repository": {
+    "url": "https://github.com/Muizzkolapo/agent-actions",
+    "source": "github"
+  },
+  "websiteUrl": "https://docs.runagac.com/docs/guides/ai-coding-tools",
+  "version": "5.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "agent-actions",
+      "version": "5.0.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "named",
+          "name": "--project",
+          "description": "The agent-actions project to serve: the folder that holds agent_actions.yml. The default is the project that holds the current directory.",
+          "format": "filepath",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

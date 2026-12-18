@@ -8,6 +8,7 @@ from rich.console import Console
 
 from agent_actions.config import sandbox
 from agent_actions.config.manager import ConfigManager
+from agent_actions.config.model_override import apply_model_overrides
 from agent_actions.errors import UDFLoadError, enrich_exception_context
 from agent_actions.input.loaders.udf import discover_udfs
 from agent_actions.llm.providers.batch_base import batch_request_cap_from_environment
@@ -85,6 +86,8 @@ def load_workflow_configs(
 
     execution_order = manager.execution_order
     action_configs = manager.get_all_agent_configs_as_dicts()
+    if config.model_overrides:
+        apply_model_overrides(action_configs, config.model_overrides, workflow_name)
     if sandbox.is_active():
         mocked = sandbox.point_at_mock(action_configs)
         sandbox.load_scenario(

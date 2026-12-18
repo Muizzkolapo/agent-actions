@@ -30,12 +30,14 @@ const sidebars: SidebarsConfig = {
       },
       items: [
         'guides/design-patterns',
+        'guides/compare-code-first',
         'guides/custom-tools',
         'guides/human-in-the-loop',
         'guides/sandbox',
         'guides/knowledge',
         'guides/prompt-evaluation',
         'guides/editor-setup',
+        'guides/ai-coding-tools',
         {
           type: 'category',
           label: 'AI Assistant Skills',
@@ -218,6 +220,7 @@ const sidebars: SidebarsConfig = {
           ],
         },
         'reference/documentation-site',
+        'reference/stability',
       ],
     },
     {
