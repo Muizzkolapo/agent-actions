@@ -1,0 +1,39 @@
+# The scenario of `agac run --sandbox` and `agac sandbox check`. A real run does not read
+# this file. `--scenario chaos` uses the chaos preset instead.
+#
+# 1. Faults that heal on the second attempt: the first classify_message call of each
+#    row gets a rate limit (retry sends it again), and the first reply of each row
+#    breaks reply_length (repair sends it again with the reason).
+# 2. Pins: the mock writes random values. The pins give each row the labels of a good
+#    model, so the guard skips the two spam rows. A `match` reads a field that the
+#    action observes.
+
+seed: 1
+
+actions:
+  classify_message:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+  draft_reply:
+    break_rules: {rules: [word_count_between], rate: 1.0, heal_on_attempt: 2}
+
+records:
+  - {match: {source.id: M-01}, actions: {classify_message: {pin: {category: billing, urgency: high}}}}
+  - {match: {source.id: M-02}, actions: {classify_message: {pin: {category: bug, urgency: high}}}}
+  - {match: {source.id: M-03}, actions: {classify_message: {pin: {category: how_to, urgency: normal}}}}
+  - {match: {source.id: M-04}, actions: {classify_message: {pin: {category: feedback, urgency: low}}}}
+  - {match: {source.id: M-05}, actions: {classify_message: {pin: {category: account, urgency: high}}}}
+  - {match: {source.id: M-06}, actions: {classify_message: {pin: {category: bug, urgency: high}}}}
+  - {match: {source.id: M-07}, actions: {classify_message: {pin: {category: spam, urgency: low}}}}
+  - {match: {source.id: M-08}, actions: {classify_message: {pin: {category: how_to, urgency: normal}}}}
+  - {match: {source.id: M-09}, actions: {classify_message: {pin: {category: billing, urgency: normal}}}}
+  - {match: {source.id: M-10}, actions: {classify_message: {pin: {category: bug, urgency: normal}}}}
+  - {match: {source.id: M-11}, actions: {classify_message: {pin: {category: account, urgency: normal}}}}
+  - {match: {source.id: M-12}, actions: {classify_message: {pin: {category: how_to, urgency: low}}}}
+  - {match: {source.id: M-13}, actions: {classify_message: {pin: {category: billing, urgency: normal}}}}
+  - {match: {source.id: M-14}, actions: {classify_message: {pin: {category: bug, urgency: normal}}}}
+  - {match: {source.id: M-15}, actions: {classify_message: {pin: {category: spam, urgency: low}}}}
+  - {match: {source.id: M-16}, actions: {classify_message: {pin: {category: account, urgency: high}}}}
+  - {match: {source.id: M-17}, actions: {classify_message: {pin: {category: feedback, urgency: low}}}}
+  - {match: {source.id: M-18}, actions: {classify_message: {pin: {category: billing, urgency: normal}}}}
+  - {match: {source.id: M-19}, actions: {classify_message: {pin: {category: bug, urgency: normal}}}}
+  - {match: {source.id: M-20}, actions: {classify_message: {pin: {category: how_to, urgency: low}}}}

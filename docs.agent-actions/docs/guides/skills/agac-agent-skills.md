@@ -17,6 +17,7 @@ The assistant loads this skill when a request is about:
 - schemas, seed data, prompts and HITL
 - running or resetting a pipeline, or output that is empty or filtered
 - the sandbox: the offline mock, scenarios, `sandbox.yml`, stubs, the `chaos` preset, `agac sandbox check` and `sandbox_expected.yml`
+- CSV input. The skill points to the example `csv_classify`, which runs an LLM over each row of a CSV file with checks
 - knowledge bases, `context_scope.retrieve`, retrieval with citations and `agac knowledge`
 
 ## What It Teaches

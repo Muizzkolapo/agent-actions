@@ -1,0 +1,16 @@
+# What a sandbox run of csv_classify must produce, with sandbox.yml as its scenario.
+# `agac sandbox check -w csv_classify` runs the workflow in the sandbox and compares.
+# A key that is not here is not checked.
+
+exit_code: 0
+
+# The counts of the line `SANDBOX scenario sandbox.yml: ...` after the run.
+scenario:
+  errors: 20                 # the first classify_message call of each row: a rate limit
+  rules_broken: 18           # the first reply of each row that is not spam
+
+# Per action: its status, and the record counts of `agac dispositions --sandbox`.
+actions:
+  classify_message: {status: completed, success: 20}
+  draft_reply: {status: completed, success: 18, guard_skipped: 2}   # spam gets no reply
+  write_table: {status: completed, success: 20}

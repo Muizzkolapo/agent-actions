@@ -1,0 +1,104 @@
+# csv_classify: run an LLM over each row of a CSV file, check each answer, and write a
+# CSV table of the results.
+#
+#   classify_message  LLM: category, urgency and summary of each row; expect rules check them
+#   draft_reply       LLM: a reply; the guard skips spam
+#   write_table       tool, one file: writes output/messages_classified.csv
+#
+# Offline, no key: agac run -w csv_classify -u tools --sandbox --wait
+# Real run, no key: install Ollama (https://ollama.com/download), run
+# `ollama pull gemma4:e2b`, then `agac run -w csv_classify -u tools --wait`.
+
+name: csv_classify
+description: "Classify and summarise each row of a CSV file, check the answers, write a CSV table"
+
+defaults:
+  json_mode: true
+  granularity: Record
+  run_mode: online
+  # The model. For OpenAI: model_vendor: openai, model_name: gpt-6-luna,
+  # api_key: OPENAI_API_KEY (put the key in .env), and remove vendor_params.
+  model_vendor: ollama_local
+  model_name: gemma4:e2b
+  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
+  request_timeout: 120
+  retry:                       # a rate limit or a timeout is sent again
+    enabled: true
+    max_attempts: 2
+  # Each CSV row is one record. The header row names the fields: source.id,
+  # source.channel and source.message.
+  data_source:
+    type: local
+    folder: ./staging
+    file_type: [csv]
+
+actions:
+  - name: classify_message
+    intent: "Give the category, the urgency and a one-sentence summary of a support message"
+    prompt: $csv_classify.Classify_Message
+    schema: message_label
+    context_scope:
+      observe: [source.id, source.channel, source.message]   # sandbox.yml matches rows by id
+    expect:
+      repair: auto               # an answer that breaks a rule goes back with the reason
+      max_iterations: 3
+      on_exhausted: return_last  # after the last try, keep the answer; write_table lists
+                                 # the rules it still fails
+      expectations:
+        - id: known_category
+          type: accepted_values
+          field: category
+          params: {values: [billing, bug, account, how_to, feedback, spam]}
+          hint: "category is exactly one of: billing, bug, account, how_to, feedback, spam."
+        - id: known_urgency
+          type: accepted_values
+          field: urgency
+          params: {values: [low, normal, high]}
+          hint: "urgency is exactly one of: low, normal, high."
+        - id: summary_is_a_summary
+          type: llm_judge          # a second model call judges the summary; a fail is
+          field: summary           # repaired like the other rules
+          params:
+            rule: "The summary is one sentence that says what the customer reports or asks for. It does not reply to the customer."
+
+  # Guard: spam gets no reply. skip, not filter: the row still reaches write_table, which
+  # reads draft_reply as empty.
+  - name: draft_reply
+    dependencies: [classify_message]
+    intent: "Draft a short reply to the customer"
+    prompt: $csv_classify.Draft_Reply
+    schema: reply
+    guard:
+      condition: 'classify_message.category != "spam"'
+      on_false: skip
+    context_scope:
+      observe: [source.message, classify_message.category, classify_message.summary]
+    expect:
+      repair: auto
+      max_iterations: 3
+      on_exhausted: return_last
+      expectations:
+        - id: reply_length
+          type: word_count_between
+          field: reply
+          params: {min: 20, max: 120}
+          hint: "Write 20 to 120 words."
+
+  # A file tool: agac calls it once with every row of the file, and it writes the table.
+  - name: write_table
+    dependencies: [draft_reply]
+    kind: tool
+    impl: write_table
+    granularity: file
+    terminal: true
+    intent: "Write one CSV row per message, with the labels, the reply and the failed checks"
+    args: {output_dir: output}
+    context_scope:
+      observe:
+        - source.id
+        - source.channel
+        - classify_message.category
+        - classify_message.urgency
+        - classify_message.summary
+        - classify_message.expect
+        - draft_reply.reply?        # ? : the guard skips spam, so the field can be empty
