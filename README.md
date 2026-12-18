@@ -17,8 +17,7 @@
 
 Declarative LLM orchestration. Define workflows in YAML — each action gets its own model, context window, schema, and pre-check gate. The framework handles DAG resolution, parallel execution, batch processing, and output validation.
 
-> [!WARNING]
-> **Experimental** — Under active development. Expect breaking changes. [Open an issue](https://github.com/Muizzkolapo/agent-actions/issues) with feedback.
+> **Beta.** Stable within a major version; see the [stability policy](https://docs.runagac.com/docs/reference/stability).
 
 <p align="center">
   <picture>

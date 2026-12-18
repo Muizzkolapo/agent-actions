@@ -218,6 +218,7 @@ const sidebars: SidebarsConfig = {
           ],
         },
         'reference/documentation-site',
+        'reference/stability',
       ],
     },
     {
