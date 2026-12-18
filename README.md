@@ -73,6 +73,8 @@ You will, until you have 15 steps, 3 models, batch retry, and a teammate asks wh
 | Batch processing (1000s of records) | Built in | For-loops | Loop nodes |
 | The YAML *is* the documentation | Yes | No | Visual graph |
 
+To compare Agent Actions with LangChain, LangGraph, DSPy and Pydantic AI job by job, see [Compared with Code-First Frameworks](docs.agent-actions/docs/guides/compare-code-first.md).
+
 ## Examples
 
 | Example | Pattern | Key Features |
