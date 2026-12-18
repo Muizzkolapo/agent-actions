@@ -204,3 +204,144 @@ def test_a_share_within_the_limit_runs_to_the_end(tmp_path):
     assert result.returncode == 3, _said(result)
     assert "failure limit" not in _said(result)
     assert _counts(root)["classify"]["counts"]["success"] == 7
+
+
+CHAIN_CONFIG = """name: limited
+description: "Tag, then extract, then classify"
+version: "0.1.0"
+defaults:
+  json_mode: true
+  granularity: Record
+  run_mode: online
+  model_vendor: openai
+  model_name: gpt-4o-mini
+  api_key: OPENAI_API_KEY
+  data_source: {{ type: local, folder: ./staging, file_type: [json] }}
+  failure_limit: {{ max_share: 0.2, min_records: 5 }}
+actions:
+  - name: tag
+    intent: "Tag"
+    schema: tag_output
+    prompt: $limited.Tag
+    context_scope: {{ observe: [source.page_id, source.text] }}
+  - name: extract
+    intent: "Extract"
+    dependencies: [tag]
+    schema: extract_output
+    prompt: $limited.Extract
+    context_scope: {{ observe: [source.page_id, tag.tag] }}
+  - name: classify
+    intent: "Classify"
+    dependencies: [extract]
+    schema: classify_output
+    prompt: $limited.Classify
+    context_scope: {{ observe: [extract.code] }}
+"""
+
+CHAIN_PROMPTS = PROMPTS.replace(
+    "{prompt Extract}\nExtract a code from this text.\n{{ source.text }}",
+    "{prompt Tag}\nTag this text.\n{{ source.text }}\n{end_prompt}\n\n"
+    "{prompt Extract}\nExtract a code from this tag.\n{{ tag.tag }}",
+)
+
+
+def _chain_scenario(fault: str) -> str:
+    """`tag` fails p10 (1 of 10, within the limit); `extract` fails p1-p3 (3 of 9, above it)."""
+    faults = [("p10", "tag"), *((page, "extract") for page in FAILING)]
+    return "records:\n" + "".join(
+        f"  - match: {{source.page_id: {page}}}\n    actions:\n      {action}: {fault}\n"
+        for page, action in faults
+    )
+
+
+def _chain_project(base: Path, scenario: str) -> Path:
+    root = _project(base, 0.2, scenario=scenario)
+    config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(CHAIN_CONFIG.format())
+    (root / "prompt_store" / f"{WORKFLOW}.md").write_text(CHAIN_PROMPTS)
+    (root / "schema" / WORKFLOW / "tag_output.yml").write_text(
+        "name: tag_output\nfields:\n  - id: tag\n    type: string\n"
+    )
+    return root
+
+
+CHAIN_STOP = (
+    "Run stopped by the failure limit of 'extract': 3 of its 9 checked records are "
+    "failed or exhausted (33.3%), above max_share 0.2 (20.0%)."
+)
+
+
+def test_a_stop_below_an_earlier_failure_names_a_retry_that_runs(tmp_path):
+    # `tag` fails first in the order but is within its limit; the retry the stop
+    # names must not be refused for the `classify` the stop left pending.
+    root = _chain_project(tmp_path, _chain_scenario("{error: refusal}"))
+    stopped = _run(root)
+    assert stopped.returncode == 1, _said(stopped)
+    assert CHAIN_STOP in _said(stopped)
+    assert f"agac retry -w {WORKFLOW} --from extract --sandbox" in _said(stopped)
+
+    retried = run_agac(root, "retry", "-w", WORKFLOW, "--sandbox", env=ENV)
+
+    assert "Run the workflow first" not in _said(retried), _said(retried)
+    assert retried.returncode == 1, _said(retried)
+    assert "extract is above its failure_limit, so this retry resumes tag in full" in _said(
+        retried
+    )
+    assert "failure limit of 'extract'" in _said(retried)
+
+
+def test_the_retry_a_stop_names_repairs_the_breached_action(tmp_path):
+    heals = "{errors: {rate: 1.0, kinds: [refusal], heal_on_attempt: 2}}"
+    root = _chain_project(tmp_path, _chain_scenario(heals))
+    assert _run(root).returncode == 1
+
+    retried = run_agac(root, "retry", "-w", WORKFLOW, "--from", "extract", "--sandbox", env=ENV)
+
+    # `tag` still holds its own failed record, so the run ends with record failures.
+    assert retried.returncode == 3, _said(retried)
+    counts = _counts(root)
+    assert counts["extract"]["counts"]["success"] == 9
+    assert counts["classify"]["counts"]["success"] == 9
+
+    plain = run_agac(root, "retry", "-w", WORKFLOW, "--sandbox", env=ENV)
+
+    assert plain.returncode == 0, _said(plain)
+    counts = _counts(root)
+    assert counts["tag"]["counts"]["success"] == 10
+    assert counts["classify"]["counts"]["success"] == 10
+
+
+def test_a_filtered_rerun_of_an_action_above_its_limit_answers_no_other_record(tmp_path):
+    root = _project(tmp_path, 0.2)
+    assert _run(root).returncode == 1
+
+    rerun = _run(root, "--rerun", "extract", "--where", 'source.page_id == "p5"')
+
+    # Not widened to every record: classify holds no answer, so the rerun is refused
+    # and names the retry that repairs extract.
+    assert rerun.returncode == 1, _said(rerun)
+    assert f"agac retry -w {WORKFLOW} --from extract --sandbox" in _said(rerun)
+    counts = _counts(root)
+    assert counts["extract"]["counts"]["failed"] == 3
+    assert counts["classify"]["total"] == 0
+
+
+RERUNS_BELOW = {
+    "every_record": ("--rerun", "classify"),
+    "filtered": ("--rerun", "classify", "--where", 'source.page_id == "p5"'),
+}
+
+
+@pytest.mark.parametrize("flags", RERUNS_BELOW.values(), ids=list(RERUNS_BELOW))
+def test_a_rerun_below_an_action_above_its_limit_is_refused_before_it_clears(tmp_path, flags):
+    root = _project(tmp_path, 0.5)
+    assert _run(root).returncode == 3
+    _configure(root, 0.2)
+
+    rerun = _run(root, *flags)
+
+    assert rerun.returncode == 1, _said(rerun)
+    assert f"agac retry -w {WORKFLOW} --from extract --sandbox" in _said(rerun)
+    assert "extract is above its failure_limit" in _said(rerun)
+    assert _counts(root)["classify"]["counts"]["success"] == 7
+    assert _statuses(root)["classify"] != "pending"

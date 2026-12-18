@@ -558,6 +558,17 @@ class TestEachInheritedKeyFollowsTheExpanderRule:
         assert agents["b1"]["vendor_params"] == {"user": "probe", "seed": 7}
         assert agents["c"]["vendor_params"] == {"user": "probe"}
 
+    def test_a_failure_limit_merges_key_by_key(self, tmp_path):
+        agents = _loaded(
+            tmp_path,
+            [A, _include(defaults={"failure_limit": {"min_records": 5}}), C],
+            {"pair": _pair([NOTE, B2])},
+            workflow_defaults={"failure_limit": {"max_share": 0.5}},
+        )
+
+        assert agents["b1"]["failure_limit"] == {"max_share": 0.5, "min_records": 5}
+        assert agents["c"]["failure_limit"] == {"max_share": 0.5}
+
     def test_chunk_settings_merge_name_by_name_and_the_instance_wins(self, tmp_path):
         agents = _loaded(
             tmp_path,

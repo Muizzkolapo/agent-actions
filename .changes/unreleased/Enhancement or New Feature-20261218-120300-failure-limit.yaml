@@ -1,3 +1,3 @@
 kind: Enhancement or New Feature
-body: "A failure_limit block in defaults or on an action stops agac run and agac retry with exit code 1 after an action whose share of failed or exhausted records is above max_share, so the later actions do not run (#2019)"
+body: "A failure_limit block in defaults or on an action stops agac run and agac retry with exit code 1 after an action whose share of failed or exhausted records is above max_share, so the later actions do not run; the message names the retry that repairs the action, agac retry --from <action> (#2019)"
 time: 2026-12-18T12:03:00Z

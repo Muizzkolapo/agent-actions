@@ -178,7 +178,7 @@ The run prints one message and exits with code `1`. The message names the action
 counts, the share and the limit:
 
 ```text
-Run stopped by the failure limit of 'extract': 3 of its 10 checked records are failed or exhausted (30.0%), above max_share 0.2 (20.0%). The actions after it did not run. See the records with agac dispositions -w my_workflow -A extract --quarantined; repair them with agac retry -w my_workflow, or change failure_limit of 'extract'.
+Run stopped by the failure limit of 'extract': 3 of its 10 checked records are failed or exhausted (30.0%), above max_share 0.2 (20.0%). The actions after it did not run. See the records with agac dispositions -w my_workflow -A extract --quarantined; repair them with agac retry -w my_workflow --from extract, or change failure_limit of 'extract'.
 ```
 
 The run keeps the answers of the action. The action shows `completed_with_failures` (or
@@ -194,12 +194,17 @@ These rules also apply:
   it completes.
 - A later `agac run` counts the records of the action again, and stops again, until the share is
   in the limit. To continue:
-  - Repair the records with [`agac retry`](./retry.md#failure-limit). The retry starts at the
-    action and runs the actions after it on each record.
+  - Repair the records with [`agac retry --from <action>`](./retry.md#failure-limit), the
+    command that the message names. The retry starts at the action and runs the actions after
+    it on each record. Give `--from`: a plain `agac retry` starts at the first action that has
+    failed records, which can be an action above it.
   - Answer each record of the action again with `--rerun <action>`, for example after a
     prompt edit.
   - Make the limit larger, or set `max_share: 1` on the action.
 - `agac retry` applies the limit as `agac run` does.
+- `--rerun` of an action below the action, which keeps the action as it is, stops before it
+  changes anything and names the same retry. So does a filtered rerun (`--where`, `--records`)
+  of the action or of an action below it, when an action after it holds no answer.
 
 ## Wait for Batch Jobs {/* #wait-for-batch-jobs */}
 
@@ -397,6 +402,7 @@ Each of these conditions stops the command before it changes anything:
 | `ACTION` is a loop | Give the action that the error names, which starts iteration 1 of the loop |
 | `--fresh`, `--refresh-input`, `--record-limit` or `--file-limit` | Remove the flag. A filtered rerun does not accept new work and does not clear the store |
 | A batch of the workflow is not collected | Run `agac run` to collect it first |
+| An action above its [failure limit](#failure-limit) would stop the rerun, or an action after it holds no answer | Run the `agac retry --from <action>` that the error names |
 | A record that matches cannot be traced to a record that `ACTION` reads | Rerun from the action that reads the records. The error names the first record |
 | `FILE` cannot be read, or holds no id | Correct the path or the file. The exit code is 2 |
 

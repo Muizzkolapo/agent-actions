@@ -44,6 +44,7 @@ from agent_actions.prompt.handler import PromptLoader
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.tooling.docs.run_tracker import RunTracker
 from agent_actions.validation.prompt_validator import PromptValidator
+from agent_actions.workflow.failure_limit import FailureLimitRefusal
 
 if TYPE_CHECKING:
     from agent_actions.workflow.coordinator import AgentWorkflow
@@ -355,6 +356,8 @@ class RunCommand:
                     record_limit=self.args.record_limit,
                     file_limit=self.args.file_limit,
                 )
+            except FailureLimitRefusal as refusal:
+                raise click.ClickException(str(refusal)) from None
             finally:
                 PromptValidator().validate(prompt_files)
 

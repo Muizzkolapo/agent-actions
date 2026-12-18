@@ -504,8 +504,14 @@ class RetryCommand:
             lambda action: actions_below(backend, action),
         )
         record_ids = {r["record_id"] for r in target_records}
-        # A failure limit stopped the run there, so the actions after it may hold no answer.
-        over_limit = not self.args.record and _over_failure_limit(workflow, backend, from_action)
+        above_limit = [a for a in execution_order if _over_failure_limit(workflow, backend, a)]
+        breached = next((a for a in above_limit if a in downstream_actions), None)
+        # A failure limit stopped the run at one of them, so the actions after it may hold
+        # no answer. A rerun answers its selection alone, and `--record` that record.
+        over_limit = None if self.args.record or self._selection is not None else breached
+        self._refuse_below_a_kept_failure_limit(
+            [a for a in above_limit if a not in downstream_actions and state_mgr.is_completed(a)]
+        )
         repairing = (
             set()
             if over_limit
@@ -527,12 +533,14 @@ class RetryCommand:
                 halted=_halted_among(failures, downstream_actions),
                 holding_a_batch=holding,
                 reading_a_batch={reader for action in holding for reader in readers(action)},
+                above_limit=breached,
             )
         elif over_limit:
             self.console.print(
-                f"\n[cyan]{from_action} is above its failure_limit, so this retry resumes "
-                f"it in full: it and the actions after it run on every record they hold no "
-                f"stored answer for, not only those listed.[/cyan]"
+                f"\n[cyan]{over_limit} is above its failure_limit, so this retry resumes "
+                f"{'it' if over_limit == from_action else from_action} in full: it and the "
+                f"actions after it run on every record they hold no stored answer for, not "
+                f"only those listed.[/cyan]"
             )
         elif _halted_among(failures, [from_action]):
             self.console.print(
@@ -1098,6 +1106,25 @@ class RetryCommand:
             and not (row["record_id"] == NODE_LEVEL_RECORD_ID and row["action_name"] in completed)
         ]
 
+    def _refuse_below_a_kept_failure_limit(self, kept: list[str]) -> None:
+        """Refuse when a completed action this run keeps is over its ``failure_limit``.
+
+        The run stops at it before anything below it answers again.
+        """
+        if not kept:
+            return
+        action = kept[0]
+        reason = (
+            f"{action} is above its failure_limit and this {self._word} keeps it as it is, "
+            f"so the run would stop there before it answered anything again. Repair it "
+            f"first — agac retry -w {self.agent_name} --from {action}{sandbox.run_flags()} — "
+            f"or change failure_limit of '{action}', then {self._again}."
+        )
+        if self.args.dry_run:
+            self.console.print(f"\n[yellow]This {self._word} would be refused: {reason}[/yellow]")
+            return
+        raise click.ClickException(reason)
+
     def _refuse_to_narrow_the_unfinished(
         self,
         state_mgr,
@@ -1107,6 +1134,7 @@ class RetryCommand:
         halted: Sequence[str] = (),
         holding_a_batch: Container[str] = (),
         reading_a_batch: Container[str] = (),
+        above_limit: str | None = None,
     ) -> None:
         """Refuse a repair that would narrow an action holding no answer for some record.
 
@@ -1154,7 +1182,14 @@ class RetryCommand:
         remedy = (
             f"Run the workflow first — agac run -w {self.agent_name}{flag} — then {self._again}."
         )
-        if halted:
+        if above_limit and not halted:
+            # A plain run would stop at the limit again.
+            remedy = (
+                f"First repair {above_limit}, which is above its failure_limit, with a retry "
+                f"from it that names no record — agac retry -w {self.agent_name} --from "
+                f"{above_limit}{flag} — then {self._again}."
+            )
+        elif halted:
             resume = (
                 f"resume {halted[0]} with a retry from it, which names no record and runs it "
                 f"in full — agac retry -w {self.agent_name} --from {halted[0]}{flag} — "

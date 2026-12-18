@@ -614,15 +614,26 @@ Before you run this retry, resume the halted action.
 
 A [failure limit](./run.md#failure-limit) stops the run after an action that has too many bad
 records. The actions after it did not run, so they hold no answer. A retry narrowed to the
-failed records would complete them without the other records. Thus a retry that starts at an
-action above its failure limit, with no `--record`, names no record:
+failed records would complete them without the other records. Thus a retry with no `--record`
+names no record when its start action, or an action after it, is above its failure limit:
 
-1. The retry clears the failures of the action and asks for these records again.
-2. The action keeps its other answers.
-3. Each action after it runs on each record for which it holds no stored answer.
+1. The retry clears the failures of its start action and asks for these records again.
+2. The actions keep their other answers.
+3. Each action after the start action runs on each record for which it holds no stored answer.
 
-The retry then counts the records of the action again. If the share is still above
+The retry then counts the records of each action again. If a share is still above
 `max_share`, the retry stops before the next action and exits `1`.
+
+A plain `agac retry` starts at the first action that has failed records. When that action is
+above the action that stopped the run, the retry does not ask that action's failed records
+again. To repair them, use the command that the stop message names:
+`agac retry -w <workflow> --from <action>`.
+
+These retries are refused before they change anything, and the error names that command:
+
+- A retry with `--record`, or a filtered rerun, when an action after the start holds no answer.
+- A retry that starts below a completed action above its failure limit. The run would stop at
+  that action first.
 
 ## When a retry is interrupted
 

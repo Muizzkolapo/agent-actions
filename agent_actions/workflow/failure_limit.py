@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent_actions.config.schema import FailureLimitConfig
+from agent_actions.errors import AgentActionsError
 from agent_actions.storage.disposition_counts import action_record_counts
 
 # The counts of records the action answered. Unprocessed, guard-skipped, filtered, skipped
@@ -24,12 +25,18 @@ class FailureLimitBreach:
     max_share: float
 
     def message(self) -> str:
+        return f"Run stopped by the failure limit of '{self.action}': {self.share()}."
+
+    def share(self) -> str:
         return (
-            f"Run stopped by the failure limit of '{self.action}': {self.bad} of its "
-            f"{self.checked} checked records are {' or '.join(self.counted)} "
-            f"({self.bad / self.checked:.1%}), above max_share {self.max_share:g} "
-            f"({self.max_share:.1%})."
+            f"{self.bad} of its {self.checked} checked records are "
+            f"{' or '.join(self.counted)} ({self.bad / self.checked:.1%}), above max_share "
+            f"{self.max_share:g} ({self.max_share:.1%})"
         )
+
+
+class FailureLimitRefusal(AgentActionsError):
+    """A ``--rerun`` refused before it changed anything: a kept action is over its limit."""
 
 
 def breach(

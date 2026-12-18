@@ -24,6 +24,7 @@ from agent_actions.llm.providers.local_batch_records import (
     discard_partial_batch_records,
     release_local_batch_record,
 )
+from agent_actions.llm.providers.tools.builtin import retrieve_steps_of
 from agent_actions.llm.providers.usage_tracker import forget_usage
 from agent_actions.logging.core.handlers.json_file import RUN_LOG_NAMES
 from agent_actions.logging.core.manager import get_manager
@@ -42,7 +43,11 @@ from agent_actions.workflow.executor import (
     action_is_halted,
     edits_since_its_work_began,
 )
-from agent_actions.workflow.failure_limit import FailureLimitBreach, failure_limit_breach
+from agent_actions.workflow.failure_limit import (
+    FailureLimitBreach,
+    FailureLimitRefusal,
+    failure_limit_breach,
+)
 from agent_actions.workflow.managers.state import (
     KEPT_ANSWERS_UNDER,
     MID_PROCESSING_STATUSES,
@@ -162,15 +167,38 @@ class AgentWorkflow:
         # A batch out at an action --rerun resets is given up, not collected: name no edit
         # as collected as sent.
         executor = self.services.core.action_executor
-        self._reset_retryable_actions(
-            {
-                reset
-                for name in self._rerun_actions()
-                for reset in (name, *executor._stale_readers(name))
-            }
-        )
+        about_to_rerun = {
+            reset
+            for name in self._rerun_actions()
+            for reset in (name, *executor._stale_readers(name))
+        }
+        self._refuse_a_rerun_a_kept_failure_limit_stops(about_to_rerun)
+        self._reset_retryable_actions(about_to_rerun)
         reopened = self.services.core.action_executor.rerun(self._rerun_actions())
         logger.info("--rerun: %s answer every record again", ", ".join(reopened))
+
+    def _refuse_a_rerun_a_kept_failure_limit_stops(self, about_to_rerun: Container[str]) -> None:
+        """Refuse ``--rerun`` before it clears anything when an action it keeps is over its
+        ``failure_limit``, at which the run would stop before it answered anything again."""
+        retrieve_steps = {
+            step
+            for name in self._rerun_actions()
+            for step in retrieve_steps_of(self.action_configs, name)
+        }
+        for action in self.execution_order:
+            if action in about_to_rerun or action in retrieve_steps:
+                continue
+            breach = self._failure_limit_breach_of(action)
+            if breach is None:
+                continue
+            raise FailureLimitRefusal(
+                f"{breach.action} is above its failure_limit: {breach.share()}. --rerun keeps "
+                f"it as it is, so the run would stop there before it answered anything again. "
+                f"Nothing was changed. Repair it first with agac retry -w {self.agent_name} "
+                f"--from {breach.action}{sandbox.run_flags()}, or change failure_limit of "
+                f"'{breach.action}'.",
+                context={"rerun": list(self.config.rerun), "workflow": self.agent_name},
+            )
 
     def _rerun_actions(self) -> list[str]:
         """The actions ``--rerun`` names: each action, every version of a versioned one, and
@@ -734,17 +762,20 @@ class AgentWorkflow:
         A completed action carried from an earlier run is checked as well, so a run that
         stopped stops again until the records are repaired or the limit is changed.
         """
-        state_mgr = self.services.core.state_manager
         for action in actions:
-            setting = self.action_configs.get(action, {}).get("failure_limit")
-            if setting is None or not state_mgr.is_completed(action):
-                continue
-            breach = failure_limit_breach(self.storage_backend, action, setting)
+            breach = self._failure_limit_breach_of(action)
             if breach is not None:
                 logger.debug(breach.message())
                 self.failure_limit_breach = breach
                 return True
         return False
+
+    def _failure_limit_breach_of(self, action: str) -> FailureLimitBreach | None:
+        """The breach of *action*'s ``failure_limit``, or None unless it is completed."""
+        setting = self.action_configs.get(action, {}).get("failure_limit")
+        if setting is None or not self.services.core.state_manager.is_completed(action):
+            return None
+        return failure_limit_breach(self.storage_backend, action, setting)
 
     def _workflow_setting(self, key: str) -> Any:
         """A top-level key of the workflow file as written; the config load has checked it."""

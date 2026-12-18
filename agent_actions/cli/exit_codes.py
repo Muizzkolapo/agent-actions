@@ -103,7 +103,8 @@ def failure_limit_message(breach: FailureLimitBreach, workflow: str) -> str:
     return (
         f"{breach.message()} The actions after it did not run. See the records with "
         f"agac dispositions -w {workflow} -A {breach.action} --quarantined{sandbox.flag()}; "
-        f"repair them with agac retry -w {workflow}{sandbox.run_flags()}, or change "
+        f"repair them with agac retry -w {workflow} --from {breach.action}"
+        f"{sandbox.run_flags()}, or change "
         f"failure_limit of '{breach.action}'."
     )
 
