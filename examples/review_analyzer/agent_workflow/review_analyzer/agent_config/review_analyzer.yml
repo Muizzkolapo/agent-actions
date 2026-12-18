@@ -192,6 +192,8 @@ actions:
 
 # Each review becomes one row of the table `reviews` in output/review_analyzer.db, each
 # problem category one row of `problems`, and each golden check one row of `golden`.
+# mode: replace on `problems`: the table holds the counts of this run only. A run where
+# count_problems gives no row empties it, and a category that is gone loses its row.
 outputs:
   - action: format_review_output
     connection: shop
@@ -200,7 +202,7 @@ outputs:
   - action: count_problems
     connection: shop
     table: problems
-    key: [category]
+    mode: replace
   - action: golden_check
     connection: shop
     table: golden

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The review_analyzer count_problems tool now fails a file where no review has a list of problems instead of reporting an empty count as success, its problems table holds the last run only (mode: replace), and a replace output now empties its table when every record passed with no answer, as documented (follow-up to #2046)."
+time: 2026-12-18T22:02:00Z

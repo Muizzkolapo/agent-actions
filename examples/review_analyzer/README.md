@@ -52,7 +52,7 @@ server. See the [Ollama docs](https://docs.ollama.com/) and [supported GPUs](htt
 |---|---|---|
 | `extract_review_facts` | LLM | The product, the sentiment, and each problem with its category and a quote. The schema limits the category to the names of the policy (`enum`). An `llm_judge` rule judges the problems |
 | `check_facts` | tool | Keeps a problem only when its quote is in the review. The review needs a reply when it is negative and keeps a problem |
-| `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote. A file with no kept problem gives no row (`on_empty: skip`), and the action completes |
+| `count_problems` | tool, one call per file | One row for each problem category: the count, the negative count, the review ids and an example quote. A file with no kept problem gives no row (`on_empty: skip`), and the action completes. A file where no review has a list of problems is an input error: the tool raises, and the run fails |
 | `draft_reply` | LLM, guard | Drafts the reply for a review that needs one. The guard skips the others, and they go on. `expect` rules: 25 to 110 words, no promise of a refund, replacement, discount or voucher (`no_forbidden_phrases`), and a judge |
 | `format_review_output` | tool | `reply_ready`, `no_reply`, or `needs_person` when a check failed, with the reasons |
 | `golden_check` | tool | Compares the sentiment, the problems and "reply or not" with the golden record, and passes the golden values on |
@@ -77,8 +77,10 @@ To change a category, change it in the policy and in the `enum` of
 
 `output/review_analyzer.db` gets three tables: `reviews` (one row per review), `problems`
 (one row per category) and `golden` (the match with the golden record, and each
-difference). `report.py` writes `reviews.csv` (with empty columns for the person who
-decides) and `eval.md`.
+difference). Each run replaces the rows of `problems` (`mode: replace`), so the table
+holds the counts of the last run only: a run with no kept problem leaves it empty.
+`report.py` writes `reviews.csv` (with empty columns for the person who decides) and
+`eval.md`.
 
 ## 4. Data and results
 
@@ -109,8 +111,8 @@ Each reply passed its rules and the judge. Read the replies and the reasons in
 
 1. Put reviews in `agent_workflow/review_analyzer/agent_io/staging/` (JSON with
    `review_id`, `title` and `text`). Put them in one file: `count_problems` counts the
-   problems of each file, and the table `problems` keeps one row for each category, so
-   the counts of a second file replace those of the first.
+   problems of each file, so with two files the table `problems` gets one row for each
+   category of each file.
 2. Set the problem categories and the reply length in `seed_data/review_policy.json`, and
    the same categories in the `enum` of `schema/review_analyzer/review_facts.yml`.
 3. Write golden records for a sample in `seed_data/golden_reviews.json`.

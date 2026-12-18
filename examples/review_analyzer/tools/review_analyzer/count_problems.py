@@ -5,7 +5,9 @@ that the action observes as flat keys: review_id, sentiment, problems, kept. Eac
 belongs to no single review, so it is a FileUDFResult output with source_index None.
 
 A file with no confirmed problem gives no row: the workflow sets on_empty: skip, so the
-action completes and keeps each review as a passthrough record.
+action completes and keeps each review as a passthrough record. A file where no review
+has a list of problems is not such a file: the input is not what this tool reads, so it
+raises and the records fail.
 """
 
 import logging
@@ -50,6 +52,12 @@ def count_problems(data: list[dict[str, Any]]) -> FileUDFResult:
             row["reviews"] += 1
             row["negative_reviews"] += item.get("sentiment") == "negative"
             row["review_ids"].append(review_id)
+    if data and len(unreadable) == len(data):
+        raise ValueError(
+            f"count_problems: none of the {len(data)} review(s) has a list of problems, "
+            "so the input is not what this tool reads (check the fields that the action "
+            "observes)"
+        )
     if unreadable:
         logger.warning(
             "count_problems: %d of %d review(s) have no list of problems and are not counted: %s",

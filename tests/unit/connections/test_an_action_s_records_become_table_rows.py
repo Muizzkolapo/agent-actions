@@ -12,6 +12,7 @@ from agent_actions.connections.export import (
 )
 from agent_actions.connections.sqlite import SqliteConnector
 from agent_actions.errors import ConfigurationError
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 
 
 def _record(guid: str, answer, source=None, state: str = "active") -> dict:
@@ -30,7 +31,7 @@ class _Stored:
     def list_target_files(self, action: str) -> list[str]:
         return ["part-00000.json"]
 
-    def read_target(self, action: str, relative_path: str) -> list[dict]:
+    def read_target_for_rewrite(self, action: str, relative_path: str) -> list[dict]:
         return self._records
 
 
@@ -302,6 +303,37 @@ def test_a_replace_empties_its_table_when_the_guard_filtered_every_record(connec
     assert write_output(filtered, _output(mode=WriteMode.REPLACE), connector) == 0
 
     assert _held(connector) == []
+
+
+@pytest.mark.parametrize(
+    ("states", "written", "held"),
+    [
+        (("guard_skipped", "guard_skipped"), 0, []),
+        (("failed", "guard_skipped"), None, [{"source_guid": "g1", "score": 4}]),
+    ],
+)
+def test_a_replace_reads_the_state_a_real_store_holds(connector, tmp_path, states, written, held):
+    # A store hands a guard-skipped record to a downstream reader as active.
+    store = SQLiteBackend(str(tmp_path / "store.db"), workflow_name="w")
+    store.initialize()
+    store.write_target(
+        "grade",
+        "part.json",
+        [
+            {
+                "source_guid": f"s{n}",
+                "_state": state,
+                "_state_schema_version": 1,
+                "content": {"source": {}, "grade": None},
+            }
+            for n, state in enumerate(states)
+        ],
+    )
+    write_output(_Stored([_record("g1", {"score": 4})]), _output(), connector)
+
+    assert write_output(store, _output(mode=WriteMode.REPLACE), connector) == written
+    assert _held(connector) == held
+    store.close()
 
 
 def test_a_kept_table_is_not_logged_as_rows_written(tmp_path, monkeypatch, caplog):
