@@ -126,8 +126,11 @@ class McpSession:
             )
             reply = self._replies.pop(request_id, None)
         if reply is None:
-            why = "it stopped" if self._ended else f"no reply after {timeout:g}s"
-            raise McpError(f"MCP server '{self.name}' did not answer {method}: {why}")
+            if self._ended:
+                raise self._stopped(method)
+            raise McpError(
+                f"MCP server '{self.name}' did not answer {method}: no reply after {timeout:g}s"
+            )
         error = reply.get("error")
         if error is not None:
             message = error.get("message") if isinstance(error, dict) else error
@@ -140,14 +143,23 @@ class McpSession:
 
     def _send(self, message: dict[str, Any]) -> None:
         process = self._process
-        if process is None or process.stdin is None or process.poll() is not None:
+        if process is None or process.stdin is None:
             raise McpError(f"MCP server '{self.name}' is not running")
+        # A server that stops is seen before the write, at the write, or by the reader
+        # after it; the order is timing, so all three raise the same error.
+        if process.poll() is not None:
+            raise self._stopped(message["method"])
         with self._writing:
             try:
                 process.stdin.write(json.dumps(message) + "\n")
                 process.stdin.flush()
+            except BrokenPipeError as error:
+                raise self._stopped(message["method"]) from error
             except OSError as error:
                 raise McpError(f"MCP server '{self.name}' stopped: {error}") from error
+
+    def _stopped(self, method: str) -> McpError:
+        return McpError(f"MCP server '{self.name}' did not answer {method}: it stopped")
 
     def _read(self) -> None:
         process = self._process
