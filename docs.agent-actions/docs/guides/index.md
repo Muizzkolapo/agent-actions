@@ -12,6 +12,7 @@ These guides give practical help for common tasks and workflows.
 |-------|-------------|
 | [Record Lifecycle](./record-lifecycle.md) | How records flow through actions: states, transitions and the audit trail |
 | [Design Patterns](./design-patterns.md) | Workflow patterns (sequential, parallel, coordinator) |
+| [Compared with Code-First Frameworks](./compare-code-first.md) | What you write by hand on LangChain, LangGraph, DSPy or Pydantic AI, and the Agent Actions key or command for each job |
 | [Non-JSON Mode](./non-json-mode.md) | Use local models, and build the output one field at a time without JSON |
 | [Custom Tools](./custom-tools.md) | Add Python tools to your workflows |
 | [Human-in-the-Loop](./human-in-the-loop.md) | Add gates for manual review and approval to workflows |

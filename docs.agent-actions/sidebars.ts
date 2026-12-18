@@ -30,6 +30,7 @@ const sidebars: SidebarsConfig = {
       },
       items: [
         'guides/design-patterns',
+        'guides/compare-code-first',
         'guides/custom-tools',
         'guides/human-in-the-loop',
         'guides/sandbox',
