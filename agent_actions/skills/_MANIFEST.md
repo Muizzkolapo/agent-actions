@@ -58,3 +58,4 @@ This is a content-only module (no Python runtime code). The bundled documentatio
 | `config` | outbound | Templates generate YAML consumed by ConfigManager |
 | `workflow` | outbound | Scaffolded workflows are executed by AgentWorkflow |
 | `cli` | outbound | Reference docs document `agac` CLI commands |
+| `plugins/agac` (repo root) | inbound | The Claude Code plugin links `plugins/agac/skills/<skill>` to each skill folder here; Claude Code copies the linked folders when it installs the plugin. A new skill needs a new link (a test checks it) |

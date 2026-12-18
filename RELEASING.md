@@ -30,16 +30,21 @@ task changelog:merge
 
 This merges entries into `CHANGELOG.md`.
 
-`.changie.yaml` declares `replacements` for `pyproject.toml` and
-`agent_actions/__version__.py`, but changie v1.22.1 does not apply them — not on
-`batch auto` and not on an explicit version either. Set both by hand and keep
-the lockfile in step, or the tag will point at a version the files do not claim:
+`.changie.yaml` declares `replacements` for `pyproject.toml`,
+`agent_actions/__version__.py`, `server.json` and the Claude Code plugin manifest,
+but changie v1.22.1 does not apply them — not on `batch auto` and not on an
+explicit version either. Set each by hand and keep the lockfile in step, or the
+tag will point at a version the files do not claim:
 
 ```bash
 sed -i '' 's/^version = ".*"/version = "X.Y.Z"/' pyproject.toml
 sed -i '' 's/^__version__ = ".*"/__version__ = "X.Y.Z"/' agent_actions/__version__.py
+sed -i '' 's/"version": "[^"]*"/"version": "X.Y.Z"/' server.json plugins/agac/.claude-plugin/plugin.json
 uv lock                                 # the lock records the project version too
 ```
+
+A test fails while these versions differ. The plugin version decides when Claude
+Code users get new skills: the plugin updates only when its version changes.
 
 `changie batch` empties `.changes/unreleased/`, but the **Changelog Entry** CI job
 fails any PR whose `.changes/unreleased/` is empty. So the release PR carries one
@@ -58,7 +63,8 @@ That entry is not consumed by this release, so it appears in the *next* one's no
 Commit and open a PR:
 
 ```bash
-git add pyproject.toml agent_actions/__version__.py uv.lock CHANGELOG.md .changes/
+git add pyproject.toml agent_actions/__version__.py server.json plugins/agac/.claude-plugin/plugin.json \
+        uv.lock CHANGELOG.md .changes/
 git commit -m "chore: release vX.Y.Z"
 git push -u origin chore/release-X.Y.Z
 gh pr create --base main --title "chore: release vX.Y.Z"

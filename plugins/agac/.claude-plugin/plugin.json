@@ -1,0 +1,13 @@
+{
+  "name": "agac",
+  "version": "5.0.0",
+  "description": "Skills that teach Claude Code to design, build, run and check agent-actions workflows, and the agac MCP server, which runs sandbox runs only unless you permit real runs.",
+  "author": {
+    "name": "Muizz Kolapo",
+    "url": "https://github.com/Muizzkolapo"
+  },
+  "homepage": "https://docs.runagac.com/docs/guides/ai-coding-tools",
+  "repository": "https://github.com/Muizzkolapo/agent-actions",
+  "license": "Apache-2.0",
+  "keywords": ["agent-actions", "agac", "llm", "workflow", "mcp"]
+}
