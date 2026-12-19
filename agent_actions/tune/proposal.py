@@ -108,6 +108,11 @@ def replace_block(content: str, block: str, template: str) -> str:
 def accept(project_root: Path, folder: Path) -> PromptSource:
     """Write the tuned prompt of the proposal in *folder* into its prompt_store block."""
     proposal = read_proposal(folder)
+    if proposal.get("sandbox"):
+        raise TuneError(
+            "Nothing written: this proposal comes from a sandbox tuning, whose mock answers "
+            "do not depend on the prompt. Tune without --sandbox for a proposal to accept."
+        )
     verdict = proposal.get("verdict")
     if verdict != BETTER:
         reason = (

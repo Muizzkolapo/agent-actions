@@ -83,6 +83,14 @@ def isolated_output(folder: Path) -> Iterator[None]:
         _isolated = previous
 
 
+def is_isolated() -> bool:
+    """Whether runs keep their output in an ``isolated_output`` folder (an ``agac tune`` run).
+
+    Such a run writes nothing outside that folder: not a workflow's declared outputs.
+    """
+    return _isolated is not None
+
+
 @contextmanager
 def scenario_choice(source: str | None) -> Iterator[None]:
     """Have each workflow load in this block read the scenario *source* names."""

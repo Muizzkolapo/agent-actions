@@ -658,9 +658,11 @@ class RetryCommand:
 
         self._report(outcome, state_mgr, execution_order, workflow)
         self._reran = True
+        # An isolated run (agac tune) writes no output and says nothing about one.
         self._outputs_to_write = (
             (workflow, project_root, downstream_actions)
             if outcome in (RunOutcome.SUCCESS, RunOutcome.RECORD_FAILURES)
+            and not sandbox.is_isolated()
             else None
         )
         return outcome
