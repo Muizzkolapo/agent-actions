@@ -1,7 +1,8 @@
 """`agac tune --accept` writes the tuned prompt into its block, and only when it is safe.
 
 It refuses when the held-back check did not find the prompt better, when the prompt is
-not one block's text, and when the block changed since the tuning.
+not one block's text, when the block changed since the tuning, and when the proposal
+comes from a sandbox tuning.
 """
 
 import json
@@ -42,11 +43,12 @@ def project(tmp_path):
     return tmp_path
 
 
-def _propose(project, verdict=BETTER, source=True):
+def _propose(project, verdict=BETTER, source=True, sandbox=False):
     folder = project / "agent_io" / "tune" / "classify"
     write_proposal(
         folder,
         {
+            "sandbox": sandbox,
             "verdict": verdict,
             "current_prompt": CURRENT,
             "tuned_prompt": TUNED,
@@ -115,6 +117,14 @@ def test_accept_refuses_a_prompt_the_held_back_check_did_not_find_better(project
     folder = _propose(project, verdict=verdict)
 
     with pytest.raises(TuneError, match=reason):
+        accept(project, folder)
+    assert (project / "prompt_store" / "wf.md").read_text() == STORE
+
+
+def test_accept_refuses_a_sandbox_proposal_whose_mock_answers_ignore_the_prompt(project):
+    folder = _propose(project, sandbox=True)
+
+    with pytest.raises(TuneError, match="sandbox tuning"):
         accept(project, folder)
     assert (project / "prompt_store" / "wf.md").read_text() == STORE
 

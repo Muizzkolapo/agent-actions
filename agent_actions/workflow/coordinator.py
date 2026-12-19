@@ -143,7 +143,8 @@ class AgentWorkflow:
     def _check_declared_outputs(self) -> None:
         """Refuse ``outputs:`` that cannot be written before --fresh or --rerun clears anything."""
         declared = (self.config.manager.user_config or {}).get("outputs")
-        if not declared or sandbox.is_active():
+        # An isolated run (agac tune) writes no output, and may load only some actions.
+        if not declared or sandbox.is_active() or sandbox.is_isolated():
             return
         from agent_actions.connections.export import check_outputs
         from agent_actions.utils.project_root import find_project_root

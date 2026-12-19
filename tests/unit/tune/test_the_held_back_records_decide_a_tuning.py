@@ -59,11 +59,23 @@ def prepared(tmp_path):
     )
 
 
-def _fake_evaluate(sample_scores, holdout_scores, runs):
+def _fake_evaluate(sample_scores, holdout_scores, runs, folders=None):
     """Score a template by its text: on the sample from *sample_scores*, held back likewise."""
 
-    def evaluate(workspace, template, record_ids, label, *, repair=False, judge_votes=None):
+    def evaluate(
+        workspace,
+        template,
+        record_ids,
+        label,
+        *,
+        repair=False,
+        judge_votes=None,
+        folder_name=None,
+        fresh=True,
+    ):
         runs.append((label, template, judge_votes))
+        if folders is not None:
+            folders.append((label, folder_name, fresh))
         table = holdout_scores if label.startswith("holdout") else sample_scores
         passed = table[template]
         return Evaluation(
@@ -112,6 +124,35 @@ def test_a_rewrite_better_held_back_is_better(prepared, monkeypatch):
     assert proposal["holdout_check"]["tuned"]["score"] == 1.0
     assert ("holdout-current", CURRENT, 3) in runs and ("holdout-tuned", tuned, 3) in runs
     assert proposal["calls"] == {"main": 8, "tuner": 1, "total": 9}
+
+
+def test_the_rounds_share_one_store_copy_and_the_held_back_runs_another(prepared, monkeypatch):
+    folders = []
+    tuned = CURRENT + " The label is good or bad."
+    monkeypatch.setattr(
+        loop,
+        "evaluate",
+        _fake_evaluate({CURRENT: 0, tuned: 2}, {CURRENT: 1, tuned: 2}, [], folders),
+    )
+
+    proposal = tune(prepared, TuneSettings(rounds=3), ask=_ask_with(tuned), say=lambda s: None)
+
+    assert folders == [
+        ("round-0", "sample", True),
+        ("round-1", "sample", False),
+        ("holdout-current", "holdout", True),
+        ("holdout-tuned", "holdout", False),
+    ]
+    assert [(r["run"], r["label"]) for r in proposal["rounds"]] == [
+        ("runs/sample", "round-0"),
+        ("runs/sample", "round-1"),
+    ]
+    check = proposal["holdout_check"]
+    assert (check["run"], check["a"], check["b"]) == (
+        "runs/holdout",
+        "holdout-current",
+        "holdout-tuned",
+    )
 
 
 def test_a_rewrite_better_on_the_sample_only_is_not_better(prepared, monkeypatch):

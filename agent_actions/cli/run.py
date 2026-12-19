@@ -109,7 +109,8 @@ def report_scenario(*, only_after_calls: bool = False) -> None:
 def check_declared_outputs(workflow: AgentWorkflow, project_root: Path | None) -> None:
     """Refuse the workflow's declared outputs before any action runs, if they cannot be written."""
     declared = (workflow.config.manager.user_config or {}).get("outputs")
-    if not declared or sandbox.is_active():
+    # An isolated run (agac tune) writes no output, and may load only some actions.
+    if not declared or sandbox.is_active() or sandbox.is_isolated():
         return
     from agent_actions.connections.export import check_outputs
     from agent_actions.utils.project_root import find_project_root
@@ -148,7 +149,7 @@ def actions_answered_from_a_sample(workflow: AgentWorkflow) -> list[str]:
 def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, agent: str) -> None:
     """Write the workflow's declared outputs once every action has finished."""
     declared = (workflow.config.manager.user_config or {}).get("outputs")
-    if not declared:
+    if not declared or sandbox.is_isolated():
         return
     if sandbox.is_active():
         click.echo("SANDBOX: the outputs the workflow declares are not written.")

@@ -22,7 +22,9 @@ from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.tune.errors import TuneError
 from agent_actions.tune.evaluate import (
+    HOLDOUT_DIR,
     RUNS_DIR,
+    SAMPLE_DIR,
     TUNE_DIR,
     Evaluation,
     Workspace,
@@ -49,6 +51,8 @@ from agent_actions.tune.tuner import model_asker as tuner_model_asker
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 
 TUNER_MODEL_KEY = "tuner_model"
+HOLDOUT_CURRENT = "holdout-current"
+HOLDOUT_TUNED = "holdout-tuned"
 # Rounds without a better sample score before the loop stops.
 _PATIENCE = 2
 
@@ -64,6 +68,7 @@ class TuneSettings:
     tuner_model: str | None = None
     gold: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     key_field: str = "id"
+    user_code: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -106,12 +111,19 @@ def _error_rule_count(expect: Mapping[str, Any], answered: Mapping[str, Any], ac
     )
 
 
-def _load_quietly(workflow: str, paths: Any, project_root: Path) -> Any:
+def _load_quietly(workflow: str, paths: Any, project_root: Path, user_code: Path | None) -> Any:
     from agent_actions.cli.workflow_loader import load_workflow
 
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        return load_workflow(workflow, paths, project_root, sends_requests=False, read_only=True)
+        return load_workflow(
+            workflow,
+            paths,
+            project_root,
+            sends_requests=False,
+            read_only=True,
+            user_code_path=str(user_code) if user_code else None,
+        )
 
 
 def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettings) -> Prepared:
@@ -125,7 +137,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
             f"No store for workflow '{workflow}' at {store}: agac tune uses the records "
             f"of the last run. Run agac run -w {workflow}{sandbox.flag()} first."
         )
-    loaded = _load_quietly(workflow, paths, project_root)
+    loaded = _load_quietly(workflow, paths, project_root, settings.user_code)
     configs: Mapping[str, Mapping[str, Any]] = loaded.action_configs
     llm_actions = [
         name for name, cfg in configs.items() if cfg.get("kind", DEFAULT_ACTION_KIND) == "llm"
@@ -195,6 +207,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
         rule_count=rule_count,
         gold=settings.gold,
         key_field=settings.key_field,
+        user_code=settings.user_code,
     )
     return Prepared(
         workspace=workspace,
@@ -237,7 +250,8 @@ def _round_entry(n: int, evaluation: Evaluation, rewrite: Rewrite | None) -> dic
         "calls": dict(evaluation.calls),
         "changes": rewrite.changes if rewrite else "",
         "lines": len([line for line in evaluation.template.splitlines() if line.strip()]),
-        "run": f"{RUNS_DIR}/{evaluation.label}",
+        "run": f"{RUNS_DIR}/{SAMPLE_DIR}",
+        "label": evaluation.label,
     }
 
 
@@ -257,7 +271,9 @@ def tune(
         (workspace.folder / name).unlink(missing_ok=True)
     gold_fields = bool(settings.gold)
 
-    best = evaluate(workspace, prepared.template, selection.sample, "round-0")
+    best = evaluate(
+        workspace, prepared.template, selection.sample, "round-0", folder_name=SAMPLE_DIR
+    )
     rounds = [_round_entry(0, best, None)]
     say(f"round 0 (current prompt): sample score {best.score.value:.3f}")
     tuner_calls = 0
@@ -283,7 +299,14 @@ def tune(
             say(f"round {n}: the rewrite was refused ({'; '.join(rewrite.refused)}); stopping")
             stop = "refused"
             break
-        candidate = evaluate(workspace, rewrite.template, selection.sample, f"round-{n}")
+        candidate = evaluate(
+            workspace,
+            rewrite.template,
+            selection.sample,
+            f"round-{n}",
+            folder_name=SAMPLE_DIR,
+            fresh=False,
+        )
         rounds.append(_round_entry(n, candidate, rewrite))
         note = rewrite.changes or "rewritten"
         say(f"round {n}: sample score {candidate.score.value:.3f} ({note})")
@@ -304,19 +327,25 @@ def tune(
             workspace,
             prepared.template,
             selection.holdout,
-            "holdout-current",
+            HOLDOUT_CURRENT,
             judge_votes=settings.holdout_votes,
+            folder_name=HOLDOUT_DIR,
         )
         tuned = evaluate(
             workspace,
             best.template,
             selection.holdout,
-            "holdout-tuned",
+            HOLDOUT_TUNED,
             judge_votes=settings.holdout_votes,
+            folder_name=HOLDOUT_DIR,
+            fresh=False,
         )
         verdict = BETTER if tuned.score.value > current.score.value else NOT_BETTER
         holdout_check = {
             "judge_votes": settings.holdout_votes,
+            "run": f"{RUNS_DIR}/{HOLDOUT_DIR}",
+            "a": HOLDOUT_CURRENT,
+            "b": HOLDOUT_TUNED,
             "current": {**current.score.summary(), "calls": dict(current.calls)},
             "tuned": {**tuned.score.summary(), "calls": dict(tuned.calls)},
         }
@@ -343,7 +372,7 @@ def tune(
         "stopped": stop,
         "current_prompt": prepared.template,
         "tuned_prompt": best.template,
-        "best_round": next(r["round"] for r in rounds if r["run"] == f"{RUNS_DIR}/{best.label}"),
+        "best_round": next(r["round"] for r in rounds if r["label"] == best.label),
         "prompt_source": vars(prepared.prompt_source) if prepared.prompt_source else None,
         "sample": [keys.get(g, g) for g in selection.sample],
         "holdout": [keys.get(g, g) for g in selection.holdout],

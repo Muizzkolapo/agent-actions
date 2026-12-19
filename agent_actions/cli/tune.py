@@ -76,6 +76,14 @@ def _print_result(proposal: dict[str, Any], folder: Path, workflow: str, action:
 @workflow_option("agent")
 @click.option("-A", "--action", required=True, help="The LLM action whose prompt to tune.")
 @click.option(
+    "-u",
+    "--user-code",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="The tools folder (custom expect rules, tool functions), when neither "
+    "agent_actions.yml nor the workflow sets tool_path.",
+)
+@click.option(
     "--sample",
     default=3,
     show_default=True,
@@ -145,6 +153,7 @@ def _print_result(proposal: dict[str, Any], folder: Path, workflow: str, action:
 def tune(
     agent: str,
     action: str,
+    user_code: Path | None,
     sample: int,
     holdout: int,
     rounds: int,
@@ -198,6 +207,7 @@ def tune(
             tuner_model=tuner_model,
             gold=_read_gold(gold_path),
             key_field=record_key,
+            user_code=user_code.resolve() if user_code else None,
         )
         prepared = prepare(project_root, workflow, action, settings)
         keys = prepared.selection.keys

@@ -1,8 +1,8 @@
 """`agac tune --sandbox` runs the whole loop offline on the csv_classify example.
 
 The mock's answers do not depend on the prompt, so no rewrite can help: the loop runs
-its rounds with the rule-based tuner, keeps the current prompt, and `--accept` writes
-nothing. What it proves is the wiring: the sandbox scenario's rule break reaches the
+its rounds with the rule-based tuner, keeps the current prompt, and `--accept` refuses
+any sandbox proposal. What it proves is the wiring: the sandbox scenario's rule break reaches the
 tuning (cut to the actions it loads), and the tool that reads the tuned action, which
 writes the CSV table, never runs.
 """
@@ -60,9 +60,12 @@ def test_a_sandbox_tuning_runs_its_rounds_and_keeps_the_current_prompt(project):
     assert proposal["verdict"] == "unchanged"
     assert proposal["sandbox"] is True
     assert proposal["stopped"] == "no_gain"
-    scenario = (folder / "runs" / "round-0" / "scenario.yml").read_text()
+    scenario = (folder / "runs" / "sample" / "scenario.yml").read_text()
     assert "draft_reply" in scenario and "classify_message" in scenario
     assert "write_table" not in scenario
+    assert sorted(p.name for p in (folder / "runs").iterdir()) == ["sample"]
+    logs = {p.name for p in (folder / "runs" / "sample").glob("*.log")}
+    assert {"round-0.log", "round-1.log"} <= logs
     assert _digests(project) == before
     assert (project / "prompt_store" / f"{WORKFLOW}.md").read_text() == prompts
 
@@ -70,7 +73,7 @@ def test_a_sandbox_tuning_runs_its_rounds_and_keeps_the_current_prompt(project):
         project, "tune", "-w", WORKFLOW, "-A", "draft_reply", "--accept", "--sandbox"
     )
     assert accepted.returncode == 1
-    assert "no round beat the current prompt" in accepted.stdout + accepted.stderr
+    assert "comes from a sandbox tuning" in accepted.stdout + accepted.stderr
 
 
 def test_a_tool_action_is_refused(project):
