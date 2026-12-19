@@ -10,6 +10,7 @@ import {
   FileCode,
   MessageSquare,
   Wrench,
+  Wand2,
   ScrollText,
   Search,
   type LucideIcon,
@@ -57,6 +58,7 @@ export function AppSidebar({
     { id: "actions", label: "All actions", icon: Boxes, badge: String(stats.total_actions) },
     { id: "runs", label: "Runs", icon: Play, badge: String(runs.length) },
     { id: "data", label: "Data", icon: Database },
+    { id: "tuning", label: "Tuning", icon: Wand2 },
   ]
   const navCatalog: NavItem[] = [
     { id: "schemas", label: "Schemas", icon: FileCode },

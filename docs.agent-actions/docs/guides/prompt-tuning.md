@@ -59,7 +59,7 @@ The action needs:
    agac run -w support --rerun classify_ticket
    ```
 
-7. Compare the run before the tuning with the new run:
+7. Compare the run before the tuning with the new run. The [dashboard](../reference/documentation-site.md#prompt-tuning) (`agac docs`) also shows each proposal and compares its two held-back runs.
 
    ```bash
    agac traces -w support -A classify_ticket --diff before current --stats
@@ -109,7 +109,7 @@ The current prompt and the best rewrite run on the held-back records, and each `
 
 ### The Isolation
 
-Each scoring run copies the store into `agent_io/tune/<action>/runs/<label>/` and answers its records there. The run loads only the tuned action and the actions that it reads. Thus:
+Each round copies the store into `agent_io/tune/<action>/runs/<label>/` and answers its records there. The two held-back runs share one copy, in `runs/holdout/`. The run loads only the tuned action and the actions that it reads. Thus:
 
 - The store, the status file and the outputs of your real runs do not change.
 - No action that reads the tuned action runs. For example, a tool that writes a file from the answers does not run.

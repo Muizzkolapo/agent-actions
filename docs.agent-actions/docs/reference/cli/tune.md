@@ -95,7 +95,7 @@ The command writes three files in `agent_io/tune/<action>/` (`agent_io/sandbox/t
 | `prompt.txt` | The tuned prompt |
 | `diff.txt` | A unified diff from the current prompt to the tuned prompt |
 
-The folder also keeps `runs/<label>/` for each scoring run: the copy of the store, `run.log` (what the run printed) and `records.txt` (the record ids). The labels are `round-0`, `round-1` and so on, `holdout-current` and `holdout-tuned`.
+The folder also keeps the scoring runs in `runs/`. Each round has its own folder, `runs/round-0/`, `runs/round-1/` and so on. The two held-back runs share `runs/holdout/`, so that their copy of the store holds the two runs under the labels `holdout-current` and `holdout-tuned`. Each folder holds the copy of the store, `records.txt` (the record ids) and one log for each run, `<label>.log` (what the run printed). The [dashboard](../documentation-site.md#prompt-tuning) shows the proposals and compares the two held-back runs.
 
 Keys of `proposal.json`:
 
@@ -186,6 +186,6 @@ agac tune -w support -A classify_ticket --sandbox
 | `'<action>' has no expect: rules, so nothing can score a prompt.` | The action has no `expect:` block. Add a rule, for example an `llm_judge` rule for a free-text field. |
 | `'<action>' has no error-level expect: rule.` | Each rule of the action has severity `warn` or `info`. |
 | `'<action>' has <n> answered record(s) in its last run; --sample <s> and --holdout <h> need <s+h>.` | The last run has too few answers. Lower `--sample` or `--holdout`, or run more records first. |
-| `run <label> stopped: <reason> (log: <path>)` | A scoring run stopped. `run.log` in that folder has the output of the run. |
+| `run <label> stopped: <reason> (log: <path>)` | A scoring run stopped. The log that the message names has the output of the run. |
 | `Nothing written: ...` | `--accept` refused. The message gives the reason. See [Accept a Proposal](#accept-a-proposal). |
 | `No tuning proposal at <path>: run agac tune first.` | `--accept` found no proposal for the action. |

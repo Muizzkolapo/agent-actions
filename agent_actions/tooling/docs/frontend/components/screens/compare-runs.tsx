@@ -26,7 +26,7 @@ interface Metric {
   detail: Record<string, unknown>
 }
 
-interface ComparisonReport {
+export interface ComparisonReport {
   action: string
   a: { name: string; label: string | null }
   b: { name: string; label: string | null }
@@ -170,7 +170,18 @@ function Picker({ label, children }: { label: string; children: React.ReactNode 
   )
 }
 
-function ReportTable({ report, workflow }: { report: ComparisonReport; workflow: string }) {
+const NO_EXTRA_QUERY: Record<string, string> = {}
+
+/** *extraQuery* goes with each records request: `tune=1` reads the held-back runs of a tuning. */
+export function ReportTable({
+  report,
+  workflow,
+  extraQuery = NO_EXTRA_QUERY,
+}: {
+  report: ComparisonReport
+  workflow: string
+  extraQuery?: Record<string, string>
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const title = (side: { name: string; label: string | null }) =>
     side.label ? `${side.name} (${side.label})` : side.name
@@ -241,7 +252,9 @@ function ReportTable({ report, workflow }: { report: ComparisonReport; workflow:
                 {m.verdict && <StatusBadge tone={VERDICT_TONE[m.verdict]} label={m.verdict} />}
               </span>
             </button>
-            {open === m.name && <RecordsPanel report={report} workflow={workflow} metric={m} />}
+            {open === m.name && (
+              <RecordsPanel report={report} workflow={workflow} metric={m} extraQuery={extraQuery} />
+            )}
             </div>
           ))}
         </div>
@@ -257,7 +270,17 @@ function ReportTable({ report, workflow }: { report: ComparisonReport; workflow:
 }
 
 /** The records whose value of one metric moved between the two runs of the report. */
-function RecordsPanel({ report, workflow, metric }: { report: ComparisonReport; workflow: string; metric: Metric }) {
+function RecordsPanel({
+  report,
+  workflow,
+  metric,
+  extraQuery,
+}: {
+  report: ComparisonReport
+  workflow: string
+  metric: Metric
+  extraQuery: Record<string, string>
+}) {
   const [state, setState] = useState<
     { kind: "loading" } | { kind: "error"; message: string } | { kind: "records"; records: ChangedRecords }
   >({ kind: "loading" })
@@ -269,6 +292,7 @@ function RecordsPanel({ report, workflow, metric }: { report: ComparisonReport; 
       a: report.a.name,
       b: report.b.name,
       metric: metric.name,
+      ...extraQuery,
     })
     let live = true
     fetch(`/api/compare/records?${query}`)
@@ -283,7 +307,7 @@ function RecordsPanel({ report, workflow, metric }: { report: ComparisonReport; 
     return () => {
       live = false
     }
-  }, [report, workflow, metric.name])
+  }, [report, workflow, metric.name, extraQuery])
 
   if (state.kind === "loading") {
     return <p className="bg-hover px-[17px] py-2.5 text-[11.5px] text-muted-foreground">Reading the records…</p>

@@ -62,8 +62,18 @@ def prepared(tmp_path):
 def _fake_evaluate(sample_scores, holdout_scores, runs):
     """Score a template by its text: on the sample from *sample_scores*, held back likewise."""
 
-    def evaluate(workspace, template, record_ids, label, *, repair=False, judge_votes=None):
-        runs.append((label, template, judge_votes))
+    def evaluate(
+        workspace,
+        template,
+        record_ids,
+        label,
+        *,
+        repair=False,
+        judge_votes=None,
+        folder_name=None,
+        fresh=True,
+    ):
+        runs.append((label, template, judge_votes, folder_name or label, fresh))
         table = holdout_scores if label.startswith("holdout") else sample_scores
         passed = table[template]
         return Evaluation(
@@ -91,7 +101,7 @@ def test_no_better_round_keeps_the_current_prompt_without_a_held_back_run(prepar
     assert proposal["tuned_prompt"] == CURRENT
     assert proposal["holdout_check"] is None
     assert proposal["stopped"] == "no_gain"
-    assert [label for label, _, _ in runs] == ["round-0", "round-1", "round-2"]
+    assert [run[0] for run in runs] == ["round-0", "round-1", "round-2"]
 
 
 def test_a_rewrite_better_held_back_is_better(prepared, monkeypatch):
@@ -110,7 +120,15 @@ def test_a_rewrite_better_held_back_is_better(prepared, monkeypatch):
     assert proposal["stopped"] == "target"
     assert proposal["best_round"] == 1
     assert proposal["holdout_check"]["tuned"]["score"] == 1.0
-    assert ("holdout-current", CURRENT, 3) in runs and ("holdout-tuned", tuned, 3) in runs
+    # Both held-back runs share one copy of the store, so Compare runs can pair them.
+    assert ("holdout-current", CURRENT, 3, "holdout", True) in runs
+    assert ("holdout-tuned", tuned, 3, "holdout", False) in runs
+    check = proposal["holdout_check"]
+    assert (check["run"], check["a"], check["b"]) == (
+        "runs/holdout",
+        "holdout-current",
+        "holdout-tuned",
+    )
     assert proposal["calls"] == {"main": 8, "tuner": 1, "total": 9}
 
 

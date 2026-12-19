@@ -8,6 +8,7 @@ import { WorkflowsScreen } from "@/components/screens/workflows-screen"
 import { ActionsScreen } from "@/components/screens/actions-screen"
 import { RunsScreen } from "@/components/screens/runs-screen"
 import { DataScreen } from "@/components/screens/data-screen"
+import { TuningScreen } from "@/components/screens/tuning-screen"
 import { LogsScreen, type LogsIntent } from "@/components/screens/logs-screen"
 import { PromptsScreen, SchemasScreen, ToolsScreen } from "@/components/screens/catalog-screens"
 import { useCatalog, useCatalogRetry, useCatalogData } from "@/lib/catalog-context"
@@ -20,6 +21,7 @@ const SECTION_TITLES: Record<string, string> = {
   actions: "All Actions",
   runs: "Runs",
   data: "Data Explorer",
+  tuning: "Prompt Tuning",
   schemas: "Schemas",
   prompts: "Prompts",
   tools: "Tools",
@@ -142,6 +144,7 @@ function Dashboard() {
             {activeSection === "actions" && <ActionsScreen key={navKeys.actions} onOpenLogs={openLogs} />}
             {activeSection === "runs" && <RunsScreen key={navKeys.runs} />}
             {activeSection === "data" && <DataScreen key={navKeys.data} />}
+            {activeSection === "tuning" && <TuningScreen key={navKeys.tuning} />}
             {activeSection === "logs" && <LogsScreen key={navKeys.logs} intent={logsIntent} />}
             {activeSection === "schemas" && <SchemasScreen key={navKeys.schemas} />}
             {activeSection === "prompts" && <PromptsScreen key={navKeys.prompts} />}

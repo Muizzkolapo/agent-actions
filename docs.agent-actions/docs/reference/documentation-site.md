@@ -91,6 +91,19 @@ View all prompts with their full content and the location of their source file. 
 
 ![Prompt Library](/img/docs-site/prompts.png)
 
+### Prompt Tuning
+
+The Tuning view shows each proposal that [`agac tune`](./cli/tune.md) wrote, the newest first. The view only reads the proposals. It never writes a prompt.
+
+- **Tuning list**: The action, the workflow, the verdict, the sample score of round 0 and of the best round, the two held-back scores, the model calls and the time of the tuning. A sandbox tuning and an accepted proposal have a mark.
+- **Tuning detail**: The verdict and why the loop stopped, the calls of each kind, the score of each round with the best round marked, and the prompt diff
+- **Accept**: For a `better` proposal, the `agac tune --accept` command to copy. You accept the proposal from the command line.
+- **Held-back check**: The scores of the current and the tuned prompt. **Compare the two runs** opens the two held-back runs in the Compare runs report. Click a metric to see the records whose value changed.
+
+The view and the comparison need the `agac docs` server. They do not work from a static copy of the site.
+
+![Prompt Tuning](/img/docs-site/tuning.png)
+
 ### Logs & Events
 
 The event explorer answers the question "why did that happen?". It reads the same
