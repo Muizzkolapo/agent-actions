@@ -1,0 +1,19 @@
+# Terms that notebook 19 defines first. `first` is the notebook's number.
+- term: human review action
+  definition: An action with kind hitl; the run stops there and waits until a person approves or rejects each record.
+  first: "19"
+- term: HITL
+  definition: Human in the loop; agac's name for the human review action (kind hitl) and its settings block hitl.
+  first: "19"
+- term: review server
+  definition: The small web app on 127.0.0.1 that a human review action starts; it serves the review page and takes the decisions over HTTP.
+  first: "19"
+- term: decision fields
+  definition: The fields a human review action stores in each record under its own namespace, hitl_status (approved or rejected), user_comment and timestamp.
+  first: "19"
+- term: review state file
+  definition: The file hitl/.hitl_reviews_<hash>.json under the review action's output folder; it keeps the decisions made before a submit, so a retry can go on from them.
+  first: "19"
+- term: auto-approve
+  definition: To approve every record of a review with no person; a sandbox run does it, and so does AGAC_HITL_AUTO_APPROVE=true on a real run.
+  first: "19"

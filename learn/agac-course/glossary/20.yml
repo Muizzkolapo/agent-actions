@@ -1,0 +1,28 @@
+# Terms that notebook 20 defines first. `first` is the notebook's number.
+- term: run log
+  definition: The file agent_io/logs/events.json (agent_io/sandbox/logs/ for a sandbox run); every event of the last run, at every level, one JSON object per line.
+  first: "20"
+- term: error log
+  definition: The file errors.json beside the run log; only the error events of the last run.
+  first: "20"
+- term: event
+  definition: "One line of a run log: what happened, its level, the run id, the action, and the source file and line in agac."
+  first: "20"
+- term: trace
+  definition: The row agac writes in the store for each call of an action, LLM or tool; the prompt, the context block, the response, the model and the run.
+  first: "20"
+- term: label
+  definition: A name given to a run with --label; agac traces --run, --diff and the dashboard accept it in place of the run id.
+  first: "20"
+- term: pair
+  definition: One record in both runs of a comparison, matched by its source_guid.
+  first: "20"
+- term: metric
+  definition: A value measured on each pair in agac traces --stats, such as answer.length, field.category or a metric.<name> of your own.
+  first: "20"
+- term: corrected p-value
+  definition: A p-value adjusted for testing many metrics at once (Benjamini-Hochberg by default); agac names a change only when it is below 0.05.
+  first: "20"
+- term: dashboard
+  definition: The web site that agac docs builds from the project (artefact/catalog.json, runs.json) and serves on 127.0.0.1.
+  first: "20"

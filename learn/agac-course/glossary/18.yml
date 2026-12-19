@@ -1,0 +1,28 @@
+# Terms that notebook 18 defines first. `first` is the notebook's number.
+- term: data source
+  definition: "Where the first actions of a workflow get their records, set as data_source under defaults: a local folder, an api request or a database query."
+  first: "18"
+- term: connection
+  definition: A named database in the connections block of agent_actions.yml; data sources, outputs and knowledge bases refer to it by name.
+  first: "18"
+- term: snapshot
+  definition: The copy of a database query's rows that agac writes under agent_io/_remote_cache/database/ on the first run; later runs read it until --refresh-input.
+  first: "18"
+- term: output
+  definition: An entry of the workflow's outputs block; it writes one action's answered records to one database table after a real run.
+  first: "18"
+- term: write mode
+  definition: How an output writes its table, merge (the default), append or replace.
+  first: "18"
+- term: merge
+  definition: The write mode that keeps the table's rows and replaces each row whose key is already there; it never removes a row.
+  first: "18"
+- term: append
+  definition: The write mode that adds each row whose key the table does not hold yet and never changes a row it holds; a history.
+  first: "18"
+- term: replace
+  definition: The write mode that makes the table exactly the rows the store holds now; it keeps the table when every record failed.
+  first: "18"
+- term: key
+  definition: The columns that name a row of an output table, for merge and append; the default is source_guid.
+  first: "18"
