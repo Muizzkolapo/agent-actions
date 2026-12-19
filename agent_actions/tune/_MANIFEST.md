@@ -27,7 +27,7 @@
 | `prepare` | `agent_config/{workflow}.yml` | Reads (the action's prompt, `expect:` and dependencies) | `expect` |
 | `evaluate` | `agent_io/tune/{action}/runs/sample/`, `runs/holdout/` | Writes (a copy of the store and status file, the run's logs, `<label>.log`, `records.txt`) | - |
 | `list_tunings` | `agent_io/tune/{action}/proposal.json`, `diff.txt` | Reads | - |
-| `scoped_scenario` | `sandbox.yml`, `sandbox.{workflow}.yml` | Reads; writes the cut copy to `agent_io/sandbox/tune/{action}/scenario.yml` | - |
+| `scoped_scenario` | `sandbox.yml`, `sandbox.{workflow}.yml` | Reads; writes the cut copy to `scenario.yml` in the run folder (`agent_io/sandbox/tune/{action}/runs/sample/`, `runs/holdout/`) | - |
 | `write_proposal` | `agent_io/tune/{action}/proposal.json`, `prompt.txt`, `diff.txt` | Writes | - |
 | `accept` | `prompt_store/{workflow}.md` | Writes (the body of the prompt's block) | - |
 
