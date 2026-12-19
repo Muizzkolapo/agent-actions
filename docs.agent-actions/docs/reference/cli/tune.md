@@ -103,7 +103,7 @@ The folder also keeps the scoring runs in two folders, each with one copy of the
 | `runs/sample/` | The rounds on the sample: `round-0`, `round-1` and so on |
 | `runs/holdout/` | The two runs on the held-back records: `holdout-current` and `holdout-tuned` |
 
-Each run is a run of its label in that store. `<label>.log` keeps what the run printed, and `records.txt` keeps the record ids of the last run in the folder.
+Each run is a run of its label in that store. `<label>.log` keeps what the run printed, and `records.txt` keeps the record ids of the last run in the folder. The [dashboard](../documentation-site.md#prompt-tuning) shows the proposals and compares the two held-back runs.
 
 Keys of `proposal.json`:
 

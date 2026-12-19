@@ -33,8 +33,8 @@ logger = logging.getLogger(__name__)
 
 TUNE_DIR = "tune"
 RUNS_DIR = "runs"
-# The rounds share one copy of the store, and the two held-back runs another: a tuning
-# copies the store twice, whatever the number of rounds.
+# The rounds share one copy of the store, and the two held-back runs another, so Compare
+# runs can pair them: a tuning copies the store twice, whatever the number of rounds.
 SAMPLE_DIR = "sample"
 HOLDOUT_DIR = "holdout"
 # A rerun ends 0, or 3 when some records failed: both leave answers to score.

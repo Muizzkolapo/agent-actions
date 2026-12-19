@@ -61,7 +61,7 @@ If the rules include a custom check from your tools folder, and neither `agent_a
    agac run -w support --rerun classify_ticket
    ```
 
-7. Compare the run before the tuning with the new run:
+7. Compare the run before the tuning with the new run. The [dashboard](../reference/documentation-site.md#prompt-tuning) (`agac docs`) also shows each proposal and compares its two held-back runs.
 
    ```bash
    agac traces -w support -A classify_ticket --diff before current --stats

@@ -157,15 +157,16 @@ def schema_kinds(schema: Any) -> dict[str, str]:
 
 
 def compare_runs(
-    workflow: str, action: str, a: str, b: str, project_root: Path
+    workflow: str, action: str, a: str, b: str, project_root: Path, store: Path | None = None
 ) -> ComparisonReport:
     """The ``--diff a b --stats`` report of an action, as the dashboard's Compare runs shows it.
 
     The report's ``note`` also says why the action's ``compare:`` block was not applied.
     Raises ``click.ClickException`` with the reason a person can act on: no store, an
-    unknown run, a side with no traces.
+    unknown run, a side with no traces. *store* reads another store than the workflow's
+    (the copy that holds the held-back runs of an ``agac tune``).
     """
-    side_a, side_b, pairs = _paired_runs(workflow, action, a, b, project_root)
+    side_a, side_b, pairs = _paired_runs(workflow, action, a, b, project_root, store)
     notes: list[str] = []
     settings, _gate = compare_settings(workflow, action, project_root, notes=notes)
     report = build_report(
@@ -177,13 +178,19 @@ def compare_runs(
 
 
 def changed_records_of(
-    workflow: str, action: str, a: str, b: str, metric: str, project_root: Path
+    workflow: str,
+    action: str,
+    a: str,
+    b: str,
+    metric: str,
+    project_root: Path,
+    store: Path | None = None,
 ) -> ChangedRecords:
     """The records whose value of one metric of ``compare_runs`` moved, for its click-through.
 
     Raises ``click.ClickException`` as ``compare_runs`` does, and for an unknown metric.
     """
-    _side_a, _side_b, pairs = _paired_runs(workflow, action, a, b, project_root)
+    _side_a, _side_b, pairs = _paired_runs(workflow, action, a, b, project_root, store)
     settings, _gate = compare_settings(workflow, action, project_root, notes=[])
     try:
         return changed_records(pairs, metric_name(metric), settings)
@@ -192,24 +199,27 @@ def changed_records_of(
 
 
 def _paired_runs(
-    workflow: str, action: str, a: str, b: str, project_root: Path
+    workflow: str, action: str, a: str, b: str, project_root: Path, store: Path | None = None
 ) -> tuple[trace_diff.Side, trace_diff.Side, list[Pair]]:
     """The two runs of an action, read from the store only (never a file), and their pairs."""
-    try:
-        paths = ProjectPathsFactory.create_project_paths(
-            workflow, workflow, auto_create=False, project_root=project_root
-        )
-    except AgentActionsError as e:
-        raise click.ClickException(str(e)) from None
-    db_path = sandbox.store_file(paths.io_dir, workflow)
+    if store is not None:
+        db_path = store
+    else:
+        try:
+            paths = ProjectPathsFactory.create_project_paths(
+                workflow, workflow, auto_create=False, project_root=project_root
+            )
+        except AgentActionsError as e:
+            raise click.ClickException(str(e)) from None
+        db_path = sandbox.store_file(paths.io_dir, workflow)
     if not db_path.exists():
         raise click.ClickException(f"No store for workflow '{workflow}' at {db_path}")
-    backend = SQLiteBackend.create_readonly(db_path)
+    backend = SQLiteBackend.create_readonly(db_path.resolve())
     with closing(backend):
-        store = backend.trace_store()
+        traces = backend.trace_store()
         try:
-            side_a = trace_diff.read_side(store, action, a, files=False)
-            side_b = trace_diff.read_side(store, action, b, files=False)
+            side_a = trace_diff.read_side(traces, action, a, files=False)
+            side_b = trace_diff.read_side(traces, action, b, files=False)
         except UnknownRunError as e:
             raise click.ClickException(str(e)) from None
         if side_a.name == side_b.name:
