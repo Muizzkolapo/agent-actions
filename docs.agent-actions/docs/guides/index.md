@@ -19,6 +19,7 @@ These guides give practical help for common tasks and workflows.
 | [Sandbox Runs](./sandbox.md) | Run a workflow end to end offline, with the mock provider and separate output |
 | [Knowledge Bases and Retrieval](./knowledge.md) | Give each record the passages of a large reference that match it, with a local search and no model call |
 | [Prompt Evaluation](./prompt-evaluation.md) | Measure a prompt on a fixed set of inputs across several models, and read which model and which quality dimension fail |
+| [Prompt Tuning](./prompt-tuning.md) | Let a tuner model rewrite the prompt of one action from its failures, and keep the rewrite only if held-back records prefer it |
 | [Editor Setup](./editor-setup.md) | LSP support for VS Code, Neovim and other editors |
 | [Use agac from Your AI Coding Tool](./ai-coding-tools.md) | Install the skills and the MCP server in Claude Code, Codex and Cursor |
 | [AI Assistant Skills](./skills/index.md) | The four skills that teach Claude Code or Codex to design, build, run and check workflows |
