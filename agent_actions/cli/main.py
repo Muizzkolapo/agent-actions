@@ -63,6 +63,10 @@ _COMMANDS: dict[str, tuple[str, str]] = {
         "Display input and output schemas for all actions in a workflow.",
     ),
     "status": ("agent_actions.cli.status:status", "Display the status of an agent workflow."),
+    "tune": (
+        "agent_actions.cli.tune:tune",
+        "Tune one action's prompt on a few records of its last run.",
+    ),
     "list-udfs": (
         "agent_actions.cli.list_udfs:list_udfs_cmd",
         "List all discovered User-Defined Functions (UDFs).",
