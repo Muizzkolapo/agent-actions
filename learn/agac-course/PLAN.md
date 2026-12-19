@@ -320,6 +320,9 @@ Plus smaller ones: `expectations.md:71` ("seventeen small projects" is one proje
 `reference/tools/index.md` ("return data" needs every namespace in the schema). Fixing
 these is separate work, offered as separate PRs.
 
+Writing the notebooks found 31 more cases (a–d and e1–e27). Notebook 27 checks all 55
+against v5.1.0: 54 still hold, and case 13 (Ollama batch) is fixed.
+
 ## 10. Build order and checks
 
 1. **Batch 1:** the environment, `course_helpers/`, the local model server, the run-all

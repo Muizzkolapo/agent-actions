@@ -29,13 +29,13 @@ def use_endpoint(project: Path, server, model: str = "small-model") -> None:
 
 
 VENDOR_CASES = {
-    "anthropic, no api_key": "  model_vendor: anthropic\n  model_name: claude-haiku-5-5\n",
-    "anthropic + base_url": "  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n"
+    "anthropic, no api_key": "  model_vendor: anthropic\n  model_name: claude-example-model\n",
+    "anthropic + base_url": "  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n"
                             "  base_url: http://localhost:8080/v1\n",
     "o3-mini + temperature 0.2": "  model_vendor: openai\n  api_key: OPENAI_API_KEY\n  model_name: o3-mini\n  temperature: 0.2\n",
     "vendor_params typo": "  model_vendor: openai\n  api_key: OPENAI_API_KEY\n  model_name: gpt-4o-mini\n"
                           "  vendor_params: {reasoning_effrot: low}\n",
-    "anthropic, correct": "  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n",
+    "anthropic, correct": "  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n",
 }
 _REASON = re.compile(r"(?:Problem: The action is missing required configuration: '\w+'"
                      r"|\[X\] StaticTypeError: .*?\.(?= [A-Z\[]|$))")
@@ -58,12 +58,12 @@ def vendor_cases(root: Path) -> list[list]:
 
 CACHE_CASES = {
     "mock vendor + tag": ("  model_vendor: agac-provider\n  model_name: mock\n", 1),
-    "anthropic, caching off + tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n", 1),
-    "anthropic, caching on, no tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n"
+    "anthropic, caching off + tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n", 1),
+    "anthropic, caching on, no tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n"
                                       "  enable_prompt_caching: true\n", 0),
-    "anthropic, caching on + tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n"
+    "anthropic, caching on + tag": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n"
                                     "  enable_prompt_caching: true\n", 1),
-    "anthropic, caching on + 4 tags": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-haiku-5-5\n"
+    "anthropic, caching on + 4 tags": ("  model_vendor: anthropic\n  api_key: ANTHROPIC_API_KEY\n  model_name: claude-example-model\n"
                                        "  enable_prompt_caching: true\n", 4),
 }
 _CACHE = re.compile(r"(its prompt holds [^.]*\.|has enable_prompt_caching on, but its prompt reads record data \([^)]*\))")

@@ -93,5 +93,8 @@ def checked_values() -> dict[tuple[str, str], str]:
             for output in cell.get("outputs", []):
                 text = "".join(output.get("text", [])) if output.get("output_type") == "stream" else ""
                 for match in re.finditer(r"^✔ (.+?): (.+)$", text, re.M):
-                    found[(path.name[:2], match[1])] = match[2].strip().strip("'")
+                    label, number = match[1], 2
+                    while (path.name[:2], label) in found:      # a before-and-after pair shares a label
+                        label, number = f"{match[1]} ({number})", number + 1
+                    found[(path.name[:2], label)] = match[2].strip().strip("'")
     return found
