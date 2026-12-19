@@ -14,7 +14,7 @@ Use prompt tuning when an action fails the same `expect:` rules on many records,
 |------|---------|
 | The records to learn from | The verdicts and the repairs of the last run |
 | The score | The `expect:` rules of the action, and optional gold labels |
-| The isolation | A copy of the store for each scoring run |
+| The isolation | A copy of the store for the rounds, and one for the held-back runs |
 | The decision | Held-back records, with 3 votes for each judge |
 | The change | A proposal, and `agac tune --accept` |
 
@@ -24,6 +24,8 @@ The action needs:
 
 - An `expect:` block with at least one rule of severity `error`. The rules are the score. If a field is free text, add an [`llm_judge`](../reference/validation/expectations.md#llm_judge) rule that says what a good answer is. A weak rule gives a weak prompt.
 - A last run that answered enough records. The default sample is 3 records and the default held-back set is 5 records, so the run needs at least 8 answers.
+
+If the rules include a custom check from your tools folder, and neither `agent_actions.yml` nor the workflow sets `tool_path`, give the folder to `agac tune` with `-u tools`, as you do for `agac run`.
 
 ## Tune a Prompt
 
@@ -109,9 +111,9 @@ The current prompt and the best rewrite run on the held-back records, and each `
 
 ### The Isolation
 
-Each scoring run copies the store into `agent_io/tune/<action>/runs/<label>/` and answers its records there. The run loads only the tuned action and the actions that it reads. Thus:
+The rounds answer their records in a copy of the store in `agent_io/tune/<action>/runs/sample/`. The two held-back runs use another copy in `runs/holdout/`. Each scoring run loads only the tuned action and the actions that it reads. Thus:
 
-- The store, the status file and the outputs of your real runs do not change.
+- The store, the status file and the outputs of your real runs do not change. No scoring run writes the `outputs:` tables of the workflow.
 - No action that reads the tuned action runs. For example, a tool that writes a file from the answers does not run.
 - The answers of the actions upstream stay the same in each scoring run. Only the prompt under test changes.
 

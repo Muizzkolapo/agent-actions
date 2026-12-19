@@ -22,7 +22,7 @@ For the concepts, the cost and the safeguards, see [Prompt Tuning](../../guides/
 4. The loop stops at `--target`, after two rounds without a better score, or when the tuner cannot give a usable rewrite.
 5. The current prompt and the best rewrite run on the held-back records. The verdict is `better` only if the rewrite scores higher there.
 
-Each scoring run answers its records in a copy of the store, in `agent_io/tune/<action>/runs/`. The run loads only the action and the actions that it reads. Thus the store, the status file and the outputs of your real runs do not change. No action that reads the tuned action runs.
+Each scoring run answers its records in a copy of the store, in `agent_io/tune/<action>/runs/`. The run loads only the action and the actions that it reads. Thus the store, the status file and the outputs of your real runs do not change. No action that reads the tuned action runs, and no scoring run writes the `outputs:` tables of the workflow.
 
 ## Options
 
@@ -30,6 +30,7 @@ Each scoring run answers its records in a copy of the store, in `agent_io/tune/<
 |--------|-------------|
 | `-w, --workflow TEXT` | The workflow name: the name of its configuration file, with no path or extension (required). |
 | `-A, --action TEXT` | The LLM action whose prompt to tune (required). |
+| `-u, --user-code DIRECTORY` | The tools folder: custom `expect:` rules and tool functions. Give it when neither `agent_actions.yml` nor the workflow sets `tool_path`, as for `agac run`. |
 | `--sample INTEGER` | The number of records that the tuner rewrites the prompt on. Default: `3`. Minimum: `1`. |
 | `--holdout INTEGER` | The number of other records that check the result. The tuner never sees them. Default: `5`. Minimum: `1`. |
 | `--rounds INTEGER` | The maximum number of rewrites. Default: `3`. Range: `1` to `10`. |
@@ -95,7 +96,14 @@ The command writes three files in `agent_io/tune/<action>/` (`agent_io/sandbox/t
 | `prompt.txt` | The tuned prompt |
 | `diff.txt` | A unified diff from the current prompt to the tuned prompt |
 
-The folder also keeps `runs/<label>/` for each scoring run: the copy of the store, `run.log` (what the run printed) and `records.txt` (the record ids). The labels are `round-0`, `round-1` and so on, `holdout-current` and `holdout-tuned`.
+The folder also keeps the scoring runs in two folders, each with one copy of the store:
+
+| Folder | Runs |
+|--------|------|
+| `runs/sample/` | The rounds on the sample: `round-0`, `round-1` and so on |
+| `runs/holdout/` | The two runs on the held-back records: `holdout-current` and `holdout-tuned` |
+
+Each run is a run of its label in that store. `<label>.log` keeps what the run printed, and `records.txt` keeps the record ids of the last run in the folder.
 
 Keys of `proposal.json`:
 
@@ -132,6 +140,7 @@ The command refuses and writes nothing in these cases:
 - The verdict is not `better`.
 - The prompt of the action is not the text of exactly one block. For example, an include builds the prompt, or two blocks hold the same text. Copy `prompt.txt` into the prompt manually.
 - The block changed after the tuning. For example, you edited it, or you accepted the proposal already. Tune again.
+- The proposal comes from a sandbox tuning (`--accept --sandbox`). See [Sandbox](#sandbox).
 
 An accepted prompt is an ordinary edit of the prompt. The answers that the store holds stay until you run again with `--rerun <action>`.
 
@@ -152,7 +161,7 @@ A record without an entry is scored on its rules only. A gold miss in the last r
 
 With `--sandbox`, the command reads the store of sandbox runs (`agent_io/store/<workflow>.sandbox.db`) and writes under `agent_io/sandbox/tune/<action>/`. The mock answers each call, and a rule-based tuner adds one line for each failed rule (the hint of the rule, else its id and reason). The tuner makes no model call.
 
-The answers of the mock do not depend on the prompt. Thus a sandbox tuning cannot find a better prompt. Use it to test the wiring of a tuning offline: the records, the rounds, the files and the refusals.
+The answers of the mock do not depend on the prompt. Thus a sandbox tuning cannot find a better prompt, and `--accept` refuses its proposal. Use it to test the wiring of a tuning offline: the records, the rounds, the files and the refusals.
 
 Each scoring run follows the scenario of the project (`sandbox.<workflow>.yml`, else `sandbox.yml`), cut to the actions that the run loads. Without a scenario file, it uses the `happy` preset. The mock sees each record as a first attempt, so a fault that heals on a later attempt applies again.
 
@@ -186,6 +195,6 @@ agac tune -w support -A classify_ticket --sandbox
 | `'<action>' has no expect: rules, so nothing can score a prompt.` | The action has no `expect:` block. Add a rule, for example an `llm_judge` rule for a free-text field. |
 | `'<action>' has no error-level expect: rule.` | Each rule of the action has severity `warn` or `info`. |
 | `'<action>' has <n> answered record(s) in its last run; --sample <s> and --holdout <h> need <s+h>.` | The last run has too few answers. Lower `--sample` or `--holdout`, or run more records first. |
-| `run <label> stopped: <reason> (log: <path>)` | A scoring run stopped. `run.log` in that folder has the output of the run. |
+| `run <label> stopped: <reason> (log: <path>)` | A scoring run stopped. The log at that path has the output of the run. |
 | `Nothing written: ...` | `--accept` refused. The message gives the reason. See [Accept a Proposal](#accept-a-proposal). |
 | `No tuning proposal at <path>: run agac tune first.` | `--accept` found no proposal for the action. |
