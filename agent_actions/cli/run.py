@@ -180,7 +180,7 @@ def start_tracked_run(
     run_dir = sandbox.run_dir(
         Path(workflow.services.core.action_runner.get_action_folder(agent_name))
     )
-    artefact_dir = run_dir / "artefact" if sandbox.is_active() else None
+    artefact_dir = run_dir / "artefact" if sandbox.is_active() or sandbox.is_isolated() else None
     tracker = RunTracker(artefact_dir=artefact_dir, project_root=project_root)
     run_id = tracker.start_workflow_run(
         workflow_id=agent_name,

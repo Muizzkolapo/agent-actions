@@ -23,7 +23,7 @@ import yaml
 from agent_actions.config import sandbox
 from agent_actions.llm.providers.usage_tracker import stored_usage
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
-from agent_actions.traces.query import TraceQuery
+from agent_actions.traces.query import UNANSWERED, TraceQuery, answer_state
 from agent_actions.traces.store import read_traces
 from agent_actions.tune.errors import TuneError
 from agent_actions.tune.override import TuneOverride, tuning_run
@@ -60,6 +60,8 @@ class Workspace:
     key_field: str = "id"
     # The tools folder, for a project that names it with -u instead of tool_path.
     user_code: Path | None = None
+    # The rules the action is checked against, wherever they are declared.
+    rules: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -178,6 +180,7 @@ def evaluate(
         keep=workspace.keep,
         repair=repair,
         judge_votes=judge_votes,
+        rules=workspace.rules,
     )
     args = RunCommandArgs(
         agent=workspace.workflow,
@@ -255,7 +258,9 @@ def _read_back(
                 guid = str(trace.get("source_guid") or "")
                 if not guid:
                     continue
-                answered_here.add(guid)
+                # A failed call leaves a trace and the row an earlier run stored.
+                if answer_state(trace) != UNANSWERED:
+                    answered_here.add(guid)
                 if int(trace.get("attempt") or 0) == 0:
                     contexts[guid] = str(trace.get("llm_context") or "")
         calls: dict[str, int] = {}
@@ -265,7 +270,7 @@ def _read_back(
             for row in entry["rows"]:
                 kind = str(row.get("kind"))
                 calls[kind] = calls.get(kind, 0) + int(row.get("calls") or 0)
-        # A record this run made no call for still holds the answer the copy came with.
+        # A record this run got no answer for still holds the row an earlier run stored.
         rows = (
             row
             for row in stored_rows(backend, workspace.action)
