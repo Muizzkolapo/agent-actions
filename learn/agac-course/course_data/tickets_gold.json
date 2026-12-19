@@ -1,0 +1,98 @@
+{
+  "T-01": {
+    "category": "billing",
+    "urgency": "high"
+  },
+  "T-02": {
+    "category": "technical",
+    "urgency": "high"
+  },
+  "T-03": {
+    "category": "account",
+    "urgency": "normal"
+  },
+  "T-04": {
+    "category": "spam",
+    "urgency": "low"
+  },
+  "T-05": {
+    "category": "account",
+    "urgency": "high"
+  },
+  "T-06": {
+    "category": "billing",
+    "urgency": "normal"
+  },
+  "T-07": {
+    "category": "technical",
+    "urgency": "normal"
+  },
+  "T-08": {
+    "category": "technical",
+    "urgency": "low"
+  },
+  "T-09": {
+    "category": "billing",
+    "urgency": "normal"
+  },
+  "T-10": {
+    "category": "technical",
+    "urgency": "high"
+  },
+  "T-11": {
+    "category": "spam",
+    "urgency": "low"
+  },
+  "T-12": {
+    "category": "account",
+    "urgency": "normal"
+  },
+  "T-13": {
+    "category": "billing",
+    "urgency": "normal"
+  },
+  "T-14": {
+    "category": "technical",
+    "urgency": "normal"
+  },
+  "T-15": {
+    "category": "account",
+    "urgency": "high"
+  },
+  "T-16": {
+    "category": "account",
+    "urgency": "low"
+  },
+  "T-17": {
+    "category": "billing",
+    "urgency": "high"
+  },
+  "T-18": {
+    "category": "technical",
+    "urgency": "high"
+  },
+  "T-19": {
+    "category": "spam",
+    "urgency": "low"
+  },
+  "T-20": {
+    "category": "account",
+    "urgency": "high"
+  },
+  "T-21": {
+    "category": "billing",
+    "urgency": "low"
+  },
+  "T-22": {
+    "category": "account",
+    "urgency": "normal"
+  },
+  "T-23": {
+    "category": "technical",
+    "urgency": "normal"
+  },
+  "T-24": {
+    "category": "billing",
+    "urgency": "low"
+  }
+}

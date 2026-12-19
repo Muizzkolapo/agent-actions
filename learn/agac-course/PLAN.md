@@ -1,8 +1,7 @@
 # agac course: the plan
 
 A folder of Jupyter notebooks that teaches agac (Agent Actions) v5.1.0 from the first
-workflow to every advanced feature. Status: **a proposal, waiting for approval**. No
-notebook exists yet.
+workflow to every advanced feature. Status: **approved; being built** (the notebooks are in `src/` and `notebooks/`).
 
 ## 1. Where the plan comes from
 
@@ -304,7 +303,7 @@ mechanism each notebook teaches is never hidden.
 | 8 | `reference/cli/run.md` | `--use-tools` is stored and never read |
 | 9 | `guides/record-lifecycle.md:163-165` | It mixes up `on_exhausted: return_last` of `retry:` and of `expect:` |
 | 10 | `guides/design-patterns.md` | Some "full" workflows lack `intent` or `context_scope`, and a copy is refused |
-| 11 | `reference/validation/output-validation.md` | Its diagram says a schema mismatch fails the action; only an unparseable answer fails the record |
+| 11 | `reference/validation/output-validation.md` | Its diagram says a schema mismatch fails the action. In v5.1.0 it fails only that record (disposition `failed`, reason `parse_error`, retry answers it again), and the warning says "the answer did not parse" for an answer that parsed but broke the schema |
 | 12 | `reference/documentation-site.md:297` vs `:333` | The page contradicts itself about the server |
 | 13 | `reference/configuration/index.md` vs `run-modes.md` | They disagree on Ollama batch |
 | 14 | `reference/execution/artifacts.md:23` | It says failed renders go to `rendered_workflows/`; they go to `.agent-actions/cache/` |

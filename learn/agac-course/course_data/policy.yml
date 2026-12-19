@@ -1,0 +1,13 @@
+# The support team's rules. The running example reads them as seed data.
+teams:
+  billing: Billing desk
+  technical: Engineering support
+  account: Account services
+  spam: none
+first_reply_hours:
+  enterprise: 2
+  pro: 8
+  free: 24
+reply_rules:
+  max_words: 90
+  tone: "Friendly and plain. No promises about dates the team cannot keep."

@@ -1,0 +1,8 @@
+# Made by the notebooks or the build; not part of the course source.
+.venv/
+work/
+build/
+__pycache__/
+.ipynb_checkpoints/
+notebooks/.backup/
+notebooks/*.FAILED.ipynb

@@ -1,0 +1,40 @@
+# Terms that notebook 02 defines first. `first` is the notebook's number.
+- term: project
+  definition: A folder with the file agent_actions.yml at its top; every agac command runs inside one.
+  first: "02"
+- term: project file
+  definition: agent_actions.yml; it names the folders (schema_path, seed_data_path, tool_path) and the project defaults (default_agent_config).
+  first: "02"
+- term: project root
+  definition: The first folder, from the current one upward, that holds agent_actions.yml.
+  first: "02"
+- term: seed data
+  definition: Fixed reference data (a file in seed_data/), the same for every record, that a prompt can read.
+  first: "02"
+- term: staging
+  definition: The folder agent_io/staging/ of a workflow; its files hold the input records.
+  first: "02"
+- term: namespace
+  definition: The name in front of a field, such as source in source.subject or classify in classify.category.
+  first: "02"
+- term: prompt store
+  definition: The folder prompt_store/; each .md file holds named prompts between {prompt Name} and {end_prompt}.
+  first: "02"
+- term: Jinja
+  definition: The template language of prompts; {{ source.subject }} is filled in for each record.
+  first: "02"
+- term: context block
+  definition: The part of a request after the prompt; the observed fields as JSON, without the fields the prompt already prints.
+  first: "02"
+- term: fields format
+  definition: A schema written as a list of fields, each with an id, a type, allowed values (enum) and required.
+  first: "02"
+- term: JSON Schema
+  definition: The standard format for describing JSON data; agac turns every schema form into it.
+  first: "02"
+- term: inline shorthand
+  definition: "A schema written in the workflow file as `field: type`; it keeps only the types."
+  first: "02"
+- term: wiring
+  definition: How the files, references, schemas and actions of a workflow fit together; what a sandbox run tests.
+  first: "02"

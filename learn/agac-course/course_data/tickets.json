@@ -1,0 +1,170 @@
+[
+  {
+    "id": "T-01",
+    "channel": "email",
+    "tier": "pro",
+    "subject": "Charged twice this month",
+    "body": "I was billed two times for my Pro plan in March. Please refund one of the charges."
+  },
+  {
+    "id": "T-02",
+    "channel": "chat",
+    "tier": "free",
+    "subject": "App crashes on startup",
+    "body": "Since the last update the desktop app closes right after the splash screen. I reinstalled it twice."
+  },
+  {
+    "id": "T-03",
+    "channel": "form",
+    "tier": "enterprise",
+    "subject": "Add five seats to our team",
+    "body": "We hired five people. How do we add seats to our Enterprise account before Monday?"
+  },
+  {
+    "id": "T-04",
+    "channel": "email",
+    "tier": "free",
+    "subject": "WIN A FREE CRUISE",
+    "body": "Congratulations! Click this link to claim your free cruise prize today only."
+  },
+  {
+    "id": "T-05",
+    "channel": "chat",
+    "tier": "pro",
+    "subject": "Cannot reset my password",
+    "body": "The password reset email never arrives. I checked the spam folder."
+  },
+  {
+    "id": "T-06",
+    "channel": "email",
+    "tier": "enterprise",
+    "subject": "Invoice needs our VAT number",
+    "body": "Please reissue invoice INV-2291 with our VAT number on it. Our finance team needs it this week."
+  },
+  {
+    "id": "T-07",
+    "channel": "form",
+    "tier": "pro",
+    "subject": "Sync stopped on my phone",
+    "body": "Notes I write on my phone no longer appear on my laptop. Both apps are up to date."
+  },
+  {
+    "id": "T-08",
+    "channel": "chat",
+    "tier": "free",
+    "subject": "How do I export to PDF?",
+    "body": "Is there a way to export one note as a PDF file? I could not find it in the menu."
+  },
+  {
+    "id": "T-09",
+    "channel": "email",
+    "tier": "pro",
+    "subject": "Cancel my subscription",
+    "body": "Please cancel my Pro subscription at the end of this billing period."
+  },
+  {
+    "id": "T-10",
+    "channel": "form",
+    "tier": "enterprise",
+    "subject": "SSO login fails for all users",
+    "body": "Since 9:00 nobody in our company can sign in with single sign-on. This blocks 300 people."
+  },
+  {
+    "id": "T-11",
+    "channel": "email",
+    "tier": "free",
+    "subject": "Cheap watches for sale",
+    "body": "Best replica watches, lowest prices, visit our shop now."
+  },
+  {
+    "id": "T-12",
+    "channel": "chat",
+    "tier": "pro",
+    "subject": "Change the email on my account",
+    "body": "I changed jobs. Please move my account to my new email address."
+  },
+  {
+    "id": "T-13",
+    "channel": "email",
+    "tier": "enterprise",
+    "subject": "Refund for unused seats",
+    "body": "We removed ten seats in February. When do we get the refund for the unused months?"
+  },
+  {
+    "id": "T-14",
+    "channel": "form",
+    "tier": "free",
+    "subject": "Search is very slow",
+    "body": "Searching my notes takes more than ten seconds. I have about 2,000 notes."
+  },
+  {
+    "id": "T-15",
+    "channel": "chat",
+    "tier": "pro",
+    "subject": "Delete my account and data",
+    "body": "I want my account and all my notes deleted under GDPR. Please confirm when it is done."
+  },
+  {
+    "id": "T-16",
+    "channel": "email",
+    "tier": "free",
+    "subject": "Love the new dark mode",
+    "body": "Just wanted to say the new dark mode looks great. Thanks!"
+  },
+  {
+    "id": "T-17",
+    "channel": "form",
+    "tier": "pro",
+    "subject": "Payment card declined",
+    "body": "My card was declined when I tried to renew, but the bank says there is no problem."
+  },
+  {
+    "id": "T-18",
+    "channel": "chat",
+    "tier": "enterprise",
+    "subject": "API returns error 500",
+    "body": "Our integration gets HTTP 500 from the notes API for every write request since this morning."
+  },
+  {
+    "id": "T-19",
+    "channel": "email",
+    "tier": "free",
+    "subject": "Make money from home",
+    "body": "Earn 5000 dollars a week from home with this one simple trick."
+  },
+  {
+    "id": "T-20",
+    "channel": "form",
+    "tier": "pro",
+    "subject": "Two-factor codes rejected",
+    "body": "My authenticator codes are always rejected. I am locked out of my account."
+  },
+  {
+    "id": "T-21",
+    "channel": "chat",
+    "tier": "free",
+    "subject": "Student discount?",
+    "body": "Do you offer a discount for students on the Pro plan?"
+  },
+  {
+    "id": "T-22",
+    "channel": "email",
+    "tier": "enterprise",
+    "subject": "Audit log export",
+    "body": "Our security team needs the audit log of the last 90 days as a CSV file."
+  },
+  {
+    "id": "T-23",
+    "channel": "form",
+    "tier": "pro",
+    "subject": "Images missing in old notes",
+    "body": "Images in notes from last year show as broken icons. New images work."
+  },
+  {
+    "id": "T-24",
+    "channel": "chat",
+    "tier": "free",
+    "subject": "Upgrade from Free to Pro",
+    "body": "How do I upgrade to Pro, and is the price monthly or yearly?"
+  }
+]

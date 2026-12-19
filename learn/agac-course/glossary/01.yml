@@ -1,0 +1,43 @@
+# Terms that notebook 01 defines first. `first` is the notebook's number.
+- term: ticket
+  definition: A message from a customer to the support team; one input item of the running example.
+  first: "01"
+- term: category
+  definition: The kind of a ticket (billing, technical, account or spam) that decides which team answers it.
+  first: "01"
+- term: rate limit
+  definition: A provider's limit on requests per minute; over it, the provider refuses with "429 Too Many Requests".
+  first: "01"
+- term: agac
+  definition: Agent Actions, the framework and its command-line tool that runs workflows of LLM actions.
+  first: "01"
+- term: workflow
+  definition: A set of actions and their order, described in one YAML file under agent_config/.
+  first: "01"
+- term: action
+  definition: One task that agac runs for each record, such as "give this ticket a category".
+  first: "01"
+- term: record
+  definition: One input item with its own id, such as one ticket, and everything the actions add to it.
+  first: "01"
+- term: store
+  definition: The SQLite database file where agac saves each record and its outcome as soon as it is known.
+  first: "01"
+- term: schema
+  definition: A file that says which fields an answer must have and which values they may take.
+  first: "01"
+- term: sandbox run
+  definition: A run with --sandbox, in which the mock answers every action and the output goes to separate sandbox files.
+  first: "01"
+- term: mock
+  definition: agac's built-in offline fake model (vendor agac-provider); its answers fit the schema but are fake.
+  first: "01"
+- term: scenario
+  definition: The file sandbox.yml, which tells the mock which faults (errors, delays, broken rules) to add.
+  first: "01"
+- term: exit code
+  definition: The number a command returns; for agac run, 0 every record succeeded, 3 some records failed, 1 refused or stopped.
+  first: "01"
+- term: disposition
+  definition: The outcome of one record at one action, such as success, failed or filtered.
+  first: "01"
