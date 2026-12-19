@@ -23,8 +23,21 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-# answer(prompt_text, schema_properties, model_name) -> a dict (JSON reply) or a str (raw text)
+# answer(prompt_text, schema_properties, model_name) -> a dict (JSON reply) or a str (raw text);
+# it may raise StubError to send an HTTP error instead
 Answer = Callable[[str, dict[str, Any], str], "dict[str, Any] | str"]
+
+
+class StubError(Exception):
+    """Raise it in an answer function to make the server answer with an HTTP error.
+
+    ``StubError(402, "quota used up", code="insufficient_quota")`` is what a provider sends
+    when the account's money or quota is used up; ``StubError(429, ...)`` is a rate limit.
+    """
+
+    def __init__(self, status: int, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.status, self.message, self.code = status, message, code
 
 
 def schema_default(properties: dict[str, Any]) -> dict[str, Any]:
@@ -95,7 +108,12 @@ def _handler(stub: StubModel) -> type[BaseHTTPRequestHandler]:
             text = "\n".join(str(m.get("content") or "") for m in body.get("messages") or [])
             schema = ((body.get("response_format") or {}).get("json_schema") or {}).get("schema") or {}
             stub.calls.append((model, text))
-            reply = stub.answer(text, schema.get("properties") or {}, model)
+            try:
+                reply = stub.answer(text, schema.get("properties") or {}, model)
+            except StubError as error:
+                self._send(error.status, {"error": {"message": error.message, "type": "stub_error",
+                                                    "code": error.code}})
+                return
             content = reply if isinstance(reply, str) else json.dumps(reply)
             payload = {
                 "id": "local-1",
@@ -107,8 +125,11 @@ def _handler(stub: StubModel) -> type[BaseHTTPRequestHandler]:
                 "usage": {"prompt_tokens": len(text) // 4, "completion_tokens": len(content) // 4,
                           "total_tokens": (len(text) + len(content)) // 4},
             }
+            self._send(200, payload)
+
+        def _send(self, status: int, payload: dict[str, Any]) -> None:
             data = json.dumps(payload).encode()
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(data)))
             self.end_headers()

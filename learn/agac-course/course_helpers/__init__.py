@@ -11,7 +11,7 @@ from course_helpers.paths import AGAC, COURSE, DATA, WORK
 from course_helpers.shell import Result, agac, run
 from course_helpers.show import md, show_file, show_json, table, tree
 from course_helpers import store
-from course_helpers.stub_model import StubModel
+from course_helpers.stub_model import StubError, StubModel
 from course_helpers.workspace import fresh_workspace, write_files, write_yaml
 
 __all__ = [
@@ -22,6 +22,7 @@ __all__ = [
     "Edge",
     "Node",
     "Result",
+    "StubError",
     "StubModel",
     "agac",
     "check",

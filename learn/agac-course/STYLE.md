@@ -208,7 +208,7 @@ the text (the YAML it adds or edits).
 | `store.dispositions(project)` | `{action: {success: n, failed: n, ...}}` (`agac dispositions --json`) |
 | `store.usage(project)`, `store.status(project)` | `agac usage --json` and `agac status --json` as dicts |
 | `flow(nodes, edges, title=, note=, layers=)`, `timeline(events, title=)` | Diagrams; `Node(id, label, kind)` with kind llm, tool, hitl, data, check, store, gate, step, bad or good |
-| `StubModel(answer)` | A local OpenAI-style model server; `answer(prompt_text, schema_properties, model)` returns a dict. Use `.start()`, `.endpoint_yaml()`, `.calls`, `.stop()` |
+| `StubModel(answer)` | A local OpenAI-style model server; `answer(prompt_text, schema_properties, model)` returns a dict, or raises `StubError(status, message, code)` to send an HTTP error. Use `.start()`, `.endpoint_yaml()`, `.calls`, `.stop()` |
 | `running_example.stage(name, root)`, `.tickets()`, `.gold()` | The ticket project at a stage, the 24 tickets, their correct labels |
 
 Show each `agac` read command once in plain view before you read the same values with `store.*`.
@@ -229,3 +229,14 @@ Show each `agac` read command once in plain view before you read the same values
   from `context_scope`.
 * An unknown key in `agent_actions.yml` is ignored silently; an unknown workflow key is refused.
 * `agac traces` has no `--limit` (use `--list`). `agac schema` needs a `templates/` folder.
+* Exit code 5: the provider stopped the run (HTTP 402 or `insufficient_quota`); the action's
+  status is `interrupted`, and the message says "run again to resume". Show it with
+  `StubModel` and `StubError(402, "...", code="insufficient_quota")` (notebook 01, Experiment 1.4).
+* Each answer of an online LLM action goes to the store table `checkpoint_output` as soon as it
+  arrives; the records table is written when the action's file is done. A stopped run (exit 5, or
+  a killed process) resumes from the checkpoint: the next `agac run` sends only the records with
+  no answer (12 of 24 after a stop at T-13). `agac records` shows only finished records.
+* After a process is killed (SIGKILL), `agac usage` does not count the calls of the killed run
+  (24 records answered, 13 calls counted in one test): check before you rely on usage there.
+* `StubError(status, message, code=None)`: raise it in a `StubModel` answer function to send an
+  HTTP error instead of an answer.

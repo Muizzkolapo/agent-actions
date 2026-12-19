@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from course_helpers.diagrams import Edge, Node, flow
+from course_helpers.stub_model import StubError
 
 ALLOWED = ("billing", "technical", "account", "spam")
 
@@ -84,13 +85,13 @@ def agac_diagram():
         Node("in", "staging/tickets.json\n(24 records)", "data"),
         Node("act", "classify\n(one LLM action)", "llm"),
         Node("chk", "schema check:\n4 allowed categories", "check"),
-        Node("store", "store: one row\nper record", "store"),
+        Node("store", "store: each answer kept\nwhen it arrives", "store"),
         Node("retry", "agac retry:\nonly the failed records", "good"),
     ]
     edges = [Edge("in", "act"), Edge("act", "chk", "each answer"), Edge("chk", "store", "pass or fail"),
              Edge("store", "retry", "failed ones"), Edge("retry", "act", "asked again", dashed=True)]
     return flow(nodes, edges, title="After: the same job as an agac workflow",
-                note="Each answer is checked and saved when it arrives; a failure costs only its own record.")
+                note="Each answer is checked and kept when it arrives; a failure costs only its own record.")
 
 
 def use_local_model(project, server, model: str = "fake-model") -> None:
@@ -112,3 +113,21 @@ def use_local_model(project, server, model: str = "fake-model") -> None:
     for before, after in zip(old.splitlines(), new_lines):
         if before != after:
             print(f"  - {before.strip()}\n  + {after.strip()}")
+
+
+class QuotaStopOnce:
+    """The fake model behind the local server, with one provider stop.
+
+    The first request for the ticket whose subject is *subject* (T-13) gets HTTP 402 with the
+    code ``insufficient_quota``: what a provider answers when the account's money is used up.
+    Every other request, and that ticket's next request, gets ``stub_answer``.
+    """
+
+    def __init__(self, subject: str = "Refund for unused seats") -> None:
+        self.subject, self.stopped = subject, False
+
+    def __call__(self, prompt_text: str, schema_properties: dict, model: str) -> dict:
+        if self.subject in prompt_text and not self.stopped:
+            self.stopped = True
+            raise StubError(402, "You exceeded your current quota.", code="insufficient_quota")
+        return stub_answer(prompt_text, schema_properties, model)

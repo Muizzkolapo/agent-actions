@@ -36,8 +36,11 @@
   definition: The file sandbox.yml, which tells the mock which faults (errors, delays, broken rules) to add.
   first: "01"
 - term: exit code
-  definition: The number a command returns; for agac run, 0 every record succeeded, 3 some records failed, 1 refused or stopped.
+  definition: The number a command returns; for agac run, 0 every record succeeded, 3 some records failed, 5 the provider stopped the run, 1 refused or stopped.
   first: "01"
 - term: disposition
   definition: The outcome of one record at one action, such as success, failed or filtered.
+  first: "01"
+- term: checkpoint
+  definition: A table of the store that holds each answer as soon as it arrives, so a stopped run resumes without paying again.
   first: "01"
