@@ -1,0 +1,11 @@
+# What a run of the spike writes.
+runs/
+matrix/
+__pycache__/
+**/agent_io/store/
+**/agent_io/logs/
+**/agent_io/target/
+**/agent_io/.agent_status.json
+**/artefact/
+**/templates/
+**/.agac/

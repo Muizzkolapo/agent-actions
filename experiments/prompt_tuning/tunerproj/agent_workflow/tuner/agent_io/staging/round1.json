@@ -1,0 +1,9 @@
+[
+ {
+  "target_action": "classify_message",
+  "template": "Read this message that a customer sent to the support team of a notes app.\n\nChannel: {{ source.channel }}\nMessage: {{ source.message }}\n\nGive three fields:\n- category: billing, bug, account, how_to, feedback or spam.\n- urgency: high when the customer cannot work or loses money now, low for feedback and\n  spam, else normal.\n- summary: one sentence that says what the customer reports or asks for. Do not reply to\n  the customer.\n",
+  "failures": "- summary_is_a_summary: It has 2 sentences; it must be exactly one sentence.\n- known_category: value 'other' is not one of ['billing', 'bug', 'account', 'how_to', 'feedback', 'spam'] (hint: category is exactly one of: billing, bug, account, how_to, feedback, spam.)\n- known_category: value 'question' is not one of ['billing', 'bug', 'account', 'how_to', 'feedback', 'spam'] (hint: category is exactly one of: billing, bug, account, how_to, feedback, spam.)\n- known_urgency: value 'medium' is not one of ['low', 'normal', 'high'] (hint: urgency is exactly one of: low, normal, high.)",
+  "gold": "- Example: \"Congratulations! You have won a free cruise. Click this link to claim your prize today.\" -> category: spam, urgency: low\n- Example: \"Is there a way to add a reminder to a note so that I get a notification on a set day?\" -> category: how_to, urgency: low\n- Example: \"The price on your website says 4 dollars a month but I was charged 6 dollars. Why?\" -> category: billing, urgency: normal",
+  "must_keep": "source.channel, source.message"
+ }
+]

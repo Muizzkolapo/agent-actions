@@ -106,6 +106,7 @@ ignore-vcs = true
 exclude = [
     "docs.agent-actions/",
     "examples/",
+    "experiments/",
     "tests/",
     ".github/",
     ".claude/",
@@ -267,6 +268,8 @@ max-complexity = 30
 "agent_actions/logging/core/handlers/*" = ["T201"]
 ".claude/*" = ["T201"]
 "examples/*" = ["T201"]
+# Spike scripts kept as a record of an experiment, not product code.
+"experiments/*" = ["T201", "E402", "E501", "E741", "UP031", "B905"]
 
 [tool.bandit]
 exclude_dirs = ["tests", "agent_actions/vendors/manual_vendor_checks"]

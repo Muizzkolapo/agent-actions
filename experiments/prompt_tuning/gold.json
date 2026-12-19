@@ -1,0 +1,82 @@
+{
+ "M-01": {
+  "category": "billing",
+  "urgency": "high"
+ },
+ "M-02": {
+  "category": "bug",
+  "urgency": "high"
+ },
+ "M-03": {
+  "category": "how_to",
+  "urgency": "normal"
+ },
+ "M-04": {
+  "category": "feedback",
+  "urgency": "low"
+ },
+ "M-05": {
+  "category": "account",
+  "urgency": "high"
+ },
+ "M-06": {
+  "category": "bug",
+  "urgency": "high"
+ },
+ "M-07": {
+  "category": "spam",
+  "urgency": "low"
+ },
+ "M-08": {
+  "category": "how_to",
+  "urgency": "normal"
+ },
+ "M-09": {
+  "category": "billing",
+  "urgency": "normal"
+ },
+ "M-10": {
+  "category": "bug",
+  "urgency": "normal"
+ },
+ "M-11": {
+  "category": "account",
+  "urgency": "normal"
+ },
+ "M-12": {
+  "category": "how_to",
+  "urgency": "low"
+ },
+ "M-13": {
+  "category": "billing",
+  "urgency": "normal"
+ },
+ "M-14": {
+  "category": "bug",
+  "urgency": "normal"
+ },
+ "M-15": {
+  "category": "spam",
+  "urgency": "low"
+ },
+ "M-16": {
+  "category": "account",
+  "urgency": "high"
+ },
+ "M-17": {
+  "category": "feedback",
+  "urgency": "low"
+ },
+ "M-18": {
+  "category": "billing",
+  "urgency": "normal"
+ },
+ "M-19": {
+  "category": "bug",
+  "urgency": "normal"
+ },
+ "M-20": {
+  "category": "how_to",
+  "urgency": "low"
+ }
+}

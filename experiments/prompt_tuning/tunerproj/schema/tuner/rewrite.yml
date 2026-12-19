@@ -1,0 +1,4 @@
+name: rewrite
+fields:
+  - {id: prompt, type: string, required: true}
+  - {id: changes, type: string, required: true}

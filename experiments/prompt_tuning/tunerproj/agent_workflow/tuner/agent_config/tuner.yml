@@ -1,0 +1,30 @@
+name: tuner
+description: "Rewrite the prompt of one action from its failures on a sample"
+defaults:
+  json_mode: true
+  granularity: Record
+  run_mode: online
+  model_vendor: llamafile
+  model_name: tuner
+  base_url: http://127.0.0.1:8099/v1
+  data_source: {type: local, folder: ./staging, file_type: [json]}
+actions:
+  - name: rewrite_prompt
+    intent: "Rewrite the prompt template so that the failures do not happen again"
+    prompt: $tuner.Rewrite
+    schema: rewrite
+    context_scope:
+      observe: [source.target_action, source.template, source.failures, source.gold, source.must_keep]
+    expect:
+      repair: auto
+      max_iterations: 3
+      on_exhausted: fail
+      expectations:
+        - id: keeps_variables
+          type: keeps_variables
+          field: prompt
+          params: {must_keep: [source.channel, source.message]}
+        - id: short_enough
+          type: max_lines
+          field: prompt
+          params: {max: 24}

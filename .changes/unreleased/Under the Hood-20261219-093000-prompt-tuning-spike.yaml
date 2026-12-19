@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "Add experiments/prompt_tuning/, the prototype of the prompt tuning loop from the #2052 spike, with a simulated model and a README; it is not product code"
+time: 2026-12-19T09:30:00Z

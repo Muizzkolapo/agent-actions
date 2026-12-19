@@ -1,0 +1,3 @@
+project_name: csv_classify
+schema_path: schema
+tool_path: ["tools"]

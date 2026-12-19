@@ -1,0 +1,59 @@
+# examples/csv_classify cut down to the action the spike tunes, pointed at the simulated
+# model in ../../sim_llm.py (port 8099). The judge rule asks the role "judge".
+#
+#   classify_message  LLM: category, urgency and summary of each row; expect rules check them
+#
+# Start the model: python ../../sim_llm.py 8099 (from this folder: python sim_llm.py 8099)
+# Run once:        AA_SKIP_ENV_VALIDATION=1 agac run -w csv_classify --fresh --wait
+
+name: csv_classify
+description: "Classify and summarise each row of a CSV file, check the answers, write a CSV table"
+
+defaults:
+  json_mode: true
+  granularity: Record
+  run_mode: online
+  model_vendor: llamafile
+  model_name: sim
+  base_url: http://127.0.0.1:8099/v1
+  request_timeout: 120
+  retry:                       # a rate limit or a timeout is sent again
+    enabled: true
+    max_attempts: 2
+  # Each CSV row is one record. The header row names the fields: source.id,
+  # source.channel and source.message.
+  data_source:
+    type: local
+    folder: ./staging
+    file_type: [csv]
+
+actions:
+  - name: classify_message
+    intent: "Give the category, the urgency and a one-sentence summary of a support message"
+    prompt: $csv_classify.Classify_Message
+    schema: message_label
+    context_scope:
+      observe: [source.id, source.channel, source.message]   # sandbox.yml matches rows by id
+    expect:
+      repair: auto               # an answer that breaks a rule goes back with the reason
+      max_iterations: 3
+      on_exhausted: return_last  # after the last try, keep the answer; write_table lists
+                                 # the rules it still fails
+      expectations:
+        - id: known_category
+          type: accepted_values
+          field: category
+          params: {values: [billing, bug, account, how_to, feedback, spam]}
+          hint: "category is exactly one of: billing, bug, account, how_to, feedback, spam."
+        - id: known_urgency
+          type: accepted_values
+          field: urgency
+          params: {values: [low, normal, high]}
+          hint: "urgency is exactly one of: low, normal, high."
+        - id: summary_is_a_summary
+          type: llm_judge          # a second model call judges the summary; a fail is
+          field: summary           # repaired like the other rules
+          params:
+            model: judge
+            rule: "The summary is one sentence that says what the customer reports or asks for. It does not reply to the customer."
+
