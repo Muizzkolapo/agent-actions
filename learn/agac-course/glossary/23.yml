@@ -1,0 +1,19 @@
+# Terms that notebook 23 defines first. `first` is the notebook's number.
+- term: design method
+  definition: A fixed list of questions that you answer in order before you write YAML; the skill agac-workflow-design gives nine steps.
+  first: "23"
+- term: unit of outcome
+  definition: One decision or one artifact that one action produces for one record, such as the type of a change or one release note.
+  first: "23"
+- term: worked example
+  definition: The skill's own case study, release_notes, that applies the design method to one task from start to end.
+  first: "23"
+- term: anti-pattern
+  definition: A design that looks reasonable and is known to fail, listed by the skill with the repair to use instead.
+  first: "23"
+- term: design review
+  definition: A check of a design line by line, each line with evidence from a file or a command; the skill gives ten lines.
+  first: "23"
+- term: side effect
+  definition: A change that an action makes outside agac's own output, such as a file that a tool writes in the project.
+  first: "23"

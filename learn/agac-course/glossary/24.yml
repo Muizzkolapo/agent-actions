@@ -1,0 +1,7 @@
+# Terms that notebook 24 defines first. `first` is the notebook's number.
+- term: starter project
+  definition: The complete project that agac init NAME --template sandbox writes, with the workflow support_desk, its data, tools, scenario and 58 expected outcomes.
+  first: "24"
+- term: value check
+  definition: A test that reads stored field values (for example with agac records) and compares them, for bugs that change no count of agac sandbox check.
+  first: "24"

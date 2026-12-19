@@ -1,0 +1,10 @@
+# Terms that notebook 25 defines first. `first` is the notebook's number.
+- term: brief
+  definition: The task statement a team gives you (the job, the input, the rules and the output) with no design.
+  first: "25"
+- term: expense claim
+  definition: A request from an employee to be paid back for money spent for work, with a receipt; one record of notebook 25.
+  first: "25"
+- term: golden status
+  definition: The correct status of a claim, set by hand from the brief; the value check of notebook 25 compares with it.
+  first: "25"
