@@ -46,6 +46,8 @@ endpoints:                  # OpenAI-compatible servers an action selects with m
     url: http://gpu-box:8000/v1
     auth: none
 
+tuner_model: gpt-6-luna     # the model that `agac tune` rewrites prompts with
+
 prices:                     # per million tokens; `agac usage` estimates the cost from them
   claude-haiku-5-5:
     input: 0.10
@@ -79,6 +81,7 @@ logging:
 | `mcp_servers` | Named MCP servers that a `kind: mcp` action calls. Each server has a `command` and optional `args`, `env` and `cwd`. Write each credential as `${NAME}`. See [MCP Servers](./mcp-servers.md) |
 | `knowledge` | Named knowledge bases that an action searches with [`context_scope.retrieve`](../context/context-scope.md#retrieve). Each base has `sources` (file globs, structured files with `path:`, or database queries with `connection:` and `sql:`), an optional `index` (`keyword`, `fuzzy` or both, default `[keyword]`) and an optional `chunk_config` (default `split_method: markdown`, `chunk_size: 200`, `chunk_overlap: 0`). A base does not inherit the `chunk_config` of `default_agent_config`. The indexes are built under `.agac/knowledge/`. See [Knowledge Bases and Retrieval](../../guides/knowledge.md) |
 | `prices` | The price of one million tokens for each model. `input` and `output` are required. `cache_read`, `cache_write` and `batch_discount` are optional. `batch_discount` is the part, from 0 to 1, that the provider removes from the price of a batch call. Agent Actions has no built-in prices. [`agac usage`](../cli/usage#estimated-cost) reads this block to estimate a cost. A run does not read it. |
+| `tuner_model` | The model that [`agac tune`](../cli/tune.md) uses to rewrite a prompt. The call uses the vendor and the credentials of the tuned action. `--tuner-model` overrides it. If it is not set, the tuner uses the model of the action. A run does not read it. |
 | `required_by_default` | When `true`, flat schema fields (`fields:` list) are required, unless they are marked `optional: true`. When `false` (default), they are optional, unless they are marked `required: true`. This applies to the full project. A schema that declares its own `required_by_default` overrides it. |
 | `logging` | Logging for each command that runs in the project. `level` is the console level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, default `INFO`). `module_levels` maps Python logger names to levels. It is the only way to re-open a logger that the framework clamps (`httpx`, `openai`, ...), or to make another logger quiet. `file.max_bytes` and `file.backup_count` set the size and the rotation of the run log. The CLI loads this block when it boots, before any command runs. If an `AGENT_ACTIONS_*` variable is set, it overrides the matching key. `--debug` / `--verbose` / `--quiet` override both. A key under `logging:` that nothing reads (`file.path`, `file.enabled`, `file.level`, `file.format` and any other) configures nothing. The CLI reports such a key on stderr at boot. The run log always writes to `agent_io/logs/events.json` of the workflow. See [Logging](../architecture/logging). |
 

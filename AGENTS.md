@@ -58,6 +58,7 @@ These are the **stable paths** that exist in every user's project:
 | `agent_io/target/{action}/` | Output data per action |
 | `agent_io/store/` | Durable database (SQLite) |
 | `agent_io/sandbox/` | Output of sandbox runs (status, logs, target); the store is `agent_io/store/{workflow}.sandbox.db` |
+| `agent_io/tune/{action}/` | A prompt tuning of one action (`agac tune`): `proposal.json`, `prompt.txt`, `diff.txt` and the scoring runs in `runs/sample/` and `runs/holdout/`, each with a copy of the store (generated; `agent_io/sandbox/tune/{action}/` in a sandbox tuning) |
 | `agent_io/retrieve/{step}/` | Index files of the records a `context_scope.retrieve` entry with `from: <action>` searches (generated; `agent_io/sandbox/retrieve/` in a sandbox run) |
 | `.agac/knowledge/{base}/` | Built knowledge indexes, one file per index and digest, and the snapshots of database sources (generated; `agac init` puts `.agac/` in `.gitignore`; `agac clean --all` and `--fresh` keep it) |
 | `.env` | Environment variables |

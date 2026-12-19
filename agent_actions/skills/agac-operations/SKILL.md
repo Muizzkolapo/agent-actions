@@ -48,6 +48,9 @@ agac export -w <workflow>                          # write the workflow's `outpu
 agac dispositions -w <workflow> --json             # counts per action, for scripts
 agac status -w <workflow> --json                   # status of each action and of the run
 agac usage -w <workflow>                           # model calls and tokens per action
+agac tune -w <workflow> -A <action> --dry-run      # the records and the most calls a prompt tuning makes
+agac tune -w <workflow> -A <action>                # rewrite the prompt from the last run's failures; held-back records decide
+agac tune -w <workflow> -A <action> --accept       # write a `better` proposal into its prompt_store block
 agac run -w <workflow> -u tools --sandbox --scenario chaos --wait   # offline rehearsal with faults
 agac retry -w <workflow> --sandbox --all           # retry the failed records of sandbox runs
 ```
@@ -177,6 +180,7 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | Gate CI on rule pass rates and empty answers after a model swap | `agac traces -w <workflow> -A <action> --diff baseline.json.gz current --stats --margin 0.03 --fail-on inferior` |
 | How do I keep a baseline past retention or for CI? | `agac traces -w <workflow> -A <action> --run <label> --save-run baseline.json.gz` |
 | What did the run cost in tokens? | `agac usage -w <workflow>` |
+| Can a better prompt fix the rule failures of one action? | `agac tune -w <workflow> -A <action>`; read `agent_io/tune/<action>/diff.txt`, then `--accept` and `agac run --rerun <action>` |
 
 `agac traces` shows the current traces by default: those of the answers that stand now. A rerun keeps the traces of the run it replaces until retention removes them, so `--run all` shows the history and `--run <run id or label>` shows one run. Before you change a prompt, give the run a label (`agac run --label <name>`), so that you can find it again by name. A label cannot be `current`, `all` or `previous`.
 
