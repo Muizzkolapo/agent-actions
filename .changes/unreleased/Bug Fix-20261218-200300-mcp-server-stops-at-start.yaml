@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "An MCP server that stops before it answers now fails with one message, `did not answer <request>: it stopped`, whenever agac sees the stop: before the write, at the write, or after it."
-time: 2026-12-18T20:03:00Z

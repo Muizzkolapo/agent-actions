@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "Add the csv_classify example, an LLM over each row of a CSV file with checks that runs offline with no API key, and point the agac-agent-skills skill to it (#2002)"
-time: 2026-12-18T12:04:00Z

@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "agac tune tunes one LLM action's prompt on a few records of its last run: it picks records the last run got wrong, lets a tuner model rewrite the prompt from the failures, checks the best rewrite on held-back records, and writes a proposal under agent_io/tune/<action>/; --accept writes it into the prompt block, --dry-run counts the calls, -u names the tools folder of custom rules, --sandbox runs the loop offline; a tuning writes none of the workflow's declared outputs (#2052)"
-time: 2026-12-19T12:00:00Z

@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "The prompt validator now warns when a prompt file has no {prompt ID} blocks, and no longer warns about a file that has prompt blocks but no Markdown heading"
-time: 2026-12-19T09:00:00Z

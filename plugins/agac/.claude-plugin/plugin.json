@@ -1,6 +1,6 @@
 {
   "name": "agac",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Skills that teach Claude Code to design, build, run and check agent-actions workflows, and the agac MCP server, which runs sandbox runs only unless you permit real runs.",
   "author": {
     "name": "Muizz Kolapo",
