@@ -17,7 +17,8 @@ records it did not see:
 Each evaluation runs `agac run --fresh` in its own copy of the project, so the runs never
 share a store.
 
-The results are in [FINDINGS.md](FINDINGS.md), which is also posted on #2052. The working
+The results are in [FINDINGS.md](FINDINGS.md), which is also posted on #2052. The results of the same loop on a real OpenAI model are in
+[REAL_MODEL_RESULTS.md](REAL_MODEL_RESULTS.md). The working
 notes (which agac code each step uses) are in [NOTES.md](NOTES.md).
 
 ## Files

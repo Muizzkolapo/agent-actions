@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "Run the #2052 prompt tuning spike against a real OpenAI model (gpt-5.4-nano) and record the results in experiments/prompt_tuning/REAL_MODEL_RESULTS.md; it is not product code"
+time: 2026-12-19T08:44:19Z
