@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "RELEASING.md says that changie merge applies the version replacements of .changie.yaml (changie batch does not), that uv lock still has to run, and how to check every version file before the release commit"
+time: 2026-12-19T17:00:00Z
