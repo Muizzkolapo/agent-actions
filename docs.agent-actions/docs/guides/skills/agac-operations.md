@@ -29,7 +29,7 @@ The assistant loads this skill when a request is about:
 5. Keep paid output: use `--rerun <action>`, and `--where` or `--records` to select records.
 6. Rehearse a large run offline first: `agac run --sandbox --scenario chaos --wait`.
 
-**The commands** to run, wait, rerun, retry, refresh a database source, export, and read status, dispositions and usage.
+**The commands** to run, wait, rerun, retry, refresh a database source, export, tune a prompt, and read status, dispositions and usage.
 
 **The exit codes** of `agac run` and `agac retry`, and what to do after each one.
 
@@ -93,7 +93,7 @@ Calibrate `--max-bad` on a good run of your own workflow. An action that filters
 
 ## Where the Facts Live in the Docs
 
-- [run](../../reference/cli/run.md), [retry](../../reference/cli/retry.md), [dispositions](../../reference/cli/dispositions.md) and [usage](../../reference/cli/usage.md)
+- [run](../../reference/cli/run.md), [retry](../../reference/cli/retry.md), [dispositions](../../reference/cli/dispositions.md), [usage](../../reference/cli/usage.md) and [tune](../../reference/cli/tune.md)
 - [Run Modes](../../reference/execution/run-modes.md) and [Batch Recovery](../../reference/execution/batch-recovery.md)
 - [Context Handling](../../reference/execution/context-handling.md) and [Chunking](../../reference/data-io/chunking.md)
 - [Sandbox](../sandbox.md) and [mcp Command](../../reference/cli/mcp.md)

@@ -40,3 +40,34 @@ Small models are cheap enough to run on every record, but they read a prompt lit
 **A judge does not write what it judges.** A field in the `schema` of an action is generated again by that action, and it drifts from the input. A judge's schema holds only its verdict and its reasons. The judged data goes through `passthrough`, or through `observe` when the judge only reads it. A field is never in both the `schema` and the `observe` or `passthrough` of one action.
 
 **Parallel calls with one prompt converge on one phrasing.** Three parallel summaries with the same prompt all started "This article discusses...". Let one upstream action see all three cases and write three different openings. Each parallel action then observes only its own opening.
+
+## Tune a prompt from its failures
+
+`agac tune -w <workflow> -A <action>` rewrites the prompt of one LLM action from the failures of its last run. A tuner model reads the records that failed, their answers, and the rules they broke with each rule's `hint`. It rewrites the whole template and keeps every template variable. Records that the tuner never sees, the held-back records, then decide if the rewrite is better than the current prompt. Nothing in `prompt_store/` changes until `--accept`.
+
+**Tune only after the rules are right.** The score is the share of `error` rules that pass, averaged with the share of correct `--gold` fields when you give a gold file. A wrong rule tunes the prompt toward the wrong output. Calibrate each rule first (the `agac-expectations` skill). A free-text field needs an `llm_judge` rule, or nothing scores it.
+
+**Tune only when the prompt is the cause.** A namespace typo, a missing `observe` entry or a field that the schema drops is a config bug, and a new prompt cannot fix it. Work through the Debugging checklist of `SKILL.md` first.
+
+**The steps:**
+
+1. Run the workflow with a label: `agac run -w <workflow> -u tools --label before`.
+2. See the records and the most model calls, with no call: `agac tune -w <workflow> -A <action> -u tools --dry-run`.
+3. Tune: `agac tune -w <workflow> -A <action> -u tools`. The last lines give the verdict: `better`, `not_better` or `unchanged`.
+4. If the verdict is `better`, read `agent_io/tune/<action>/diff.txt`.
+5. Write the prompt into its block: `agac tune -w <workflow> -A <action> --accept`. Then answer every record with it: `agac run -w <workflow> -u tools --rerun <action>`.
+6. Compare all records: `agac traces -w <workflow> -A <action> --diff before current --stats`.
+
+**Read the diff with the lessons above.** A rewrite often adds rule lines, and a small model can apply each line as a hard gate. If the diff adds a long checklist, shorten it to one question or one named tension after `--accept`, and run again.
+
+**One action at a time, in workflow order.** A later action reads what an earlier one wrote. Accept and rerun each proposal before you tune the next action.
+
+**The held-back check is small.** It uses 5 records by default, so a small gain can be chance. Give `--holdout` more records, and compare all records after the rerun.
+
+**Write each hint as the fix.** The tuner reads the hint of each failed rule. A hint that says what to do gives a better rewrite than one that says what went wrong.
+
+**Choose the tuner model once.** Set `tuner_model:` in `agent_actions.yml` to a stronger model than the action's. The call uses the action's vendor and credentials. `--tuner-model` overrides it for one tuning.
+
+**`--sandbox` tests the wiring only.** The mock's answers do not depend on the prompt, so a sandbox tuning cannot find a better prompt, and `--accept` refuses its proposal.
+
+**What a tuning leaves alone.** The rules, the schema, the model, seed files and every other action. A tuning run answers its records in a copy of the store and writes none of the workflow's `outputs:` tables. A prompt built from includes cannot be accepted: copy `prompt.txt` into it by hand. If a rule is a custom check in your tools folder and nothing sets `tool_path`, give `-u tools`.

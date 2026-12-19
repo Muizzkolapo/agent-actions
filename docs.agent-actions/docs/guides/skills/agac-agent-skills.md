@@ -19,6 +19,7 @@ The assistant loads this skill when a request is about:
 - the sandbox: the offline mock, scenarios, `sandbox.yml`, stubs, the `chaos` preset, `agac sandbox check` and `sandbox_expected.yml`
 - CSV input. The skill points to the example `csv_classify`, which runs an LLM over each row of a CSV file with checks
 - knowledge bases, `context_scope.retrieve`, retrieval with citations and `agac knowledge`
+- `agac tune`, or a prompt that fails its `expect:` rules on many records
 
 ## What It Teaches
 
@@ -42,7 +43,7 @@ The assistant loads this skill when a request is about:
 
 **Prompts, context scope and schemas.** The prompt store format, the three context directives and the two schema forms.
 
-**Commands.** Validate, run, resume, run with `--fresh`, run in the sandbox, check against `sandbox_expected.yml`, read dispositions and read usage.
+**Commands.** Validate, run, resume, run with `--fresh`, run in the sandbox, check against `sandbox_expected.yml`, read dispositions, read usage, and tune a prompt with `agac tune`.
 
 **Gotchas.** Five mistakes that fail without a clear message: a namespace typo in a tool, a field that the schema does not declare, a configuration edit that runs nothing again, `--fresh` that discards paid output, and a tool that the run cannot find.
 
@@ -57,7 +58,7 @@ The assistant loads this skill when a request is about:
 | `references/context-scoping.md` | `observe`, `passthrough` and `drop`, the dependency anchor rule, wildcard and explicit fields, common mistakes |
 | `references/loop-patterns.md` | When to use a `- loop:` entry, and chains of actions with guards: verify and rewrite, a fix round on an `expect` verdict, aggregate thresholds, sequential enrichment, contract checks |
 | `references/pooling-approach.md` | Sequential and parallel pooling, the design of a selection action, pooling compared with versions |
-| `references/prompt-engineering.md` | One unit of outcome for each action, distil before generating, seed data, output contracts, version diversity, and nine lessons for prompting small models in pipelines |
+| `references/prompt-engineering.md` | One unit of outcome for each action, distil before generating, seed data, output contracts, version diversity, nine lessons for prompting small models in pipelines, and when and how to tune a prompt with `agac tune` |
 | `references/database-io.md` | `connections:`, a `database` data source and its snapshot, `outputs:` tables and their modes, `--refresh-input`, `agac export` |
 | `references/knowledge-retrieval.md` | `knowledge:` bases, `context_scope.retrieve`, the search step, prompts with citations, `agac knowledge`, the change warning and `--rerun` |
 | `references/sandbox-testing.md` | `agac run --sandbox`, what the mock answers, the scenario file, presets, the starter template, `agac sandbox check`, recipes and limits |
@@ -98,6 +99,7 @@ python3 .claude/skills/agac-agent-skills/scripts/reset_workflow.py <workflow> --
 - [Context Scope](../../reference/context/context-scope.md) and [Guards](../../reference/execution/guards.md)
 - [Tool Actions](../../reference/tools/index.md) and [Custom Tools](../custom-tools.md)
 - [Sandbox](../sandbox.md), [Knowledge Bases](../knowledge.md) and [Human-in-the-Loop](../human-in-the-loop.md)
+- [Prompt Tuning](../prompt-tuning.md) and [tune Command](../../reference/cli/tune.md)
 
 ## Related Skills
 

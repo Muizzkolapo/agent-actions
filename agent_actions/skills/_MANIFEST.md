@@ -35,6 +35,7 @@ This is a content-only module (no Python runtime code). The bundled documentatio
 | `references/pooling-approach.md` | `agent_config/{workflow}.yml` | Reads | `actions[].dependencies`, `actions[].versions`, `actions[].version_consumption`, `actions[].context_scope` |
 | `references/context-scoping.md` | `agent_config/{workflow}.yml` | Reads | `actions[].context_scope` |
 | `references/prompt-engineering.md` | `prompt_store/{workflow}.md` | Reads | — |
+| `references/prompt-engineering.md`, `agac-expectations/SKILL.md` | `agent_io/tune/{action}/` | Reads (via `agac tune`: `proposal.json`, `diff.txt`) | — |
 | `references/database-io.md` | `agent_actions.yml` | Reads | `connections` |
 | `references/database-io.md` | `agent_config/{workflow}.yml` | Reads | `defaults.data_source`, `outputs[]` |
 | `references/knowledge-retrieval.md` | `agent_actions.yml` | Reads | `knowledge` |

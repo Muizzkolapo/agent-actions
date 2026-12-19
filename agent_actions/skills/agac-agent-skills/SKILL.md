@@ -1,6 +1,6 @@
 ---
 name: agac-agent-skills
-description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, branches, include, as:, route, join, loop, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, CSV input, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, or agac knowledge.
+description: Build, run, inspect, and debug agent-actions workflows. Triggers on workflow YAML, UDFs, observe/passthrough/drop, guards, versions, branches, include, as:, route, join, loop, schemas, seed data, prompts, HITL, running or resetting a pipeline, debugging empty/filtered output, sandbox, offline, mock, scenario, sandbox.yml, stub, chaos, sandbox check, sandbox_expected.yml, the sandbox starter template, testing a workflow without an API key, CSV input, knowledge bases, knowledge:, context_scope.retrieve, retrieval, RAG, citations, agac knowledge, agac tune, or a prompt that fails its expect rules.
 ---
 
 # Agent Actions Workflow Builder
@@ -398,6 +398,14 @@ agac dispositions -w {workflow} -u tools
 
 # Model calls and tokens per action, with an estimated cost if agent_actions.yml has prices:
 agac usage -w {workflow}
+
+# Tune one action's prompt on a few records of its last run: the records, the most calls, no call
+agac tune -w {workflow} -A {action} -u tools --dry-run
+# Rewrite the prompt from the failures; held-back records decide. Writes a proposal only
+agac tune -w {workflow} -A {action} -u tools
+# Write a `better` proposal into its prompt_store block, then answer every record with it
+agac tune -w {workflow} -A {action} --accept
+agac run -w {workflow} -u tools --rerun {action}
 ```
 
 Use `record_limit: N` on any action in the YAML to test cheaply on a subset of its records — on the first action to shrink the whole run, further down to shrink one step. To shrink a run without editing the YAML, pass `--record-limit N` or `--file-limit N` to `agac run`, or set `AGAC_RECORD_LIMIT` / `AGAC_FILE_LIMIT` — the first bounds records per input file, the second how many files are walked.
@@ -428,6 +436,7 @@ expect:                  # in defaults — applies to LLM actions only
 4. Version merge tool reading each version by its own name? `data["action_1"]["field"]`, one level.
 5. Schema fields match what the LLM/tool returns? Extra fields are silently dropped.
 6. Is a large upstream field (e.g. full page content) polluting a downstream action? Check if a distilled field already carries what you need.
+7. Config right, and the action still fails its `expect:` rules on many records? Calibrate the rules first, then tune the prompt with `agac tune` (see `references/prompt-engineering.md`).
 
 **Tracing records across actions:**
 `agac dispositions -w {workflow} --record {source_guid}` follows one record through every action in run order: its disposition and reason at each, the actions it never reached, and the guard that filtered or skipped it. Start there when a record is missing from an action's output.
@@ -487,7 +496,7 @@ python3 scripts/reset_workflow.py {workflow} --full
 | `references/context-scoping.md` | You choose `observe`, `passthrough` and `drop`: the dependency anchor rule, wildcard and explicit fields, common mistakes |
 | `references/loop-patterns.md` | An output must be checked and rewritten: `- loop:` entries, and chains of actions with guards |
 | `references/pooling-approach.md` | You generate several candidates and select one: sequential and parallel pooling, the selection action, pooling compared with versions |
-| `references/prompt-engineering.md` | You write a prompt: one unit of outcome, distil before generating, seed data, output contracts, version diversity, and how to prompt small models in pipelines |
+| `references/prompt-engineering.md` | You write a prompt: one unit of outcome, distil before generating, seed data, output contracts, version diversity, how to prompt small models in pipelines, and when to let `agac tune` rewrite a prompt from its failures |
 | `references/database-io.md` | The input comes from a database, or the results go to a table: `connections:`, the snapshot, `outputs:`, `--refresh-input`, `agac export` |
 | `references/knowledge-retrieval.md` | A prompt needs passages of a large reference: `knowledge:` bases, `context_scope.retrieve`, citations, `agac knowledge`, the change warning and `--rerun` |
 | `references/sandbox-testing.md` | You test without a model call: `agac run --sandbox`, the scenario file, presets, the starter template, `agac sandbox check` |
@@ -504,6 +513,7 @@ python3 scripts/reset_workflow.py {workflow} --full
 - Custom tools (docs: `guides/custom-tools`)
 - Sandbox runs (docs: `guides/sandbox`)
 - Knowledge bases (docs: `guides/knowledge`)
+- Prompt tuning (docs: `guides/prompt-tuning`) and agac tune (docs: `reference/cli/tune`)
 - Human-in-the-loop (docs: `guides/human-in-the-loop`)
 
 ## Related skills
