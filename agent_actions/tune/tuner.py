@@ -40,6 +40,10 @@ _JSON_SCHEMA = {
     "required": ["prompt", "changes"],
     "additionalProperties": False,
 }
+# Output caps a provider reads from vendor_params (Ollama: options.num_predict).
+_OUTPUT_LIMIT_KEYS = frozenset(
+    {"max_tokens", "max_completion_tokens", "max_output_tokens", "num_predict", "stop"}
+)
 _INPUT_LIMIT = 800
 _ANSWER_LIMIT = 600
 _RULES_HEADING = "Rules learned from review:"
@@ -220,10 +224,25 @@ def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> d
         "json_output_schema": _JSON_SCHEMA,
         "schema_name": "",
         REQUEST_VARIES_PER_RECORD_KEY: True,
+        # The action's own limits fit its answer, not a whole prompt: the provider default.
+        "max_tokens": None,
+        "stop": None,
     }
+    vendor_params = config.get("vendor_params")
+    if isinstance(vendor_params, dict):
+        config["vendor_params"] = _without_output_limits(vendor_params)
     if tuner_model:
         config["model_name"] = tuner_model
     return config
+
+
+def _without_output_limits(vendor_params: Mapping[str, Any]) -> dict[str, Any]:
+    """*vendor_params* without the keys that cap the length of an answer."""
+    kept = {k: v for k, v in vendor_params.items() if k not in _OUTPUT_LIMIT_KEYS}
+    options = kept.get("options")
+    if isinstance(options, dict):
+        kept["options"] = {k: v for k, v in options.items() if k not in _OUTPUT_LIMIT_KEYS}
+    return kept
 
 
 def model_asker(

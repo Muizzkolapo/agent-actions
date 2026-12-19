@@ -161,3 +161,19 @@ def test_the_tuner_call_asks_for_structured_output_from_the_tuner_model():
     assert config["model_name"] == "large"
     assert [f["id"] for f in config["schema"]["fields"]] == ["prompt", "changes"]
     assert tuner_config({"model_name": "small"}, None)["model_name"] == "small"
+
+
+def test_the_tuner_call_drops_the_actions_answer_limits():
+    action = {
+        "model_name": "small",
+        "max_tokens": 40,
+        "stop": ["\n"],
+        "vendor_params": {"max_completion_tokens": 40, "options": {"num_predict": 40}, "top_p": 1},
+    }
+
+    config = tuner_config(action, "big")
+
+    assert config["model_name"] == "big"
+    assert config["max_tokens"] is None and config["stop"] is None
+    assert config["vendor_params"] == {"options": {}, "top_p": 1}
+    assert action["max_tokens"] == 40

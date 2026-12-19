@@ -7,7 +7,8 @@ finds it better on the held-back records, and proposes it; `--accept` writes it 
 prompt block, and the next run answers every record at the first attempt.
 
 A tuning answers its records in a copy of the store: the real store and status file do
-not change, and the action that reads the tuned one is never called.
+not change, the action that reads the tuned one is never called, and the workflow's
+declared outputs are not written.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -118,7 +120,10 @@ def model() -> Iterator[_Model]:
 @pytest.fixture
 def project(tmp_path, model) -> Path:
     """A finished run in which every label needed a repair."""
-    root = tmp_path / "project"
+    return _build(tmp_path / "project", model, CONFIG)
+
+
+def _build(root: Path, model: _Model, config: str, *run_args: str) -> Path:
     (root / "prompt_store").mkdir(parents=True)
     (root / "prompt_store" / f"{WORKFLOW}.md").write_text(PROMPTS)
     (root / "schema" / WORKFLOW).mkdir(parents=True)
@@ -134,12 +139,12 @@ def project(tmp_path, model) -> Path:
     )
     workflow = root / "agent_workflow" / WORKFLOW
     (workflow / "agent_config").mkdir(parents=True)
-    (workflow / "agent_config" / f"{WORKFLOW}.yml").write_text(CONFIG)
+    (workflow / "agent_config" / f"{WORKFLOW}.yml").write_text(config)
     (workflow / "agent_io" / "staging").mkdir(parents=True)
     pages = [{"page_id": f"P-{i}", "page_content": f"Page {i}."} for i in range(RECORDS)]
     (workflow / "agent_io" / "staging" / "pages.json").write_text(json.dumps(pages))
 
-    code, output = _agac(root, model, "run")
+    code, output = _agac(root, model, "run", *run_args)
     assert code == 0, output
     assert model.calls("label-model") == 2 * RECORDS, output
     return root
@@ -267,3 +272,82 @@ def test_a_workflow_that_never_ran_is_refused(tmp_path, model, project):
 
     assert code == 1
     assert "agac tune uses the records of the last run" in output
+
+
+def _labels(db: Path) -> list[tuple[str, ...]]:
+    with sqlite3.connect(db) as connection:
+        return sorted(connection.execute("select label from labels").fetchall())
+
+
+def test_a_tuning_writes_none_of_the_workflows_declared_outputs(project, model):
+    (project / "agent_actions.yml").write_text(
+        (project / "agent_actions.yml").read_text()
+        + "connections:\n  results:\n    type: sqlite\n    path: results.db\n"
+    )
+    config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(
+        config.read_text()
+        + "outputs:\n"
+        + "  - { action: classify, connection: results, table: labels, mode: replace }\n"
+        + "  - { action: reply, connection: results, table: replies, mode: replace }\n"
+    )
+    code, output = _agac(project, model, "export")
+    assert code == 0, output
+    db = project / "results.db"
+    before = _digest(db)
+    # The last run repaired every label; a tuning run answers without a repair.
+    assert _labels(db) == [("good",)] * RECORDS
+
+    code, output = _tune(project, model)
+
+    assert code == 0, output
+    assert "held-back records: current 0.000, tuned 1.000 -> better" in output
+    assert _labels(db) == [("good",)] * RECORDS
+    assert _digest(db) == before
+
+
+def test_the_tuner_call_has_no_answer_limit_of_the_action(tmp_path, model):
+    limited = CONFIG.replace(
+        "    model_name: label-model\n", "    model_name: label-model\n    max_tokens: 40\n"
+    )
+    project = _build(tmp_path / "project", model, limited)
+
+    code, output = _tune(project, model)
+
+    assert code == 0, output
+    tuner = [
+        r["body"]
+        for r in model.requests
+        if isinstance(r["body"], dict) and r["body"].get("model") == "tuner"
+    ]
+    assert len(tuner) == 1
+    assert tuner[0].get("max_tokens") is None
+    assert tuner[0].get("max_completion_tokens") is None
+
+
+CHECKS = """from agent_actions import expectation_check
+
+
+@expectation_check("is_good")
+def is_good(value, params):
+    return value == "good", f"{value!r} is not good"
+"""
+
+
+def test_a_custom_rule_from_the_tools_folder_scores_with_u(tmp_path, model):
+    custom = CONFIG.replace(
+        "          type: accepted_values\n          field: label\n"
+        "          params: {{ values: [good] }}\n".replace("{{", "{").replace("}}", "}"),
+        "          type: is_good\n          field: label\n",
+    )
+    assert "is_good" in custom
+    root = tmp_path / "project"
+    (root / "tools" / "checks").mkdir(parents=True)
+    (root / "tools" / "checks" / "checks.py").write_text(CHECKS)
+    project = _build(root, model, custom, "-u", "tools")
+
+    code, output = _tune(project, model, "-u", "tools")
+
+    assert code == 0, output
+    assert "round 0 (current prompt): sample score 0.000" in output
+    assert "held-back records: current 0.000, tuned 1.000 -> better" in output

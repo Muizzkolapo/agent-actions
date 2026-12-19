@@ -33,7 +33,9 @@ logger = logging.getLogger(__name__)
 
 TUNE_DIR = "tune"
 RUNS_DIR = "runs"
-# The two held-back runs share one copy of the store, so Compare runs can pair them.
+# The rounds share one copy of the store, and the two held-back runs another, so Compare
+# runs can pair them: a tuning copies the store twice, whatever the number of rounds.
+SAMPLE_DIR = "sample"
 HOLDOUT_DIR = "holdout"
 # A rerun ends 0, or 3 when some records failed: both leave answers to score.
 _SCORED_EXIT_CODES = (0, 3)
@@ -56,6 +58,8 @@ class Workspace:
     rule_count: int
     gold: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     key_field: str = "id"
+    # The tools folder, for a project that names it with -u instead of tool_path.
+    user_code: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -177,7 +181,7 @@ def evaluate(
     )
     args = RunCommandArgs(
         agent=workspace.workflow,
-        user_code=None,
+        user_code=workspace.user_code,
         use_tools=False,
         execution_mode="auto",
         concurrency_limit=5,
