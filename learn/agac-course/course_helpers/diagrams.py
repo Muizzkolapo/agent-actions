@@ -24,8 +24,8 @@ KINDS = {
     "store": ("#ede7f6", "#5a3e9b", "Store (SQLite database)"),
     "gate": ("#fff6cc", "#b7791f", "Decision (guard, route, join)"),
     "step": ("#ffffff", "#2d3748", "Step"),
-    "bad": ("#fde2e1", "#c53030", "Problem"),
-    "good": ("#e6fffa", "#2c7a7b", "Repair"),
+    "bad": ("#fde2e1", "#c53030", "Problem or broken version"),
+    "good": ("#e6fffa", "#2c7a7b", "Repair or fixed version"),
 }
 
 _WRAP = 20          # characters per line inside a box

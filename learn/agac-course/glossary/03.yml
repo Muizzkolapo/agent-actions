@@ -1,0 +1,34 @@
+# Terms that notebook 03 defines first. `first` is the notebook's number.
+- term: source_guid
+  definition: The id of a record, computed when it is staged as a hash of its fields; the same in every run, order and file format.
+  first: "03"
+- term: staging check
+  definition: A check agac runs on every staged file before the first record is stored or sent, such as "a JSON file is a list of objects".
+  first: "03"
+- term: chunk
+  definition: One piece of a long text file; each chunk becomes one record with a single field, content.
+  first: "03"
+- term: split method
+  definition: "The rule of chunk_config that decides where a chunk ends: chars (a count of characters), markdown (headings, paragraphs, sentences), tiktoken or spacy."
+  first: "03"
+- term: status file
+  definition: agent_io/.agent_status.json (agent_io/sandbox/ for a sandbox run); the state of each action and the settings its answers were given under.
+  first: "03"
+- term: resume
+  definition: What the next agac run does after a stop; it skips completed actions, carries answered records forward and sends only the rest.
+  first: "03"
+- term: carried forward
+  definition: Said of a record whose answer the next run copies from the store instead of asking the model again.
+  first: "03"
+- term: tombstone
+  definition: A stored row that says why a record has no answer at an action, such as the upstream action and reason that blocked it.
+  first: "03"
+- term: record state
+  definition: "The field _state of a record: active, processed, guard_skipped, failed, exhausted or cascade_skipped."
+  first: "03"
+- term: state history
+  definition: The field _state_history of a record; one entry per change of state, with the action and the reason.
+  first: "03"
+- term: lineage
+  definition: The fields target_id, parent_target_id, root_target_id and lineage, which say which records a record was made from.
+  first: "03"

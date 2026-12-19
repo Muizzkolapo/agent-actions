@@ -1,0 +1,31 @@
+# Terms that notebook 05 defines first. `first` is the notebook's number.
+- term: pin
+  definition: A scenario key that sets a field of the mock's answer to a fixed value, for an action or for the records a match selects.
+  first: "05"
+- term: guard
+  definition: A condition on an action, checked for each record before the action runs.
+  first: "05"
+- term: on_false
+  definition: "What a guard does with a record whose condition is false: filter (remove it here and below), skip (leave the action out, the record goes on) or warn (run and log)."
+  first: "05"
+- term: UDF guard
+  definition: "A guard whose condition is udf:<name>, a Python function registered with @udf_tool; its only behavior is skip."
+  first: "05"
+- term: guard timeout
+  definition: The time one record's condition may take (timeout, default 5 seconds); a record that runs out of time fails.
+  first: "05"
+- term: optional field
+  definition: "An observe entry that may be missing (a.f? or {field, optional, default}); the record does not fail and gets null or the default."
+  first: "05"
+- term: router
+  definition: "A - route: entry; it sends each record to one branch, chosen by the value of one string field."
+  first: "05"
+- term: branch
+  definition: The actions that start one path of a router, and the actions after them.
+  first: "05"
+- term: join
+  definition: "A - join: entry; it brings the branches of a router back together under one name."
+  first: "05"
+- term: sent_elsewhere
+  definition: The count of records that a router gave to another branch; stored as filtered, but counted apart from Filtered and Total.
+  first: "05"

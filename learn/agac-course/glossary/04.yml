@@ -1,0 +1,40 @@
+# Terms that notebook 04 defines first. `first` is the notebook's number.
+- term: field reference
+  definition: "The name of a field of an earlier action or of the input: classify.category in a list, {{ classify.category }} in a prompt."
+  first: "04"
+- term: upstream
+  definition: Said of an action that another action reads through its dependencies, directly or through other actions.
+  first: "04"
+- term: fan-in
+  definition: An action with two or more dependencies; agac joins their records for each source record into one record.
+  first: "04"
+- term: preflight
+  definition: The checks agac makes when it loads a workflow, before any record is staged or sent; agac inspect runs only these.
+  first: "04"
+- term: DAG
+  definition: A directed acyclic graph; the actions of a workflow and their dependencies, with no circle.
+  first: "04"
+- term: level
+  definition: A group of actions whose dependencies are all in earlier levels; agac runs a workflow level by level.
+  first: "04"
+- term: execution mode
+  definition: "The -e option of agac run: sequential (one action at a time), parallel (the actions of a level together) or auto."
+  first: "04"
+- term: concurrency limit
+  definition: The option --concurrency-limit of agac run; the largest number of actions that run at the same time (default 5).
+  first: "04"
+- term: observe
+  definition: The context_scope list of the fields an action may read; they fill the prompt and the context block.
+  first: "04"
+- term: drop
+  definition: The context_scope list of fields to remove from what observe selected, usually after a wildcard.
+  first: "04"
+- term: passthrough
+  definition: The context_scope list of fields that go to the action's output without going into the context block.
+  first: "04"
+- term: wildcard
+  definition: An entry such as source.* that selects every field of a namespace.
+  first: "04"
+- term: selected seed
+  definition: A seed entry with select_by and files; each record gets the file named for the value of one of its fields.
+  first: "04"

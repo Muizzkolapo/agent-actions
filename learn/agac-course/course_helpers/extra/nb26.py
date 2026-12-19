@@ -74,3 +74,24 @@ def boxes() -> list[Box]:
                         box.parts[key] += " " + part.lstrip("> ").strip()
                 found.append(box)
     return found
+
+
+def checked_values() -> dict[tuple[str, str], str]:
+    """Every '✔ label: value' line that the built notebooks printed, as {(notebook, label): value}.
+
+    These are numbers that a notebook measured and checked when it ran, so an answer that quotes
+    them quotes a run, not a memory.
+    """
+    import json
+
+    found: dict[tuple[str, str], str] = {}
+    for path in sorted((COURSE / "notebooks").glob("[0-9][0-9]_*.ipynb")):
+        if path.name.endswith(".FAILED.ipynb"):
+            continue
+        cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+        for cell in cells:
+            for output in cell.get("outputs", []):
+                text = "".join(output.get("text", [])) if output.get("output_type") == "stream" else ""
+                for match in re.finditer(r"^✔ (.+?): (.+)$", text, re.M):
+                    found[(path.name[:2], match[1])] = match[2].strip().strip("'")
+    return found
