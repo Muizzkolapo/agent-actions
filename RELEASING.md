@@ -31,16 +31,31 @@ task changelog:merge
 This merges entries into `CHANGELOG.md`.
 
 `.changie.yaml` declares `replacements` for `pyproject.toml`,
-`agent_actions/__version__.py`, `server.json` and the Claude Code plugin manifest,
-but changie v1.22.1 does not apply them — not on `batch auto` and not on an
-explicit version either. Set each by hand and keep the lockfile in step, or the
-tag will point at a version the files do not claim:
+`agent_actions/__version__.py`, `server.json` (both of its `version` fields) and
+the Claude Code plugin manifest. `changie merge` applies them, with the newest
+version in `.changes/`; `changie batch` does not. So after both commands each of
+those files reads X.Y.Z (checked with changie v1.22.1 on the 5.1.0 release).
+Changie does not touch `uv.lock`, which records the project version too:
+
+```bash
+uv lock
+```
+
+Check every version before you commit, or the tag will point at a version the
+files do not claim:
+
+```bash
+grep -h '^version = \|^__version__ = ' pyproject.toml agent_actions/__version__.py
+grep -h '"version"' server.json plugins/agac/.claude-plugin/plugin.json
+```
+
+If a file still holds the old version (you ran `batch` without `merge`, or a
+changie that skips `replacements`), set it by hand, then run `uv lock`:
 
 ```bash
 sed -i '' 's/^version = ".*"/version = "X.Y.Z"/' pyproject.toml
 sed -i '' 's/^__version__ = ".*"/__version__ = "X.Y.Z"/' agent_actions/__version__.py
 sed -i '' 's/"version": "[^"]*"/"version": "X.Y.Z"/' server.json plugins/agac/.claude-plugin/plugin.json
-uv lock                                 # the lock records the project version too
 ```
 
 A test fails while these versions differ. An installed Claude Code plugin updates
