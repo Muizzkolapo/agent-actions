@@ -164,6 +164,8 @@ python3 -m venv .venv
 .venv/bin/python tools/check_course.py
 ```
 
+Notebooks 02, 18, 22, 23 and 27 read the agent-actions repository (its docs, examples or plugin files) when they run. You can open and read every notebook from this folder alone. To rebuild those five, keep this folder at `learn/agac-course/` inside a checkout of the repository.
+
 To make a course like this for another project, start from `prompts/00_your_request.md` (the
 template), and reuse `STYLE.md`, `tools/` and `course_helpers/` with your own running example.
 

@@ -42,5 +42,7 @@ the starter project's 58 tests; if they pass, the course runs on your machine.
 .venv/bin/python tools/check_course.py     # errors, cell lengths, feature asks, terms, notes cells
 ```
 
+Notebooks 02, 18, 22, 23 and 27 read the agent-actions repository (its docs, examples or plugin files) when they run. You can open and read every notebook from this folder alone. To rebuild those five, keep this folder at `learn/agac-course/` inside a checkout of the repository.
+
 The build keeps the `✍️ My notes` cell of each notebook. If you changed a notebook by hand, the
 build copies it to `notebooks/.backup/` and stops; add `--force` to rebuild it anyway.
