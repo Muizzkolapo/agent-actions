@@ -46,6 +46,7 @@ EVERY_COMMAND = [
     "skills",
     "status",
     "traces",
+    "tune",
     "usage",
     "validate-udfs",
 ]

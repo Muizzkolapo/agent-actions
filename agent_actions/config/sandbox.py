@@ -36,6 +36,8 @@ _scenario: Scenario | None = None
 _tally: Tally | None = None
 # Whether this command printed the line naming the stubbed tools.
 _stubs_noted = False
+# A folder that holds every path a run writes instead of agent_io (``isolated_output``).
+_isolated: Path | None = None
 # The counts of the last scenario line this command printed.
 _reported: dict[str, int] | None = None
 
@@ -63,6 +65,22 @@ def sandbox_mode(enabled: bool) -> Iterator[None]:
         yield
     finally:
         _active = previous
+
+
+@contextmanager
+def isolated_output(folder: Path) -> Iterator[None]:
+    """Have each run in this block keep its store, status file and logs in *folder*.
+
+    A tuning run answers a sample of records in a copy of the store; it must never
+    write where a real run (or a sandbox run) reads.
+    """
+    global _isolated
+    previous = _isolated
+    _isolated = folder
+    try:
+        yield
+    finally:
+        _isolated = previous
 
 
 @contextmanager
@@ -232,6 +250,8 @@ def run_flags() -> str:
 
 def run_dir(io_dir: Path) -> Path:
     """The folder that holds a run's ``target/``, ``logs/`` and status file."""
+    if _isolated is not None:
+        return _isolated
     return io_dir / SANDBOX_DIR if _active else io_dir
 
 
@@ -241,7 +261,7 @@ def status_file(io_dir: Path) -> Path:
 
 def store_file(io_dir: Path, workflow_name: str) -> Path:
     suffix = SANDBOX_STORE_SUFFIX if _active else ".db"
-    return io_dir / "store" / f"{workflow_name}{suffix}"
+    return (_isolated or io_dir) / "store" / f"{workflow_name}{suffix}"
 
 
 def is_sandbox_store(path: Path) -> bool:
