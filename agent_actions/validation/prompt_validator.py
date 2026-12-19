@@ -96,10 +96,9 @@ class PromptValidator(BaseValidator):
             content = self._read_prompt_file(prompt_file)
             if content is None:
                 return 0
-            sections = self._find_prompt_sections_in_content(content)
             prompt_ids_in_file = self._find_prompt_ids_in_content(content)
-            if not sections:
-                self.add_warning(f"No prompt sections found in file '{prompt_file.name}'.")
+            if not prompt_ids_in_file:
+                self.add_warning(f"No {{prompt ID}} blocks found in file '{prompt_file.name}'.")
             duplicates = self._check_prompt_id_duplicates(prompt_file.name, prompt_ids_in_file)
             if not duplicates:
                 file_prompts_count = len(prompt_ids_in_file)
