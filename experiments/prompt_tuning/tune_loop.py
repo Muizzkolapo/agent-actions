@@ -344,7 +344,7 @@ def tune_rules(
 
 
 # --------------------------------------------------------------------------- agac tuner
-TUNER_PROJECT = Path(__file__).parent / "tunerproj"
+TUNER_PROJECT = Path(os.environ.get("TUNER_PROJECT", Path(__file__).parent / "tunerproj"))
 
 
 def tune_with_agac(
