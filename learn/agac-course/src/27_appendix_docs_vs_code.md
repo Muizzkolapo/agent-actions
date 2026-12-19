@@ -734,19 +734,42 @@ for case, what, notebook in [("e19", "'three calls at most' per record", "23"), 
 ```
 
 +++
+### Reliability and operations (notebooks 10–13)
+
+| Case | The docs say | The code does | Shown in |
+|---|---|---|---|
+| e23 | in a sandbox run, "the configuration must still be valid for its real vendor" | the sandbox run and `agac sandbox check` accept vendor mistakes that `agac inspect` refuses: `base_url` on anthropic, `temperature` on o3-mini, a misspelled `vendor_params` key, `run_mode: batch` on an endpoint | 12, Experiment 12.7, and 13, Experiment 13.1 |
+| e24 | "if you remove or increase a limit, the run processes again what the limit held back" | it answers every record again, the first ones too: 29 calls for 24 records after `AGAC_RECORD_LIMIT=5` | 11 |
+| e25 | (a message) `agac retry --help` lists the exit codes | the list has no 2 (a wrong option) and no 75 (another run holds the lock) | 10 |
+| e26 | (a message) `agac clean --all` with no answer at the confirmation | prints "Unexpected error while cleaning directories" and exits 1 | 11 (scratch run) |
+| e27 | a prompt estimated as larger than `context_window` "fails its record" | true on an endpoint (5 of 24 records failed, no request sent); the sandbox mock skips the check | 13 (a note; the sandbox side seen in a scratch run) |
+
+```python cell
+here.claim("docs/guides/sandbox.md", "The configuration must still be valid for its re")
+here.claim("docs/reference/cli/run.md", "the run processes again what the limit held")
+here.claim("agent_actions/cli/retry.py", "Exit codes: 0 no failed or exhausted record is left")
+here.claim("agent_actions/llm/realtime/cleaner.py", "Unexpected error while cleaning dire")
+here.claim("docs/reference/configuration/index.md", "A prompt that is estimated as larger fails its record")
+for case, what, notebook in [("e23", "the sandbox checks the vendor config", "12, 13"), ("e24", "a raised limit processes 'what it held back'", "11"),
+                             ("e25", "retry --help lists every exit code", "10"), ("e26", "clean --all with no answer", "11"),
+                             ("e27", "the context window check in the sandbox", "13")]:
+    here.record(case, what, "docs, or a message", True, notebook)
+```
+
++++
 ## Summary
 
 ```python cell
 here.summary()
 statuses = [row[3] for row in here._cases.values()]
 print(statuses.count("still true"), "of", len(statuses), "cases still hold;", statuses.count("fixed"), "fixed")
-check("cases checked, cases that still hold", [len(statuses), statuses.count("still true")], [50, 49])
+check("cases checked, cases that still hold", [len(statuses), statuses.count("still true")], [55, 54])
 ```
 
 +++
 ## Key points
 
-1. In v5.1.0, 49 of the 50 cases checked here still hold: the docs, the skills or a message say
+1. In v5.1.0, 54 of the 55 cases checked here still hold: the docs, the skills or a message say
    something the code does not do (for example, "the mock's answers do not depend on the prompt").
 2. Check a claim by its words, not by memory: find the line, then run the smallest project that
    shows the behavior, or quote the installed code when a run is not possible. The code wins.

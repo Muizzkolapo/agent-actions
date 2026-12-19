@@ -1,0 +1,31 @@
+# Terms that notebook 13 defines first. `first` is the notebook's number.
+- term: vendor
+  definition: The provider that answers an LLM action (model_vendor), such as openai, anthropic, ollama_local, an endpoint, or agac-provider (the mock).
+  first: "13"
+- term: endpoint
+  definition: A server that speaks the OpenAI chat API, declared under endpoints in agent_actions.yml and selected with model_vendor.
+  first: "13"
+- term: kind
+  definition: "In agac usage: what made a call, main (the action's own call), repair (an expect repair) or the name of a side call such as a judge."
+  first: "13"
+- term: price table
+  definition: The prices block of agent_actions.yml, the price of one million tokens per model; agac usage then shows an estimated cost.
+  first: "13"
+- term: prompt caching
+  definition: A provider keeps the start of a prompt and charges less when the next request starts with the same text; agac marks it for Anthropic.
+  first: "13"
+- term: cache mark
+  definition: "A point at the end of a text block that the provider may cache: the end of a prompt that all records share, or a {% cache_point %} tag."
+  first: "13"
+- term: online mode
+  definition: The default run mode; agac sends each record and waits for its answer.
+  first: "13"
+- term: batch mode
+  definition: "run_mode: batch; agac sends the records of a file as one batch job and the run pauses with exit code 4 until a later run collects it."
+  first: "13"
+- term: batch job
+  definition: A set of requests that a provider answers later, at a lower price; agac batch status and retrieve read it by its id.
+  first: "13"
+- term: empty answer
+  definition: An answer with no record in it, such as a tool that returns an empty list; on_empty decides if it fails the record, the action, or passes through.
+  first: "13"

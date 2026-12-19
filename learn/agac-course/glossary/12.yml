@@ -1,0 +1,25 @@
+# Terms that notebook 12 defines first. `first` is the notebook's number.
+- term: test harness
+  definition: The code that runs a program under known conditions and checks the result; pytest for Python, the sandbox for a workflow.
+  first: "12"
+- term: match
+  definition: The part of a record entry that selects records by the fields that the action observes, such as source.subject.
+  first: "12"
+- term: fixture
+  definition: In pytest, a fixed input that a test sets up before it runs; a scenario plays this part for a workflow.
+  first: "12"
+- term: break_rules
+  definition: A scenario setting that changes the mock's answer so that the real check of one rule of the action fails.
+  first: "12"
+- term: failed checks
+  definition: The disposition of a record whose answer still fails an expect rule after the repairs; it does not change the exit code.
+  first: "12"
+- term: stub
+  definition: "In a scenario, stub: true on a tool action: its code does not run in a sandbox run, and the mock builds its output from its schema."
+  first: "12"
+- term: preset
+  definition: A scenario built into agac, happy (no faults) or chaos (a fixed sample of errors, broken rules, judge failures and batch drops).
+  first: "12"
+- term: expected outcomes file
+  definition: sandbox_expected.yml (or sandbox_expected.<workflow>.yml); the exit code, scenario counts and action counts that agac sandbox check compares.
+  first: "12"

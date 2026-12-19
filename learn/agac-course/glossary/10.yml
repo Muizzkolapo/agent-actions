@@ -1,0 +1,28 @@
+# Terms that notebook 10 defines first. `first` is the notebook's number.
+- term: transient error
+  definition: An error that goes away after a short wait without a change to the request, such as a rate limit, a timeout or a server error.
+  first: "10"
+- term: retry block
+  definition: The retry setting of an action or of defaults; agac sends a request again after a transient error only when it exists.
+  first: "10"
+- term: attempt
+  definition: One send of a request for one record at one action; max_attempts counts the first call too.
+  first: "10"
+- term: backoff
+  definition: The wait before the next attempt, a random time up to base_delay that doubles after each failed attempt, up to max_delay.
+  first: "10"
+- term: exhausted
+  definition: The disposition of a record that ran out of tries, for example a transient error on every attempt of its retry block.
+  first: "10"
+- term: record entry
+  definition: An item of the records list of a scenario; its match selects records by their input, and its rules apply to them.
+  first: "10"
+- term: failure limit
+  definition: "The failure_limit setting: a share of bad records of an action above which the run stops before the next action (exit code 1)."
+  first: "10"
+- term: run lock
+  definition: The file lock on agent_io/store/<workflow>.db.lock that a run, a retry or a clean holds; a second command of the workflow exits 75.
+  first: "10"
+- term: quota stop
+  definition: A provider's answer that the account's money or quota is used up (HTTP 402, or insufficient_quota); agac stops the run with exit code 5.
+  first: "10"

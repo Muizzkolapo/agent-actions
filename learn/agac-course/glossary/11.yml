@@ -1,0 +1,16 @@
+# Terms that notebook 11 defines first. `first` is the notebook's number.
+- term: edit
+  definition: A change to what an action asks (prompt, schema, guard, context_scope, dependencies, model, generation settings, tool code); it re-runs nothing and is reported.
+  first: "11"
+- term: rerun
+  definition: A run with --rerun ACTION that answers again every record of that action and of the actions that read it.
+  first: "11"
+- term: filtered rerun
+  definition: A rerun narrowed with --where (a guard condition) or --records (a file of source_guids) to some records.
+  first: "11"
+- term: record limit
+  definition: record_limit, --record-limit or AGAC_RECORD_LIMIT; keeps the first N records of each input file at each action.
+  first: "11"
+- term: file limit
+  definition: file_limit, --file-limit or AGAC_FILE_LIMIT; stops each action after N input files.
+  first: "11"

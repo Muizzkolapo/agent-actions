@@ -246,7 +246,7 @@ record, which makes retry and reruns exact (notebook 02).
 
 <details><summary>5. How does agac know which answer belongs to which input? (D4)</summary>
 
-Each record gets a `source_guid` computed from its content (a UUID5 of its fields), not from its
+Each record gets a `source_guid` computed from its content (its fields), not from its
 position. Notebook 01 put a new ticket at the top of the file and all 24 ids stayed the same;
 notebook 03 showed the same ids for the same tickets as CSV. **Limit:** an edited record is a new
 record, so it is answered again.
@@ -374,8 +374,8 @@ prompt from failed records and decides on held-back records; only `--accept` cha
 <details><summary>21. Batch or online? (D14)</summary>
 
 Batch is cheaper and slower; online is fast. agac recovers a batch in phases: first the records
-the provider dropped, then the broken answers, then the judge batches, so it never resends what
-was fine (notebook 13). **Limit:** each phase is another provider wait.
+the provider dropped (sent again unchanged), then the judge batches, then the repairs with their
+failure lists, so it never resends what was fine (notebook 13: 5 passes for one action). **Limit:** each phase is another provider wait.
 </details>
 
 <details><summary>22. Why an MCP server, skills and a stability policy? (D22)</summary>

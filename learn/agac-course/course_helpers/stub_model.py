@@ -76,7 +76,7 @@ class StubModel:
         return f"endpoints:\n  {name}:\n    url: {self.url}\n    auth: none\n"
 
     def start(self) -> "StubModel":
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
+        self._server = _QuietServer(("127.0.0.1", 0), _handler(self))
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         return self
 
@@ -95,6 +95,16 @@ class StubModel:
     def count(self, model: str | None = None) -> int:
         """How many calls the server answered, for one model or for all."""
         return sum(1 for m, _ in self.calls if model is None or m == model)
+
+
+class _QuietServer(ThreadingHTTPServer):
+    """A server that stays quiet when a client hangs up (a timeout test), and reports other errors."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        import sys
+
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
 
 
 def _handler(stub: StubModel) -> type[BaseHTTPRequestHandler]:
