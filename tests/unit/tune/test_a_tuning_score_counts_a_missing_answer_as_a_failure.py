@@ -68,3 +68,25 @@ def test_a_missing_record_misses_the_gold_fields_keyed_by_its_id():
 
     assert score.records[0].gold_misses == {"label": (None, "good")}
     assert score.gold_rate == 0.0
+
+
+def _scored(rules_passed, gold_missed, records=5):
+    rows = [
+        _row(
+            f"g{i}",
+            f"R-{i}",
+            "bad" if i < gold_missed else "good",
+            [_outcome("known_label", i < rules_passed)],
+        )
+        for i in range(records)
+    ]
+    gold = {f"R-{i}": {"label": "good"} for i in range(records)}
+    return score_records(rows, ACTION, [f"g{i}" for i in range(records)], 1, gold=gold)
+
+
+def test_two_equal_scores_from_different_rates_compare_equal():
+    # (1/5 + 5/5) / 2 and (2/5 + 4/5) / 2 differ in the last bit as floats.
+    current, tuned = _scored(rules_passed=1, gold_missed=0), _scored(rules_passed=2, gold_missed=1)
+
+    assert current.value == tuned.value == 0.6
+    assert not tuned.value > current.value

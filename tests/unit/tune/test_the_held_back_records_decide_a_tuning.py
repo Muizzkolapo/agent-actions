@@ -11,7 +11,7 @@ import pytest
 
 from agent_actions.tune import loop
 from agent_actions.tune.evaluate import Evaluation, Workspace
-from agent_actions.tune.loop import Prepared, TuneSettings, ancestors, tune
+from agent_actions.tune.loop import Prepared, TuneSettings, ancestors, resolved_rules, tune
 from agent_actions.tune.proposal import BETTER, NOT_BETTER, UNCHANGED
 from agent_actions.tune.sample import Selection
 from agent_actions.tune.scoring import Score, score_records
@@ -187,3 +187,30 @@ def test_ancestors_are_what_the_action_reads_directly_or_through_others():
     }
     assert ancestors("classify", configs) == {"classify", "load"}
     assert ancestors("reply", configs) == {"reply", "classify", "load"}
+
+
+def test_the_rules_come_from_the_schema_when_expect_lists_none():
+    judge = {
+        "id": "polite",
+        "type": "llm_judge",
+        "params": {"rule": "Polite?"},
+        "hint": "Be kind.",
+    }
+    schema = {
+        "name": "reply",
+        "fields": [{"id": "reply", "type": "string", "expectations": [judge]}],
+    }
+
+    rules = resolved_rules({"repair": "auto"}, {"schema": schema}, "reply")
+
+    assert [(r["id"], r["type"], r["field"], r["hint"]) for r in rules] == [
+        ("polite", "llm_judge", "reply", "Be kind.")
+    ]
+
+
+def test_an_unnamed_rule_carries_the_id_its_outcomes_are_recorded_under():
+    rule = {"type": "not_null", "field": "label"}
+
+    (resolved,) = resolved_rules({"expectations": [rule]}, {}, "classify")
+
+    assert resolved["id"].startswith("not_null_")

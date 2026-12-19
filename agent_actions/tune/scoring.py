@@ -56,7 +56,9 @@ class Score:
     @property
     def value(self) -> float:
         gold = self.gold_rate
-        return (self.rule_rate + gold) / 2 if gold is not None else self.rule_rate
+        value = (self.rule_rate + gold) / 2 if gold is not None else self.rule_rate
+        # Two equal scores summed from different rates can differ in the last bit.
+        return round(value, 9)
 
     def summary(self) -> dict[str, Any]:
         gold = self.gold_rate

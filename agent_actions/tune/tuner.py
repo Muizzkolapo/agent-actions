@@ -62,13 +62,9 @@ class Rewrite:
         return not self.refused
 
 
-def rule_hints(expect: Mapping[str, Any] | None) -> dict[str, str]:
-    """Each inline rule's hint, by rule id."""
-    hints: dict[str, str] = {}
-    for rule in (expect or {}).get("expectations") or []:
-        if isinstance(rule, dict) and rule.get("hint"):
-            hints[str(rule.get("id") or rule.get("type"))] = str(rule["hint"])
-    return hints
+def rule_hints(rules: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """Each rule's hint, by the id its outcomes carry."""
+    return {str(rule["id"]): str(rule["hint"]) for rule in rules if rule.get("hint")}
 
 
 def _clip(text: str, limit: int) -> str:

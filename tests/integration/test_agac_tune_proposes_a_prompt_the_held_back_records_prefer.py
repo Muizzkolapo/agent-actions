@@ -6,9 +6,10 @@ as a real model follows an instruction. The first run needs a repair for every r
 finds it better on the held-back records, and proposes it; `--accept` writes it into the
 prompt block, and the next run answers every record at the first attempt.
 
-A tuning answers its records in a copy of the store: the real store and status file do
-not change, the action that reads the tuned one is never called, and the workflow's
-declared outputs are not written.
+A tuning answers its records in a copy of the store: the real store, status file, run
+history and manifest do not change, the action that reads the tuned one is never called,
+and the workflow's declared outputs are not written. A record whose call fails in a round
+is scored as unanswered, not with the answer an earlier round stored.
 """
 
 from __future__ import annotations
@@ -163,6 +164,16 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _last_run_files(root: Path) -> list[Path]:
+    """What the last run left that a tuning must not change."""
+    return [
+        _io(root) / "store" / f"{WORKFLOW}.db",
+        _io(root) / ".agent_status.json",
+        _io(root) / "logs" / ".manifest.json",
+        root / "artefact" / "runs.json",
+    ]
+
+
 def _tune(root: Path, model: FakeEndpoint, *args: str) -> tuple[int, str]:
     return _agac(
         root,
@@ -183,9 +194,7 @@ def _tune(root: Path, model: FakeEndpoint, *args: str) -> tuple[int, str]:
 
 
 def test_a_tuning_proposes_the_prompt_the_held_back_records_prefer(project, model):
-    store = _io(project) / "store" / f"{WORKFLOW}.db"
-    status = _io(project) / ".agent_status.json"
-    before = (_digest(store), _digest(status))
+    before = [_digest(path) for path in _last_run_files(project)]
     calls_before = len(model.requests)
 
     code, output = _tune(project, model)
@@ -202,7 +211,7 @@ def test_a_tuning_proposes_the_prompt_the_held_back_records_prefer(project, mode
     assert proposal["calls"] == {"main": 2 + 2 + 3 + 3, "tuner": 1, "total": 11}
     assert len(model.requests) - calls_before == 11
     assert model.calls("reply-model") == RECORDS, "the reader ran during the tuning"
-    assert (_digest(store), _digest(status)) == before
+    assert [_digest(path) for path in _last_run_files(project)] == before
     assert PROMPTS in (project / "prompt_store" / f"{WORKFLOW}.md").read_text()
 
 
@@ -228,6 +237,7 @@ def test_accept_writes_the_tuned_prompt_and_the_next_run_needs_no_repair(project
 
 def test_a_dry_run_names_the_records_and_the_most_calls_and_calls_nothing(project, model):
     calls_before = len(model.requests)
+    before = [_digest(path) for path in _last_run_files(project)]
 
     code, output = _tune(project, model, "--dry-run")
 
@@ -241,6 +251,7 @@ def test_a_dry_run_names_the_records_and_the_most_calls_and_calls_nothing(projec
     )
     assert len(model.requests) == calls_before
     assert not (_io(project) / "tune").exists()
+    assert [_digest(path) for path in _last_run_files(project)] == before
 
 
 @pytest.mark.parametrize(
@@ -351,3 +362,43 @@ def test_a_custom_rule_from_the_tools_folder_scores_with_u(tmp_path, model):
     assert code == 0, output
     assert "round 0 (current prompt): sample score 0.000" in output
     assert "held-back records: current 0.000, tuned 1.000 -> better" in output
+
+
+class _FailsLater(_Model):
+    """P-7 needs a repair in the run, passes in round 0, and every later call for it fails."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.p7_calls = 0
+
+    def answer(self, body: Any, headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        text = "\n".join(str(m.get("content") or "") for m in body.get("messages") or [])
+        if body.get("model") != "label-model" or "Page 8." in text:
+            return super().answer(body, headers)
+        if "Page 7." not in text:
+            return self._label("good")
+        self.p7_calls += 1
+        if self.p7_calls > 3:
+            return 500, {"error": {"message": "unavailable"}}
+        return self._label("bad" if self.p7_calls == 1 else "good")
+
+    def _label(self, label: str) -> tuple[int, dict[str, Any]]:
+        status, reply = super().answer({"model": "x", "messages": []}, {})
+        reply["choices"][0]["message"]["content"] = json.dumps({"label": label})
+        return status, reply
+
+
+def test_a_record_whose_call_fails_in_a_round_is_scored_unanswered(tmp_path, monkeypatch):
+    monkeypatch.setattr(_Model, "calls", lambda self, model: 2 * RECORDS)
+    with _FailsLater() as model:
+        project = _build(tmp_path / "project", model, CONFIG)
+
+        code, output = _tune(project, model)
+
+    assert code == 0, output
+    assert "Sample: P-7, P-8" in output
+    assert "round 0 (current prompt): sample score 0.500" in output
+    proposal = json.loads((_io(project) / "tune" / "classify" / "proposal.json").read_text())
+    failed_round = proposal["rounds"][1]
+    assert failed_round["calls"] == {"main": 1}
+    assert failed_round["clean_records"] == 1, "P-7 was scored with round 0's answer"
