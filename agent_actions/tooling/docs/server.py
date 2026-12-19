@@ -43,6 +43,8 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+ -]{0,199}")
 COMPARE_PATH = "/api/compare"
 # The records behind one metric of the comparison (adds ``metric`` to its parameters).
 RECORDS_PATH = "/api/compare/records"
+# The prompt tunings of the project (``agac tune``), for the Tuning view.
+TUNE_PATH = "/api/tune"
 
 
 class DocsRequestHandler(SimpleHTTPRequestHandler):
@@ -64,11 +66,14 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urllib.parse.urlsplit(self.path)
-        if url.path not in (COMPARE_PATH, RECORDS_PATH):
+        if url.path not in (COMPARE_PATH, RECORDS_PATH, TUNE_PATH):
             super().do_GET()
             return
         if not self._from_this_server():
             self._send_json(403, {"error": "Cannot compare: the request is not from this server"})
+            return
+        if url.path == TUNE_PATH:
+            self._send_tunings()
             return
         records = url.path == RECORDS_PATH
         query = urllib.parse.parse_qs(url.query)
@@ -82,11 +87,21 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
         from agent_actions.cli.trace_compare import changed_records_of, compare_runs
 
         sides = (given["workflow"], given["action"], given["a"], given["b"])
+        store = None
+        if (query.get("tune") or [""])[0] == "1":
+            store = self._tuning_store(
+                given["workflow"], given["action"], (query.get("sandbox") or [""])[0] == "1"
+            )
+            if store is None:
+                self._send_json(400, {"error": "Cannot compare: no tuning of this action"})
+                return
         try:
             if records:
-                document = changed_records_of(*sides, given["metric"], self.project_root).as_dict()
+                document = changed_records_of(
+                    *sides, given["metric"], self.project_root, store=store
+                ).as_dict()
             else:
-                document = compare_runs(*sides, self.project_root).as_dict()
+                document = compare_runs(*sides, self.project_root, store=store).as_dict()
         except click.ClickException as e:
             self._send_json(400, {"error": e.format_message()})
             return
@@ -95,6 +110,31 @@ class DocsRequestHandler(SimpleHTTPRequestHandler):
             self._send_json(500, {"error": f"The comparison failed: {e}"})
             return
         self._send_json(200, document)
+
+    def _send_tunings(self) -> None:
+        if self.project_root is None:
+            self._send_json(400, {"error": "Cannot list tunings: no project to read"})
+            return
+        from agent_actions.tune.report import list_tunings
+
+        try:
+            tunings = list_tunings(self.project_root)
+        except Exception as e:
+            logger.warning("Listing the tunings failed", exc_info=True)
+            self._send_json(500, {"error": f"Listing the tunings failed: {e}"})
+            return
+        self._send_json(200, {"tunings": tunings})
+
+    def _tuning_store(self, workflow: str, action: str, in_sandbox: bool) -> Path | None:
+        """The store that holds the held-back runs of the last tuning of *action*."""
+        from agent_actions.tune.report import holdout_store, tuning_folder
+
+        assert self.project_root is not None
+        folder = tuning_folder(self.project_root, workflow, action, in_sandbox)
+        if folder is None:
+            return None
+        store = holdout_store(folder, workflow, in_sandbox)
+        return store if store.is_file() else None
 
     def _from_this_server(self) -> bool:
         """Whether the request names this server as its host, and any origin is this server.

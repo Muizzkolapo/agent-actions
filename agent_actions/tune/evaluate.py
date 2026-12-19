@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 
 TUNE_DIR = "tune"
 RUNS_DIR = "runs"
-RUN_LOG = "run.log"
+# The two held-back runs share one copy of the store, so Compare runs can pair them.
+HOLDOUT_DIR = "holdout"
 # A rerun ends 0, or 3 when some records failed: both leave answers to score.
 _SCORED_EXIT_CODES = (0, 3)
 # Ctrl-C ends the run with this code; the tuning stops with it too.
@@ -143,17 +144,25 @@ def evaluate(
     *,
     repair: bool = False,
     judge_votes: int | None = None,
+    folder_name: str | None = None,
+    fresh: bool = True,
 ) -> Evaluation:
+    """Score *template* on *record_ids* in ``runs/<folder_name or label>/``.
+
+    ``fresh`` False runs in the copy an earlier evaluation made in that folder, so both
+    runs are in one store, each under its label.
+    """
     # Deferred: the run command imports the whole workflow stack.
     from agent_actions.cli.args import RunCommandArgs
     from agent_actions.cli.run import rerun_selected_records
 
-    folder = workspace.folder / RUNS_DIR / label
-    shutil.rmtree(folder, ignore_errors=True)
+    folder = workspace.folder / RUNS_DIR / (folder_name or label)
     store = folder / "store" / workspace.source_store.name
-    snapshot_store(workspace.source_store, store)
-    if workspace.source_status.exists():
-        shutil.copy2(workspace.source_status, folder / workspace.source_status.name)
+    if fresh or not store.exists():
+        shutil.rmtree(folder, ignore_errors=True)
+        snapshot_store(workspace.source_store, store)
+        if workspace.source_status.exists():
+            shutil.copy2(workspace.source_status, folder / workspace.source_status.name)
     if sandbox.is_active():
         _forget_mock_attempts(store, workspace, record_ids)
     records_file = folder / "records.txt"
@@ -188,7 +197,7 @@ def evaluate(
         wait_timeout=None,
         label=label,
     )
-    log_path = folder / RUN_LOG
+    log_path = folder / f"{label}.log"
     exit_code = 0
     scenario = (
         sandbox.scenario_choice(

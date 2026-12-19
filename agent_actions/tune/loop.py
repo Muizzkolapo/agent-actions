@@ -22,6 +22,7 @@ from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.tune.errors import TuneError
 from agent_actions.tune.evaluate import (
+    HOLDOUT_DIR,
     RUNS_DIR,
     TUNE_DIR,
     Evaluation,
@@ -49,6 +50,8 @@ from agent_actions.tune.tuner import model_asker as tuner_model_asker
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 
 TUNER_MODEL_KEY = "tuner_model"
+HOLDOUT_CURRENT = "holdout-current"
+HOLDOUT_TUNED = "holdout-tuned"
 # Rounds without a better sample score before the loop stops.
 _PATIENCE = 2
 
@@ -304,19 +307,25 @@ def tune(
             workspace,
             prepared.template,
             selection.holdout,
-            "holdout-current",
+            HOLDOUT_CURRENT,
             judge_votes=settings.holdout_votes,
+            folder_name=HOLDOUT_DIR,
         )
         tuned = evaluate(
             workspace,
             best.template,
             selection.holdout,
-            "holdout-tuned",
+            HOLDOUT_TUNED,
             judge_votes=settings.holdout_votes,
+            folder_name=HOLDOUT_DIR,
+            fresh=False,
         )
         verdict = BETTER if tuned.score.value > current.score.value else NOT_BETTER
         holdout_check = {
             "judge_votes": settings.holdout_votes,
+            "run": f"{RUNS_DIR}/{HOLDOUT_DIR}",
+            "a": HOLDOUT_CURRENT,
+            "b": HOLDOUT_TUNED,
             "current": {**current.score.summary(), "calls": dict(current.calls)},
             "tuned": {**tuned.score.summary(), "calls": dict(tuned.calls)},
         }
