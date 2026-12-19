@@ -22,7 +22,7 @@ For the concepts, the cost and the safeguards, see [Prompt Tuning](../../guides/
 4. The loop stops at `--target`, after two rounds without a better score, or when the tuner cannot give a usable rewrite.
 5. The current prompt and the best rewrite run on the held-back records. The verdict is `better` only if the rewrite scores higher there.
 
-Each scoring run answers its records in a copy of the store, in `agent_io/tune/<action>/runs/`. The run loads only the action and the actions that it reads. Thus the store, the status file and the outputs of your real runs do not change. No action that reads the tuned action runs, and no scoring run writes the `outputs:` tables of the workflow.
+Each scoring run answers its records in a copy of the store, in `agent_io/tune/<action>/runs/`. The run loads only the action and the actions that it reads. Thus the store, the status file, the run history and the outputs of your real runs do not change. No action that reads the tuned action runs, and no scoring run writes the `outputs:` tables of the workflow.
 
 ## Options
 
@@ -74,7 +74,7 @@ The tuned prompt is better on the held-back records. Read diff.txt, then:
   agac tune -w csv_classify -A classify_message --accept
 ```
 
-A score is a number from 0 to 1. It is the share of `error` rules that passed. With `--gold`, it is the mean of that share and the share of gold fields that are correct. A record that has no answer fails all its rules and all its gold fields.
+A score is a number from 0 to 1. It is the share of `error` rules that passed. With `--gold`, it is the mean of that share and the share of gold fields that are correct. A record that has no answer, for example because its call failed, fails all its rules and all its gold fields.
 
 The last line gives one of three verdicts:
 
