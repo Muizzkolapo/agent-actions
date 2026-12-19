@@ -1,0 +1,43 @@
+# Terms that notebook 07 defines first. `first` is the notebook's number.
+- term: expectation
+  definition: A rule about an action's answer (a type, a field, params), checked after the schema.
+  first: "07"
+- term: expect block
+  definition: "The `expect:` key of an action (or of defaults:): its rules, and what agac does when one fails (repair, max_iterations, on_exhausted)."
+  first: "07"
+- term: observe mode
+  definition: "`repair: none`: agac checks the rules and stores a verdict, but asks the model nothing again and blocks nothing."
+  first: "07"
+- term: verdict
+  definition: "The result of an action's rules on one record, stored under <action>.expect: overall_pass, failed, skipped and one outcome per rule."
+  first: "07"
+- term: repair
+  definition: "A new request for a record whose verdict failed: retry (the same prompt) or auto (the prompt with the failed rules and their hints)."
+  first: "07"
+- term: hint
+  definition: A sentence in a rule that tells the model how to fix a failed answer; repair auto sends it.
+  first: "07"
+- term: max_iterations
+  definition: The total number of answers agac asks for one record in an expect block, the first one included (default 3).
+  first: "07"
+- term: on_exhausted
+  definition: "What agac keeps when the tries run out: return_last (the last answer, verdict failed), fail (the record is exhausted) or raise (the run stops)."
+  first: "07"
+- term: structural
+  definition: The key of an expect block that says how agac asks again after an answer that is not JSON or breaks the schema (default retry).
+  first: "07"
+- term: severity
+  definition: "A rule's weight: error (the default) makes the verdict fail; warn and info only record the outcome."
+  first: "07"
+- term: row_condition
+  definition: A condition under a rule's params; on a record where it is false, the rule is not checked and its outcome is marked skipped.
+  first: "07"
+- term: suite
+  definition: "A file in the schema folder that holds only rules, used by an action with `suite: <name>`, so several actions can share them."
+  first: "07"
+- term: calibrate
+  definition: To run a new rule as warn (or with repair none) on answers you accept, before you let it block.
+  first: "07"
+- term: schema-echo
+  definition: An answer that repeats the JSON Schema (type, properties, required) instead of filling it; the schema check refuses it.
+  first: "07"

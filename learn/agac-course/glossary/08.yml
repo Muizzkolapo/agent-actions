@@ -1,0 +1,25 @@
+# Terms that notebook 08 defines first. `first` is the notebook's number.
+- term: llm_judge
+  definition: The rule type that asks a second model (the judge) whether a value meets a rule written in plain words.
+  first: "08"
+- term: judge
+  definition: The model call of an llm_judge rule; it reads the rule, the value and its context, and answers passed and a reason.
+  first: "08"
+- term: votes
+  definition: How many times an llm_judge rule asks the judge about one value; the majority decides, and a tie fails.
+  first: "08"
+- term: judge budget
+  definition: "`judge_budget:` in an expect block: the most values the judge may read in one run; a value past it is skipped."
+  first: "08"
+- term: judge batch
+  definition: In a batch run, the batch of all judge calls of one file, sent after its main batch returns.
+  first: "08"
+- term: "@expectation_check"
+  definition: The decorator from agent_actions that makes a Python function a rule type, with its declared params and required params.
+  first: "08"
+- term: fix action
+  definition: An action that runs only where an earlier action's verdict failed (a guard on <action>.expect.overall_pass) and writes a new answer.
+  first: "08"
+- term: golden record
+  definition: An input with the answer a person wrote for it; golden records measure how often the workflow is right.
+  first: "08"

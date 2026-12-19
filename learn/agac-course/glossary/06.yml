@@ -1,0 +1,40 @@
+# Terms that notebook 06 defines first. `first` is the notebook's number.
+- term: tool action
+  definition: "An action with `kind: tool`: agac runs a Python function instead of calling a model."
+  first: "06"
+- term: impl
+  definition: The key of a tool action that names the function to run (its name, not case-sensitive).
+  first: "06"
+- term: "@udf_tool"
+  definition: The decorator from agent_actions that registers a Python function as a tool under its name.
+  first: "06"
+- term: record tool
+  definition: A tool action at the default granularity, record; agac calls it once for each record, with one dict.
+  first: "06"
+- term: granularity
+  definition: "How agac calls a tool action: record (once per record) or file (once with all the records of an input file)."
+  first: "06"
+- term: FILE tool
+  definition: A tool action with granularity file; it gets a list with one item per record, the observed fields as flat keys.
+  first: "06"
+- term: FileUDFResult
+  definition: What a FILE tool returns to say, for each output, its data and the input it belongs to (source_index).
+  first: "06"
+- term: source_index
+  definition: "In a FileUDFResult output: a number keeps that input's id and lineage, a list folds inputs into one row, None makes a new record."
+  first: "06"
+- term: args
+  definition: A mapping in a tool action whose entries agac passes to the function as keyword arguments; preflight checks them against its parameters.
+  first: "06"
+- term: sink
+  definition: "A tool action that exists for its side effect, marked `terminal: true`; it has no schema and no action may depend on it."
+  first: "06"
+- term: is_sandbox_run
+  definition: A function from agent_actions that returns True in a sandbox run (run, retry, sandbox check) and False in a real run.
+  first: "06"
+- term: check tool
+  definition: A FILE tool that agac ships (agac.check_distinct, check_distribution, check_length_spread); it measures one field across a file and writes passed, value and limit.
+  first: "06"
+- term: DAG-fit preflight
+  definition: The part of the check before a run that reads each tool's source code and compares the keys it returns with the required fields of its schema.
+  first: "06"

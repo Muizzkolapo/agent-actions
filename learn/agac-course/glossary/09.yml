@@ -1,0 +1,7 @@
+# Terms that notebook 09 defines first. `first` is the notebook's number.
+- term: scaffold
+  definition: A project with every file written except a few marked gaps that the learner fills in.
+  first: "09"
+- term: rubric
+  definition: The list of what a grader looks at for each criterion, and where it reads it.
+  first: "09"
