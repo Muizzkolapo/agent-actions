@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from template_guard import references
 
 AGAC = "agac"
 SKIP = shutil.ignore_patterns(
@@ -230,6 +231,25 @@ def evaluate(
                 misses,
             )
         )
+    # A staged row with no answer (an API error, a failed record) counts as failing every rule.
+    answered = {r.id for r in results}
+    rule_count = max(1, len((proj.action_config().get("expect") or {}).get("expectations", [])))
+    for row in rows:
+        rid = str(row.get(id_field, ""))
+        if rid in answered:
+            continue
+        want = {f: (GOLD.get(rid) or {}).get(f) for f in GOLD_FIELDS}
+        results.append(
+            RecordResult(
+                rid,
+                str(row.get("message", "")),
+                {},
+                [("no_answer", "the run produced no answer for this record")],
+                0,
+                rule_count,
+                {f: ("None", w) for f, w in want.items() if w is not None},
+            )
+        )
     results.sort(key=lambda r: r.id)
     return Evaluation(template, results, len(traces), run.returncode, label)
 
@@ -347,8 +367,18 @@ def tune_rules(
 TUNER_PROJECT = Path(os.environ.get("TUNER_PROJECT", Path(__file__).parent / "tunerproj"))
 
 
+def template_variables(template: str) -> list[str]:
+    """Dotted names the template reads, as the tuner's keeps_variables rule counts them."""
+    return sorted(r for r in references(template) if "." in r)
+
+
 def tune_with_agac(
-    ev: Evaluation, template: str, rules_cfg: dict[str, dict], work: Path, must_keep: list[str]
+    ev: Evaluation,
+    template: str,
+    rules_cfg: dict[str, dict],
+    work: Path,
+    target_action: str,
+    must_keep: list[str],
 ) -> tuple[str, int]:
     """Run the tuner workflow (an agac LLM action) on the failure report; return (template, tuner calls)."""
     fail, gold = [], []
@@ -367,8 +397,15 @@ def tune_with_agac(
     if work.exists():
         shutil.rmtree(work)
     shutil.copytree(TUNER_PROJECT, work, ignore=SKIP)
+    tuner_config = work / "agent_workflow/tuner/agent_config/tuner.yml"
+    config = yaml.safe_load(tuner_config.read_text())
+    for action in config["actions"]:
+        for rule in (action.get("expect") or {}).get("expectations", []):
+            if rule.get("type") == "keeps_variables":
+                rule.setdefault("params", {})["must_keep"] = must_keep
+    tuner_config.write_text(yaml.safe_dump(config, sort_keys=False, width=200))
     record = {
-        "target_action": "classify_message",
+        "target_action": target_action,
         "template": template,
         "failures": "\n".join(dict.fromkeys(fail)),
         "gold": "\n".join(gold),
@@ -425,6 +462,8 @@ def main() -> None:
     ap.add_argument("--max-lines", type=int, default=0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    if args.sample < 1 or args.holdout < 1:
+        ap.error("--sample and --holdout must be at least 1")
 
     global GOLD, GOLD_FIELDS, MAX_LINES
     if args.gold:
@@ -494,7 +533,8 @@ def main() -> None:
                 current,
                 rules_cfg,
                 out / "work" / f"tuner{n}",
-                ["source.channel", "source.message"],
+                args.action,
+                template_variables(base_template),
             )
             tuner_calls += tcalls
         else:
@@ -508,7 +548,11 @@ def main() -> None:
             best = e
     # Held-back check and the full measurement, with and without repair.
     checks = {}
+    changed = best.template != base_template
     for name, template in (("current", base_template), ("tuned", best.template)):
+        if name == "tuned" and not changed:
+            checks["tuned"] = checks["current"]  # no round beat round 0: nothing to compare
+            continue
         h = ev(template, holdout, f"holdout-{name}")
         full_raw = ev(template, rows, f"all-raw-{name}")
         full_rep = ev(template, rows, f"all-repair-{name}", repair=True)
@@ -519,7 +563,9 @@ def main() -> None:
         }
     log["checks"] = checks
     log["tuner_calls"] = tuner_calls
-    accept = checks["tuned"]["holdout"]["score"] > checks["current"]["holdout"]["score"]
+    accept = (
+        changed and checks["tuned"]["holdout"]["score"] > checks["current"]["holdout"]["score"]
+    )
     log["accept"] = accept
     (out / "tuned_prompt.txt").write_text(best.template)
     (out / "diff.txt").write_text(
@@ -531,11 +577,12 @@ def main() -> None:
     )
     (out / "log.json").write_text(json.dumps(log, indent=1))
     print(json.dumps(checks, indent=1))
-    print(
-        "ACCEPT"
-        if accept
-        else "KEEP CURRENT (the tuned prompt is not better on the held-back records)"
-    )
+    if accept:
+        print("ACCEPT")
+    elif not changed:
+        print("KEEP CURRENT (no round beat the current prompt on the sample)")
+    else:
+        print("KEEP CURRENT (the tuned prompt is not better on the held-back records)")
 
 
 if __name__ == "__main__":
