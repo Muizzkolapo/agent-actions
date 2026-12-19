@@ -199,6 +199,19 @@ class TestValidateSinglePromptFile:
         assert count == 0
         assert len(validator.get_warnings()) > 0
 
+    def test_prompt_blocks_without_heading_do_not_warn(self, validator, tmp_path):
+        f = tmp_path / "no_heading.md"
+        f.write_text("{prompt analyze}\nDo analysis\n{end_prompt}\n")
+        count = validator._validate_single_prompt_file(f)
+        assert count == 1
+        assert validator.get_warnings() == []
+
+    def test_headings_without_prompt_blocks_warn(self, validator, tmp_path):
+        f = tmp_path / "notes.md"
+        f.write_text("# Notes\nNo prompt blocks here.\n")
+        validator._validate_single_prompt_file(f)
+        assert any("{prompt ID}" in w for w in validator.get_warnings())
+
     def test_file_with_duplicate_ids(self, validator, tmp_path):
         f = tmp_path / "dup.md"
         f.write_text("{prompt analyze}\nDo A\n{end_prompt}\n{prompt analyze}\nDo B\n{end_prompt}")
