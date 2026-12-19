@@ -390,9 +390,12 @@ Each version is its own action, so `-A write_answer_2` compares one model across
 
 When the rules agree with your own reading of the answers, you can let them enforce: change `repair: none` to a repair policy (see [Repairing instead of observing](../reference/validation/expectations.md#repairing-instead-of-observing)). Keep a copy of the workflow in observe mode for the evaluation, so that the report keeps measuring the prompt and not the repair loop.
 
+When a rule fails on many cases, let a tuner model rewrite the prompt from those failures. [`agac tune`](./prompt-tuning.md) proposes a new prompt and keeps it only if held-back cases prefer it.
+
 ## See also
 
 - [Versions](../reference/execution/versions.md): versioned actions and the version merge
 - [AI Expectations](../reference/validation/expectations.md): every rule type, `llm_judge`, severity and repair
 - [`agac expect`](../reference/cli/expect.md): the report and its threshold
 - [Sandbox Runs](./sandbox.md): the mock provider and the scenario file
+- [Prompt Tuning](./prompt-tuning.md): rewrite the prompt of one action from its failures

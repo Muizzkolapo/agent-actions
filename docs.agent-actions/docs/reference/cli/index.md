@@ -182,6 +182,7 @@ The tables give each command, in groups by the purpose of the command:
 | [`expect`](./expect) | Show the expectation rules that each action would run, and report the verdicts that a run stored |
 | [`usage`](./usage) | Show the tokens that the model calls of each action used, and an estimated cost |
 | [`retry`](./retry) | Retry the failed or exhausted records, from a specified action to the end of the workflow |
+| [`tune`](./tune) | Tune the prompt of one action on a few records of its last run, and check the result on held-back records |
 | [`list-udfs`](./tools#list-udfs) | List discovered tools |
 | [`validate-udfs`](./tools#validate-udfs) | Validate tool references |
 
