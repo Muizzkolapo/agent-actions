@@ -30,6 +30,8 @@ the starter project's 58 tests; if they pass, the course runs on your machine.
 | `work/` | The projects the notebooks write when they run (not kept in git) |
 | `build/figures/` | Each figure as a PNG, written by the build (not kept in git) |
 | `PLAN.md` | The plan: sources, asks, the feature catalog, decisions, notebook list, mistakes found |
+| `HOW_THIS_WAS_MADE.md` | What was done to make the course, step by step, with the checks and the limits |
+| `prompts/` | Your request and every prompt given to the research and author agents, word for word |
 | `STYLE.md` | How a notebook is written |
 
 ## Build and check
