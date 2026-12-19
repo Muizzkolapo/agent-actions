@@ -239,6 +239,7 @@ Differences:
 - agac retry (docs: `reference/cli/retry`)
 - agac dispositions (docs: `reference/cli/dispositions`)
 - agac usage (docs: `reference/cli/usage`)
+- agac tune (docs: `reference/cli/tune`)
 - Run modes (docs: `reference/execution/run-modes`)
 - Batch recovery (docs: `reference/execution/batch-recovery`)
 - Context handling (docs: `reference/execution/context-handling`)

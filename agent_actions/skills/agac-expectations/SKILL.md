@@ -1,6 +1,6 @@
 ---
 name: agac-expectations
-description: Declare output-quality rules with expect blocks in agent-actions, and calibrate them before they may block records. Triggers on expect, expectations, llm_judge, votes, judge_budget, judge_mode, repair, on_exhausted, accepted_values, matches_regex, word_count_between, no_forbidden_phrases, overall_pass, verdicts, or "how do I check that the model produced something good".
+description: Declare output-quality rules with expect blocks in agent-actions, and calibrate them before they may block records. Triggers on expect, expectations, llm_judge, votes, judge_budget, judge_mode, repair, on_exhausted, accepted_values, matches_regex, word_count_between, no_forbidden_phrases, overall_pass, verdicts, agac tune, or "how do I check that the model produced something good".
 ---
 
 # Agent Actions Expectations
@@ -162,6 +162,19 @@ actions:
 
 A sandbox verdict calibrates nothing. The data is fake, and the sandbox judge does not read the value. Calibrate a rule on real outputs only. The `agac-agent-skills` skill has the full scenario format in `references/sandbox-testing.md`.
 
+## The rules as a tuning score
+
+`agac tune -w <workflow> -A <action>` rewrites the prompt of one action and keeps the rewrite only if the action's rules pass more often on records the tuner never saw. The rules are the whole score, so the tuning is only as good as they are.
+
+1. **Calibrate first.** A rule that fails good outputs tunes the prompt toward bad ones. Tune only an action whose rules pass the calibration in `references/calibration.md`.
+2. **Only `error` rules count.** A `warn` or `info` rule never decides a record, so it never steers the prompt. An action with no `error` rule is refused.
+3. **Score free text with a judge.** A code rule cannot tell a good summary from a bad one. Without an `llm_judge` rule on the field, the tuning can only make the output pass its code rules.
+4. **Each judge votes at least 3 times on the held-back records,** wherever the rule is declared: on the action, in the schema file or in a suite. Count those calls: `--dry-run` prints the most calls a tuning can make.
+5. **The tuner reads the hints, not the rules.** It sees each failed rule's id, its detail and its `hint`. It never sees or changes a rule. A hint written as the fix gives a better rewrite.
+6. **A gold file adds a second score.** `--gold FILE` maps a record's key to the field values it must get. The score is then the mean of the rule pass rate and the share of correct gold fields.
+
+The `agac-agent-skills` skill has the steps of a tuning in `references/prompt-engineering.md`.
+
 ## When NOT to use an expectation
 
 An expectation judges one record's output against a stated rule. Keep a tool action or a group of actions for the cases below:
@@ -194,6 +207,7 @@ The test: can a careful reader decide the rule from this one record and the rule
 - agac expect (docs: `reference/cli/expect`)
 - Check tools, for a rule across records (docs: `reference/tools#check-tools`)
 - Sandbox runs, to test the repair loop offline (docs: `guides/sandbox`)
+- Prompt tuning, which scores a prompt with the rules (docs: `guides/prompt-tuning`)
 
 ## Related skills
 

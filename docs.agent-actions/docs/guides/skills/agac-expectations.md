@@ -17,6 +17,7 @@ The assistant loads this skill when a request is about:
 - rule types such as `accepted_values`, `matches_regex`, `word_count_between` and `no_forbidden_phrases`
 - `overall_pass` and verdicts
 - "how do I check that the model produced something good"
+- `agac tune`, which scores a prompt with the rules
 
 ## What It Teaches
 
@@ -38,6 +39,8 @@ The assistant loads this skill when a request is about:
 
 **When repair rounds are used up,** and how to test the repair loop offline with a scenario that breaks rules.
 
+**The rules as a tuning score:** `agac tune` keeps a rewritten prompt only if the action's `error` rules pass more often on held-back records. So calibrate the rules first, score a free-text field with an `llm_judge` rule, and write each `hint` as the fix, because the tuner reads the hints.
+
 **When not to use an expectation:** a comparison of two groups, a rule across records, and a judge that must not see part of the record. For a rule across records, it points to the shipped check tools (`agac.check_distinct`, `agac.check_distribution` and `agac.check_length_spread`).
 
 **Gotchas,** for example `repair: auto` on a tool action and `repair` at `granularity: file`.
@@ -46,7 +49,7 @@ The assistant loads this skill when a request is about:
 
 | File | What it holds |
 |------|---------------|
-| `SKILL.md` | The rules, the shape, the rule types, the judge, severity and the verdict, used-up repair rounds, an offline test, when not to use an expectation, and gotchas |
+| `SKILL.md` | The rules, the shape, the rule types, the judge, severity and the verdict, used-up repair rounds, an offline test, the rules as a tuning score, when not to use an expectation, and gotchas |
 | `references/calibration.md` | Calibrate a rule: collect known-good outputs, run the rule in warn mode, read the votes, let it block only then, and keep the samples |
 
 This skill has no scripts.
@@ -64,6 +67,7 @@ This skill has no scripts.
 - [expect Command](../../reference/cli/expect.md)
 - [Sandbox](../sandbox.md), to test the repair loop offline
 - [Check Tools](../../reference/tools/index.md#check-tools), for a rule across records
+- [Prompt Tuning](../prompt-tuning.md), which scores a prompt with the rules
 
 ## Related Skills
 
