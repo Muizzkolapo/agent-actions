@@ -1,0 +1,92 @@
+"""The sample covers the kinds of failure the last run had; the held-back records are random.
+
+A random sample of three often holds only easy records. Each pick adds the failures not
+yet covered, read from the stored verdicts, so choosing costs no model call.
+"""
+
+import pytest
+
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.tune.errors import TuneError
+from agent_actions.tune.sample import choose_records
+
+ACTION = "classify"
+# record -> rules its stored answer failed
+FAILED = {
+    "R-0": [],
+    "R-1": ["known_label"],
+    "R-2": ["known_label"],
+    "R-3": ["known_label", "one_sentence"],
+    "R-4": [],
+    "R-5": ["no_reply"],
+    "R-6": [],
+    "R-7": [],
+    "R-8": [],
+    "R-9": [],
+}
+RULES = ["known_label", "one_sentence", "no_reply"]
+
+
+@pytest.fixture
+def backend(tmp_path):
+    store = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    store.initialize()
+    rows = [
+        {
+            "source_guid": f"guid-{key}",
+            "content": {
+                "source": {"id": key},
+                ACTION: {
+                    "label": "x",
+                    "expect": {
+                        "outcomes": [
+                            {"id": rule, "passed": rule not in failed, "severity": "error"}
+                            for rule in RULES
+                        ]
+                    },
+                },
+            },
+        }
+        for key, failed in FAILED.items()
+    ]
+    store.write_target(ACTION, "a.json", rows, force_full=True)
+    yield store
+    store.close()
+
+
+def test_the_sample_covers_every_kind_of_failure_first(backend):
+    selection = choose_records(backend, ACTION, 2, 3)
+
+    picked = [selection.keys[guid] for guid in selection.sample]
+    assert picked == ["R-3", "R-5"]
+    assert selection.failing == 4
+    assert selection.answered == 10
+
+
+def test_a_sample_larger_than_the_failures_is_filled_with_other_records(backend):
+    selection = choose_records(backend, ACTION, 6, 2)
+
+    failing = {f"guid-{key}" for key, failed in FAILED.items() if failed}
+    assert failing <= set(selection.sample)
+    assert len(selection.sample) == 6
+
+
+def test_the_held_back_records_are_never_in_the_sample_and_the_seed_repeats_them(backend):
+    first = choose_records(backend, ACTION, 3, 4, seed=7)
+    again = choose_records(backend, ACTION, 3, 4, seed=7)
+
+    assert not set(first.sample) & set(first.holdout)
+    assert len(first.holdout) == 4
+    assert first == again
+
+
+def test_gold_misses_count_as_failures(backend):
+    gold = {"R-9": {"label": "y"}}
+    selection = choose_records(backend, ACTION, 4, 1, gold=gold)
+
+    assert "guid-R-9" in selection.sample
+
+
+def test_too_few_records_is_refused_with_what_to_lower(backend):
+    with pytest.raises(TuneError, match="10 answered record"):
+        choose_records(backend, ACTION, 6, 5)

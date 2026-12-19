@@ -22,6 +22,7 @@
 | [skills](skills/_MANIFEST.md) | Reusable skills and templates for agent workflows. |
 | [storage](storage/_MANIFEST.md) | Extensible storage backend module for workflow data persistence. |
 | [traces](traces/_MANIFEST.md) | The trace engine: `TraceQuery` and the `TraceStore` port behind `agac traces`. |
+| [tune](tune/_MANIFEST.md) | `agac tune`: tune one action's prompt on a few records of its last run, checked on held-back records. |
 | [tooling](tooling/_MANIFEST.md) | Documentation generation and IDE tooling (docs site + LSP). |
 | [utils](utils/_MANIFEST.md) | Core utilities for Agent Actions. |
 | [validation](validation/_MANIFEST.md) | Configuration and workflow validation. |

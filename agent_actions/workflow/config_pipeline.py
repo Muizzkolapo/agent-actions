@@ -18,6 +18,7 @@ from agent_actions.logging.events import (
     UDFDiscoveryStartEvent,
     WorkflowInitializationStartEvent,
 )
+from agent_actions.tune import override as tune_override
 from agent_actions.utils.limits import FILE_LIMIT_KEY, RECORD_LIMIT_KEY, check_environment
 from agent_actions.utils.udf_management.registry import record_skipped_tool_files
 from agent_actions.workflow.models import WorkflowMetadata, WorkflowRuntimeConfig
@@ -70,6 +71,7 @@ def load_workflow_configs(
     discover_workflow_udfs(config, console, fire_events=fire_events)
 
     user_agents = _run_config_stage(manager.get_user_agents, "get_user_agents", workflow_name)
+    user_agents = tune_override.keep_only(user_agents)
     _run_config_stage(
         manager.merge_agent_configs, "merge_agent_configs", workflow_name, user_agents
     )
@@ -88,6 +90,7 @@ def load_workflow_configs(
     action_configs = manager.get_all_agent_configs_as_dicts()
     if config.model_overrides:
         apply_model_overrides(action_configs, config.model_overrides, workflow_name)
+    tune_override.apply(action_configs)
     if sandbox.is_active():
         mocked = sandbox.point_at_mock(action_configs)
         sandbox.load_scenario(

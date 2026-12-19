@@ -1,0 +1,365 @@
+"""The tuning loop: score the current prompt, rewrite it, keep the best, check it held back.
+
+The sample decides only which rewrite is best. The held-back records decide whether it
+is better than the current prompt: a prompt tuned on three records can score perfectly
+on them and worse on the rest. A tuned prompt that is the current prompt is never
+called better.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import shutil
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from agent_actions.config import sandbox
+from agent_actions.config.path_config import load_project_config
+from agent_actions.config.project_paths import ProjectPathsFactory
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.tune.errors import TuneError
+from agent_actions.tune.evaluate import (
+    RUNS_DIR,
+    TUNE_DIR,
+    Evaluation,
+    Workspace,
+    evaluate,
+)
+from agent_actions.tune.proposal import (
+    BETTER,
+    NOT_BETTER,
+    PROPOSAL_FILES,
+    UNCHANGED,
+    PromptSource,
+    find_prompt_source,
+)
+from agent_actions.tune.sample import Selection, choose_records
+from agent_actions.tune.scoring import VERDICT_KEY, answered_rows, error_outcomes, stored_rows
+from agent_actions.tune.tuner import (
+    TUNER_KIND,
+    Rewrite,
+    rewrite_by_rules,
+    rewrite_with_model,
+    rule_hints,
+)
+from agent_actions.tune.tuner import model_asker as tuner_model_asker
+from agent_actions.utils.constants import DEFAULT_ACTION_KIND
+
+TUNER_MODEL_KEY = "tuner_model"
+# Rounds without a better sample score before the loop stops.
+_PATIENCE = 2
+
+
+@dataclass(frozen=True)
+class TuneSettings:
+    sample: int = 3
+    holdout: int = 5
+    rounds: int = 3
+    target: float = 1.0
+    seed: int = 1
+    holdout_votes: int = 3
+    tuner_model: str | None = None
+    gold: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    key_field: str = "id"
+
+
+@dataclass(frozen=True)
+class Prepared:
+    workspace: Workspace
+    template: str
+    action_config: Mapping[str, Any]
+    selection: Selection
+    hints: Mapping[str, str]
+    output_fields: tuple[str, ...]
+    judge_rules: int
+    tuner_model: str | None
+    prompt_source: PromptSource | None
+
+
+def ancestors(action: str, configs: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:
+    """*action* and every action it reads from, directly or through others."""
+    keep: set[str] = set()
+    todo = [action]
+    while todo:
+        name = todo.pop()
+        if name in keep or name not in configs:
+            continue
+        keep.add(name)
+        todo.extend(str(dep) for dep in configs[name].get("dependencies") or [])
+    return frozenset(keep)
+
+
+def _error_rule_count(expect: Mapping[str, Any], answered: Mapping[str, Any], action: str) -> int:
+    rules = expect.get("expectations")
+    if isinstance(rules, list):
+        return sum(
+            1
+            for rule in rules
+            if isinstance(rule, dict) and rule.get("severity", "error") == "error"
+        )
+    # A suite or the schema's own rules: count what the last run checked.
+    return max(
+        (len(error_outcomes(row["content"][action])) for row in answered.values()), default=0
+    )
+
+
+def _load_quietly(workflow: str, paths: Any, project_root: Path) -> Any:
+    from agent_actions.cli.workflow_loader import load_workflow
+
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        return load_workflow(workflow, paths, project_root, sends_requests=False, read_only=True)
+
+
+def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettings) -> Prepared:
+    """Check that *action* can be tuned and choose its records; makes no model call."""
+    paths = ProjectPathsFactory.create_project_paths(
+        workflow, workflow, auto_create=False, project_root=project_root
+    )
+    store = sandbox.store_file(paths.io_dir, workflow).resolve()
+    if not store.exists():
+        raise TuneError(
+            f"No store for workflow '{workflow}' at {store}: agac tune uses the records "
+            f"of the last run. Run agac run -w {workflow}{sandbox.flag()} first."
+        )
+    loaded = _load_quietly(workflow, paths, project_root)
+    configs: Mapping[str, Mapping[str, Any]] = loaded.action_configs
+    llm_actions = [
+        name for name, cfg in configs.items() if cfg.get("kind", DEFAULT_ACTION_KIND) == "llm"
+    ]
+    if action not in configs:
+        raise TuneError(
+            f"'{action}' is not an action of '{workflow}'. Its LLM actions: "
+            + (", ".join(llm_actions) or "none")
+        )
+    config = configs[action]
+    if action not in llm_actions:
+        raise TuneError(
+            f"'{action}' is a {config.get('kind')} action: only an LLM action has a prompt "
+            "to tune."
+        )
+    template = config.get("prompt")
+    if not isinstance(template, str) or not template.strip():
+        raise TuneError(f"'{action}' has no prompt to tune.")
+    expect = config.get("expect")
+    if not isinstance(expect, dict):
+        raise TuneError(
+            f"'{action}' has no expect: rules, so nothing can score a prompt. Add at least "
+            "one rule (an llm_judge rule for a free-text field), then tune."
+        )
+
+    backend = SQLiteBackend.create_readonly(store)
+    try:
+        answered = answered_rows(stored_rows(backend, action), action)
+        if not answered:
+            raise TuneError(
+                f"'{action}' has no answers in the last run. Run agac run -w {workflow}"
+                f"{sandbox.flag()} first."
+            )
+        rule_count = _error_rule_count(expect, answered, action)
+        if rule_count == 0:
+            raise TuneError(
+                f"'{action}' has no error-level expect: rule. Only error rules decide a "
+                "record, so tuning toward warn or info rules is refused."
+            )
+        selection = choose_records(
+            backend,
+            action,
+            settings.sample,
+            settings.holdout,
+            seed=settings.seed,
+            gold=settings.gold,
+            key_field=settings.key_field,
+        )
+    finally:
+        backend.close()
+
+    fields = next(iter(answered.values()))["content"][action]
+    output_fields = tuple(name for name in fields if name != VERDICT_KEY)
+    rules = expect.get("expectations") or []
+    judge_rules = sum(1 for r in rules if isinstance(r, dict) and r.get("type") == "llm_judge")
+    tuner_model = settings.tuner_model or load_project_config(project_root).get(TUNER_MODEL_KEY)
+    keep = ancestors(action, configs)
+    folder = sandbox.run_dir(paths.io_dir) / TUNE_DIR / action
+    workspace = Workspace(
+        project_root=project_root,
+        workflow=workflow,
+        action=action,
+        source_store=store,
+        source_status=sandbox.status_file(paths.io_dir),
+        folder=folder,
+        keep=keep,
+        rule_count=rule_count,
+        gold=settings.gold,
+        key_field=settings.key_field,
+    )
+    return Prepared(
+        workspace=workspace,
+        template=template.strip("\n"),
+        action_config=dict(config),
+        selection=selection,
+        hints=rule_hints(expect),
+        output_fields=output_fields,
+        judge_rules=judge_rules,
+        tuner_model=str(tuner_model) if tuner_model else None,
+        prompt_source=find_prompt_source(project_root, template),
+    )
+
+
+def most_calls(prepared: Prepared, settings: TuneSettings) -> dict[str, int]:
+    """The most model calls the tuning can make, before it makes any."""
+    per_record = 1 + prepared.judge_rules
+    sample = settings.sample * per_record * (1 + settings.rounds)
+    holdout = 2 * settings.holdout * (1 + prepared.judge_rules * settings.holdout_votes)
+    tuner = 0 if sandbox.is_active() else settings.rounds * 2
+    return {
+        "sample": sample,
+        "holdout": holdout,
+        "tuner": tuner,
+        "total": sample + holdout + tuner,
+    }
+
+
+def model_asker(prepared: Prepared) -> Callable[[str], Any]:
+    """The tuner model, reached with the action's vendor and credentials."""
+    return tuner_model_asker(
+        prepared.action_config, prepared.workspace.action, prepared.tuner_model
+    )
+
+
+def _round_entry(n: int, evaluation: Evaluation, rewrite: Rewrite | None) -> dict[str, Any]:
+    return {
+        "round": n,
+        **evaluation.score.summary(),
+        "calls": dict(evaluation.calls),
+        "changes": rewrite.changes if rewrite else "",
+        "lines": len([line for line in evaluation.template.splitlines() if line.strip()]),
+        "run": f"{RUNS_DIR}/{evaluation.label}",
+    }
+
+
+def tune(
+    prepared: Prepared,
+    settings: TuneSettings,
+    *,
+    ask: Callable[[str], Any] | None,
+    say: Callable[[str], None],
+) -> dict[str, Any]:
+    """Run the loop and return the proposal; *ask* None uses the rule-based tuner."""
+    workspace = prepared.workspace
+    selection = prepared.selection
+    # A tuning that stops half way must not leave an earlier proposal for --accept.
+    shutil.rmtree(workspace.folder / RUNS_DIR, ignore_errors=True)
+    for name in PROPOSAL_FILES:
+        (workspace.folder / name).unlink(missing_ok=True)
+    gold_fields = bool(settings.gold)
+
+    best = evaluate(workspace, prepared.template, selection.sample, "round-0")
+    rounds = [_round_entry(0, best, None)]
+    say(f"round 0 (current prompt): sample score {best.score.value:.3f}")
+    tuner_calls = 0
+    stop = "rounds"
+    without_gain = 0
+    for n in range(1, settings.rounds + 1):
+        if best.score.value >= settings.target:
+            stop = "target"
+            break
+        if ask is None:
+            rewrite = rewrite_by_rules(best.template, best, prepared.hints, gold_fields)
+        else:
+            rewrite = rewrite_with_model(
+                best.template,
+                best,
+                ask=ask,
+                hints=prepared.hints,
+                output_fields=prepared.output_fields,
+                gold_fields=gold_fields,
+            )
+        tuner_calls += rewrite.calls
+        if not rewrite.usable:
+            say(f"round {n}: the rewrite was refused ({'; '.join(rewrite.refused)}); stopping")
+            stop = "refused"
+            break
+        candidate = evaluate(workspace, rewrite.template, selection.sample, f"round-{n}")
+        rounds.append(_round_entry(n, candidate, rewrite))
+        note = rewrite.changes or "rewritten"
+        say(f"round {n}: sample score {candidate.score.value:.3f} ({note})")
+        if candidate.score.value > best.score.value:
+            best, without_gain = candidate, 0
+        else:
+            without_gain += 1
+            if without_gain >= _PATIENCE:
+                stop = "no_gain"
+                break
+
+    holdout_check = None
+    if best.template == prepared.template:
+        verdict = UNCHANGED
+        say("no round beat the current prompt on the sample: keeping it")
+    else:
+        current = evaluate(
+            workspace,
+            prepared.template,
+            selection.holdout,
+            "holdout-current",
+            judge_votes=settings.holdout_votes,
+        )
+        tuned = evaluate(
+            workspace,
+            best.template,
+            selection.holdout,
+            "holdout-tuned",
+            judge_votes=settings.holdout_votes,
+        )
+        verdict = BETTER if tuned.score.value > current.score.value else NOT_BETTER
+        holdout_check = {
+            "judge_votes": settings.holdout_votes,
+            "current": {**current.score.summary(), "calls": dict(current.calls)},
+            "tuned": {**tuned.score.summary(), "calls": dict(tuned.calls)},
+        }
+        say(
+            f"held-back records: current {current.score.value:.3f}, tuned "
+            f"{tuned.score.value:.3f} -> {'better' if verdict == BETTER else 'not better'}"
+        )
+
+    calls: dict[str, int] = {}
+    runs = [*rounds, *(holdout_check or {}).values()]
+    for entry in runs:
+        if isinstance(entry, dict):
+            for kind, count in (entry.get("calls") or {}).items():
+                calls[kind] = calls.get(kind, 0) + count
+    if tuner_calls:
+        calls[TUNER_KIND] = tuner_calls
+    calls["total"] = sum(calls.values())
+    keys = selection.keys
+    return {
+        "workflow": workspace.workflow,
+        "action": workspace.action,
+        "sandbox": sandbox.is_active(),
+        "verdict": verdict,
+        "stopped": stop,
+        "current_prompt": prepared.template,
+        "tuned_prompt": best.template,
+        "best_round": next(r["round"] for r in rounds if r["run"] == f"{RUNS_DIR}/{best.label}"),
+        "prompt_source": vars(prepared.prompt_source) if prepared.prompt_source else None,
+        "sample": [keys.get(g, g) for g in selection.sample],
+        "holdout": [keys.get(g, g) for g in selection.holdout],
+        "rounds": rounds,
+        "holdout_check": holdout_check,
+        "calls": calls,
+        "model": prepared.action_config.get("model_name"),
+        "tuner_model": None
+        if ask is None
+        else (prepared.tuner_model or prepared.action_config.get("model_name")),
+        "settings": {
+            "sample": settings.sample,
+            "holdout": settings.holdout,
+            "rounds": settings.rounds,
+            "target": settings.target,
+            "seed": settings.seed,
+            "gold": gold_fields,
+        },
+    }
