@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "Package the agac skills and MCP server as a Claude Code plugin with a marketplace, add a server.json for the MCP Registry and an `agent-actions` command alias, and add a docs page with the install steps for Claude Code, Codex and Cursor (#2004)."
-time: 2026-12-18T12:07:00Z

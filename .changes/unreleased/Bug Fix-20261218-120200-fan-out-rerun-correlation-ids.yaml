@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "A new row of a File tool rerun no longer takes the version_correlation_id of a row kept from the previous run, so a loop result or another fan-in below never merges two records into one (#2021)."
-time: 2026-12-18T12:02:00Z

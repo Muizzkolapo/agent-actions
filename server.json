@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://docs.runagac.com/docs/guides/ai-coding-tools",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "agent-actions",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

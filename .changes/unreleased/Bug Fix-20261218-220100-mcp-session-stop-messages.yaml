@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "An MCP server that stops after initialize is now named by the next request rather than the initialized notification, a server that closes its input but keeps running is no longer said to have stopped, and closing a session whose server exited now closes its pipes (follow-up to #2048)."
-time: 2026-12-18T22:01:00Z

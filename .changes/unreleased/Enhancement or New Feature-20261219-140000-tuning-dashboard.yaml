@@ -1,3 +1,0 @@
-kind: Enhancement or New Feature
-body: "The dashboard (agac docs) has a Tuning view: each agac tune proposal with its verdict, the score of each round, the held-back scores, the prompt diff and the --accept command to copy; it compares the two held-back runs in the Compare runs report, which agac tune now keeps in one copy of the store (#2052)"
-time: 2026-12-19T14:00:00Z
