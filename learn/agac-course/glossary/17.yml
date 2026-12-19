@@ -1,0 +1,19 @@
+# Terms that notebook 17 defines first. `first` is the notebook's number.
+- term: knowledge base
+  definition: "A named set of reference text, declared under knowledge: in agent_actions.yml, that actions search."
+  first: "17"
+- term: index
+  definition: A local SQLite search table built from a knowledge base - keyword (words and stems) or fuzzy (groups of three letters).
+  first: "17"
+- term: digest
+  definition: A short hash of the bytes that an index covers; a changed source file gives a new digest and a new index file.
+  first: "17"
+- term: retrieve entry
+  definition: "One search under context_scope.retrieve - its name, the base or action (from), the query fields and top_k."
+  first: "17"
+- term: retrieve step
+  definition: The step <action>__<entry> that agac adds for a retrieve entry; it searches with no model call and stores the matches as records.
+  first: "17"
+- term: corpus
+  definition: The set of records that a retrieve entry with from - an action searches - every record that action processed.
+  first: "17"

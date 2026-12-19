@@ -1,0 +1,25 @@
+# Terms that notebook 15 defines first. `first` is the notebook's number.
+- term: branch file
+  definition: A plain YAML file in branches/ that holds a group of actions written once, with declared inputs and outputs.
+  first: "15"
+- term: include
+  definition: "An entry - include: <branch> in a workflow's actions list; the load replaces it by the actions of the branch file."
+  first: "15"
+- term: rendered workflow
+  definition: The file artefact/rendered_workflows/<workflow>.yml that agac run writes with the workflow as it really ran, after Jinja, includes and loops.
+  first: "15"
+- term: instance
+  definition: "One include of a branch with as: <name>; its actions are named <name>__<action>."
+  first: "15"
+- term: loop
+  definition: "An entry - loop: that runs a branch again for the records where until does not hold, up to max_iterations rounds."
+  first: "15"
+- term: feedback
+  definition: The input of a loop's branch that holds the result of the round before (none in round 1).
+  first: "15"
+- term: unrolled
+  definition: Written out at load as a fixed number of ordinary actions, one copy per round of a loop.
+  first: "15"
+- term: macro
+  definition: A Jinja function that returns text; a macro in templates/ can write actions into a workflow file.
+  first: "15"

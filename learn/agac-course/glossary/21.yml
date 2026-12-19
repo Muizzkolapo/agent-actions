@@ -1,0 +1,37 @@
+# Terms that notebook 21 defines first. `first` is the notebook's number.
+- term: prompt evaluation
+  definition: Running each prompt on each model on the same fixed records, checking every answer the same way, and comparing the scores.
+  first: "21"
+- term: evaluation set
+  definition: The fixed records, with their correct answers, that a prompt evaluation measures every prompt on.
+  first: "21"
+- term: stand-in model
+  definition: A fake model on your machine (served by StubModel) whose answers follow the prompt's words; used where the mock cannot measure a prompt.
+  first: "21"
+- term: prompt tuning
+  definition: A loop (agac tune) that improves the prompt of one LLM action from the failures of its last run.
+  first: "21"
+- term: tuner model
+  definition: The model that agac tune asks to rewrite the prompt; set with --tuner-model or tuner_model in agent_actions.yml, else the action's model.
+  first: "21"
+- term: sample
+  definition: In a tuning, the few records (--sample, default 3) the tuner learns from, chosen among the failures of the last run.
+  first: "21"
+- term: held-back records
+  definition: In a tuning, other records (--holdout, default 5) that the tuner never sees; the current and the tuned prompt both run on them, and they decide the verdict.
+  first: "21"
+- term: score
+  definition: In a tuning, the share of error rules that passed; with a gold file, the mean of that share and the share of correct fields. From 0 to 1.
+  first: "21"
+- term: gold file
+  definition: "A JSON file for agac tune --gold that maps a record key to the correct values of some fields, such as {\"T-01\": {\"category\": \"billing\"}}."
+  first: "21"
+- term: proposal
+  definition: The files a tuning writes in agent_io/tune/<action>/ (proposal.json, prompt.txt, diff.txt); prompt_store/ changes only with agac tune --accept.
+  first: "21"
+- term: tuning verdict
+  definition: "The result of a tuning: better (the tuned prompt scored higher on the held-back records), not_better, or unchanged (no round beat the current prompt on the sample)."
+  first: "21"
+- term: overfitting
+  definition: A change that fits the records it was made on and fails other records; the held-back check of agac tune catches it.
+  first: "21"

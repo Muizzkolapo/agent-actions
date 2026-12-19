@@ -1,0 +1,4 @@
+# Terms that notebook 27 defines first. `first` is the notebook's number.
+- term: docs drift
+  definition: A docs page, a skill or a message that no longer says what the code does; when they disagree, the code wins.
+  first: "27"

@@ -89,7 +89,7 @@ table([["first run", *first_run.values()], ["second run", *second_run.values()],
       headers=["run", "requests sent", "answers paid for", "answers kept"],
       title="The plain script, 24 tickets, one rate limit",
       read="Compare 'answers paid for' with 'answers kept' in the total row: the difference is money spent twice.")
-check("answers paid for in total", model.answers, 36)
+check("answers the plain script paid for", model.answers, 36)
 ```
 
 +++
@@ -278,7 +278,7 @@ result = agac("run", "-w", "triage", cwd=triage, expect=3, show=False)
 second_requests = len(server.calls) - first_requests
 paid = store.usage(triage, sandbox=False)["total"]["calls"]
 print("requests in the second run:", second_requests)
-check("answers paid for in total", paid, 24)
+check("answers agac paid for", paid, 24)
 ```
 
 +++

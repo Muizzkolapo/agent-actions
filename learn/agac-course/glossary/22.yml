@@ -1,0 +1,37 @@
+# Terms that notebook 22 defines first. `first` is the notebook's number.
+- term: language server
+  definition: A program that an editor starts and asks about the open file (problems, definitions, completions) through the Language Server Protocol; agac's is agac-lsp.
+  first: "22"
+- term: JSON-RPC
+  definition: Small JSON messages with a method, params and an id that the reply repeats; LSP and MCP both use it.
+  first: "22"
+- term: diagnostic
+  definition: A problem that a language server reports for a file, with its line and a message, such as an unresolved prompt reference.
+  first: "22"
+- term: skill
+  definition: A folder of instructions (SKILL.md, references/, scripts/) that an AI coding assistant reads when a task needs it; agac ships four.
+  first: "22"
+- term: Claude Code plugin
+  definition: The package that installs the four skills and the agac MCP server in Claude Code with one command; its server runs sandbox runs only.
+  first: "22"
+- term: MCP
+  definition: The Model Context Protocol, a standard way for an AI application to use the tools of a program through JSON-RPC messages.
+  first: "22"
+- term: MCP server
+  definition: A program that offers tools over MCP; the client starts it and talks to it on standard input and output. agac mcp is one; a kind mcp action calls one.
+  first: "22"
+- term: MCP tool
+  definition: One operation of an MCP server, listed by tools/list and called by tools/call with named arguments.
+  first: "22"
+- term: tool hint
+  definition: A flag on an MCP tool (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) that tells the client what the tool can change.
+  first: "22"
+- term: stability policy
+  definition: agac's written promise about upgrades; only a major release may break a covered interface.
+  first: "22"
+- term: covered interface
+  definition: A part of agac that the stability policy protects, such as the YAML keys, CLI flags, exit codes, --json output and MCP tools.
+  first: "22"
+- term: deprecation
+  definition: Marking a key, flag or command for removal; it keeps working with a warning for at least two more minor releases, and only a major release removes it.
+  first: "22"

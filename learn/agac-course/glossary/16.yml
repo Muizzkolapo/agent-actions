@@ -1,0 +1,13 @@
+# Terms that notebook 16 defines first. `first` is the notebook's number.
+- term: Jinja filter
+  definition: "A function written after | in a template that changes a value, such as tojson, default(...), upper or join(...)."
+  first: "16"
+- term: text mode
+  definition: "json_mode: false; agac sends no schema and stores the model's whole answer as text under one output field."
+  first: "16"
+- term: output field
+  definition: "The key output_field: of a text-mode action; the name of the one field that holds the whole answer."
+  first: "16"
+- term: dispatch function
+  definition: "A Python function in tools/<name>.py that dispatch_task('name') calls for each record, to write prompt text or to pick a schema."
+  first: "16"

@@ -1,0 +1,22 @@
+# Terms that notebook 14 defines first. `first` is the notebook's number.
+- term: pairing
+  definition: The rule by which a fan-in joins records - by their source record (source_guid), never by their place in a file.
+  first: "14"
+- term: split
+  definition: An action (usually a tool) that gives several records for one input record, such as one record per sentence.
+  first: "14"
+- term: version action
+  definition: "An action with versions: that runs as several instances on each record (classify_1, classify_2, ...); {{ i }} is the instance's number."
+  first: "14"
+- term: version consumption
+  definition: "The key version_consumption: {source, pattern: merge}; it tells an action that the name of a versioned action means all its instances."
+  first: "14"
+- term: merged record
+  definition: The one record that a merge action reads for each input record, holding every version's answer under its own name.
+  first: "14"
+- term: checker
+  definition: An action that answers the same question again, so a tool can compare its answer with the answer under test.
+  first: "14"
+- term: blind verification
+  definition: A check in which the checker never sees the answer under test nor any field that reveals it; a tool compares the two answers.
+  first: "14"
