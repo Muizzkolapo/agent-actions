@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import shutil
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,7 @@ from agent_actions.tune.evaluate import (
     Workspace,
     evaluate,
 )
+from agent_actions.tune.override import JUDGE_TYPE
 from agent_actions.tune.proposal import (
     BETTER,
     NOT_BETTER,
@@ -39,7 +41,7 @@ from agent_actions.tune.proposal import (
     find_prompt_source,
 )
 from agent_actions.tune.sample import Selection, choose_records
-from agent_actions.tune.scoring import VERDICT_KEY, answered_rows, error_outcomes, stored_rows
+from agent_actions.tune.scoring import VERDICT_KEY, answered_rows, stored_rows
 from agent_actions.tune.tuner import (
     TUNER_KIND,
     Rewrite,
@@ -97,26 +99,46 @@ def ancestors(action: str, configs: Mapping[str, Mapping[str, Any]]) -> frozense
     return frozenset(keep)
 
 
-def _error_rule_count(expect: Mapping[str, Any], answered: Mapping[str, Any], action: str) -> int:
-    rules = expect.get("expectations")
-    if isinstance(rules, list):
-        return sum(
-            1
-            for rule in rules
-            if isinstance(rule, dict) and rule.get("severity", "error") == "error"
+def resolved_rules(
+    expect: Mapping[str, Any], config: Mapping[str, Any], action: str
+) -> tuple[dict[str, Any], ...]:
+    """The rules a run checks *action* against, from its inline list, suite or schema.
+
+    Each carries the id its outcomes are recorded under.
+    """
+    from agent_actions.expectations.service import create_expectation_service_from_config
+
+    try:
+        service = create_expectation_service_from_config(
+            dict(expect), action_name=action, agent_config=dict(config)
         )
-    # A suite or the schema's own rules: count what the last run checked.
-    return max(
-        (len(error_outcomes(row["content"][action])) for row in answered.values()), default=0
+    except Exception as error:
+        raise TuneError(f"'{action}': its expect: rules do not load: {error}") from error
+    if service is None:
+        return ()
+    return tuple(
+        {**rule.model_dump(exclude_none=True), "id": rule.resolved_id}
+        for rule in service.suite.expectations
     )
 
 
-def _load_quietly(workflow: str, paths: Any, project_root: Path, user_code: Path | None) -> Any:
+def _action_configs(
+    workflow: str, paths: Any, project_root: Path, user_code: Path | None
+) -> dict[str, dict[str, Any]]:
+    """The workflow's loaded action configs; the load leaves the last run's files as they are.
+
+    Even a read-only load writes a new manifest where runs keep it, so it loads in a
+    scratch folder.
+    """
     from agent_actions.cli.workflow_loader import load_workflow
 
     printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        return load_workflow(
+    with (
+        tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch,
+        sandbox.isolated_output(Path(scratch)),
+        contextlib.redirect_stdout(printed),
+    ):
+        loaded = load_workflow(
             workflow,
             paths,
             project_root,
@@ -124,6 +146,9 @@ def _load_quietly(workflow: str, paths: Any, project_root: Path, user_code: Path
             read_only=True,
             user_code_path=str(user_code) if user_code else None,
         )
+        if loaded.storage_backend is not None:
+            loaded.storage_backend.close()
+        return dict(loaded.action_configs)
 
 
 def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettings) -> Prepared:
@@ -137,8 +162,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
             f"No store for workflow '{workflow}' at {store}: agac tune uses the records "
             f"of the last run. Run agac run -w {workflow}{sandbox.flag()} first."
         )
-    loaded = _load_quietly(workflow, paths, project_root, settings.user_code)
-    configs: Mapping[str, Mapping[str, Any]] = loaded.action_configs
+    configs = _action_configs(workflow, paths, project_root, settings.user_code)
     llm_actions = [
         name for name, cfg in configs.items() if cfg.get("kind", DEFAULT_ACTION_KIND) == "llm"
     ]
@@ -171,7 +195,8 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
                 f"'{action}' has no answers in the last run. Run agac run -w {workflow}"
                 f"{sandbox.flag()} first."
             )
-        rule_count = _error_rule_count(expect, answered, action)
+        rules = resolved_rules(expect, config, action)
+        rule_count = sum(1 for rule in rules if rule.get("severity", "error") == "error")
         if rule_count == 0:
             raise TuneError(
                 f"'{action}' has no error-level expect: rule. Only error rules decide a "
@@ -191,8 +216,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
 
     fields = next(iter(answered.values()))["content"][action]
     output_fields = tuple(name for name in fields if name != VERDICT_KEY)
-    rules = expect.get("expectations") or []
-    judge_rules = sum(1 for r in rules if isinstance(r, dict) and r.get("type") == "llm_judge")
+    judge_rules = sum(1 for rule in rules if rule.get("type") == JUDGE_TYPE)
     tuner_model = settings.tuner_model or load_project_config(project_root).get(TUNER_MODEL_KEY)
     keep = ancestors(action, configs)
     folder = sandbox.run_dir(paths.io_dir) / TUNE_DIR / action
@@ -208,13 +232,14 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
         gold=settings.gold,
         key_field=settings.key_field,
         user_code=settings.user_code,
+        rules=rules,
     )
     return Prepared(
         workspace=workspace,
         template=template.strip("\n"),
         action_config=dict(config),
         selection=selection,
-        hints=rule_hints(expect),
+        hints=rule_hints(rules),
         output_fields=output_fields,
         judge_rules=judge_rules,
         tuner_model=str(tuner_model) if tuner_model else None,

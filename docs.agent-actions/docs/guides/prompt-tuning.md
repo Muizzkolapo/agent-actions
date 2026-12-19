@@ -107,13 +107,13 @@ Each round rewrites the best prompt so far. The loop stops when the sample score
 
 The best prompt on the sample can be worse on other records. A prompt tuned on three records can score 1.0 on them and lose on the rest. Thus the sample selects the best rewrite, but the held-back records decide.
 
-The current prompt and the best rewrite run on the held-back records, and each `llm_judge` rule votes 3 times. One small judge model can fail a good answer, and the majority of 3 votes makes the result steadier. The verdict is `better` only if the rewrite scores higher than the current prompt. If no round beat the current prompt on the sample, the verdict is `unchanged`, and the command makes no held-back run.
+The current prompt and the best rewrite run on the held-back records, and each `llm_judge` rule votes 3 times, also a rule in the output schema or a suite. One small judge model can fail a good answer, and the majority of 3 votes makes the result steadier. The verdict is `better` only if the rewrite scores higher than the current prompt. If no round beat the current prompt on the sample, the verdict is `unchanged`, and the command makes no held-back run.
 
 ### The Isolation
 
 The rounds answer their records in a copy of the store in `agent_io/tune/<action>/runs/sample/`. The two held-back runs use another copy in `runs/holdout/`. Each scoring run loads only the tuned action and the actions that it reads. Thus:
 
-- The store, the status file and the outputs of your real runs do not change. No scoring run writes the `outputs:` tables of the workflow.
+- The store, the status file, the run history and the outputs of your real runs do not change. No scoring run writes the `outputs:` tables of the workflow.
 - No action that reads the tuned action runs. For example, a tool that writes a file from the answers does not run.
 - The answers of the actions upstream stay the same in each scoring run. Only the prompt under test changes.
 

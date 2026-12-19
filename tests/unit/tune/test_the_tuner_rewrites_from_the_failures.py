@@ -150,8 +150,11 @@ def test_the_sandbox_tuner_has_nothing_to_write_without_a_failure():
 
 
 def test_rule_hints_are_read_by_rule_id():
-    expect = {"expectations": [{"id": "a", "hint": "Do A."}, {"type": "not_null"}]}
-    assert rule_hints(expect) == {"a": "Do A."}
+    rules = [
+        {"id": "a", "type": "not_null", "hint": "Do A."},
+        {"id": "not_null_0f3a", "type": "not_null"},
+    ]
+    assert rule_hints(rules) == {"a": "Do A."}
 
 
 def test_the_tuner_call_asks_for_structured_output_from_the_tuner_model():
