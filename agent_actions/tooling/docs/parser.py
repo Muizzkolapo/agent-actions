@@ -7,7 +7,12 @@ from typing import Any
 import click
 import yaml
 
-from agent_actions.config.includes import action_defaults, has_include, has_written_origin
+from agent_actions.config.includes import (
+    action_defaults,
+    expand_includes,
+    has_include,
+    has_written_origin,
+)
 from agent_actions.config.mcp_actions import MCP_KIND, is_mcp_action
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.paths import PathType
@@ -23,8 +28,10 @@ from agent_actions.input.context.normalizer import (
 )
 from agent_actions.output.response.expander_merge import inherited_context_scope
 from agent_actions.output.response.expander_validation import inherited_routing_kind
+from agent_actions.output.response.loader import SchemaLoader
 from agent_actions.prompt.render_workflow import render_pipeline_with_templates
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
+from agent_actions.utils.schema_utils import is_compiled_schema
 
 logger = logging.getLogger(__name__)
 
@@ -126,18 +133,143 @@ def _normalise_known_directives(
     return {**normalised, **unknown}
 
 
+def _written_name(value: Any) -> str | None:
+    """*value* when it is a name as written: a string with no Jinja tag the load renders."""
+    if isinstance(value, str) and value.strip() and "{{" not in value and "{%" not in value:
+        return value
+    return None
+
+
+def store_prompt_reference(value: Any) -> str | None:
+    """*value* when it is a ``$file.Prompt`` reference and nothing else.
+
+    The render adds any text after the reference to the prompt, so such a prompt is not
+    the store prompt alone.
+    """
+    written = _written_name(value)
+    if written and written.strip().startswith("$") and len(written.split()) == 1:
+        return written.strip()
+    return None
+
+
+def _source_references(
+    source: Any, source_path: str, project_root: Path | None
+) -> dict[str, dict[str, str]]:
+    """The store prompt and schema name each action of a source workflow writes, by name.
+
+    The render replaces a ``$file.Prompt`` reference with the prompt's text and a schema
+    name with the compiled schema, so a rendered action no longer says which it uses. The
+    includes and loops are expanded as the render expands them, so a name is the rendered
+    action's, or its version base name.
+    """
+    if not isinstance(source, dict):
+        return {}
+    if has_include(source):
+        try:
+            source, _ = expand_includes(source, source_path, project_root=project_root)
+        except AgentActionsError as e:
+            logger.debug("Includes of %s not expanded to read references: %s", source_path, e)
+    references: dict[str, dict[str, str]] = {}
+    for entry in source.get("actions") or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            continue
+        named: dict[str, str] = {}
+        prompt = store_prompt_reference(entry.get("prompt"))
+        if prompt:
+            named["prompt"] = prompt
+        # The render reads schema_name over schema, even when it is a Jinja value.
+        schema_name = entry.get("schema_name")
+        chosen = (
+            schema_name if isinstance(schema_name, str) and schema_name else entry.get("schema")
+        )
+        schema = _written_name(chosen)
+        if schema:
+            named["schema"] = schema
+        if named:
+            references[entry["name"]] = named
+    return references
+
+
+def _read_source(source_path: str) -> Any:
+    try:
+        with open(source_path, encoding="utf-8") as f:
+            return yaml.safe_load(f)
+    except (OSError, yaml.YAMLError) as e:
+        logger.debug("Source workflow %s not read for references: %s", source_path, e)
+        return None
+
+
+def _prompts_rendered_now(source_path: str, project_root: Path | None) -> dict[str, Any]:
+    """Each action's prompt as its source workflow renders today; empty if it does not."""
+    root = resolve_project_root(project_root)
+    try:
+        data = yaml.safe_load(
+            render_pipeline_with_templates(
+                source_path, root / PathType.TEMPLATES.value, project_root=root
+            )
+        )
+    except Exception as e:
+        # Only a check: with no render, no reference is confirmed.
+        logger.debug("Source workflow %s not rendered to check references: %s", source_path, e)
+        return {}
+    actions = data.get("actions") if isinstance(data, dict) else None
+    return {
+        entry["name"]: entry.get("prompt")
+        for entry in (actions if isinstance(actions, list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+
+
+def _schema_file_fields(name: str, project_root: Path | None) -> list[dict[str, Any]] | None:
+    try:
+        schema = SchemaLoader.load_schema(name, project_root=project_root)
+    except (AgentActionsError, OSError, ValueError, yaml.YAMLError) as e:
+        logger.debug("Schema %s not read to name a compiled schema: %s", name, e)
+        return None
+    return extract_fields_for_docs(schema) if isinstance(schema, dict) else None
+
+
+def _schema_file_name(
+    compiled: Any, written: str | None, version_context: Any, project_root: Path | None
+) -> str | None:
+    """The name of the schema file *compiled*, a rendered action's schema, was read from.
+
+    A name counts only when that file has the compiled schema's fields. The name the
+    source writes comes first, with a version's ``${param}`` filled in as the render
+    fills it, then the name the schema gives itself.
+    """
+    if not isinstance(compiled, dict) or not is_compiled_schema(compiled):
+        return None
+    if written and isinstance(version_context, dict):
+        param = version_context.get("param_name")
+        written = written.replace(f"${{{param}}}", str(version_context.get("i")))
+    fields = extract_fields_for_docs(compiled)
+    for name in dict.fromkeys([written, compiled.get("name")]):
+        if isinstance(name, str) and name and _schema_file_fields(name, project_root) == fields:
+            return name
+    return None
+
+
 class WorkflowParser:
     """Parse and extract information from agent workflow YAML files."""
 
     @staticmethod
     def parse_workflow(  # noqa: C901
-        yaml_path: str, project_root: Path | None = None, *, rendered: bool = False
+        yaml_path: str,
+        project_root: Path | None = None,
+        *,
+        rendered: bool = False,
+        source_path: str | None = None,
     ) -> dict[str, Any] | None:
         """Parse a workflow YAML file and extract all relevant information.
 
         A source file (*rendered* false) with an include, loop, route or join entry, or an
         ``_include`` key, is loaded through the render step a run uses, with every check it
-        makes; a file that step refuses is reported and left out.
+        makes; a file that step refuses is reported and left out. An action of rendered
+        data keeps its rendered prompt, with the store prompt reference its source writes
+        as ``prompt_ref``, and names its compiled schema by the schema file that has its
+        fields. A rendered file is the last run's, so a reference read from its source,
+        *source_path*, counts only where that source renders the prompt the file holds.
         """
         try:
             with open(yaml_path, encoding="utf-8") as f:
@@ -169,9 +301,18 @@ class WorkflowParser:
             )
             return None
 
-        if not rendered and (
+        references: dict[str, dict[str, str]] = {}
+        # The prompts the source renders today, which a rendered file's references are
+        # checked against; None when the data is that render.
+        prompts_now: dict[str, Any] | None = None
+        if rendered and source_path:
+            references = _source_references(_read_source(source_path), source_path, project_root)
+            if any("prompt" in named for named in references.values()):
+                prompts_now = _prompts_rendered_now(source_path, project_root)
+        elif not rendered and (
             has_include(data) or has_written_origin(data) or has_route_or_join(data)
         ):
+            references = _source_references(data, yaml_path, project_root)
             root = resolve_project_root(project_root)
             try:
                 data = yaml.safe_load(
@@ -320,9 +461,21 @@ class WorkflowParser:
                 )
                 action["model"] = action_data.get("model_name") or inherited.get("model_name")
 
+            version_context = action_data.get("_version_context")
+            source_name = (
+                version_context.get("base_name") if isinstance(version_context, dict) else None
+            )
+            written = references.get(source_name or action_name, {})
+
             # Extract schema (for field-level lineage)
             if "schema" in action_data:
-                action["schema"] = action_data["schema"]
+                compiled = action_data["schema"]
+                action["schema"] = (
+                    _schema_file_name(
+                        compiled, written.get("schema"), version_context, project_root
+                    )
+                    or compiled
+                )
 
             # The runtime is handed defaults merged in and version bases expanded, so a
             # panel built from the raw block reports no drop for an action the runtime
@@ -333,7 +486,12 @@ class WorkflowParser:
             # Extract additional action configuration fields
             action["granularity"] = action_data.get("granularity")  # RECORD or FILE
             action["guard"] = action_data.get("guard")  # Conditional execution
-            action["prompt"] = action_data.get("prompt")  # Prompt reference
+            action["prompt"] = action_data.get("prompt")
+            prompt_ref = written.get("prompt")
+            if prompt_ref and (
+                prompts_now is None or prompts_now.get(action_name) == action["prompt"]
+            ):
+                action["prompt_ref"] = prompt_ref
 
             # Versions configuration (parallel execution)
             if "versions" in action_data:

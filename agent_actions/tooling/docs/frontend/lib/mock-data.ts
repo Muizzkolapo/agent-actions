@@ -117,7 +117,7 @@ export interface Prompt {
   name: string
   source: string
   length: string
-  usedBy: string[]
+  usedBy: { workflow: string; action: string }[]
   preview: string
   content: string
 }
