@@ -67,6 +67,12 @@ const VERDICT_TONE: Record<string, Tone> = { "non-inferior": "passed", inferior:
 const SELECT =
   "h-8 min-w-0 rounded-control border border-border bg-surface px-2 font-mono text-[12px] text-foreground focus:border-accent-a30 focus:outline-none"
 
+/** A run that skipped an action, or kept its earlier output, wrote no traces of it. */
+function ran(run: Run, action: string): boolean {
+  const entry = run.actions[action]
+  return !!entry && entry.status !== "skipped"
+}
+
 export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void }) {
   const newest = useMemo(() => [...runs].sort((x, y) => y.started.localeCompare(x.started)), [runs])
   const workflows = useMemo(() => [...new Set(newest.map((r) => r.wf))], [newest])
@@ -103,7 +109,14 @@ export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void 
   const sides = [
     { value: "current", label: "current (answers that stand)" },
     { value: "previous", label: "previous" },
-    ...ofWorkflow.map((r) => ({ value: r.id, label: r.id })),
+    // Named by label first, as the comparison's own header does; a run that did not run the
+    // action has no traces of it, so it says so and goes last.
+    ...[...ofWorkflow]
+      .sort((x, y) => Number(!ran(x, chosenAction)) - Number(!ran(y, chosenAction)))
+      .map((r) => ({
+        value: r.id,
+        label: `${r.label ? `${r.label} · ` : ""}${r.id}${ran(r, chosenAction) ? "" : " (did not run it)"}`,
+      })),
   ]
 
   return (

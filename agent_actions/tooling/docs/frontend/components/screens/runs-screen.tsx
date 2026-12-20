@@ -9,6 +9,7 @@ import {
   Card,
   EmptyState,
   PageTitle,
+  RunLabel,
   SearchInput,
   Segmented,
   StatusBadge,
@@ -49,7 +50,7 @@ export function RunsScreen() {
     const q = search.trim().toLowerCase()
     return runs
       .filter((r) => status === "all" || r.status === status)
-      .filter((r) => !q || `${r.id} ${r.wf}`.toLowerCase().includes(q))
+      .filter((r) => !q || `${r.id} ${r.label ?? ""} ${r.wf}`.toLowerCase().includes(q))
       .sort((a, b) => b.started.localeCompare(a.started))
   }, [runs, search, status])
 
@@ -74,7 +75,7 @@ export function RunsScreen() {
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder="Filter by workflow or run id…"
+          placeholder="Filter by workflow, label or run id…"
           className="min-w-[220px] max-w-[420px] flex-1"
         />
         <Segmented options={statusTabs} value={status} onChange={setStatus} />
@@ -110,7 +111,10 @@ export function RunsScreen() {
                 <StatusBadge tone={RUN_TONE[run.status]} label={RUN_LABEL[run.status]} />
               </span>
               <span className="min-w-0">
-                <span className="block truncate font-mono text-[12.5px] text-accent-bright">{run.id}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-mono text-[12.5px] text-accent-bright">{run.id}</span>
+                  <RunLabel label={run.label} />
+                </span>
                 <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
                   {fmtTimestampShort(run.started)} · {tracked} action{tracked === 1 ? "" : "s"} tracked
                 </span>
@@ -187,6 +191,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="truncate font-mono text-lg font-semibold">{run.id}</span>
+            <RunLabel label={run.label} />
             <StatusBadge tone={RUN_TONE[run.status]} label={RUN_LABEL[run.status]} />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">

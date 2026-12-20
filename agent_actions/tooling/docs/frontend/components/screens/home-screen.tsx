@@ -9,6 +9,8 @@ import {
   CardHeader,
   EmptyState,
   PageTitle,
+  RunLabel,
+  runIdTail,
   StatusBadge,
   ViewAllButton,
   type Tone,
@@ -116,9 +118,9 @@ export function HomeScreen({ onNavigate, onOpenLogs }: HomeScreenProps) {
             <EmptyState message="No runs recorded yet — execute a workflow, then regenerate docs." />
           ) : (
             <>
-              <div className="grid grid-cols-[96px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_64px] gap-2 whitespace-nowrap border-b border-border px-[18px] py-[7px] text-xs font-medium text-muted-2">
+              <div className="grid grid-cols-[96px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_64px] gap-2 whitespace-nowrap border-b border-border px-[18px] py-[7px] text-xs font-medium text-muted-2">
                 <span>Status</span>
-                <span>Run ID</span>
+                <span>Run</span>
                 <span>Workflow</span>
                 <span>Progress</span>
                 <span className="text-right">Duration</span>
@@ -203,7 +205,6 @@ function StatTile({
 function RunRow({ run, onClick }: { run: Run; onClick: () => void }) {
   const done = run.success + run.failed + run.skipped
   const inFlight = run.status === "running" ? Math.max(0, run.total - done) : 0
-  const shortId = run.id.length > 22 ? `…${run.id.slice(-20)}` : run.id
 
   const tone: Tone =
     run.status === "running" ? "running"
@@ -219,13 +220,14 @@ function RunRow({ run, onClick }: { run: Run; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="grid w-full grid-cols-[96px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-2 border-t border-border-soft px-[18px] py-2.5 text-left hover:bg-hover"
+      className="grid w-full grid-cols-[96px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-2 border-t border-border-soft px-[18px] py-2.5 text-left hover:bg-hover"
     >
       <span className="justify-self-start">
         <StatusBadge tone={tone} label={label} />
       </span>
-      <span title={run.id} className="min-w-0 truncate font-mono text-[13px] text-foreground">
-        {shortId}
+      <span title={run.id} className="flex min-w-0 items-center gap-1.5">
+        <RunLabel label={run.label} className="min-w-0 truncate" />
+        <span className="shrink-0 font-mono text-[13px] text-foreground">{runIdTail(run.id)}</span>
       </span>
       <span className="min-w-0 truncate text-[13px] text-foreground-3">{run.wf}</span>
       <span className="flex min-w-0 items-center gap-1.5">
