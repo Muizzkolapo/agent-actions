@@ -42,7 +42,9 @@ function recentEvents(events: LogEvent[]): { event: LogEvent; message: string; c
   for (const group of groups.values()) {
     if (group.count === 1) group.message = group.event.message
   }
-  const rank = (e: LogEvent) => (LEVEL_RANK[e.level] ?? 2) * 2 + (e.diagnostic ? 1 : 0)
+  // Framework mechanics go after every other event, whatever their level: a per-item
+  // diagnostic error line would otherwise fill the panel ahead of a real warning.
+  const rank = (e: LogEvent) => (e.diagnostic ? 4 : 0) + (LEVEL_RANK[e.level] ?? 2)
   return [...groups.values()]
     .sort((x, y) => rank(x.event) - rank(y.event) || y.event.timestamp.localeCompare(x.event.timestamp))
     .slice(0, EVENTS_SHOWN)
