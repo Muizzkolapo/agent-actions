@@ -5,12 +5,14 @@ import { useCatalogData } from "@/lib/catalog-context"
 import { EM_DASH, fmtClock, fmtSeconds } from "@/lib/format"
 import {
   Card,
+  EarlierRunTag,
   EmptyState,
   Kbd,
   PageTitle,
   SearchInput,
   Segmented,
   TypeTag,
+  issueCounts,
 } from "@/components/graphite"
 import type { LogsIntent } from "@/components/screens/logs-screen"
 import type { Action, LogEvent, Run } from "@/lib/mock-data"
@@ -23,11 +25,7 @@ const PLACEMENTS_SHOWN = 8
 function scopeOf(entry: ActionEntry, workflow: string) {
   const events =
     workflow === "all" ? entry.events : (entry.eventsByWf.get(workflow) ?? [])
-  return {
-    events,
-    errors: events.filter((e) => e.level === "error").length,
-    warnings: events.filter((e) => e.level === "warn").length,
-  }
+  return { events, ...issueCounts(events) }
 }
 
 interface Member {
@@ -138,8 +136,9 @@ function buildCatalog(
     entry.events = [...entry.eventsByWf.values()]
       .flat()
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
-    entry.errors = entry.events.filter((e) => e.level === "error").length
-    entry.warnings = entry.events.filter((e) => e.level === "warn").length
+    const { errors, warnings } = issueCounts(entry.events)
+    entry.errors = errors
+    entry.warnings = warnings
     entry.running = entry.members.some((m) => m.running)
     const timed = entry.members.map((m) => m.sec).filter((s): s is number => s != null && s > 0)
     entry.sec = timed.length ? Math.max(...timed) : null
@@ -588,6 +587,7 @@ function ActionDetailPanel({
               <span className="flex items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
                 <span className="text-foreground-3">{e.level.toUpperCase()}</span>
                 <span>{e.code}</span>
+                {e.earlierRun && <EarlierRunTag />}
                 <span className="flex-1" />
                 <span>{fmtClock(e.timestamp)}</span>
               </span>

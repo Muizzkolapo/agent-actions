@@ -11,6 +11,7 @@ import { EM_DASH, fmtClock } from "@/lib/format"
 import {
   BackButton,
   Card,
+  EarlierRunTag,
   EmptyState,
   IssuePill,
   PageTitle,
@@ -18,6 +19,7 @@ import {
   Segmented,
   StatusBadge,
   TypeTag,
+  issueCounts,
   type Tone,
 } from "@/components/graphite"
 import type { LogsIntent } from "@/components/screens/logs-screen"
@@ -52,12 +54,13 @@ const STATUS_RANK: Record<WorkflowStatus, number> = { running: 0, failed: 1, com
 
 type SortKey = "status" | "issues" | "actions" | "name"
 
-/** Error and warning counts per workflow, read off the loaded event window. */
+/** Error and warning counts per workflow, read off the loaded event window. A row
+ *  from an earlier run's log is left out, as `issueCounts` leaves it out. */
 export function useWorkflowIssues(events: LogEvent[]) {
   return useMemo(() => {
     const byWorkflow = new Map<string, { errors: number; warnings: number }>()
     for (const e of events) {
-      if (!e.workflow || (e.level !== "error" && e.level !== "warn")) continue
+      if (e.earlierRun || !e.workflow || (e.level !== "error" && e.level !== "warn")) continue
       const entry = byWorkflow.get(e.workflow) ?? { errors: 0, warnings: 0 }
       if (e.level === "error") entry.errors++
       else entry.warnings++
@@ -363,9 +366,7 @@ function WorkflowDetail({
               </div>
               {wfActions.map(([key, a]) => {
                 const name = key.split("/").pop() ?? key
-                const evs = eventsByAction.get(name) ?? []
-                const errs = evs.filter((e) => e.level === "error").length
-                const warns = evs.filter((e) => e.level === "warn").length
+                const { errors: errs, warnings: warns } = issueCounts(eventsByAction.get(name) ?? [])
                 return (
                   <button
                     key={key}
@@ -477,6 +478,7 @@ function WorkflowDetail({
                     <span className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
                       <span className="text-foreground-3">{e.level.toUpperCase()}</span>
                       <span>{e.code}</span>
+                      {e.earlierRun && <EarlierRunTag />}
                       <span className="flex-1" />
                       <span>{fmtClock(e.timestamp)}</span>
                     </span>
