@@ -101,7 +101,7 @@ export interface Run {
   skipped: number
   /** Actions the run ran: the ones it tracked, less those kept from an earlier run or skipped. */
   ran: number
-  /** Actions an earlier run completed, which this run kept and counts as successes. */
+  /** Successes an earlier run completed, which this run kept: part of `success`, not passed by this run. */
   kept: number
   tokens: number
   error?: string | null
@@ -184,6 +184,9 @@ export interface LogEvent {
   message: string
   /** Framework mechanics. The console hides these unless the run is verbose. */
   diagnostic: boolean
+  /** From the log of an earlier run. Logs shows it; no issue count of a workflow
+   *  or an action includes it, since those describe the latest run. */
+  earlierRun: boolean
   timestamp: string
   /** From data.action_name, or meta.action_name when the emit site set it there. */
   actionName: string | null

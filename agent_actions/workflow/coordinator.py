@@ -679,12 +679,10 @@ class AgentWorkflow:
                             executor.verify_completion_status(action_name)
 
                     pending = [a for a in level_actions if not state_mgr.is_completed(a)]
-                    for action_name in level_actions:
-                        if action_name not in pending:
-                            executor.track_kept(action_name)
-                    if self._stops_at_failure_limit(
-                        [a for a in level_actions if a not in pending]
-                    ):
+                    kept = [a for a in level_actions if a not in pending]
+                    if kept:
+                        executor.track_kept(*kept)
+                    if self._stops_at_failure_limit(kept):
                         break
                     level_start = datetime.now()
                     fire_step_start(level_idx, len(levels), level_actions, pending)

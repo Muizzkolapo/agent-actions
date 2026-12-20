@@ -76,7 +76,7 @@ action holds no record, and otherwise clears it.
 | `AgentWorkflow._clear_for_fresh_run()` | `agent_io/store/{workflow_name}.db` | Deletes the stored token usage | `--fresh` |
 | `ActionExecutor._counted()` | `agent_io/store/{workflow_name}.db` | Writes each action's token usage for the run | — |
 | `ActionExecutor._counted()` | `artefact/runs.json` | Writes `actions[].usage`, `actions[].tokens`, `usage`, `total_tokens` | — |
-| `ActionExecutor.track_kept()` | `artefact/runs.json` | Writes the `actions[]` entry of an action a step does not run because an earlier run completed it (`skip_reason: "already completed"`); the coordinator's sequential steps and `ActionLevelOrchestrator.execute_level_async` call it for each one | — |
+| `ActionExecutor.track_kept()` | `artefact/runs.json` | Writes, in one write, the `actions[]` entries of the actions a step does not run because an earlier run completed them (`skip_reason: "already completed"`; `status` `success`, or `partial` for `COMPLETED_WITH_FAILURES`); the coordinator's sequential steps and `ActionLevelOrchestrator.execute_level_async` call it once per step | — |
 | `AgentWorkflow._reset_retryable_actions()` | `agent_config/{workflow}.yml` | Reads | `actions[].prompt`, `actions[].schema`, `actions[].guard`, `model_name`, `model_vendor` |
 | `AgentWorkflow._holds_answers()` | `agent_io/store/{workflow_name}.db` | Reads | the action's batch registry, rows and dispositions |
 | `ActionExecutor.reopen_with_readers()` | `.agac/batch_state/` | Deletes | — |
