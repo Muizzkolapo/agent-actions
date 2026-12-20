@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'agac docs says why a run failed: the run detail lists each failed action with the error it recorded in runs.json, its "[Context: ...]" dump behind "Show context". A run whose actions failed ends without an exception, so it has no run-level error and the detail showed no reason.'
+time: 2026-12-20T11:30:00.000000+00:00

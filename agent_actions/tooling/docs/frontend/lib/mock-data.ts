@@ -105,7 +105,7 @@ export interface Run {
   kept: number
   tokens: number
   error?: string | null
-  actions: Record<string, { status: string; dur: number; type: string; model?: string; vendor?: string; impl?: string; started?: string; ended?: string; skipReason?: string }>
+  actions: Record<string, { status: string; dur: number; type: string; model?: string; vendor?: string; impl?: string; started?: string; ended?: string; skipReason?: string; error?: string }>
 }
 
 export interface Schema {
