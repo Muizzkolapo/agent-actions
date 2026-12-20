@@ -97,12 +97,16 @@ export interface Run {
   duration: number
   total: number
   success: number
+  /** Actions that completed with failed records, run or kept. */
+  partial: number
   failed: number
   skipped: number
   /** Actions the run ran: the ones it tracked, less those kept from an earlier run or skipped. */
   ran: number
   /** Successes an earlier run completed, which this run kept: part of `success`, not passed by this run. */
   kept: number
+  /** Partial actions an earlier run completed, which this run kept: part of `partial`. */
+  keptPartial: number
   tokens: number
   error?: string | null
   actions: Record<string, { status: string; dur: number; type: string; model?: string; vendor?: string; impl?: string; started?: string; ended?: string; skipReason?: string; error?: string }>

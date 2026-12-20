@@ -209,7 +209,7 @@ function StatTile({
 }
 
 function RunRow({ run, onClick }: { run: Run; onClick: () => void }) {
-  const done = run.success + run.failed + run.skipped
+  const done = run.success + run.partial + run.failed + run.skipped
   const inFlight = run.status === "running" ? Math.max(0, run.total - done) : 0
 
   const tone: Tone =
@@ -238,11 +238,12 @@ function RunRow({ run, onClick }: { run: Run; onClick: () => void }) {
       <span className="min-w-0 truncate text-[13px] text-foreground-3">{run.wf}</span>
       <span className="flex min-w-0 items-center gap-1.5">
         <span
-          title={`${run.success - run.kept} passed · ${run.kept} kept from an earlier run · ${run.failed} failed · ${run.skipped} skipped`}
+          title={`${run.success - run.kept} passed · ${run.kept} kept from an earlier run · ${run.partial} partial (some records failed) · ${run.failed} failed · ${run.skipped} skipped`}
           className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-pill bg-track"
         >
           <span className="h-full bg-success" style={{ width: pct(run.success - run.kept, run.total) }} />
           <span className="h-full bg-success/40" style={{ width: pct(run.kept, run.total) }} />
+          <span className="h-full bg-warning" style={{ width: pct(run.partial, run.total) }} />
           <span className="h-full bg-danger" style={{ width: pct(run.failed, run.total) }} />
           <span className="h-full bg-muted-2" style={{ width: pct(run.skipped, run.total) }} />
           <span className="h-full bg-primary" style={{ width: pct(inFlight, run.total) }} />

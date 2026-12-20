@@ -190,6 +190,7 @@ class RunTracker:
                     "duration_seconds": 0,
                     "total_actions": actions_total,
                     "successful_actions": 0,
+                    "partial_actions": 0,
                     "failed_actions": 0,
                     "skipped_actions": 0,
                     "total_tokens": 0,
@@ -352,8 +353,9 @@ class RunTracker:
 
         Each gets ``skip_reason`` ``KEPT_FROM_EARLIER_RUN`` and the status a run of it records,
         which moves the counters the same way: ``success`` counts in ``successful_actions``,
-        ``partial`` (completed with failed records) in none. An action the run already lists
-        keeps its entry. No entry names a model or function: the run called none for it.
+        ``partial`` (completed with failed records) in ``partial_actions``. An action the run
+        already lists keeps its entry. No entry names a model or function: the run called none
+        for it.
         """
         if not entries:
             return
@@ -391,9 +393,11 @@ class RunTracker:
                 return
 
     def _update_workflow_counters(self, run: dict[str, Any], status: str) -> None:
-        """Update workflow-level counters."""
+        """Count a finished action in the run counter of its status."""
         if status == "success":
             run["successful_actions"] = run.get("successful_actions", 0) + 1
+        elif status == "partial":
+            run["partial_actions"] = run.get("partial_actions", 0) + 1
         elif status == "failed":
             run["failed_actions"] = run.get("failed_actions", 0) + 1
         elif status == "skipped":

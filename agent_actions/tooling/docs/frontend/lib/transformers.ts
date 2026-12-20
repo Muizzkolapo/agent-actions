@@ -190,8 +190,10 @@ export function transformRuns(runs: RawRunsJson): Run[] {
       }
     }
     const entries = Object.values(actions)
-    // Only a kept success is in successful_actions; a kept partial is in no counter.
-    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN && a.status === "success").length
+    // Only a kept success is in successful_actions; a kept partial is in partial_actions.
+    const keptEntries = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN)
+    const kept = keptEntries.filter((a) => a.status === "success").length
+    const keptPartial = keptEntries.filter((a) => a.status === "partial").length
     const ran = entries.filter((a) => a.status !== "skipped" && a.skipReason !== KEPT_FROM_EARLIER_RUN).length
 
     return {
@@ -204,10 +206,13 @@ export function transformRuns(runs: RawRunsJson): Run[] {
       duration: exec.duration_seconds,
       total: exec.total_actions,
       success: exec.successful_actions,
+      // A run written before partial_actions existed still lists each partial action.
+      partial: exec.partial_actions ?? entries.filter((a) => a.status === "partial").length,
       failed: exec.failed_actions,
       skipped: exec.skipped_actions ?? 0,
       ran,
       kept,
+      keptPartial,
       tokens: exec.total_tokens,
       error: exec.error_message ?? undefined,
       actions,
