@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, ChevronRight, Copy, Link2, X, ArrowRight } from "lucide-react"
 import { useCatalogData } from "@/lib/catalog-context"
 import { EM_DASH, fmtClock, fmtClockMs, fmtSeconds, fmtSpan, fmtSpanTick } from "@/lib/format"
-import { Card, EmptyState, Kbd, PageTitle, SearchInput, Segmented } from "@/components/graphite"
+import { Card, EarlierRunTag, EmptyState, Kbd, PageTitle, SearchInput, Segmented } from "@/components/graphite"
 import type { EventLevel, LogEvent } from "@/lib/mock-data"
 
 export interface LogsIntent {
@@ -649,7 +649,10 @@ function EventRow({
           <span className="font-mono text-[11px] text-muted-foreground">{fmtClockMs(event.timestamp)}</span>
           <LevelTag level={event.level} />
           <span className="whitespace-nowrap font-mono text-[10.5px] text-muted-foreground">{event.code}</span>
-          <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">{event.category}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {event.earlierRun && <EarlierRunTag />}
+            <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">{event.category}</span>
+          </span>
           <span
             title={durField ? durField.key : undefined}
             className={`text-right font-mono text-[11px] ${

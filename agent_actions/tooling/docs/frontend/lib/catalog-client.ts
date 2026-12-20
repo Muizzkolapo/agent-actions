@@ -53,6 +53,8 @@ export interface RawLogEvent {
   category?: string
   message?: string
   diagnostic?: boolean
+  /** Set on a row read from the log of an earlier run (`events.N.json`). */
+  earlier_run?: boolean
   meta?: {
     timestamp?: string
     invocation_id?: string | null
