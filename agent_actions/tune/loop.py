@@ -20,7 +20,8 @@ from typing import Any
 from agent_actions.config import sandbox
 from agent_actions.config.path_config import load_project_config
 from agent_actions.config.project_paths import ProjectPathsFactory
-from agent_actions.config.retrieve import retrieve_steps_of, written_prompt
+from agent_actions.config.retrieve import written_prompt
+from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY, retrieve_steps_of
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.tune.errors import TuneError
 from agent_actions.tune.evaluate import (
@@ -85,9 +86,9 @@ class Prepared:
     judge_rules: int
     tuner_model: str | None
     prompt_source: PromptSource | None
-    # The action's retrieve entries and their steps: the loaded prompt reads a step by its
-    # name, the prompt_store block by ``retrieve.<entry>``.
-    retrieve_steps: Mapping[str, str] = field(default_factory=dict)
+    # The retrieve steps the proposal's prompts write as ``retrieve.<entry>``, so that they
+    # read as the block does; none when the block names the steps itself.
+    written_steps: Mapping[str, str] = field(default_factory=dict)
 
 
 def ancestors(action: str, configs: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:
@@ -101,6 +102,28 @@ def ancestors(action: str, configs: Mapping[str, Mapping[str, Any]]) -> frozense
         keep.add(name)
         todo.extend(str(dep) for dep in configs[name].get("dependencies") or [])
     return frozenset(keep)
+
+
+def retrieve_entries(action: str, configs: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """The context_scope.retrieve entries of *action*, each with its step's name."""
+    return {
+        str(configs[step][BUILTIN_KEY]["entry"]): step
+        for step in retrieve_steps_of(configs, action)
+    }
+
+
+def prompt_block(
+    project_root: Path, template: str, steps: Mapping[str, str]
+) -> tuple[PromptSource | None, Mapping[str, str]]:
+    """The block that holds the loaded *template*, and the steps to write back as aliases.
+
+    The load writes ``retrieve.<entry>`` as the step's name, which a block may also name
+    itself, so the loaded text is matched first.
+    """
+    found = find_prompt_source(project_root, template)
+    if found is not None or not steps:
+        return found, {}
+    return find_prompt_source(project_root, written_prompt(template, steps)), steps
 
 
 def resolved_rules(
@@ -223,7 +246,9 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
     judge_rules = sum(1 for rule in rules if rule.get("type") == JUDGE_TYPE)
     tuner_model = settings.tuner_model or load_project_config(project_root).get(TUNER_MODEL_KEY)
     keep = ancestors(action, configs)
-    retrieve_steps = retrieve_steps_of(action, configs)
+    prompt_source, written_steps = prompt_block(
+        project_root, template, retrieve_entries(action, configs)
+    )
     folder = sandbox.run_dir(paths.io_dir) / TUNE_DIR / action
     workspace = Workspace(
         project_root=project_root,
@@ -248,8 +273,8 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
         output_fields=output_fields,
         judge_rules=judge_rules,
         tuner_model=str(tuner_model) if tuner_model else None,
-        prompt_source=find_prompt_source(project_root, written_prompt(template, retrieve_steps)),
-        retrieve_steps=retrieve_steps,
+        prompt_source=prompt_source,
+        written_steps=written_steps,
     )
 
 
@@ -401,9 +426,9 @@ def tune(
         "sandbox": sandbox.is_active(),
         "verdict": verdict,
         "stopped": stop,
-        # As the prompt_store block holds them, for the files a person reads and --accept.
-        "current_prompt": written_prompt(prepared.template, prepared.retrieve_steps),
-        "tuned_prompt": written_prompt(best.template, prepared.retrieve_steps),
+        # In the form that matched the block: --accept compares it with the block.
+        "current_prompt": written_prompt(prepared.template, prepared.written_steps),
+        "tuned_prompt": written_prompt(best.template, prepared.written_steps),
         "best_round": next(r["round"] for r in rounds if r["label"] == best.label),
         "prompt_source": vars(prepared.prompt_source) if prepared.prompt_source else None,
         "sample": [keys.get(g, g) for g in selection.sample],

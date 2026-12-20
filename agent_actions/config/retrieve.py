@@ -213,18 +213,8 @@ def _aliased_prompt(prompt: str, steps: Mapping[str, str], where: str) -> str:
     return _in_jinja_tags(prompt, lambda tag: _aliased(tag, steps, where))
 
 
-def retrieve_steps_of(action: str, configs: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
-    """The retrieve entries of *action* in loaded action configs, each with its step's name."""
-    steps = {}
-    for name, config in configs.items():
-        spec = builtin_tool(config)
-        if spec is not None and spec["tool"] == RETRIEVE and spec.get("action") == action:
-            steps[str(spec["entry"])] = name
-    return steps
-
-
 def written_prompt(prompt: str, steps: Mapping[str, str]) -> str:
-    """A loaded *prompt* as its prompt_store block holds it: each step name as its alias.
+    """A loaded *prompt* with each step of *steps* (entry: step) written as its alias.
 
     The reverse of the load's alias (``alias_retrieve_prompts``): ``<step>.matches`` reads
     ``retrieve.<entry>.matches`` again.

@@ -68,6 +68,13 @@ def _print_result(proposal: dict[str, Any], folder: Path, workflow: str, action:
             "The tuned prompt scored better with the mock, whose answers do not depend on the "
             "prompt: --accept refuses a sandbox proposal. Tune without --sandbox to accept one."
         )
+    elif verdict == "better" and not proposal.get("prompt_source"):
+        click.echo(
+            "The tuned prompt is better on the held-back records, but the prompt is not the "
+            "text of one prompt_store block (an include builds it, or two blocks hold it): "
+            f"--accept cannot write it. Read diff.txt, then copy {folder / 'prompt.txt'} into "
+            "the prompt by hand."
+        )
     elif verdict == "better":
         click.echo("The tuned prompt is better on the held-back records. Read diff.txt, then:")
         click.echo(f"  agac tune -w {workflow} -A {action} --accept")
@@ -226,8 +233,9 @@ def tune(
         click.echo("Held back: " + ", ".join(keys[g] for g in prepared.selection.holdout))
         if dry_run:
             calls = most_calls(prepared, settings)
+            calls_of = "mock calls" if sandbox.is_active() else "model calls"
             click.echo(
-                f"At most {calls['total']} model calls: {calls['sample']} on the sample, "
+                f"At most {calls['total']} {calls_of}: {calls['sample']} on the sample, "
                 f"{calls['holdout']} on the held-back records, {calls['tuner']} by the tuner."
             )
             return

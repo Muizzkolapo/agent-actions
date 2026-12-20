@@ -81,3 +81,14 @@ def test_a_tool_action_is_refused(project):
 
     assert result.returncode == 1
     assert "'write_table' is a tool action" in result.stdout + result.stderr
+
+
+def test_a_dry_run_counts_the_answers_of_the_mock_as_mock_calls(project):
+    result = run_agac(
+        project, "tune", "-w", WORKFLOW, "-A", "draft_reply", "--sandbox", "--dry-run"
+    )
+    output = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert " mock calls: " in output and "0 by the tuner." in output
+    assert "model calls" not in output
