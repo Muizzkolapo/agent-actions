@@ -1,0 +1,38 @@
+# Start the course with one command:   mise start
+# The first time, mise installs Python 3.11, makes the course environment (.venv) and the course
+# kernel, then opens JupyterLab on notebook 00. Later starts skip the set-up.
+# Run `mise trust` once in this folder, so that mise reads this file.
+
+[tools]
+python = "3.11"
+
+[env]
+# Make .venv with the Python above if it does not exist, and use it in every task.
+_.python.venv = { path = ".venv", create = true }
+# The notebooks ask for the kernel `python3`: this makes it the course environment.
+JUPYTER_PATH = "{{config_root}}/.venv/share/jupyter"
+
+[tasks.setup]
+description = "Install the course packages and the course kernel (runs again only when requirements.txt changes)"
+run = [
+  "python -m pip --version >/dev/null 2>&1 || python -m ensurepip --upgrade",   # a venv made by uv has no pip
+  "python -m pip install --quiet -r requirements.txt",
+  "python -m ipykernel install --prefix .venv --name python3 --display-name 'Python 3 (agac course)'",
+]
+sources = ["requirements.txt"]
+outputs = [".venv/share/jupyter/kernels/python3/kernel.json"]
+
+[tasks.start]
+description = "Open the course in JupyterLab, at notebook 00"
+depends = ["setup"]
+run = "jupyter lab notebooks/00_start_here.ipynb"
+
+[tasks.build]
+description = "Run every notebook again in a fresh kernel (about 30 minutes); add numbers to build some, such as: mise run build 03 07"
+depends = ["setup"]
+run = "python tools/build.py"
+
+[tasks.check]
+description = "Check the course: errors, cell lengths, feature asks, glossary terms, notes cells"
+depends = ["setup"]
+run = "python tools/check_course.py"

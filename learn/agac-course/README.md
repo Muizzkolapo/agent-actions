@@ -18,6 +18,18 @@ The environment holds the released `agent-actions==5.1.0` from PyPI, not the cod
 repository, so the course always teaches the same agac. Notebook 00 checks the version and runs
 the starter project's 58 tests; if they pass, the course runs on your machine.
 
+### With mise (one command)
+
+If you use [mise](https://mise.jdx.dev), run these in this folder:
+
+```bash
+mise trust     # once: let mise read mise.toml
+mise start     # installs Python 3.11, .venv and the course kernel the first time, then opens notebook 00
+```
+
+Later starts skip the set-up. `mise run check` checks the course; `mise run build` runs every
+notebook again (about 30 minutes).
+
 ### With your own Jupyter (for example Anaconda)
 
 The notebooks ask for the kernel named `python3`. In another Jupyter, that name means that
