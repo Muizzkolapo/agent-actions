@@ -139,13 +139,14 @@ export function HomeScreen({ onNavigate, onOpenLogs }: HomeScreenProps) {
           ) : (
             healthItems.map((item) => (
               // A validation finding is not a log row, so offering to open it in
-              // Logs lands the reader on an empty stream.
+              // Logs lands the reader on an empty stream. It stays focusable (aria-disabled,
+              // not disabled), so a keyboard reaches its full message.
               <button
                 key={`${item.tone}-${item.target}`}
                 onClick={item.inEventStream ? () => onOpenLogs({ q: item.target }) : undefined}
-                disabled={!item.inEventStream}
+                aria-disabled={!item.inEventStream}
                 title={item.inEventStream ? "Show these events in Logs" : undefined}
-                className={`flex w-full items-start gap-2.5 border-t border-border-soft px-[18px] py-2.5 text-left ${
+                className={`group flex w-full items-start gap-2.5 border-t border-border-soft px-[18px] py-2.5 text-left ${
                   item.inEventStream ? "hover:bg-hover" : "cursor-default"
                 }`}
               >
@@ -154,10 +155,10 @@ export function HomeScreen({ onNavigate, onOpenLogs }: HomeScreenProps) {
                 </span>
                 <span className="min-w-0 flex-1">
                   {/* An action error carries its context (absolute paths, the error again):
-                      three lines of the message, the whole of it on hover. */}
+                      three lines of the message, the whole of it on hover or keyboard focus. */}
                   <span
                     title={item.sample || undefined}
-                    className="line-clamp-3 text-sm leading-5 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]"
+                    className="line-clamp-3 text-sm leading-5 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty] group-focus-visible:line-clamp-none"
                   >
                     {item.sample ? splitErrorContext(item.sample).summary : "No message captured"}
                   </span>
