@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import { useCatalogData } from "@/lib/catalog-context"
-import { EM_DASH, fmtDuration, fmtSeconds, fmtTimestamp, fmtTimestampShort, pct, pctNumber } from "@/lib/format"
+import { EM_DASH, fmtDuration, fmtSeconds, fmtTimestamp, fmtTimestampShort, pct, pctNumber, splitErrorContext } from "@/lib/format"
 import {
   BackButton,
   Card,
@@ -207,6 +207,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
       </div>
 
       {run.error && <ErrorBlock error={run.error} />}
+      <FailedActions actions={run.actions} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
         <StatCard label="Duration" value={fmtDuration(run.duration)} />
@@ -284,7 +285,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
             return (
               <div
                 key={bar.name}
-                title={`${bar.name} · ${kept ? "kept from an earlier run" : a.status}${a.skipReason && !kept ? ` · ${a.skipReason}` : ""}`}
+                title={`${bar.name} · ${kept ? "kept from an earlier run" : a.status}${a.skipReason && !kept ? ` · ${a.skipReason}` : ""}${a.error ? ` · ${splitErrorContext(a.error).summary}` : ""}`}
                 className="grid grid-cols-[22px_46px_minmax(110px,0.7fr)_minmax(0,1.6fr)_72px] items-center gap-2.5 border-t border-border-soft px-[18px] py-[5px] hover:bg-hover"
               >
                 <span className="font-mono text-[10.5px] text-muted-2">{i + 1}</span>
@@ -371,6 +372,57 @@ function StatCard({
     <div className="rounded-card border border-border bg-surface px-4 py-3">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
       <div className={`mt-1.5 font-mono text-[17px] ${valueClass}`}>{value}</div>
+    </div>
+  )
+}
+
+/** Why a run failed: the error each failed action recorded. A run whose actions failed ends
+ *  without an exception, so it has no run-level error_message to show. */
+function FailedActions({ actions }: { actions: Run["actions"] }) {
+  const failed = Object.entries(actions).filter(([, a]) => a.status?.toLowerCase() === "failed")
+  if (failed.length === 0) return null
+  return (
+    <Card>
+      <div className="border-b border-border px-[18px] py-3">
+        <span className="text-[13px] font-semibold text-danger-t">
+          {failed.length === 1 ? "1 action failed" : `${failed.length} actions failed`}
+        </span>
+      </div>
+      <div className="divide-y divide-border-soft">
+        {failed.map(([name, a]) => (
+          <FailedAction key={name} name={name} error={a.error} />
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function FailedAction({ name, error }: { name: string; error?: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const { summary, context } = error ? splitErrorContext(error) : { summary: "", context: null }
+  const prefix = `Action '${name}': `
+  const message = summary.startsWith(prefix) ? summary.slice(prefix.length) : summary
+  return (
+    <div className="px-[18px] py-3">
+      <p className="m-0 font-mono text-[12px] font-medium text-danger-t">{name}</p>
+      <p className="m-0 mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-2">
+        {message || "No error was recorded for this action."}
+      </p>
+      {context && (
+        <>
+          <button
+            onClick={() => setExpanded((e) => !e)}
+            className="mt-1.5 text-[10.5px] text-muted-foreground hover:underline"
+          >
+            {expanded ? "Hide context" : "Show context"}
+          </button>
+          {expanded && (
+            <pre className="mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-[10.5px] leading-relaxed text-muted-foreground">
+              {context}
+            </pre>
+          )}
+        </>
+      )}
     </div>
   )
 }

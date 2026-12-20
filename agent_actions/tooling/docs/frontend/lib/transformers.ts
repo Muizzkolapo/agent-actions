@@ -186,6 +186,7 @@ export function transformRuns(runs: RawRunsJson): Run[] {
         started: a.started_at,
         ended: a.ended_at ?? undefined,
         skipReason: a.skip_reason,
+        error: a.error,
       }
     }
     const entries = Object.values(actions)
