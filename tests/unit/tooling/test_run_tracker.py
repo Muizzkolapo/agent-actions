@@ -181,6 +181,7 @@ class TestStartWorkflowRun:
         assert rec["status"] == "running"
         assert rec["total_actions"] == 3
         assert rec["successful_actions"] == 0
+        assert rec["partial_actions"] == 0
         assert rec["failed_actions"] == 0
         assert rec["skipped_actions"] == 0
         assert rec["total_tokens"] == 0

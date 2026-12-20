@@ -100,7 +100,7 @@ export function RunsScreen() {
           <span />
         </div>
         {filtered.map((run) => {
-          const done = run.success + run.failed + run.skipped
+          const done = run.done
           const inFlight = run.status === "running" ? Math.max(0, run.total - done) : 0
           return (
             <button
@@ -127,11 +127,13 @@ export function RunsScreen() {
               <span className="truncate text-xs text-foreground-2">{run.wf}</span>
               <span className="flex items-center gap-2">
                 <span
-                  title={`${run.success - run.kept} passed · ${run.kept} kept from an earlier run · ${run.failed} failed · ${run.skipped} skipped`}
+                  title={`${run.passed} passed · ${run.kept} kept from an earlier run${run.keptPartial > 0 ? ` (${run.keptPartial} partial)` : ""} · ${run.partial} partial (some records failed) · ${run.failed} failed · ${run.skipped} skipped`}
                   className="flex h-[5px] flex-1 gap-px overflow-hidden rounded-[3px] bg-surface-2"
                 >
-                  <span className="h-full bg-success" style={{ width: pct(run.success - run.kept, run.total) }} />
-                  <span className="h-full bg-success/40" style={{ width: pct(run.kept, run.total) }} />
+                  <span className="h-full bg-success" style={{ width: pct(run.passed, run.total) }} />
+                  <span className="h-full bg-success/40" style={{ width: pct(run.kept - run.keptPartial, run.total) }} />
+                  <span className="h-full bg-warning/40" style={{ width: pct(run.keptPartial, run.total) }} />
+                  <span className="h-full bg-warning" style={{ width: pct(run.partial, run.total) }} />
                   <span className="h-full bg-danger" style={{ width: pct(run.failed, run.total) }} />
                   <span className="h-full bg-muted-2" style={{ width: pct(run.skipped, run.total) }} />
                   <span className="h-full bg-primary" style={{ width: pct(inFlight, run.total) }} />
@@ -188,12 +190,12 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
     label: fmtSeconds((timeline.span * i) / 4 / 1000),
   }))
 
-  const passed = run.success - run.kept
-  const result =
-    run.failed > 0 ? `${run.failed} failed`
-      : passed > 0 ? `${passed} passed${run.kept > 0 ? ` · ${run.kept} kept` : ""}`
-        : run.kept > 0 ? `${run.kept} kept`
-          : RUN_LABEL[run.status]
+  const finished = [
+    run.passed > 0 ? `${run.passed} passed` : "",
+    run.partial > 0 ? `${run.partial} partial` : "",
+    run.kept > 0 ? `${run.kept} kept${run.keptPartial > 0 ? ` (${run.keptPartial} partial)` : ""}` : "",
+  ].filter(Boolean)
+  const result = run.failed > 0 ? `${run.failed} failed` : finished.join(" · ") || RUN_LABEL[run.status]
 
   return (
     <div className="flex animate-view-in flex-col gap-3.5">
@@ -217,12 +219,17 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
         <StatCard label="Duration" value={fmtDuration(run.duration)} />
-        <StatCard label="Actions" value={`${run.success + run.failed + run.skipped} / ${run.total}`} />
+        <StatCard label="Actions" value={`${run.done} / ${run.total}`} />
         <StatCard label="Tokens" value={run.tokens > 0 ? run.tokens.toLocaleString() : EM_DASH} />
         <StatCard
           label="Result"
           value={result}
-          valueClass={run.failed > 0 ? "text-danger-t" : passed > 0 ? "text-success-t" : "text-foreground"}
+          valueClass={
+            run.failed > 0 ? "text-danger-t"
+              : run.partial + run.keptPartial > 0 ? "text-warning-t"
+                : run.passed > 0 ? "text-success-t"
+                  : "text-foreground"
+          }
         />
       </div>
 
@@ -349,8 +356,9 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
                   started: run.started,
                   ...(run.ended ? { ended: run.ended } : {}),
                   duration: fmtDuration(run.duration),
-                  actions_succeeded: passed,
+                  actions_succeeded: run.passed,
                   actions_kept: run.kept,
+                  actions_partial: run.partial,
                   actions_failed: run.failed,
                   actions_skipped: run.skipped,
                   actions_total: run.total,

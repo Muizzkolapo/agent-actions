@@ -218,6 +218,8 @@ export interface RawExecution {
   duration_seconds: number
   total_actions: number
   successful_actions: number
+  /** Absent from runs written before the counter existed. */
+  partial_actions?: number
   failed_actions: number
   skipped_actions?: number
   total_tokens: number

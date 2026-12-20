@@ -96,7 +96,7 @@ def test_a_kept_action_is_a_success_that_says_an_earlier_run_completed_it(tmp_pa
 
 
 def test_a_kept_action_that_completed_with_failures_is_recorded_as_a_run_of_it_is(tmp_path):
-    """Partial, counted in no counter, as the CLI reports it: not a clean success."""
+    """Partial, counted in ``partial_actions``, as the CLI reports it: not a clean success."""
     kept_tracker, kept_run_id = _tracker(tmp_path / "kept")
     ran_tracker, ran_run_id = _tracker(tmp_path / "ran")
     statuses = {"facts": ActionStatus.COMPLETED_WITH_FAILURES}
@@ -110,9 +110,10 @@ def test_a_kept_action_that_completed_with_failures_is_recorded_as_a_run_of_it_i
     assert kept_run["actions"]["facts"]["status"] == "partial"
     assert kept_run["actions"]["facts"]["skip_reason"] == KEPT_FROM_EARLIER_RUN
     assert kept_run["actions"]["format"]["status"] == "success"
-    for counter in ("successful_actions", "failed_actions", "skipped_actions"):
+    for counter in ("successful_actions", "partial_actions", "failed_actions", "skipped_actions"):
         assert kept_run[counter] == ran_run[counter]
     assert kept_run["successful_actions"] == 1
+    assert kept_run["partial_actions"] == 1
 
 
 def test_the_actions_a_step_keeps_are_recorded_in_one_write(tmp_path):

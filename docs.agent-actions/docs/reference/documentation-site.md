@@ -72,7 +72,7 @@ The screenshot shows the detail view of a workflow. The DAG visualization makes 
 
 The run history shows if your workflow performs well over time. View the execution history for each workflow:
 
-- **Run list**: Status, duration, and the number of actions that succeeded, failed or were skipped
+- **Run list**: Status, duration, and the number of actions that succeeded, were kept from an earlier run, completed with failed records (partial), failed or were skipped. A kept action counts as kept, whatever its status, and its tooltip says how many kept actions are partial
 - **Run detail**: Duration, action count, tokens, result, and a timeline with one bar for each action. The timeline shows skipped actions in a muted colour
 
 The run history view helps you find patterns, for example which actions take longest and which actions are skipped.

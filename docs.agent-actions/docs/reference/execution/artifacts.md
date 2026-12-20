@@ -334,8 +334,9 @@ An action that has a guard also carries a `guard_stats` object. The object holds
 `runs.json` is the cumulative catalog of past workflow executions. The documentation site shows this catalog. Each `agac run` writes to it two times, through `RunTracker`:
 
 - At the start — `RunTracker` puts a new execution entry at the front of `executions`, with `status: "running"`, `started_at` and `total_actions`. Each action adds its own entry when it starts and when it finishes. Every action that the run reaches has an entry. A run that stops early (a batch that is not complete, the failure limit, an error) has no entry for the actions after the stop:
-  - An action that the run does not run, because an earlier run completed it (`--rerun`, `agac retry`), gets `skip_reason: "already completed"` and the status that a run of it gets. That is `status: "success"`, which counts in `successful_actions`, or `status: "partial"` when some of its records failed, which counts in no counter. The CLI reports it in the same way: completed or partial. The documentation site shows it as kept, and does not count it as passed in this run.
+  - An action that the run does not run, because an earlier run completed it (`--rerun`, `agac retry`), gets `skip_reason: "already completed"` and the status that a run of it gets. That is `status: "success"`, which counts in `successful_actions`, or `status: "partial"` when some of its records failed, which counts in `partial_actions`. The CLI reports it in the same way: completed or partial. The documentation site shows it as kept, and does not count it as passed in this run.
   - An action that skips before it starts (for example, after an upstream failure) gets `status: "skipped"` and its `skip_reason`.
+  - Each action that finishes counts in one counter, from the status of its entry: `successful_actions` (`success`), `partial_actions` (`partial`: the action completed, but some of its records failed), `failed_actions` (`failed`) or `skipped_actions` (`skipped`). An action that runs again in the same run (a batch action whose input changed while its batch was out) counts once, from its last status. Thus the four counters of a run that finishes add up to `total_actions`. A run written before `partial_actions` existed has no such key.
 - At the end — `RunTracker` updates the entry with the final `status` (`SUCCESS` / `FAILED` / `PAUSED`), `ended_at`, `duration_seconds` and any `error_message`. The same write calculates the aggregate workflow metrics (`success_rate`, `avg_duration_seconds`) again.
 
 `agac docs` reads `runs.json` to render the Run History view in the documentation site. If the file is missing when `agac docs` runs, `agac docs` makes an empty catalog. Thus the page renders even before the first run completes.
@@ -354,6 +355,7 @@ An action that has a guard also carries a `guard_stats` object. The object holds
       "duration_seconds": 150.0,
       "total_actions": 5,
       "successful_actions": 5,
+      "partial_actions": 0,
       "failed_actions": 0,
       "skipped_actions": 0,
       "total_tokens": 9360,
