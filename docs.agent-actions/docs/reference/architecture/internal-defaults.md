@@ -81,7 +81,7 @@ The Ollama Cloud batch client reads the `OLLAMA_CLOUD_HOST` environment variable
 | Constant | Type | Value | Description |
 |----------|------|-------|-------------|
 | `README_MAX_BYTES` | int | `100 * 1024` | The maximum README content that catalog.json includes (100 KB) |
-| `EVENT_TAIL_LIMIT` | int | `2000` | The number of most recent events that each log keeps for catalog.json. Every log shares one window of this size |
+| `EVENT_TAIL_LIMIT` | int | `2000` | The number of most recent events that each log keeps for catalog.json. Every log shares one window of this size. The log of a workflow and the logs of its earlier runs (`events.N.json`) are one log |
 | `EVENT_PROBLEM_LIMIT` | int | `500` | The number of problem events kept per level, per log. This number adds to the recency window. Thus a log keeps up to 500 warnings *and* 500 errors. Rare old problems still reach the window |
 
 ## Naming Conventions
