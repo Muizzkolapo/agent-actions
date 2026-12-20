@@ -5,7 +5,7 @@ import logging
 import re
 import sqlite3
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -197,7 +197,7 @@ def scan_runs(project_root: Path) -> dict[str, Any]:
         level_counts: dict[str, int] = {}
         if events_path.exists():
             try:
-                run_events = extract_run_events(events_path)
+                run_events = extract_run_events(events_path, _rotated_event_logs(events_path))
                 action_metrics = run_events.action_metrics
                 runtime_warnings = run_events.runtime_warnings
                 events = run_events.events
@@ -282,6 +282,40 @@ def _window(
     by_seq = {row["seq"]: row for rows in problems.values() for row in rows}
     by_seq.update({row["seq"]: row for row in tail})
     return [by_seq[seq] for seq in sorted(by_seq)]
+
+
+def _rotated_event_logs(events_path: Path) -> list[Path]:
+    """The logs of earlier runs beside *events_path* (``events.1.json``, ...), oldest first."""
+    pattern = re.compile(rf"{re.escape(events_path.stem)}\.(\d+)\.json")
+    slots = []
+    for path in events_path.parent.glob(f"{events_path.stem}.*.json"):
+        match = pattern.fullmatch(path.name)
+        if match:
+            slots.append((int(match.group(1)), path))
+    return [path for _, path in sorted(slots, reverse=True)]
+
+
+def _collect_earlier_windows(
+    paths: Sequence[Path],
+    tail: deque[dict[str, Any]],
+    problems: dict[str, deque[dict[str, Any]]],
+    levels: dict[str, int],
+) -> None:
+    """Fold the logs of earlier runs, oldest first, into the windows and the totals.
+
+    Their rows are numbered below zero, counting back from the first row of the
+    current log, so the current log's rows keep the seq they would have alone.
+    """
+    count = 0
+    for path in paths:
+        try:
+            for event in _iter_events(path):
+                _collect_window(tail, problems, levels, count, event)
+                count += 1
+        except OSError as e:
+            logger.debug("Could not read earlier run events from %s: %s", path, e)
+    for row in _window(tail, problems):
+        row["seq"] -= count
 
 
 def _iter_events(path: Path) -> Iterator[dict[str, Any]]:
@@ -494,7 +528,7 @@ def _collect_action_metrics(event: dict[str, Any], action_metrics: dict[str, Any
         action_metrics[agent_name]["cache_miss_count"] += 1
 
 
-def extract_run_events(events_path: Path) -> RunEvents:
+def extract_run_events(events_path: Path, earlier: Sequence[Path] = ()) -> RunEvents:
     """Read an events.json once, returning every projection the docs site needs.
 
     Event logs grow to hundreds of megabytes on an active project, so all three
@@ -502,6 +536,10 @@ def extract_run_events(events_path: Path) -> RunEvents:
     their `seq` — the position of the event among the parsed lines of the file —
     so a permalink to one event survives later appends, which a row index within
     the returned tail would not.
+
+    *earlier* are the logs of earlier runs, oldest first. They add to the event
+    window and the level totals, under the same budgets, so the errors of a failed
+    run outlive the next run; metrics and runtime warnings stay those of *events_path*.
     """
     action_metrics: dict[str, Any] = {}
     runtime_warnings: list[dict[str, Any]] = []
@@ -509,6 +547,7 @@ def extract_run_events(events_path: Path) -> RunEvents:
     problems = _problem_windows()
     levels: dict[str, int] = {}
 
+    _collect_earlier_windows(earlier, tail, problems, levels)
     try:
         for seq, event in enumerate(_iter_events(events_path)):
             _collect_runtime_warning(event, runtime_warnings)

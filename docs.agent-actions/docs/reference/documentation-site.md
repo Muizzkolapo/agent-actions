@@ -108,8 +108,10 @@ The view and the comparison need the `agac docs` server. They do not work from a
 
 The event explorer answers the question "why did that happen?". It reads the same
 structured events that the framework writes to `agent_io/**/logs/events.json` and to
-the `logs/events.json` file of the project. It shows the most recent slice, shared across
-all logs:
+the `logs/events.json` file of the project. It also reads the logs of earlier runs
+(`events.1.json` to `events.N.json`), so the errors of a failed run stay after the next
+run starts. It shows the most recent slice, shared across all logs, and keeps warnings
+and errors from further back:
 
 - **Stream or grouped**: Rows in reverse-chronological order, or rows collapsed by
   event code, with counts and a share bar
