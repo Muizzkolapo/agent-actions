@@ -19,8 +19,7 @@ const TONES: Record<Tone, { bg: string; text: string; icon: string | null }> = {
   neutral: { bg: "bg-surface-2", text: "text-muted-foreground", icon: null },
 }
 
-/** Soft background, tone text, and a glyph — never a bare dot. */
-/** A run's `--label`, the name a person gave it; the run id says only when it ran. */
+/** A run's `--label`, the name a person gave it; the run id holds no more than a random hash. */
 export function RunLabel({ label, className = "shrink-0" }: { label: string | null | undefined; className?: string }) {
   if (!label) return null
   return (
@@ -35,6 +34,7 @@ export function runIdTail(id: string): string {
   return id.split("_").pop() ?? id
 }
 
+/** Soft background, tone text, and a glyph — never a bare dot. */
 export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
   const t = TONES[tone]
   return (
