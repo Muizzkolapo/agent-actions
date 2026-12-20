@@ -333,8 +333,8 @@ An action that has a guard also carries a `guard_stats` object. The object holds
 
 `runs.json` is the cumulative catalog of past workflow executions. The documentation site shows this catalog. Each `agac run` writes to it two times, through `RunTracker`:
 
-- At the start — `RunTracker` puts a new execution entry at the front of `executions`, with `status: "running"`, `started_at` and `total_actions`. Each action adds its own entry when it starts and when it finishes. Every action of the run has an entry:
-  - An action that the run does not run, because an earlier run completed it (`--rerun`, `agac retry`), gets `status: "success"` and `skip_reason: "already completed"`. It counts in `successful_actions`, as the CLI counts it completed. The documentation site shows it as kept.
+- At the start — `RunTracker` puts a new execution entry at the front of `executions`, with `status: "running"`, `started_at` and `total_actions`. Each action adds its own entry when it starts and when it finishes. Every action that the run reaches has an entry. A run that stops early (a batch that is not complete, the failure limit, an error) has no entry for the actions after the stop:
+  - An action that the run does not run, because an earlier run completed it (`--rerun`, `agac retry`), gets `skip_reason: "already completed"` and the status that a run of it gets. That is `status: "success"`, which counts in `successful_actions`, or `status: "partial"` when some of its records failed, which counts in no counter. The CLI reports it in the same way: completed or partial. The documentation site shows it as kept, and does not count it as passed in this run.
   - An action that skips before it starts (for example, after an upstream failure) gets `status: "skipped"` and its `skip_reason`.
 - At the end — `RunTracker` updates the entry with the final `status` (`SUCCESS` / `FAILED` / `PAUSED`), `ended_at`, `duration_seconds` and any `error_message`. The same write calculates the aggregate workflow metrics (`success_rate`, `avg_duration_seconds`) again.
 

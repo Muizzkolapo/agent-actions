@@ -1,3 +1,3 @@
 kind: Bug Fix
-body: "The dashboard shows a human review action (kind: hitl) as a review, not as an LLM action, and a kind: mcp action as a tool: the catalog types them so, the action counts of Home, the workflow cards and the workflow page count them apart, and All actions has a Review filter when a workflow has one"
+body: "The dashboard shows a human review action as a review, not as an LLM action, and a kind: mcp action as a tool, reading the kind as the runtime does (case-blind, from defaults: too, or from model_vendor: hitl or tool): the catalog types them so, the action counts of Home, the workflow cards and the workflow page count them apart, and All actions has a Review filter when a workflow has one"
 time: 2026-12-20T09:00:00Z

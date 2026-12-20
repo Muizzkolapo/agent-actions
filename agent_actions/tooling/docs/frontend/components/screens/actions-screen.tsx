@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react"
 import { useCatalogData } from "@/lib/catalog-context"
 import { EM_DASH, fmtClock, fmtSeconds, fmtTimestampShort } from "@/lib/format"
-import { KEPT_FROM_EARLIER_RUN } from "@/lib/transformers"
 import {
   Card,
+  EarlierRunTag,
   EmptyState,
   Kbd,
   PageTitle,
@@ -13,6 +13,7 @@ import {
   SearchInput,
   Segmented,
   TypeTag,
+  issueCounts,
 } from "@/components/graphite"
 import type { LogsIntent } from "@/components/screens/logs-screen"
 import type { Action, LogEvent, Run } from "@/lib/mock-data"
@@ -25,11 +26,7 @@ const PLACEMENTS_SHOWN = 8
 function scopeOf(entry: ActionEntry, workflow: string) {
   const events =
     workflow === "all" ? entry.events : (entry.eventsByWf.get(workflow) ?? [])
-  return {
-    events,
-    errors: events.filter((e) => e.level === "error").length,
-    warnings: events.filter((e) => e.level === "warn").length,
-  }
+  return { events, ...issueCounts(events) }
 }
 
 interface Member {
@@ -40,8 +37,11 @@ interface Member {
   running: boolean
   /** The newest run that ran this placement, and how it ended there. */
   lastRun: Run | null
-  failedLast: boolean
+  lastOutcome: Outcome | null
 }
+
+/** How a run ended an action: `partial` is completed with some records failed. */
+type Outcome = "success" | "partial" | "failed"
 
 interface ActionEntry {
   name: string
@@ -61,7 +61,6 @@ interface ActionEntry {
   errors: number
   warnings: number
   running: boolean
-  failedLast: boolean
   sec: number | null
   source: string
   sample: Action
@@ -91,16 +90,18 @@ function buildCatalog(
     }
   }
 
-  // The newest run that ran each placement. The event log holds only the latest run, so an
-  // action that run kept from an earlier one, or did not reach, had no time at all.
-  const lastRan = new Map<string, { sec: number; failed: boolean; run: Run }>()
+  // The newest run that ran each placement, from the run history: the event log may not
+  // hold that run (a later run kept the action, or did not reach it).
+  const lastRan = new Map<string, { sec: number; outcome: Outcome; run: Run }>()
   for (const run of [...runs].sort((x, y) => y.started.localeCompare(x.started))) {
     for (const [name, a] of Object.entries(run.actions)) {
       const key = `${run.wf}/${name}`
       const status = a.status?.toLowerCase()
       if (lastRan.has(key) || status === "running" || status === "skipped") continue
-      if (a.skipReason === KEPT_FROM_EARLIER_RUN) continue
-      lastRan.set(key, { sec: a.dur, failed: status === "failed", run })
+      // A skip reason marks an action the run did not run: kept, or passed by a WHERE clause.
+      if (a.skipReason) continue
+      const outcome: Outcome = status === "failed" ? "failed" : status === "partial" ? "partial" : "success"
+      lastRan.set(key, { sec: a.dur, outcome, run })
     }
   }
 
@@ -126,7 +127,6 @@ function buildCatalog(
         errors: 0,
         warnings: 0,
         running: false,
-        failedLast: false,
         sec: null,
         source: "",
         sample: a,
@@ -147,7 +147,7 @@ function buildCatalog(
       sec: last ? last.sec : a.metrics.execution_time,
       running: running.has(`${a.wf}/${name}`),
       lastRun: last?.run ?? null,
-      failedLast: last?.failed ?? false,
+      lastOutcome: last?.outcome ?? null,
     })
   }
 
@@ -167,10 +167,10 @@ function buildCatalog(
     entry.events = [...entry.eventsByWf.values()]
       .flat()
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
-    entry.errors = entry.events.filter((e) => e.level === "error").length
-    entry.warnings = entry.events.filter((e) => e.level === "warn").length
+    const { errors, warnings } = issueCounts(entry.events)
+    entry.errors = errors
+    entry.warnings = warnings
     entry.running = entry.members.some((m) => m.running)
-    entry.failedLast = entry.members.some((m) => m.failedLast)
     const timed = entry.members.map((m) => m.sec).filter((s): s is number => s != null && s > 0)
     entry.sec = timed.length ? Math.max(...timed) : null
     const lastRun = entry.members[0]?.lastRun
@@ -236,7 +236,8 @@ export function ActionsScreen({ onOpenLogs }: { onOpenLogs: (intent: LogsIntent)
     { value: "llm", label: "LLM", count: scoped.filter((c) => c.type === "llm").length },
     { value: "tool", label: "Tool", count: scoped.filter((c) => c.type === "tool").length },
     { value: "hitl", label: "Review", count: scoped.filter((c) => c.type === "hitl").length },
-  ].filter((t) => t.value !== "hitl" || t.count > 0)
+    // Shown while selected, so a filter that leaves no review action does not hide the tab in use.
+  ].filter((t) => t.value !== "hitl" || t.count > 0 || type === "hitl")
 
   const filtersActive = search !== "" || type !== "all" || workflow !== "all" || issuesOnly
 
@@ -461,15 +462,24 @@ function ActionDetailPanel({
 }) {
   const a = entry.sample
   const { events, errors, warnings } = scopeOf(entry, scope)
+  // How the placements in the chosen workflow ended their last runs; one failed placement
+  // of several says how many.
+  const placed = scope === "all" ? entry.members : entry.members.filter((m) => m.wf === scope)
+  const ended = (outcome: Outcome) => placed.filter((m) => m.lastOutcome === outcome).length
+  const ofPlaced = (n: number) => (placed.length > 1 ? ` (${n} of ${placed.length})` : "")
+  const failed = ended("failed")
+  const partial = ended("partial")
   const status = entry.running
     ? { label: "running", text: "text-info-t", dot: "bg-info" }
     : errors > 0
       ? { label: "errors in window", text: "text-danger-t", dot: "bg-danger" }
-      : entry.failedLast
-        ? { label: "failed last", text: "text-danger-t", dot: "bg-danger" }
-        : entry.sec != null
-        ? { label: "succeeded last", text: "text-success-t", dot: "bg-success" }
-        : { label: "not in loaded runs", text: "text-muted-foreground", dot: "bg-muted-2" }
+      : failed > 0
+        ? { label: `failed last${ofPlaced(failed)}`, text: "text-danger-t", dot: "bg-danger" }
+        : partial > 0
+          ? { label: `records failed last${ofPlaced(partial)}`, text: "text-warning-t", dot: "bg-warning" }
+          : placed.some((m) => m.sec != null)
+            ? { label: "succeeded last", text: "text-success-t", dot: "bg-success" }
+            : { label: "not in loaded runs", text: "text-muted-foreground", dot: "bg-muted-2" }
 
   const memberMax = Math.max(1, ...entry.members.map((m) => m.sec ?? 0))
   // A widely reused action has dozens of placements; the slow ones are the story.
@@ -628,6 +638,7 @@ function ActionDetailPanel({
               <span className="flex items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
                 <span className="text-foreground-3">{e.level.toUpperCase()}</span>
                 <span>{e.code}</span>
+                {e.earlierRun && <EarlierRunTag />}
                 <span className="flex-1" />
                 <span>{fmtClock(e.timestamp)}</span>
               </span>
