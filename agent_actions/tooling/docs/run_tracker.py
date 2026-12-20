@@ -87,6 +87,29 @@ class KeptAction:
     status: str
 
 
+# The run counter of each status an action entry ends in; a running action is in none.
+_COUNTER_OF_STATUS = {
+    "success": "successful_actions",
+    "partial": "partial_actions",
+    "failed": "failed_actions",
+    "skipped": "skipped_actions",
+}
+
+
+def _count_actions(run: dict[str, Any]) -> None:
+    """Set the run counters from the status of each action entry.
+
+    Counted again, not added to: an action that runs again in the run (a batch action whose
+    input changed while its batch was out) counts once, from its last status.
+    """
+    counts = dict.fromkeys(_COUNTER_OF_STATUS.values(), 0)
+    for entry in run.get("actions", {}).values():
+        counter = _COUNTER_OF_STATUS.get(entry.get("status"))
+        if counter is not None:
+            counts[counter] += 1
+    run.update(counts)
+
+
 def _action_entry(action_type: str | None, action_config: dict[str, Any]) -> dict[str, Any]:
     """A runs.json entry for an action that starts now."""
     entry: dict[str, Any] = {
@@ -242,6 +265,7 @@ class RunTracker:
                     run.setdefault("actions", {})[action_name] = _action_entry(
                         action_type, action_config
                     )
+                    _count_actions(run)
 
                     f.seek(0)
                     f.truncate()
@@ -268,7 +292,7 @@ class RunTracker:
             for run in runs_data["executions"]:
                 if run["id"] == config.run_id:
                     self._update_action_entry(run, config)
-                    self._update_workflow_counters(run, config.status)
+                    _count_actions(run)
 
                     f.seek(0)
                     f.truncate()
@@ -384,24 +408,13 @@ class RunTracker:
                         "type": kept.action_type,
                         "skip_reason": KEPT_FROM_EARLIER_RUN,
                     }
-                    self._update_workflow_counters(run, kept.status)
 
                 if new:
+                    _count_actions(run)
                     f.seek(0)
                     f.truncate()
                     json.dump(runs_data, f, indent=2)
                 return
-
-    def _update_workflow_counters(self, run: dict[str, Any], status: str) -> None:
-        """Count a finished action in the run counter of its status."""
-        if status == "success":
-            run["successful_actions"] = run.get("successful_actions", 0) + 1
-        elif status == "partial":
-            run["partial_actions"] = run.get("partial_actions", 0) + 1
-        elif status == "failed":
-            run["failed_actions"] = run.get("failed_actions", 0) + 1
-        elif status == "skipped":
-            run["skipped_actions"] = run.get("skipped_actions", 0) + 1
 
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
     def finalize_workflow_run(

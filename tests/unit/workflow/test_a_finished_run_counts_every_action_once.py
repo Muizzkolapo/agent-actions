@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
-from agent_actions.tooling.docs.run_tracker import RunTracker
+from agent_actions.tooling.docs.run_tracker import ActionCompleteConfig, RunTracker
 from agent_actions.workflow.executor import ActionExecutor, ExecutorDependencies
 from agent_actions.workflow.managers.state import ActionStatus
 
@@ -69,3 +69,24 @@ def test_the_counters_of_a_finished_run_add_up_to_its_actions(tmp_path):
     run = _finished_run(tmp_path)
 
     assert sum(run[counter] for counter in COUNTERS) == run["total_actions"] == len(run["actions"])
+
+
+def test_an_action_that_runs_again_in_the_run_counts_once_from_its_last_status(tmp_path):
+    """A batch action collected partial runs again when its input changed while it waited."""
+    tracker = RunTracker(artefact_dir=tmp_path)
+    run_id = tracker.start_workflow_run(workflow_id="wf", workflow_name="wf", actions_total=1)
+
+    for status in ("partial", "success"):
+        tracker.record_action_start(
+            run_id=run_id, action_name="classify", action_type="llm", action_config={}
+        )
+        tracker.record_action_complete(
+            config=ActionCompleteConfig(
+                run_id=run_id, action_name="classify", status=status, duration_seconds=1.0
+            )
+        )
+
+    (run,) = json.loads(tracker.runs_file.read_text())["executions"]
+    assert run["successful_actions"] == 1
+    assert run["partial_actions"] == 0
+    assert sum(run[counter] for counter in COUNTERS) == run["total_actions"]
