@@ -6,7 +6,11 @@ import builtins
 import json
 from pathlib import Path
 
-from agent_actions.tooling.docs.scanner.data_scanners import scan_runs
+from agent_actions.tooling.docs.scanner.data_scanners import (
+    EVENT_PROBLEM_LIMIT,
+    EVENT_TAIL_LIMIT,
+    scan_runs,
+)
 
 
 def _action_event(action_name: str) -> dict:
@@ -121,3 +125,112 @@ class TestScanRunsNamesOnlyRealWorkflows:
 
         assert result["wf"]["is_workflow"] is True
         assert result["agent_io"]["is_workflow"] is False
+
+
+def _write_log(path: Path, rows: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row) + "\n")
+
+
+def _logs_dir(tmp_path: Path) -> Path:
+    (tmp_path / "agent_config").mkdir()
+    (tmp_path / "agent_config" / "wf.yml").write_text("name: wf\n")
+    logs_dir = tmp_path / "agent_io" / "logs"
+    logs_dir.mkdir(parents=True)
+    return logs_dir
+
+
+class TestScanRunsReadsTheLogsOfEarlierRuns:
+    """Each run rotates the last one's log to events.1.json. The errors of a failed
+    run must not leave the Logs view as soon as the next run starts."""
+
+    def test_an_error_of_the_previous_run_is_kept(self, tmp_path):
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(
+            logs_dir / "events.json", [_warn_event("a", f"now {i}", "info") for i in range(3)]
+        )
+        _write_log(
+            logs_dir / "events.1.json",
+            [_warn_event("b", "before", "info"), _warn_event("b", "timed out", "error")],
+        )
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["seq"], r["message"]) for r in run["events"]] == [
+            (-2, "before"),
+            (-1, "timed out"),
+            (0, "now 0"),
+            (1, "now 1"),
+            (2, "now 2"),
+        ]
+        assert run["level_counts"] == {"info": 4, "error": 1}
+
+    def test_older_runs_come_first_and_metrics_stay_those_of_the_current_run(self, tmp_path):
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(logs_dir / "events.json", [_action_event("now")])
+        _write_log(logs_dir / "events.1.json", [_warn_event("one", "run 1")])
+        _write_log(logs_dir / "events.2.json", [_warn_event("two", "run 2")])
+        _write_log(logs_dir / "events.10.json", [_warn_event("ten", "run 10")])
+        _write_log(logs_dir / "errors.1.json", [_warn_event("one", "copy", "error")])
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["seq"], r["meta"]["action_name"]) for r in run["events"]] == [
+            (-3, "ten"),
+            (-2, "two"),
+            (-1, "one"),
+            (0, "now"),
+        ]
+        assert list(run["action_metrics"]) == ["now"]
+        assert run["runtime_warnings"] == []
+
+    def test_the_rows_of_earlier_runs_are_marked(self, tmp_path):
+        """The page counts the issues of a workflow or an action from the latest run
+        only, so a failure that a retry fixed stops showing as a current error."""
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(logs_dir / "events.json", [_warn_event("a", "now", "error")])
+        _write_log(logs_dir / "events.1.json", [_warn_event("a", "timed out", "error")])
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["message"], r.get("earlier_run", False)) for r in run["events"]] == [
+            ("timed out", True),
+            ("now", False),
+        ]
+
+    def test_a_run_killed_before_its_first_flush_keeps_the_earlier_logs(self, tmp_path):
+        """The run rotated events.json away and wrote nothing in its place."""
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(logs_dir / "events.1.json", [_warn_event("a", "timed out", "error")])
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["seq"], r["message"], r["earlier_run"]) for r in run["events"]] == [
+            (-1, "timed out", True)
+        ]
+        assert run["level_counts"] == {"error": 1}
+        assert run["action_metrics"] == {}
+        assert run["events_path"] is None
+
+    def test_the_window_stays_bounded_across_the_files(self, tmp_path):
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(
+            logs_dir / "events.1.json",
+            [_warn_event("a", "old", "error") for _ in range(EVENT_PROBLEM_LIMIT)]
+            + [_warn_event("a", "old", "info") for _ in range(EVENT_TAIL_LIMIT)],
+        )
+        _write_log(
+            logs_dir / "events.json",
+            [_warn_event("a", "new", "error")]
+            + [_warn_event("a", "new", "info") for _ in range(9)],
+        )
+
+        rows = scan_runs(tmp_path)["wf"]["events"]
+        errors = [r for r in rows if r["level"] == "error"]
+
+        assert len(errors) == EVENT_PROBLEM_LIMIT
+        assert errors[-1]["message"] == "new"
+        assert all(r["earlier_run"] for r in errors[:-1])
+        assert "earlier_run" not in errors[-1]
+        assert min(r["seq"] for r in rows if r["level"] == "info") == 10 - EVENT_TAIL_LIMIT

@@ -190,7 +190,8 @@ export function transformRuns(runs: RawRunsJson): Run[] {
       }
     }
     const entries = Object.values(actions)
-    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN).length
+    // Only a kept success is in successful_actions; a kept partial is in no counter.
+    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN && a.status === "success").length
     const ran = entries.filter((a) => a.status !== "skipped" && a.skipReason !== KEPT_FROM_EARLIER_RUN).length
 
     return {
@@ -447,6 +448,7 @@ export function transformLogEvents(catalog: RawCatalogJson): LogEvent[] {
       category: raw.category ?? "",
       message: raw.message ?? "",
       diagnostic: raw.diagnostic === true,
+      earlierRun: raw.earlier_run === true,
       timestamp: meta.timestamp ?? "",
       actionName:
         orNull(typeof raw.data?.action_name === "string" ? raw.data.action_name : null) ??
