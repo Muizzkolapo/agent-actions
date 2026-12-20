@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -108,7 +108,7 @@ UPSTREAM_SKIP_PREFIX = "Upstream dependency"
 WHERE_SKIP_REASON = "WHERE clause — action skipped"
 
 
-def _tracked_kind(action_config: dict[str, Any]) -> str:
+def _tracked_kind(action_config: Mapping[str, Any]) -> str:
     """The kind runs.json records for an action: ``tool``, ``hitl`` or the LLM default."""
     kind = action_config.get("kind")
     return kind if kind in ("tool", "hitl") else DEFAULT_ACTION_KIND
