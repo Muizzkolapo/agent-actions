@@ -97,7 +97,7 @@ The Tuning view shows each proposal that [`agac tune`](./cli/tune.md) wrote, the
 
 - **Tuning list**: The action, the workflow, the verdict, the sample score of round 0 and of the best round, the two held-back scores (and whether the tuned prompt scored higher, the same or lower), the calls and the time of the tuning. A sandbox tuning and an accepted proposal have a mark.
 - **Tuning detail**: The verdict and why the loop stopped, the calls of each kind, the score of each round with the best round marked, and the prompt diff. A sandbox tuning shows that the mock answered and counts mock calls, because it calls no model.
-- **Accept**: For a `better` proposal, the `agac tune --accept` command to copy. You accept the proposal from the command line.
+- **Accept**: For a `better` proposal, the `agac tune --accept` command to copy. You accept the proposal from the command line. A sandbox tuning has no command, because `--accept` refuses its proposal.
 - **Held-back check**: The scores of the current and the tuned prompt. **Compare the two runs** opens the two held-back runs in the Compare runs report. Click a metric to see the records whose value changed.
 
 The view and the comparison need the `agac docs` server. They do not work from a static copy of the site.
