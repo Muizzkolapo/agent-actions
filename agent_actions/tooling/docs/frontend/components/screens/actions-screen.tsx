@@ -21,6 +21,12 @@ import type { Action, LogEvent, Run } from "@/lib/mock-data"
 type SortKey = "issues" | "dur" | "wf" | "name"
 
 const PLACEMENTS_SHOWN = 8
+const SCHEMAS_SHOWN = 4
+
+/** *names*, the first two of them and how many more. */
+function someNames(names: string[]): string {
+  return names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ")
+}
 const EVENTS_SHOWN = 4
 
 const LEVEL_RANK: Record<string, number> = { error: 0, warn: 1, info: 2, debug: 3 }
@@ -62,6 +68,9 @@ interface Member {
   key: string
   name: string
   wf: string
+  /** Placements can name different schemas, such as one per version (`score_${rater}`). */
+  schema: string | null
+  outputs: string[]
   sec: number | null
   running: boolean
   /** The newest run that ran this placement, and how it ended there. */
@@ -76,7 +85,8 @@ interface ActionEntry {
   name: string
   type: "llm" | "tool" | "hitl" | null
   wfs: string[]
-  schema: string | null
+  /** The schemas its placements name, each once, in placement order. */
+  schemas: string[]
   deps: number | null
   guard: boolean
   intent: string
@@ -144,7 +154,7 @@ function buildCatalog(
         name: base,
         type: a.type,
         wfs: [],
-        schema: a.schema,
+        schemas: [],
         deps: a.deps.length,
         guard: Boolean(a.guard),
         intent: a.intent,
@@ -162,7 +172,7 @@ function buildCatalog(
       }
       byBase.set(base, entry)
     }
-    if (!entry.schema) entry.schema = a.schema
+    if (a.schema && !entry.schemas.includes(a.schema)) entry.schemas.push(a.schema)
     if (!entry.intent) entry.intent = a.intent
     if (!entry.impl) entry.impl = a.impl
     if (!entry.promptName) entry.promptName = a.promptName
@@ -173,6 +183,8 @@ function buildCatalog(
       key,
       name,
       wf: a.wf,
+      schema: a.schema,
+      outputs: a.outputs,
       sec: last ? last.sec : a.metrics.execution_time,
       running: running.has(`${a.wf}/${name}`),
       lastRun: last?.run ?? null,
@@ -232,7 +244,7 @@ export function ActionsScreen({ onOpenLogs }: { onOpenLogs: (intent: LogsIntent)
       if (issuesOnly && scopeOf(c, workflow).errors + scopeOf(c, workflow).warnings === 0)
         return false
       if (!q) return true
-      return [c.name, c.intent, c.schema, c.impl, c.wfs.join(" ")].join(" ").toLowerCase().includes(q)
+      return [c.name, c.intent, ...c.schemas, c.impl, c.wfs.join(" ")].join(" ").toLowerCase().includes(q)
     })
   }, [catalog, search, workflow, issuesOnly])
 
@@ -498,6 +510,21 @@ function ActionDetailPanel({
   const ofPlaced = (n: number) => (placed.length > 1 ? ` (${n} of ${placed.length})` : "")
   const failed = ended("failed")
   const partial = ended("partial")
+  const schemas = [...new Set(placed.map((m) => m.schema).filter((s): s is string => Boolean(s)))]
+  // Placements that name different schemas write different fields: one row per set of
+  // outputs, named by the placements that write it.
+  const writers = new Map<string, string[]>()
+  for (const m of placed) {
+    if (!m.outputs.length) continue
+    const outputs = m.outputs.join(", ")
+    const names = writers.get(outputs) ?? []
+    if (!names.includes(m.name)) names.push(m.name)
+    writers.set(outputs, names)
+  }
+  const outputRows: [string, string][] = [...writers].map(([outputs, names]) => [
+    writers.size > 1 ? `outputs · ${someNames(names)}` : "outputs",
+    outputs,
+  ])
   const status = entry.running
     ? { label: "running", text: "text-info-t", dot: "bg-info" }
     : errors > 0
@@ -528,7 +555,7 @@ function ActionDetailPanel({
     ...(entry.impl ? ([["function", `${entry.impl}()`]] as [string, string][]) : []),
     ...(a.guard ? ([["guard on_false", a.guard.on_false]] as [string, string][]) : []),
     ...(a.inputs.length ? ([["inputs", a.inputs.join(", ")]] as [string, string][]) : []),
-    ...(a.outputs.length ? ([["outputs", a.outputs.join(", ")]] as [string, string][]) : []),
+    ...outputRows,
     ...(a.drops.length ? ([["drops", a.drops.join(", ")]] as [string, string][]) : []),
     ...(a.observe.length ? ([["observe", a.observe.join(", ")]] as [string, string][]) : []),
   ]
@@ -583,8 +610,14 @@ function ActionDetailPanel({
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="text-xs font-medium text-muted-foreground">Output schema</div>
-            <span className={`font-mono text-[11px] ${entry.schema ? "text-accent-t" : "text-muted-foreground"}`}>
-              {entry.schema ?? "none"}
+            <span
+              title={schemas.join(", ")}
+              className={`font-mono text-[11px] ${schemas.length ? "text-accent-t" : "text-muted-foreground"}`}
+            >
+              {schemas.length === 0
+                ? "none"
+                : schemas.slice(0, SCHEMAS_SHOWN).join(" · ") +
+                  (schemas.length > SCHEMAS_SHOWN ? ` · +${schemas.length - SCHEMAS_SHOWN} more` : "")}
             </span>
           </div>
           <div className="flex flex-col gap-1.5">

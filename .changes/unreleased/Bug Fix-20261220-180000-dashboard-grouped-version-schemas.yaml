@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'The agac docs Actions view shows every schema of an action whose placements name different schemas, such as the versions of `schema: score_${rater}`: the card reads `score_1 · score_2` and gives one outputs row per version, where it showed only the first version''s schema and outputs. The search finds the action by any of its schemas.'
+time: 2026-12-20T18:00:00.000000+00:00
