@@ -50,15 +50,18 @@ interface Tuning {
   accepted_at?: string
   folder: string
   diff: string
-  accept_command: string
+  /** Null for a sandbox tuning: --accept refuses its proposal. */
+  accept_command: string | null
   comparable: boolean
 }
 
 type ListState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "list"; tunings: Tuning[] }
 
+// A verdict is a result, not an error: only `better` changes anything, and neither of the
+// others is a failure of the tuning.
 const VERDICT: Record<Tuning["verdict"], { tone: Tone; label: string }> = {
   better: { tone: "passed", label: "better" },
-  not_better: { tone: "failed", label: "not better" },
+  not_better: { tone: "neutral", label: "not better" },
   unchanged: { tone: "neutral", label: "unchanged" },
 }
 
@@ -113,7 +116,7 @@ export function TuningScreen() {
           <CardHeader title="Tunings" count={state.tunings.length} />
           <div className="overflow-x-auto">
             <div className="min-w-[760px]">
-              <div className="grid grid-cols-[minmax(0,1.6fr)_110px_130px_150px_80px_150px] gap-2.5 bg-hover px-[17px] py-2.5 text-xs font-medium text-muted-foreground">
+              <div className="grid grid-cols-[minmax(0,1.6fr)_110px_130px_190px_80px_150px] gap-2.5 bg-hover px-[17px] py-2.5 text-xs font-medium text-muted-foreground">
                 <span>Action</span>
                 <span>Verdict</span>
                 <span className="text-right">Sample</span>
@@ -126,7 +129,7 @@ export function TuningScreen() {
                   key={t.folder}
                   type="button"
                   onClick={() => setSelected(t)}
-                  className="grid w-full grid-cols-[minmax(0,1.6fr)_110px_130px_150px_80px_150px] items-center gap-2.5 border-t border-border-soft px-[17px] py-2.5 text-left text-[12px] hover:bg-hover"
+                  className="grid w-full grid-cols-[minmax(0,1.6fr)_110px_130px_190px_80px_150px] items-center gap-2.5 border-t border-border-soft px-[17px] py-2.5 text-left text-[12px] hover:bg-hover"
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-mono text-accent-bright">{t.action}</span>
@@ -160,9 +163,15 @@ function sampleChange(t: Tuning): string {
   return t.rounds.length ? `${score(t.rounds[0].score)} → ${score(best?.score ?? t.rounds[0].score)}` : EM_DASH
 }
 
+/** The two held-back scores, and whether the tuned prompt scored higher, the same or lower:
+ *  `not better` covers a tie and a loss alike. */
 function heldBackChange(t: Tuning): string {
   const check = t.holdout_check
-  return check ? `${score(check.current.score)} → ${score(check.tuned.score)}` : EM_DASH
+  if (!check) return EM_DASH
+  const current = check.current.score
+  const tuned = check.tuned.score
+  const relation = tuned > current ? "higher" : tuned < current ? "lower" : "same"
+  return `${score(current)} → ${score(tuned)} · ${relation}`
 }
 
 function score(v: number | null | undefined): string {
@@ -186,16 +195,24 @@ function TuningDetail({ tuning, onBack }: { tuning: Tuning; onBack: () => void }
           <Fact label="Verdict"><StatusBadge tone={verdict.tone} label={verdict.label} /></Fact>
           <Fact label="Sample score">{sampleChange(tuning)}</Fact>
           <Fact label="Held-back score">{heldBackChange(tuning)}</Fact>
-          <Fact label="Model calls">
+          {/* In a sandbox tuning the mock answers every call: no model is called. */}
+          <Fact label={tuning.sandbox ? "Mock calls" : "Model calls"}>
             {tuning.calls.total ?? 0}
             <span className="ml-1 text-muted-foreground">
               ({Object.entries(tuning.calls).filter(([k]) => k !== "total").map(([k, n]) => `${k} ${n}`).join(", ")})
             </span>
           </Fact>
-          <Fact label="Models">
-            {tuning.model ?? EM_DASH}
-            <span className="text-muted-foreground"> · tuner {tuning.tuner_model ?? (tuning.sandbox ? "rule-based" : EM_DASH)}</span>
-          </Fact>
+          {tuning.sandbox ? (
+            <Fact label="Answered by">
+              the mock
+              <span className="text-muted-foreground"> · tuner rule-based · {tuning.model ?? "the action's model"} not called</span>
+            </Fact>
+          ) : (
+            <Fact label="Models">
+              {tuning.model ?? EM_DASH}
+              <span className="text-muted-foreground"> · tuner {tuning.tuner_model ?? EM_DASH}</span>
+            </Fact>
+          )}
           <Fact label="Stopped">{STOPPED[tuning.stopped] ?? tuning.stopped}</Fact>
         </div>
       </Card>
@@ -222,6 +239,9 @@ function AcceptCard({ tuning }: { tuning: Tuning }) {
   let message: string
   if (tuning.accepted_at) {
     message = `Accepted ${fmtTimestamp(tuning.accepted_at)}${tuning.prompt_source ? ` into {prompt ${tuning.prompt_source.block}} in ${tuning.prompt_source.file}` : ""}.`
+  } else if (tuning.sandbox && tuning.verdict === "better") {
+    message =
+      "The tuned prompt scored better with the mock, whose answers do not depend on the prompt: --accept refuses a sandbox proposal. Tune without --sandbox to accept one."
   } else if (tuning.verdict !== "better") {
     message =
       tuning.verdict === "unchanged"
@@ -232,9 +252,10 @@ function AcceptCard({ tuning }: { tuning: Tuning }) {
   } else {
     message = `The tuned prompt is better on the held-back records. Read the diff, then accept it from the command line (this view never writes ${tuning.prompt_source.file}):`
   }
-  const canAccept = tuning.verdict === "better" && !tuning.accepted_at && tuning.prompt_source
+  const canAccept =
+    tuning.verdict === "better" && !tuning.sandbox && !tuning.accepted_at && tuning.prompt_source && tuning.accept_command
   const copy = () => {
-    navigator.clipboard?.writeText(tuning.accept_command).then(
+    navigator.clipboard?.writeText(tuning.accept_command ?? "").then(
       () => setCopied(true),
       () => setCopied(false),
     )
