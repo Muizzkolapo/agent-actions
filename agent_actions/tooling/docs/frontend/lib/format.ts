@@ -92,11 +92,21 @@ export function plural(n: number, word: string): string {
 
 /** An action error split before the `[Context: ...]` dump agac appends (paths, upstream
  *  folders, the processing errors again), so a view shows the message and keeps the rest
- *  for whoever asks for it. */
+ *  for whoever asks for it. Only the dump that closes the message is split off: a wrapped
+ *  error carries its inner error's dump in the middle, and the message goes on after it. */
 export function splitErrorContext(message: string): { summary: string; context: string | null } {
-  const at = message.indexOf(" [Context: ")
-  if (at < 0) return { summary: message.trim(), context: null }
-  return { summary: message.slice(0, at).trim(), context: message.slice(at + 1).trim() }
+  const text = message.trim()
+  if (text.endsWith("]")) {
+    let depth = 0
+    for (let i = text.length - 1; i >= 0; i--) {
+      if (text[i] === "]") depth++
+      else if (text[i] === "[" && --depth === 0) {
+        if (text.startsWith("[Context: ", i)) return { summary: text.slice(0, i).trim(), context: text.slice(i) }
+        break
+      }
+    }
+  }
+  return { summary: text, context: null }
 }
 
 /** Clamped to [0, 100] for the same reason as `pct`. */
