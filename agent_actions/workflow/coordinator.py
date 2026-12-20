@@ -679,9 +679,10 @@ class AgentWorkflow:
                             executor.verify_completion_status(action_name)
 
                     pending = [a for a in level_actions if not state_mgr.is_completed(a)]
-                    if self._stops_at_failure_limit(
-                        [a for a in level_actions if a not in pending]
-                    ):
+                    kept = [a for a in level_actions if a not in pending]
+                    if kept:
+                        executor.track_kept(*kept)
+                    if self._stops_at_failure_limit(kept):
                         break
                     level_start = datetime.now()
                     fire_step_start(level_idx, len(levels), level_actions, pending)
@@ -819,6 +820,7 @@ class AgentWorkflow:
 
         if self.services.core.state_manager.is_completed(action_name):
             if self.services.core.action_executor.verify_completion_status(action_name):
+                self.services.core.action_executor.track_kept(action_name)
                 self.event_logger.log_action_skip(idx, action_name, total_actions, run_mode)
                 return False
             # verify_completion_status reset the action to "pending" — fall through to re-run

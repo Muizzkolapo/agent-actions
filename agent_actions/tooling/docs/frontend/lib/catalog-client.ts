@@ -233,6 +233,7 @@ export interface RawExecution {
     impl?: string
     tokens?: { total_tokens?: number; input_tokens?: number; output_tokens?: number }
     error?: string
+    skip_reason?: string
   }>
 }
 

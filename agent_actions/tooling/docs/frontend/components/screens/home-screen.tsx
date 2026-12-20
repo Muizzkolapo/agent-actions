@@ -232,10 +232,11 @@ function RunRow({ run, onClick }: { run: Run; onClick: () => void }) {
       <span className="min-w-0 truncate text-[13px] text-foreground-3">{run.wf}</span>
       <span className="flex min-w-0 items-center gap-1.5">
         <span
-          title={`${run.success} passed · ${run.failed} failed · ${run.skipped} skipped`}
+          title={`${run.success - run.kept} passed · ${run.kept} kept from an earlier run · ${run.failed} failed · ${run.skipped} skipped`}
           className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-pill bg-track"
         >
-          <span className="h-full bg-success" style={{ width: pct(run.success, run.total) }} />
+          <span className="h-full bg-success" style={{ width: pct(run.success - run.kept, run.total) }} />
+          <span className="h-full bg-success/40" style={{ width: pct(run.kept, run.total) }} />
           <span className="h-full bg-danger" style={{ width: pct(run.failed, run.total) }} />
           <span className="h-full bg-muted-2" style={{ width: pct(run.skipped, run.total) }} />
           <span className="h-full bg-primary" style={{ width: pct(inFlight, run.total) }} />

@@ -99,9 +99,13 @@ export interface Run {
   success: number
   failed: number
   skipped: number
+  /** Actions the run ran: the ones it tracked, less those kept from an earlier run or skipped. */
+  ran: number
+  /** Successes an earlier run completed, which this run kept: part of `success`, not passed by this run. */
+  kept: number
   tokens: number
   error?: string | null
-  actions: Record<string, { status: string; dur: number; type: string; model?: string; vendor?: string; impl?: string; started?: string; ended?: string }>
+  actions: Record<string, { status: string; dur: number; type: string; model?: string; vendor?: string; impl?: string; started?: string; ended?: string; skipReason?: string }>
 }
 
 export interface Schema {

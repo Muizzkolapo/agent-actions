@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -72,7 +72,7 @@ from agent_actions.storage.backend import (
     FAILURE_DISPOSITIONS,
     NODE_LEVEL_RECORD_ID,
 )
-from agent_actions.tooling.docs.run_tracker import ActionCompleteConfig
+from agent_actions.tooling.docs.run_tracker import ActionCompleteConfig, KeptAction
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 from agent_actions.utils.limits import (
     resolve_file_limit,
@@ -106,6 +106,23 @@ UPSTREAM_SKIP_PREFIX = "Upstream dependency"
 
 # Reason string for WHERE-clause skip (action skipped, record unchanged).
 WHERE_SKIP_REASON = "WHERE clause — action skipped"
+
+
+def _tracked_kind(action_config: Mapping[str, Any]) -> str:
+    """The kind runs.json records for an action: ``tool``, ``hitl`` or the LLM default."""
+    kind = action_config.get("kind")
+    return kind if kind in ("tool", "hitl") else DEFAULT_ACTION_KIND
+
+
+def _tracked_status(status: ActionStatus) -> str:
+    """The status runs.json records for an action in *status*."""
+    if status == ActionStatus.SKIPPED:
+        return "skipped"
+    if status == ActionStatus.COMPLETED:
+        return "success"
+    if status == ActionStatus.FAILED:
+        return "failed"
+    return "partial"
 
 
 # Keys that change which records an action and its readers receive.
@@ -1518,6 +1535,7 @@ class ActionExecutor:
                 status="success",
                 duration_seconds=duration,
                 skip_reason=WHERE_SKIP_REASON,
+                action_type=self._tracked_type(action_name),
             )
             self.run_tracker.record_action_complete(config=config)
 
@@ -1527,18 +1545,39 @@ class ActionExecutor:
             metrics=ExecutionMetrics(duration=duration),
         )
 
+    def _config_of(self, action_name: str) -> dict[str, Any]:
+        configs = getattr(self.deps.action_runner, "action_configs", None) or {}
+        return configs.get(action_name) or {}
+
+    def _tracked_type(self, action_name: str) -> str:
+        return _tracked_kind(self._config_of(action_name))
+
     def _track_action_start(self, params: ActionRunParams) -> None:
         """Track action start if run_tracker is available."""
         if self.run_tracker is not None and self.run_id is not None:
-            action_kind = params.action_config.get("kind")
-            action_type = action_kind if action_kind in ("tool", "hitl") else DEFAULT_ACTION_KIND
-
             self.run_tracker.record_action_start(
                 run_id=self.run_id,
                 action_name=params.action_name,
-                action_type=action_type,
+                action_type=_tracked_kind(params.action_config),
                 action_config=params.action_config,
             )
+
+    def track_kept(self, *action_names: str) -> None:
+        """Record in runs.json, in one write, actions this run keeps from an earlier run."""
+        if self.run_tracker is None or self.run_id is None:
+            return
+        state = self.deps.state_manager
+        self.run_tracker.record_actions_kept(
+            run_id=self.run_id,
+            entries=[
+                KeptAction(
+                    action_name=name,
+                    action_type=self._tracked_type(name),
+                    status=_tracked_status(state.get_status(name)),
+                )
+                for name in action_names
+            ],
+        )
 
     def _handle_run_success(
         self,
@@ -1798,21 +1837,14 @@ class ActionExecutor:
         """Record action completion in run_tracker if available."""
         if self.run_tracker is None or self.run_id is None:
             return
-        if status == ActionStatus.SKIPPED:
-            tracker_status = "skipped"
-        elif status == ActionStatus.COMPLETED:
-            tracker_status = "success"
-        elif status == ActionStatus.FAILED:
-            tracker_status = "failed"
-        else:
-            tracker_status = "partial"
         config = ActionCompleteConfig(
             run_id=self.run_id,
             action_name=action_name,
-            status=tracker_status,
+            status=_tracked_status(status),
             duration_seconds=duration,
             skip_reason=skip_reason,
             files_processed=0,
+            action_type=self._tracked_type(action_name),
         )
         self.run_tracker.record_action_complete(config=config)
 
@@ -2249,6 +2281,7 @@ class ActionExecutor:
                 status="skipped",
                 duration_seconds=duration,
                 skip_reason=reason,
+                action_type=self._tracked_type(action_name),
             )
             self.run_tracker.record_action_complete(config=config)
 
