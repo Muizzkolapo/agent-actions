@@ -17,7 +17,12 @@ from agent_actions.config.mcp_actions import MCP_KIND, is_mcp_action
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.paths import PathType
 from agent_actions.config.routes import has_route_or_join
-from agent_actions.config.schema import ActionKind, version_variant_names
+from agent_actions.config.schema import (
+    ActionKind,
+    validate_version_block,
+    version_values,
+    version_variant_names,
+)
 from agent_actions.config.schema_field import field_is_required, top_level_required_ids
 from agent_actions.errors import ConfigurationError
 from agent_actions.errors.base import AgentActionsError
@@ -29,7 +34,10 @@ from agent_actions.input.context.normalizer import (
 from agent_actions.output.response.expander_merge import inherited_context_scope
 from agent_actions.output.response.expander_validation import inherited_routing_kind
 from agent_actions.output.response.loader import SchemaLoader
-from agent_actions.prompt.render_workflow import render_pipeline_with_templates
+from agent_actions.prompt.render_workflow import (
+    _apply_version_template,
+    render_pipeline_with_templates,
+)
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 from agent_actions.utils.schema_utils import is_compiled_schema
 
@@ -523,9 +531,19 @@ class WorkflowParser:
                 # end, inclusive. Reading `range` literally listed [2, 5] as two actions
                 # where the run has four.
                 version_map[name] = expanded_names
-                for variant in expanded_names:
-                    versioned = {**action, "name": variant}
-                    versioned.pop("versions", None)
+                param = validate_version_block(versions, name).param
+                values = version_values(name, versions)
+                for idx, (variant, value) in enumerate(zip(expanded_names, values, strict=True)):
+                    # Each version fills in `${param}` in every field, as the render of a run
+                    # does: `schema: score_${rater}` names score_1's file, not itself.
+                    versioned = _apply_version_template(
+                        {key: val for key, val in action.items() if key != "versions"},
+                        param,
+                        value,
+                        idx,
+                        values,
+                    )
+                    versioned["name"] = variant
                     expanded_actions[variant] = versioned
             else:
                 expanded_actions[name] = action

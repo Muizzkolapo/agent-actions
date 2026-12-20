@@ -116,3 +116,38 @@ def test_the_renderer_records_the_base_name_the_catalog_reads():
 
     assert [a["_version_context"]["base_name"] for a in rendered] == ["voter"] * 3
     assert all("versions" not in a for a in rendered), "the renderer strips the key"
+
+
+def test_the_catalog_fills_in_each_version_value_as_the_renderer_does():
+    """The renderer fills ``${param}`` and ``${param-1}`` in every field of a version. The
+    catalog's own expansion, which reads a workflow that is not rendered, copied the fields
+    as written, so a version named its schema ``score_${vid}``."""
+    from agent_actions.prompt.render_workflow import _expand_versioned_action
+
+    action = {
+        "name": "voter",
+        "intent": "Vote as ${vid}, after ${vid-1}",
+        "prompt": "p",
+        "schema": "vote_${vid}",
+        "versions": {"param": "vid", "range": [1, 3]},
+    }
+    workflow = {
+        "name": "versioned",
+        "description": "one versioned action",
+        "defaults": dict(_DEFAULTS),
+        "actions": [action],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "w.yml"
+        path.write_text(yaml.dump(workflow), encoding="utf-8")
+        parsed = WorkflowParser.parse_workflow(str(path))
+    assert parsed is not None
+
+    for version in _expand_versioned_action(action):
+        documented = parsed["actions"][version["name"]]
+        assert (documented["schema"], documented["intent"]) == (
+            version["schema"],
+            version["intent"],
+        )
+    assert parsed["actions"]["voter_1"]["intent"] == "Vote as 1, after "
+    assert parsed["actions"]["voter_3"]["schema"] == "vote_3"
