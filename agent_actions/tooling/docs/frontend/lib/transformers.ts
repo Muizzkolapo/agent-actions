@@ -187,6 +187,7 @@ export function transformRuns(runs: RawRunsJson): Run[] {
 
     return {
       id: exec.id,
+      label: exec.label || null,
       wf: exec.workflow_id || exec.workflow_name,
       status: normalizeRunStatus(exec.status),
       started: exec.started_at,

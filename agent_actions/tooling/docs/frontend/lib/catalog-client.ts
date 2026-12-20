@@ -208,6 +208,8 @@ export interface RawRunsJson {
 
 export interface RawExecution {
   id: string
+  /** The name given with `agac run --label` (or `agac retry --label`). */
+  label?: string | null
   workflow_id: string
   workflow_name: string
   status: string

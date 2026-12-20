@@ -89,6 +89,7 @@ export interface Action {
 
 export interface Run {
   id: string
+  label: string | null
   wf: string
   status: RunStatus
   started: string

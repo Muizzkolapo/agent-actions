@@ -20,6 +20,21 @@ const TONES: Record<Tone, { bg: string; text: string; icon: string | null }> = {
   neutral: { bg: "bg-surface-2", text: "text-muted-foreground", icon: null },
 }
 
+/** A run's `--label`, the name a person gave it; the run id holds no more than a random hash. */
+export function RunLabel({ label, className = "shrink-0" }: { label: string | null | undefined; className?: string }) {
+  if (!label) return null
+  return (
+    <span title={label} className={`${className} rounded-sm border border-border bg-surface-2 px-1.5 py-px font-mono text-[10.5px] text-foreground-2`}>
+      {label}
+    </span>
+  )
+}
+
+/** The part of a run id after the workflow name (`run_<workflow>_<hash>`): the part that differs. */
+export function runIdTail(id: string): string {
+  return id.split("_").pop() ?? id
+}
+
 /** Soft background, tone text, and a glyph — never a bare dot. */
 export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
   const t = TONES[tone]
