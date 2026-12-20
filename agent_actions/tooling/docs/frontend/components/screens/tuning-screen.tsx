@@ -170,7 +170,8 @@ function heldBackChange(t: Tuning): string {
   if (!check) return EM_DASH
   const current = check.current.score
   const tuned = check.tuned.score
-  const relation = tuned > current ? "higher" : tuned < current ? "lower" : "same"
+  // proposal.json rounds the scores to 3 places; the verdict compared them unrounded.
+  const relation = t.verdict === "better" || tuned > current ? "higher" : tuned < current ? "lower" : "same"
   return `${score(current)} → ${score(tuned)} · ${relation}`
 }
 
