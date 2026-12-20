@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 import { useCatalogData } from "@/lib/catalog-context"
 import { deriveHealth } from "@/lib/health"
-import { EM_DASH, fmtDuration, pct, plural } from "@/lib/format"
+import { EM_DASH, fmtDuration, pct, plural, splitErrorContext } from "@/lib/format"
 import {
   Card,
   CardHeader,
@@ -153,8 +153,13 @@ export function HomeScreen({ onNavigate, onOpenLogs }: HomeScreenProps) {
                   <StatusBadge tone={item.tone} label={`×${item.count.toLocaleString()}`} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm leading-5 text-foreground [text-wrap:pretty]">
-                    {item.sample || "No message captured"}
+                  {/* An action error carries its context (absolute paths, the error again):
+                      three lines of the message, the whole of it on hover. */}
+                  <span
+                    title={item.sample || undefined}
+                    className="line-clamp-3 text-sm leading-5 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]"
+                  >
+                    {item.sample ? splitErrorContext(item.sample).summary : "No message captured"}
                   </span>
                   <span
                     title={item.target}
