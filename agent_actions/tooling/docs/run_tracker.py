@@ -19,6 +19,9 @@ from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 
 logger = logging.getLogger(__name__)
 
+# The skip_reason of an action a run did not run because an earlier run completed it.
+KEPT_FROM_EARLIER_RUN = "already completed"
+
 
 def _empty_runs_data(*, extended: bool = False) -> dict[str, Any]:
     """Create empty runs data structure, optionally with workflow_metrics fields."""
@@ -70,6 +73,25 @@ class ActionCompleteConfig:
     files_processed: int = 0
     skip_reason: str | None = None
     error: str | None = None
+    # The kind it runs as, for an action skipped before its start was recorded.
+    action_type: str | None = None
+
+
+def _action_entry(action_type: str | None, action_config: dict[str, Any]) -> dict[str, Any]:
+    """A runs.json entry for an action that starts now."""
+    entry: dict[str, Any] = {
+        "status": "running",
+        "started_at": datetime.now(UTC).isoformat(),
+        "ended_at": None,
+        "duration_seconds": 0,
+        "type": action_type,
+    }
+    if action_type == DEFAULT_ACTION_KIND:
+        entry["vendor"] = action_config.get("model_vendor")
+        entry["model"] = action_config.get("model_name")
+    elif action_type == "tool":
+        entry["impl"] = action_config.get("model_name")
+    return entry
 
 
 class RunTracker:
@@ -206,23 +228,9 @@ class RunTracker:
 
             for run in runs_data["executions"]:
                 if run["id"] == run_id:
-                    action_entry = {
-                        "status": "running",
-                        "started_at": datetime.now(UTC).isoformat(),
-                        "ended_at": None,
-                        "duration_seconds": 0,
-                        "type": action_type,
-                    }
-
-                    if action_type == DEFAULT_ACTION_KIND:
-                        action_entry["vendor"] = action_config.get("model_vendor")
-                        action_entry["model"] = action_config.get("model_name")
-                    elif action_type == "tool":
-                        action_entry["impl"] = action_config.get("model_name")
-
-                    if "actions" not in run:
-                        run["actions"] = {}
-                    run["actions"][action_name] = action_entry
+                    run.setdefault("actions", {})[action_name] = _action_entry(
+                        action_type, action_config
+                    )
 
                     f.seek(0)
                     f.truncate()
@@ -259,11 +267,16 @@ class RunTracker:
             return
 
     def _update_action_entry(self, run: dict[str, Any], config: ActionCompleteConfig) -> None:
-        """Update action entry in run data."""
-        if config.action_name not in run["actions"]:
-            return
+        """Update action entry in run data.
 
-        action_entry = run["actions"][config.action_name]
+        An action skipped before it started (an upstream failure, a guard) gets its entry
+        here, so the run lists every action its counters count.
+        """
+        actions = run.setdefault("actions", {})
+        if config.action_name not in actions:
+            actions[config.action_name] = _action_entry(config.action_type, {})
+
+        action_entry = actions[config.action_name]
         action_entry["status"] = config.status
         action_entry["ended_at"] = datetime.now(UTC).isoformat()
         action_entry["duration_seconds"] = config.duration_seconds
@@ -317,6 +330,43 @@ class RunTracker:
                 run["total_tokens"] = sum(
                     (entry.get("tokens") or {}).get("total_tokens", 0) for entry in entries
                 )
+
+                f.seek(0)
+                f.truncate()
+                json.dump(runs_data, f, indent=2)
+                return
+
+    @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
+    def record_action_kept(
+        self, *, run_id: str, action_name: str, action_type: str, action_config: dict[str, Any]
+    ) -> None:
+        """Record an action the run did not run because an earlier run completed it.
+
+        It counts as a success with ``skip_reason`` ``KEPT_FROM_EARLIER_RUN``, as the CLI
+        counts it completed, so the run's counters add up to every action it has.
+        """
+        self.artefact_dir.mkdir(parents=True, exist_ok=True)
+        self.runs_file.touch(exist_ok=True)
+        with portalocker.Lock(
+            self.runs_file,
+            "r+",
+            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
+            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
+        ) as f:
+            runs_data = self._load_or_repair(f, context=f"cannot record kept action {action_name}")
+
+            for run in runs_data["executions"]:
+                if run["id"] != run_id:
+                    continue
+                actions = run.setdefault("actions", {})
+                if action_name in actions:
+                    return
+                entry = _action_entry(action_type, action_config)
+                entry["status"] = "success"
+                entry["ended_at"] = entry["started_at"]
+                entry["skip_reason"] = KEPT_FROM_EARLIER_RUN
+                actions[action_name] = entry
+                self._update_workflow_counters(run, "success")
 
                 f.seek(0)
                 f.truncate()

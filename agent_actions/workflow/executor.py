@@ -108,6 +108,12 @@ UPSTREAM_SKIP_PREFIX = "Upstream dependency"
 WHERE_SKIP_REASON = "WHERE clause — action skipped"
 
 
+def _tracked_kind(action_config: dict[str, Any]) -> str:
+    """The kind runs.json records for an action: ``tool``, ``hitl`` or the LLM default."""
+    kind = action_config.get("kind")
+    return kind if kind in ("tool", "hitl") else DEFAULT_ACTION_KIND
+
+
 # Keys that change which records an action and its readers receive.
 ROUTING_KEYS = ("_sends_elsewhere", "_gathers", "_builtin")
 
@@ -1518,6 +1524,7 @@ class ActionExecutor:
                 status="success",
                 duration_seconds=duration,
                 skip_reason=WHERE_SKIP_REASON,
+                action_type=self._tracked_type(action_name),
             )
             self.run_tracker.record_action_complete(config=config)
 
@@ -1527,18 +1534,33 @@ class ActionExecutor:
             metrics=ExecutionMetrics(duration=duration),
         )
 
+    def _config_of(self, action_name: str) -> dict[str, Any]:
+        configs = getattr(self.deps.action_runner, "action_configs", None) or {}
+        return configs.get(action_name) or {}
+
+    def _tracked_type(self, action_name: str) -> str:
+        return _tracked_kind(self._config_of(action_name))
+
     def _track_action_start(self, params: ActionRunParams) -> None:
         """Track action start if run_tracker is available."""
         if self.run_tracker is not None and self.run_id is not None:
-            action_kind = params.action_config.get("kind")
-            action_type = action_kind if action_kind in ("tool", "hitl") else DEFAULT_ACTION_KIND
-
             self.run_tracker.record_action_start(
                 run_id=self.run_id,
                 action_name=params.action_name,
-                action_type=action_type,
+                action_type=_tracked_kind(params.action_config),
                 action_config=params.action_config,
             )
+
+    def track_kept(self, action_name: str) -> None:
+        """Record in runs.json an action this run keeps from an earlier run, not running it."""
+        if self.run_tracker is None or self.run_id is None:
+            return
+        self.run_tracker.record_action_kept(
+            run_id=self.run_id,
+            action_name=action_name,
+            action_type=self._tracked_type(action_name),
+            action_config=self._config_of(action_name),
+        )
 
     def _handle_run_success(
         self,
@@ -1813,6 +1835,7 @@ class ActionExecutor:
             duration_seconds=duration,
             skip_reason=skip_reason,
             files_processed=0,
+            action_type=self._tracked_type(action_name),
         )
         self.run_tracker.record_action_complete(config=config)
 
@@ -2249,6 +2272,7 @@ class ActionExecutor:
                 status="skipped",
                 duration_seconds=duration,
                 skip_reason=reason,
+                action_type=self._tracked_type(action_name),
             )
             self.run_tracker.record_action_complete(config=config)
 

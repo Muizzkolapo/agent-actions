@@ -17,6 +17,7 @@ import {
   type Tone,
 } from "@/components/graphite"
 import type { Run, RunStatus } from "@/lib/mock-data"
+import { KEPT_FROM_EARLIER_RUN } from "@/lib/transformers"
 import { CompareRuns } from "@/components/screens/compare-runs"
 
 const RUN_TONE: Record<RunStatus, Tone> = {
@@ -98,7 +99,6 @@ export function RunsScreen() {
           <span />
         </div>
         {filtered.map((run) => {
-          const tracked = Object.keys(run.actions).length
           const done = run.success + run.failed + run.skipped
           const inFlight = run.status === "running" ? Math.max(0, run.total - done) : 0
           return (
@@ -116,13 +116,18 @@ export function RunsScreen() {
                   <RunLabel label={run.label} />
                 </span>
                 <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
-                  {fmtTimestampShort(run.started)} · {tracked} action{tracked === 1 ? "" : "s"} tracked
+                  {fmtTimestampShort(run.started)} · {run.ran} ran
+                  {run.kept > 0 ? ` · ${run.kept} kept` : ""}
                 </span>
               </span>
               <span className="truncate text-xs text-foreground-2">{run.wf}</span>
               <span className="flex items-center gap-2">
-                <span className="flex h-[5px] flex-1 gap-px overflow-hidden rounded-[3px] bg-surface-2">
-                  <span className="h-full bg-success" style={{ width: pct(run.success, run.total) }} />
+                <span
+                  title={`${run.success - run.kept} passed · ${run.kept} kept from an earlier run · ${run.failed} failed · ${run.skipped} skipped`}
+                  className="flex h-[5px] flex-1 gap-px overflow-hidden rounded-[3px] bg-surface-2"
+                >
+                  <span className="h-full bg-success" style={{ width: pct(run.success - run.kept, run.total) }} />
+                  <span className="h-full bg-success/40" style={{ width: pct(run.kept, run.total) }} />
                   <span className="h-full bg-danger" style={{ width: pct(run.failed, run.total) }} />
                   <span className="h-full bg-muted-2" style={{ width: pct(run.skipped, run.total) }} />
                   <span className="h-full bg-primary" style={{ width: pct(inFlight, run.total) }} />
@@ -223,7 +228,8 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
           <div className="flex flex-wrap items-center gap-3.5 border-b border-border px-[18px] py-3">
             <span className="text-[13px] font-semibold">Timeline</span>
             <span className="font-mono text-[11px] text-muted-foreground">
-              {entries.length} action{entries.length === 1 ? "" : "s"} · axis spans{" "}
+              {entries.length} action{entries.length === 1 ? "" : "s"}
+              {run.kept > 0 ? ` · ${run.kept} kept from an earlier run` : ""} · axis spans{" "}
               {fmtSeconds(timeline.span / 1000)}
             </span>
             <span className="flex-1" />
@@ -231,6 +237,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
               <span className="flex items-center gap-1.5"><span className="h-1.5 w-2.5 rounded-sm bg-llm" />LLM</span>
               <span className="flex items-center gap-1.5"><span className="h-1.5 w-2.5 rounded-sm bg-tool" />Tool</span>
               <span className="flex items-center gap-1.5"><span className="h-1.5 w-2.5 rounded-sm bg-danger" />Failed</span>
+              <span className="flex items-center gap-1.5"><span className="h-1.5 w-2.5 rounded-sm bg-muted-2" />Skipped</span>
               <span className="flex items-center gap-1.5"><span className="h-1.5 w-2.5 rounded-sm bg-info" />Running</span>
             </span>
           </div>
@@ -258,6 +265,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
             const failed = a.status?.toLowerCase() === "failed"
             const isRunning = a.status?.toLowerCase() === "running"
             const skipped = a.status?.toLowerCase() === "skipped"
+            const kept = a.skipReason === KEPT_FROM_EARLIER_RUN
             const fill = failed
               ? "bg-danger"
               : isRunning
@@ -276,12 +284,12 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
             return (
               <div
                 key={bar.name}
-                title={`${bar.name} · ${a.status}`}
+                title={`${bar.name} · ${kept ? "kept from an earlier run" : a.status}${a.skipReason && !kept ? ` · ${a.skipReason}` : ""}`}
                 className="grid grid-cols-[22px_46px_minmax(110px,0.7fr)_minmax(0,1.6fr)_72px] items-center gap-2.5 border-t border-border-soft px-[18px] py-[5px] hover:bg-hover"
               >
                 <span className="font-mono text-[10.5px] text-muted-2">{i + 1}</span>
                 <TypeTag type={a.type} />
-                <span className={`min-w-0 truncate font-mono text-[11.5px] ${failed ? "text-danger-t" : isRunning ? "text-info-t" : "text-foreground-2"}`}>
+                <span className={`min-w-0 truncate font-mono text-[11.5px] ${failed ? "text-danger-t" : isRunning ? "text-info-t" : kept || skipped ? "text-muted-foreground" : "text-foreground-2"}`}>
                   {bar.name}
                 </span>
                 <div
@@ -291,13 +299,19 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
                     backgroundSize: "25% 100%",
                   }}
                 >
-                  <div
-                    className={`absolute bottom-0.5 top-0.5 rounded-sm ${fill}`}
-                    style={{ left: `${left}%`, width: `${Math.max(0.8, width)}%` }}
-                  />
+                  {kept ? (
+                    <span className="absolute inset-y-0 left-1.5 flex items-center text-[10px] text-muted-foreground">
+                      kept from an earlier run
+                    </span>
+                  ) : (
+                    <div
+                      className={`absolute bottom-0.5 top-0.5 rounded-sm ${fill}`}
+                      style={{ left: `${left}%`, width: `${Math.max(0.8, width)}%` }}
+                    />
+                  )}
                 </div>
                 <span className={`whitespace-nowrap text-right font-mono text-[11px] ${failed ? "text-danger-t" : "text-muted-foreground"}`}>
-                  {a.dur > 0 ? fmtDuration(a.dur) : EM_DASH}
+                  {kept ? "kept" : skipped ? "skipped" : a.dur > 0 ? fmtDuration(a.dur) : EM_DASH}
                 </span>
               </div>
             )

@@ -169,6 +169,9 @@ function normalizeRunStatus(raw: string): RunStatus {
   return "PAUSED"
 }
 
+/** The skip_reason runs.json gives an action an earlier run completed (`KEPT_FROM_EARLIER_RUN`). */
+export const KEPT_FROM_EARLIER_RUN = "already completed"
+
 export function transformRuns(runs: RawRunsJson): Run[] {
   return runs.executions.map((exec: RawExecution) => {
     const actions: Run["actions"] = {}
@@ -182,8 +185,12 @@ export function transformRuns(runs: RawRunsJson): Run[] {
         impl: a.impl,
         started: a.started_at,
         ended: a.ended_at ?? undefined,
+        skipReason: a.skip_reason,
       }
     }
+    const entries = Object.values(actions)
+    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN).length
+    const ran = entries.filter((a) => a.status !== "skipped" && a.skipReason !== KEPT_FROM_EARLIER_RUN).length
 
     return {
       id: exec.id,
@@ -197,6 +204,8 @@ export function transformRuns(runs: RawRunsJson): Run[] {
       success: exec.successful_actions,
       failed: exec.failed_actions,
       skipped: exec.skipped_actions ?? 0,
+      ran,
+      kept,
       tokens: exec.total_tokens,
       error: exec.error_message ?? undefined,
       actions,

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { BackButton, Card, CardHeader, EmptyState, PageTitle, StatusBadge, type Tone } from "@/components/graphite"
 import type { Run } from "@/lib/mock-data"
+import { KEPT_FROM_EARLIER_RUN } from "@/lib/transformers"
 
 /** The ComparisonReport that `agac traces --diff A B --stats --json` prints. */
 interface Metric {
@@ -70,7 +71,7 @@ const SELECT =
 /** A run that skipped an action, or kept its earlier output, wrote no traces of it. */
 function ran(run: Run, action: string): boolean {
   const entry = run.actions[action]
-  return !!entry && entry.status !== "skipped"
+  return !!entry && entry.status !== "skipped" && entry.skipReason !== KEPT_FROM_EARLIER_RUN
 }
 
 export function CompareRuns({ runs, onBack }: { runs: Run[]; onBack: () => void }) {
