@@ -18,7 +18,7 @@ from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 from agent_actions.workflow.schema_service import WorkflowSchemaService
 
 from . import scanner
-from .parser import WorkflowParser
+from .parser import WorkflowParser, store_prompt_reference
 from .run_tracker import _empty_runs_data
 from .scanner import PROBLEM_LEVELS, ReadmeData
 
@@ -271,19 +271,20 @@ def _with_used_by(entries: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _prompt_key(ref: Any, prompts: dict[str, Any]) -> str | None:
-    """The catalog key of the store prompt *ref* names, or None for inline text.
+    """The catalog key of the store prompt *ref* names, or None when it names none.
 
     The scanner keys a prompt by its name in its file (``Ticket_Facts``); a workflow names
-    it as the runtime loads it, ``$support_desk.Ticket_Facts``.
+    it as the runtime loads it, ``$support_desk.Ticket_Facts``. The scanner lists one
+    prompt per name, so a reference to a prompt of the same name in another file has none.
     """
     if not isinstance(ref, str):
         return None
     if ref in prompts:
         return ref
-    written = ref.strip()
-    if not written.startswith("$"):
+    written = store_prompt_reference(ref)
+    if written is None:
         return None
-    file_stem, _, name = written.split(maxsplit=1)[0][1:].partition(".")
+    file_stem, _, name = written[1:].partition(".")
     entry = prompts.get(name)
     if isinstance(entry, dict) and entry.get("source_file_name") == f"{file_stem}.md":
         return name
@@ -515,8 +516,10 @@ class CatalogGenerator:
                 if impl_name and impl_name in tool_functions_data:
                     enriched_action["tool_function"] = tool_functions_data[impl_name]
 
-            # The dashboard finds an action's prompt by its catalog key.
-            prompt_key = _prompt_key(action.get("prompt"), catalog["prompts"])
+            # The dashboard finds an action's prompt by its catalog key; with no key, the
+            # rendered text stays.
+            prompt_ref = enriched_action.pop("prompt_ref", action.get("prompt"))
+            prompt_key = _prompt_key(prompt_ref, catalog["prompts"])
             if prompt_key:
                 enriched_action["prompt"] = prompt_key
 

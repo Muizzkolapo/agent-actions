@@ -4,6 +4,9 @@ A run that keeps an action from an earlier run (`--rerun`, `agac retry`, a resum
 did not track it at all, so the dashboard showed 23/24 for a run the CLI reports as 24
 completed. An action skipped before its start was recorded (an upstream failure) raised
 the run's skipped counter but got no entry, so the run's timeline left it out.
+
+A kept action that completed with failed records was then recorded as a clean success,
+while a run of it records it partial and the CLI reports it partial.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from agent_actions.tooling.docs import run_tracker
 from agent_actions.tooling.docs.run_tracker import (
     KEPT_FROM_EARLIER_RUN,
     ActionCompleteConfig,
@@ -50,13 +54,19 @@ def _run(tracker: RunTracker) -> dict:
     return run
 
 
-def _executor(tracker: RunTracker, run_id: str) -> ActionExecutor:
+def _executor(
+    tracker: RunTracker, run_id: str, statuses: dict[str, ActionStatus] | None = None
+) -> ActionExecutor:
     action_runner = MagicMock()
     action_runner.action_configs = CONFIGS
+    state_manager = MagicMock()
+    state_manager.get_status.side_effect = lambda name: (statuses or {}).get(
+        name, ActionStatus.COMPLETED
+    )
     executor = ActionExecutor(
         ExecutorDependencies(
             action_runner=action_runner,
-            state_manager=MagicMock(),
+            state_manager=state_manager,
             skip_evaluator=MagicMock(),
             batch_manager=MagicMock(),
             output_manager=MagicMock(),
@@ -83,6 +93,37 @@ def test_a_kept_action_is_a_success_that_says_an_earlier_run_completed_it(tmp_pa
     assert facts["duration_seconds"] == 0
     assert facts["type"] == "llm" and fmt["type"] == "tool"
     assert "model" not in facts and "vendor" not in facts and "impl" not in fmt
+
+
+def test_a_kept_action_that_completed_with_failures_is_recorded_as_a_run_of_it_is(tmp_path):
+    """Partial, counted in no counter, as the CLI reports it: not a clean success."""
+    kept_tracker, kept_run_id = _tracker(tmp_path / "kept")
+    ran_tracker, ran_run_id = _tracker(tmp_path / "ran")
+    statuses = {"facts": ActionStatus.COMPLETED_WITH_FAILURES}
+
+    _executor(kept_tracker, kept_run_id, statuses).track_kept("facts", "format")
+    ran = _executor(ran_tracker, ran_run_id, statuses)
+    ran._track_action_complete("facts", 1.0, ActionStatus.COMPLETED_WITH_FAILURES)
+    ran._track_action_complete("format", 1.0, ActionStatus.COMPLETED)
+
+    kept_run, ran_run = _run(kept_tracker), _run(ran_tracker)
+    assert kept_run["actions"]["facts"]["status"] == "partial"
+    assert kept_run["actions"]["facts"]["skip_reason"] == KEPT_FROM_EARLIER_RUN
+    assert kept_run["actions"]["format"]["status"] == "success"
+    for counter in ("successful_actions", "failed_actions", "skipped_actions"):
+        assert kept_run[counter] == ran_run[counter]
+    assert kept_run["successful_actions"] == 1
+
+
+def test_the_actions_a_step_keeps_are_recorded_in_one_write(tmp_path):
+    tracker, run_id = _tracker(tmp_path)
+    executor = _executor(tracker, run_id)
+
+    with patch.object(run_tracker.json, "dump", wraps=json.dump) as dump:
+        executor.track_kept("facts", "format", "approve")
+
+    assert dump.call_count == 1
+    assert set(_run(tracker)["actions"]) == {"facts", "format", "approve"}
 
 
 def test_an_action_kept_twice_in_one_run_counts_once(tmp_path):
@@ -131,19 +172,21 @@ def test_an_upstream_skip_gets_an_entry_with_its_kind_and_reason(tmp_path):
     assert entry["ended_at"] is not None
 
 
-def test_the_sequential_path_records_each_action_an_earlier_run_completed():
+def test_the_sequential_path_records_the_actions_an_earlier_run_completed_at_once():
     wf = object.__new__(AgentWorkflow)
     metadata = MagicMock()
-    metadata.execution_order = ["facts", "format"]
-    metadata.action_indices = {"facts": 0, "format": 1}
+    metadata.execution_order = ["facts", "format", "approve"]
+    metadata.action_indices = {"facts": 0, "format": 1, "approve": 2}
     metadata.action_configs = CONFIGS
     wf.metadata = metadata
     wf.runtime = MagicMock()
     wf.event_logger = MagicMock()
     wf.services = MagicMock()
     core = wf.services.core
-    core.action_level_orchestrator.compute_execution_levels.return_value = [["facts", "format"]]
-    core.state_manager.is_completed.side_effect = lambda name: name == "facts"
+    core.action_level_orchestrator.compute_execution_levels.return_value = [
+        ["facts", "format", "approve"]
+    ]
+    core.state_manager.is_completed.side_effect = lambda name: name != "format"
     core.action_executor.execute_action_sync.return_value = ActionExecutionResult(
         success=True, status=ActionStatus.COMPLETED, metrics=ExecutionMetrics(duration=1.0)
     )
@@ -152,14 +195,14 @@ def test_the_sequential_path_records_each_action_an_earlier_run_completed():
     with patch("agent_actions.workflow.coordinator.get_manager", return_value=MagicMock()):
         wf._run_workflow_with_context(datetime.now())
 
-    core.action_executor.track_kept.assert_called_once_with("facts")
+    core.action_executor.track_kept.assert_called_once_with("facts", "approve")
     core.action_executor.execute_action_sync.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_the_parallel_path_records_each_action_an_earlier_run_completed():
+async def test_the_parallel_path_records_the_actions_an_earlier_run_completed_at_once():
     state_manager = MagicMock()
-    state_manager.is_completed.side_effect = lambda name: name == "facts"
+    state_manager.is_completed.side_effect = lambda name: name != "format"
     state_manager.get_pending_actions.return_value = []
     state_manager.get_batch_submitted_actions.return_value = []
     state_manager.get_failed_actions.return_value = []
@@ -167,13 +210,13 @@ async def test_the_parallel_path_records_each_action_an_earlier_run_completed():
     action_executor.verify_completion_status.return_value = True
 
     orchestrator = ActionLevelOrchestrator(
-        execution_order=["facts", "format"], action_configs=CONFIGS
+        execution_order=["facts", "format", "approve"], action_configs=CONFIGS
     )
     await orchestrator.execute_level_async(
         LevelExecutionParams(
             level_idx=0,
-            level_actions=["facts", "format"],
-            action_indices={"facts": 0, "format": 1},
+            level_actions=["facts", "format", "approve"],
+            action_indices={"facts": 0, "format": 1, "approve": 2},
             state_manager=state_manager,
             action_executor=action_executor,
             concurrency_limit=2,
@@ -181,4 +224,4 @@ async def test_the_parallel_path_records_each_action_an_earlier_run_completed():
         )
     )
 
-    action_executor.track_kept.assert_called_once_with("facts")
+    action_executor.track_kept.assert_called_once_with("facts", "approve")
