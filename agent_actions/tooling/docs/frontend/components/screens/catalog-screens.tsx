@@ -353,7 +353,7 @@ function PromptDetail({ prompt }: { prompt: Prompt }) {
 
       <div className="flex flex-col gap-2">
         <div className="text-xs font-medium text-muted-foreground">Used by</div>
-        <UsedBy refs={prompt.usedBy.map((action) => ({ workflow: "", action }))} />
+        <UsedBy refs={prompt.usedBy} />
       </div>
     </div>
   )

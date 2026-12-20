@@ -268,7 +268,7 @@ export function transformPrompts(catalog: RawCatalogJson): Prompt[] {
       name: raw.name || key,
       source: raw.source_file_name || raw.source_file || "",
       length: categorizeLength(raw.length ?? raw.content?.length ?? 0),
-      usedBy: (raw.used_by ?? []).map((u) => u.action),
+      usedBy: raw.used_by ?? [],
       preview: raw.content ? raw.content.slice(0, 200) : "",
       content: raw.content ?? "",
     }
