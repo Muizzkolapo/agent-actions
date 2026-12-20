@@ -68,6 +68,7 @@ def _executor(tracker: RunTracker, run_id: str) -> ActionExecutor:
 
 
 def test_a_kept_action_is_a_success_that_says_an_earlier_run_completed_it(tmp_path):
+    """It names its kind but no model or function: the run called none for it."""
     tracker, run_id = _tracker(tmp_path)
     executor = _executor(tracker, run_id)
 
@@ -80,8 +81,8 @@ def test_a_kept_action_is_a_success_that_says_an_earlier_run_completed_it(tmp_pa
     assert facts["status"] == "success"
     assert facts["skip_reason"] == KEPT_FROM_EARLIER_RUN
     assert facts["duration_seconds"] == 0
-    assert (facts["type"], facts["vendor"], facts["model"]) == ("llm", "openai", "gpt-small")
-    assert (fmt["type"], fmt["impl"]) == ("tool", "format_reply")
+    assert facts["type"] == "llm" and fmt["type"] == "tool"
+    assert "model" not in facts and "vendor" not in facts and "impl" not in fmt
 
 
 def test_an_action_kept_twice_in_one_run_counts_once(tmp_path):

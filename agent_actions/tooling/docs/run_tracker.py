@@ -337,13 +337,12 @@ class RunTracker:
                 return
 
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
-    def record_action_kept(
-        self, *, run_id: str, action_name: str, action_type: str, action_config: dict[str, Any]
-    ) -> None:
+    def record_action_kept(self, *, run_id: str, action_name: str, action_type: str) -> None:
         """Record an action the run did not run because an earlier run completed it.
 
         It counts as a success with ``skip_reason`` ``KEPT_FROM_EARLIER_RUN``, as the CLI
-        counts it completed, so the run's counters add up to every action it has.
+        counts it completed, so the run's counters add up to every action it has. It names
+        no model or function: the run called none for it.
         """
         self.artefact_dir.mkdir(parents=True, exist_ok=True)
         self.runs_file.touch(exist_ok=True)
@@ -361,11 +360,15 @@ class RunTracker:
                 actions = run.setdefault("actions", {})
                 if action_name in actions:
                     return
-                entry = _action_entry(action_type, action_config)
-                entry["status"] = "success"
-                entry["ended_at"] = entry["started_at"]
-                entry["skip_reason"] = KEPT_FROM_EARLIER_RUN
-                actions[action_name] = entry
+                now = datetime.now(UTC).isoformat()
+                actions[action_name] = {
+                    "status": "success",
+                    "started_at": now,
+                    "ended_at": now,
+                    "duration_seconds": 0,
+                    "type": action_type,
+                    "skip_reason": KEPT_FROM_EARLIER_RUN,
+                }
                 self._update_workflow_counters(run, "success")
 
                 f.seek(0)
