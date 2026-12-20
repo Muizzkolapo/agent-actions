@@ -5,6 +5,7 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -75,6 +76,15 @@ class ActionCompleteConfig:
     error: str | None = None
     # The kind it runs as, for an action skipped before its start was recorded.
     action_type: str | None = None
+
+
+@dataclass(frozen=True)
+class KeptAction:
+    """An action a run keeps from an earlier run, with its runs.json kind and status."""
+
+    action_name: str
+    action_type: str
+    status: str
 
 
 def _action_entry(action_type: str | None, action_config: dict[str, Any]) -> dict[str, Any]:
@@ -337,13 +347,16 @@ class RunTracker:
                 return
 
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
-    def record_action_kept(self, *, run_id: str, action_name: str, action_type: str) -> None:
-        """Record an action the run did not run because an earlier run completed it.
+    def record_actions_kept(self, *, run_id: str, entries: Sequence[KeptAction]) -> None:
+        """Record, in one write, actions the run keeps because an earlier run completed them.
 
-        It counts as a success with ``skip_reason`` ``KEPT_FROM_EARLIER_RUN``, as the CLI
-        counts it completed, so the run's counters add up to every action it has. It names
-        no model or function: the run called none for it.
+        Each gets ``skip_reason`` ``KEPT_FROM_EARLIER_RUN`` and the status a run of it records,
+        which moves the counters the same way: ``success`` counts in ``successful_actions``,
+        ``partial`` (completed with failed records) in none. An action the run already lists
+        keeps its entry. No entry names a model or function: the run called none for it.
         """
+        if not entries:
+            return
         self.artefact_dir.mkdir(parents=True, exist_ok=True)
         self.runs_file.touch(exist_ok=True)
         with portalocker.Lock(
@@ -352,28 +365,29 @@ class RunTracker:
             timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
             flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
         ) as f:
-            runs_data = self._load_or_repair(f, context=f"cannot record kept action {action_name}")
+            runs_data = self._load_or_repair(f, context="cannot record kept actions")
 
             for run in runs_data["executions"]:
                 if run["id"] != run_id:
                     continue
                 actions = run.setdefault("actions", {})
-                if action_name in actions:
-                    return
                 now = datetime.now(UTC).isoformat()
-                actions[action_name] = {
-                    "status": "success",
-                    "started_at": now,
-                    "ended_at": now,
-                    "duration_seconds": 0,
-                    "type": action_type,
-                    "skip_reason": KEPT_FROM_EARLIER_RUN,
-                }
-                self._update_workflow_counters(run, "success")
+                new = [kept for kept in entries if kept.action_name not in actions]
+                for kept in new:
+                    actions[kept.action_name] = {
+                        "status": kept.status,
+                        "started_at": now,
+                        "ended_at": now,
+                        "duration_seconds": 0,
+                        "type": kept.action_type,
+                        "skip_reason": KEPT_FROM_EARLIER_RUN,
+                    }
+                    self._update_workflow_counters(run, kept.status)
 
-                f.seek(0)
-                f.truncate()
-                json.dump(runs_data, f, indent=2)
+                if new:
+                    f.seek(0)
+                    f.truncate()
+                    json.dump(runs_data, f, indent=2)
                 return
 
     def _update_workflow_counters(self, run: dict[str, Any], status: str) -> None:

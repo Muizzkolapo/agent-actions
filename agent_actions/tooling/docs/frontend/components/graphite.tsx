@@ -2,6 +2,7 @@
 
 import React from "react"
 import { Search } from "lucide-react"
+import type { LogEvent } from "@/lib/mock-data"
 
 /**
  * Graphite primitives. Every colour here comes from a token: the base semantic
@@ -19,8 +20,7 @@ const TONES: Record<Tone, { bg: string; text: string; icon: string | null }> = {
   neutral: { bg: "bg-surface-2", text: "text-muted-foreground", icon: null },
 }
 
-/** Soft background, tone text, and a glyph — never a bare dot. */
-/** A run's `--label`, the name a person gave it; the run id says only when it ran. */
+/** A run's `--label`, the name a person gave it; the run id holds no more than a random hash. */
 export function RunLabel({ label, className = "shrink-0" }: { label: string | null | undefined; className?: string }) {
   if (!label) return null
   return (
@@ -35,6 +35,7 @@ export function runIdTail(id: string): string {
   return id.split("_").pop() ?? id
 }
 
+/** Soft background, tone text, and a glyph — never a bare dot. */
 export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
   const t = TONES[tone]
   return (
@@ -90,6 +91,31 @@ export function IssuePill({ errors, warnings }: { errors: number; warnings: numb
   return (
     <span className="shrink-0 rounded-sm bg-surface-2 px-[7px] py-px font-mono text-[10.5px] text-muted-foreground">
       clean
+    </span>
+  )
+}
+
+/** What an IssuePill shows for these rows. A row from an earlier run's log is left
+ *  out: once a retry succeeds, that run's errors are history, not the state now. */
+export function issueCounts(events: LogEvent[]): { errors: number; warnings: number } {
+  let errors = 0
+  let warnings = 0
+  for (const e of events) {
+    if (e.earlierRun) continue
+    if (e.level === "error") errors++
+    else if (e.level === "warn") warnings++
+  }
+  return { errors, warnings }
+}
+
+/** Marks a row read from the log of an earlier run. */
+export function EarlierRunTag() {
+  return (
+    <span
+      title="From the log of an earlier run. Issue counts leave it out."
+      className="shrink-0 whitespace-nowrap rounded-sm border border-border-2 px-1 font-mono text-[9.5px] text-foreground-3"
+    >
+      earlier run
     </span>
   )
 }

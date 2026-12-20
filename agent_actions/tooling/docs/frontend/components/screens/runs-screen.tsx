@@ -10,6 +10,7 @@ import {
   EmptyState,
   PageTitle,
   RunLabel,
+  runIdTail,
   SearchInput,
   Segmented,
   StatusBadge,
@@ -112,8 +113,11 @@ export function RunsScreen() {
               </span>
               <span className="min-w-0">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-mono text-[12.5px] text-accent-bright">{run.id}</span>
-                  <RunLabel label={run.label} />
+                  {/* The hash is what tells runs of one workflow apart, so a long label gives way to it. */}
+                  <RunLabel label={run.label} className="min-w-0 max-w-[70%] truncate" />
+                  <span title={run.id} className="shrink-0 font-mono text-[12.5px] text-accent-bright">
+                    {runIdTail(run.id)}
+                  </span>
                 </span>
                 <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
                   {fmtTimestampShort(run.started)} · {run.ran} ran
@@ -184,10 +188,12 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
     label: fmtSeconds((timeline.span * i) / 4 / 1000),
   }))
 
+  const passed = run.success - run.kept
   const result =
     run.failed > 0 ? `${run.failed} failed`
-      : run.success > 0 ? `${run.success} passed`
-        : RUN_LABEL[run.status]
+      : passed > 0 ? `${passed} passed${run.kept > 0 ? ` · ${run.kept} kept` : ""}`
+        : run.kept > 0 ? `${run.kept} kept`
+          : RUN_LABEL[run.status]
 
   return (
     <div className="flex animate-view-in flex-col gap-3.5">
@@ -216,7 +222,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
         <StatCard
           label="Result"
           value={result}
-          valueClass={run.failed > 0 ? "text-danger-t" : run.success > 0 ? "text-success-t" : "text-foreground"}
+          valueClass={run.failed > 0 ? "text-danger-t" : passed > 0 ? "text-success-t" : "text-foreground"}
         />
       </div>
 
@@ -267,6 +273,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
             const isRunning = a.status?.toLowerCase() === "running"
             const skipped = a.status?.toLowerCase() === "skipped"
             const kept = a.skipReason === KEPT_FROM_EARLIER_RUN
+            const keptAs = `kept from an earlier run${a.status === "success" ? "" : ` · ${a.status}`}`
             const fill = failed
               ? "bg-danger"
               : isRunning
@@ -285,7 +292,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
             return (
               <div
                 key={bar.name}
-                title={`${bar.name} · ${kept ? "kept from an earlier run" : a.status}${a.skipReason && !kept ? ` · ${a.skipReason}` : ""}${a.error ? ` · ${splitErrorContext(a.error).summary}` : ""}`}
+                title={`${bar.name} · ${kept ? keptAs : a.status}${a.skipReason && !kept ? ` · ${a.skipReason}` : ""}${a.error ? ` · ${splitErrorContext(a.error).summary}` : ""}`}
                 className="grid grid-cols-[22px_46px_minmax(110px,0.7fr)_minmax(0,1.6fr)_72px] items-center gap-2.5 border-t border-border-soft px-[18px] py-[5px] hover:bg-hover"
               >
                 <span className="font-mono text-[10.5px] text-muted-2">{i + 1}</span>
@@ -302,7 +309,7 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
                 >
                   {kept ? (
                     <span className="absolute inset-y-0 left-1.5 flex items-center text-[10px] text-muted-foreground">
-                      kept from an earlier run
+                      {keptAs}
                     </span>
                   ) : (
                     <div
@@ -342,7 +349,8 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
                   started: run.started,
                   ...(run.ended ? { ended: run.ended } : {}),
                   duration: fmtDuration(run.duration),
-                  actions_succeeded: run.success,
+                  actions_succeeded: passed,
+                  actions_kept: run.kept,
                   actions_failed: run.failed,
                   actions_skipped: run.skipped,
                   actions_total: run.total,

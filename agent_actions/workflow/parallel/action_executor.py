@@ -401,9 +401,9 @@ class ActionLevelOrchestrator:
 
         # Filter to pending actions only (verification above may have reset some)
         pending_actions = params.state_manager.get_pending_actions(params.level_actions)
-        for action_name in params.level_actions:
-            if params.state_manager.is_completed(action_name):
-                params.action_executor.track_kept(action_name)
+        kept = [a for a in params.level_actions if params.state_manager.is_completed(a)]
+        if kept:
+            params.action_executor.track_kept(*kept)
         self.in_flight = list(pending_actions)
 
         fire_step_start(
