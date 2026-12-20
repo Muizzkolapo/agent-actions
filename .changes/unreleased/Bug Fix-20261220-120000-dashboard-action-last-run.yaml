@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: 'agac docs gives each action the time of the newest run that ran it, and names that run (its label, or its id). The All actions view read times from the event log of the latest run only, so an action that run kept from an earlier one, or did not reach, showed "no run data". An action whose newest run failed it now reads "failed last", not "succeeded last".'
-time: 2026-12-20T12:00:00.000000+00:00

@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: "agac docs now reads the logs of earlier runs (events.1.json ... events.N.json) into the Logs view and its error and warning totals, so the errors of a failed run stay on the dashboard after the next run starts, even when that next run stops before it writes events.json. Their rows have an \"earlier run\" tag, and the error and warning counts of the workflow and action pages count only the latest run"
-time: 2026-12-20T07:45:24Z

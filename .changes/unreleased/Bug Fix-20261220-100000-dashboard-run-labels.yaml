@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: 'agac docs shows the label of each run (`agac run --label`, `agac retry --label`) on Home, in the Runs table, its filter and run detail, and in the Compare runs choices; the Compare choices put last and mark the runs that did not run the chosen action. Home showed the run id cut from the left, so runs of one workflow looked the same.'
-time: 2026-12-20T10:00:00.000000+00:00
