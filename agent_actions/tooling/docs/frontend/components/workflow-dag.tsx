@@ -43,6 +43,7 @@ const HANDLE_STYLE = { top: NODE_HEIGHT / 2 }
 const HANDLE_BG = { llm: "!bg-llm", tool: "!bg-tool", warning: "!bg-warning" }
 const STRIPE_BG = { llm: "bg-llm", tool: "bg-tool", warning: "bg-warning" }
 const TAG_TEXT = { llm: "text-llm-t", tool: "text-tool-t", warning: "text-warning-t" }
+const FIELD_BORDER = { llm: "border-llm", tool: "border-tool", warning: "border-warning" }
 
 function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: string; data: DAGNodeData; isConnectable: boolean; isLlm: boolean; selected: boolean }) {
   const [expanded, setExpanded] = useState(false)
@@ -107,9 +108,7 @@ function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: s
               </div>
               <div className="space-y-px">
                 {data.inputFields.map((f) => (
-                  <div key={f} className={`rounded-sm border-l-2 bg-surface-2 py-0.5 pl-2 ${
-                    isLlm ? "border-llm" : "border-tool"
-                  }`}>
+                  <div key={f} className={`rounded-sm border-l-2 bg-surface-2 py-0.5 pl-2 ${FIELD_BORDER[accent]}`}>
                     <span className="font-mono text-[10px] text-foreground-2">{f}</span>
                   </div>
                 ))}
@@ -296,6 +295,7 @@ function DAGContent({
       <MiniMap
         nodeColor={(n) =>
           n.type === "modelNode" ? "hsl(var(--llm))"
+          : (n.data as { review?: boolean } | undefined)?.review ? "hsl(var(--warning))"
           : n.type === "toolNode" ? "hsl(var(--tool))"
           : "hsl(var(--muted))"
         }

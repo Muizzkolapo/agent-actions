@@ -184,6 +184,9 @@ export interface LogEvent {
   message: string
   /** Framework mechanics. The console hides these unless the run is verbose. */
   diagnostic: boolean
+  /** From the log of an earlier run. Logs shows it; no issue count of a workflow
+   *  or an action includes it, since those describe the latest run. */
+  earlierRun: boolean
   timestamp: string
   /** From data.action_name, or meta.action_name when the emit site set it there. */
   actionName: string | null

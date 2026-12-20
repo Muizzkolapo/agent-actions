@@ -10,6 +10,7 @@ import {
   EmptyState,
   PageTitle,
   RunLabel,
+  runIdTail,
   SearchInput,
   Segmented,
   StatusBadge,
@@ -112,8 +113,11 @@ export function RunsScreen() {
               </span>
               <span className="min-w-0">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-mono text-[12.5px] text-accent-bright">{run.id}</span>
-                  <RunLabel label={run.label} />
+                  {/* The hash is what tells runs of one workflow apart, so a long label gives way to it. */}
+                  <RunLabel label={run.label} className="min-w-0 max-w-[70%] truncate" />
+                  <span title={run.id} className="shrink-0 font-mono text-[12.5px] text-accent-bright">
+                    {runIdTail(run.id)}
+                  </span>
                 </span>
                 <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
                   {fmtTimestampShort(run.started)} · {run.ran} ran
