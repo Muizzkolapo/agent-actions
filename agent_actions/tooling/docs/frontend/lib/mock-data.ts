@@ -101,7 +101,7 @@ export interface Run {
   skipped: number
   /** Actions the run ran: the ones it tracked, less those kept from an earlier run or skipped. */
   ran: number
-  /** Actions an earlier run completed, which this run kept and counts as successes. */
+  /** Successes an earlier run completed, which this run kept: part of `success`, not passed by this run. */
   kept: number
   tokens: number
   error?: string | null

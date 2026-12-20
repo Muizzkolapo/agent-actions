@@ -189,7 +189,8 @@ export function transformRuns(runs: RawRunsJson): Run[] {
       }
     }
     const entries = Object.values(actions)
-    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN).length
+    // Only a kept success is in successful_actions; a kept partial is in no counter.
+    const kept = entries.filter((a) => a.skipReason === KEPT_FROM_EARLIER_RUN && a.status === "success").length
     const ran = entries.filter((a) => a.status !== "skipped" && a.skipReason !== KEPT_FROM_EARLIER_RUN).length
 
     return {
