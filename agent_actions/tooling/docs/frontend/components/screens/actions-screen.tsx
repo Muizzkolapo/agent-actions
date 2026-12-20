@@ -207,7 +207,8 @@ export function ActionsScreen({ onOpenLogs }: { onOpenLogs: (intent: LogsIntent)
     { value: "llm", label: "LLM", count: scoped.filter((c) => c.type === "llm").length },
     { value: "tool", label: "Tool", count: scoped.filter((c) => c.type === "tool").length },
     { value: "hitl", label: "Review", count: scoped.filter((c) => c.type === "hitl").length },
-  ].filter((t) => t.value !== "hitl" || t.count > 0)
+    // Shown while selected, so a filter that leaves no review action does not hide the tab in use.
+  ].filter((t) => t.value !== "hitl" || t.count > 0 || type === "hitl")
 
   const filtersActive = search !== "" || type !== "all" || workflow !== "all" || issuesOnly
 
