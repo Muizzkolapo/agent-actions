@@ -111,7 +111,7 @@ Keys of `proposal.json`:
 |-----|---------|
 | `verdict` | `better`, `not_better` or `unchanged` |
 | `stopped` | Why the loop stopped: `target`, `no_gain` (two rounds without a better score), `refused` (no usable rewrite) or `rounds` (all rounds done) |
-| `current_prompt`, `tuned_prompt` | The two prompts. They are the same when the verdict is `unchanged`. |
+| `current_prompt`, `tuned_prompt` | The two prompts, as the `prompt_store/` block holds them: a prompt that reads `retrieve.<entry>` keeps that name. They are the same when the verdict is `unchanged`. |
 | `best_round` | The round of the tuned prompt. `0` is the current prompt. |
 | `prompt_source` | The `prompt_store/` file and block of the prompt, or `null` if no single block holds it |
 | `sample`, `holdout` | The records, by their `--record-key` |
@@ -161,7 +161,7 @@ A record without an entry is scored on its rules only. A gold miss in the last r
 
 With `--sandbox`, the command reads the store of sandbox runs (`agent_io/store/<workflow>.sandbox.db`) and writes under `agent_io/sandbox/tune/<action>/`. The mock answers each call, and a rule-based tuner adds one line for each failed rule (the hint of the rule, else its id and reason). The tuner makes no model call.
 
-The answers of the mock do not depend on the prompt. Thus a sandbox tuning cannot find a better prompt, and `--accept` refuses its proposal. Use it to test the wiring of a tuning offline: the records, the rounds, the files and the refusals.
+The answers of the mock do not depend on the prompt. Thus a sandbox tuning cannot find a better prompt, and `--accept` refuses its proposal. The result counts the answers of the mock as mock calls, and it prints no `--accept` command. Use it to test the wiring of a tuning offline: the records, the rounds, the files and the refusals.
 
 Each scoring run follows the scenario of the project (`sandbox.<workflow>.yml`, else `sandbox.yml`), cut to the actions that the run loads. Without a scenario file, it uses the `happy` preset. The mock sees each record as a first attempt, so a fault that heals on a later attempt applies again.
 

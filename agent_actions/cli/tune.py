@@ -58,12 +58,19 @@ def _print_result(proposal: dict[str, Any], folder: Path, workflow: str, action:
         )
     calls = proposal["calls"]
     shown = ", ".join(f"{kind} {count}" for kind, count in calls.items() if kind != "total")
-    click.echo(f"Model calls: {calls['total']} ({shown})")
+    # In a sandbox tuning the mock answers every call: no model is called.
+    calls_of = "Mock calls" if proposal.get("sandbox") else "Model calls"
+    click.echo(f"{calls_of}: {calls['total']} ({shown})")
     click.echo(f"Proposal: {folder / 'proposal.json'} (prompt.txt, diff.txt)")
     verdict = proposal["verdict"]
-    if verdict == "better":
+    if verdict == "better" and proposal.get("sandbox"):
+        click.echo(
+            "The tuned prompt scored better with the mock, whose answers do not depend on the "
+            "prompt: --accept refuses a sandbox proposal. Tune without --sandbox to accept one."
+        )
+    elif verdict == "better":
         click.echo("The tuned prompt is better on the held-back records. Read diff.txt, then:")
-        click.echo(f"  agac tune -w {workflow} -A {action} --accept{sandbox.flag()}")
+        click.echo(f"  agac tune -w {workflow} -A {action} --accept")
     elif verdict == "not_better":
         click.echo(
             "The tuned prompt is not better on the held-back records: keep the current one."
