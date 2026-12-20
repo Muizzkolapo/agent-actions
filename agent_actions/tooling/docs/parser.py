@@ -8,10 +8,11 @@ import click
 import yaml
 
 from agent_actions.config.includes import action_defaults, has_include, has_written_origin
+from agent_actions.config.mcp_actions import MCP_KIND, is_mcp_action
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.paths import PathType
 from agent_actions.config.routes import has_route_or_join
-from agent_actions.config.schema import version_variant_names
+from agent_actions.config.schema import ActionKind, version_variant_names
 from agent_actions.config.schema_field import field_is_required, top_level_required_ids
 from agent_actions.errors import ConfigurationError
 from agent_actions.errors.base import AgentActionsError
@@ -21,6 +22,7 @@ from agent_actions.input.context.normalizer import (
     normalize_context_scope,
 )
 from agent_actions.output.response.expander_merge import inherited_context_scope
+from agent_actions.output.response.expander_validation import inherited_routing_kind
 from agent_actions.prompt.render_workflow import render_pipeline_with_templates
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 
@@ -291,13 +293,25 @@ class WorkflowParser:
                 "dependencies": all_dependencies,
             }
 
-            # Determine action type (llm or tool) from flat structure
-            if action_data.get("kind") == "tool":
-                action["type"] = "tool"
-                action["provider"] = "tool"
-                action["implementation"] = action_data.get("impl", "unknown")
+            # The type the runtime gives the action: a `kind: mcp` action runs as a built-in
+            # tool, and a `kind: hitl` action waits for a person, not for a model. The kind
+            # is read as the runtime reads it: case-blind, inherited from `defaults:` (an
+            # include's over the workflow's), or named by `model_vendor`.
+            kind = (
+                MCP_KIND
+                if is_mcp_action(action_data)
+                else inherited_routing_kind(action_data, inherited)
+            )
+            if kind in (ActionKind.TOOL.value, MCP_KIND):
+                action["type"] = ActionKind.TOOL.value
+                action["provider"] = ActionKind.TOOL.value
+                default_impl = "agac.mcp" if kind == MCP_KIND else "unknown"
+                action["implementation"] = action_data.get("impl", default_impl)
                 if action_data.get("terminal"):
                     action["terminal"] = True
+            elif kind == ActionKind.HITL.value:
+                action["type"] = ActionKind.HITL.value
+                action["provider"] = "human"
             else:
                 # Default to LLM action
                 action["type"] = DEFAULT_ACTION_KIND

@@ -38,7 +38,7 @@ interface Member {
 
 interface ActionEntry {
   name: string
-  type: "llm" | "tool" | null
+  type: "llm" | "tool" | "hitl" | null
   wfs: string[]
   schema: string | null
   deps: number | null
@@ -58,6 +58,12 @@ interface ActionEntry {
   source: string
   sample: Action
 }
+
+/** The colour of an action's duration bar: a model call, code, or a person's review. */
+function barColor(type: ActionEntry["type"]): string {
+  return type === "tool" ? "bg-tool" : type === "hitl" ? "bg-warning" : "bg-llm"
+}
+
 
 /** Fan-out placements (extract_1..3) collapse onto their base definition. */
 const baseName = (name: string) => name.replace(/_\d+$/, "")
@@ -199,7 +205,9 @@ export function ActionsScreen({ onOpenLogs }: { onOpenLogs: (intent: LogsIntent)
     { value: "all", label: "All", count: scoped.length },
     { value: "llm", label: "LLM", count: scoped.filter((c) => c.type === "llm").length },
     { value: "tool", label: "Tool", count: scoped.filter((c) => c.type === "tool").length },
-  ]
+    { value: "hitl", label: "Review", count: scoped.filter((c) => c.type === "hitl").length },
+    // Shown while selected, so a filter that leaves no review action does not hide the tab in use.
+  ].filter((t) => t.value !== "hitl" || t.count > 0 || type === "hitl")
 
   const filtersActive = search !== "" || type !== "all" || workflow !== "all" || issuesOnly
 
@@ -324,7 +332,7 @@ export function ActionsScreen({ onOpenLogs }: { onOpenLogs: (intent: LogsIntent)
                 </span>
                 <span className="h-[3px] overflow-hidden rounded-sm bg-surface-2">
                   <span
-                    className={`block h-full rounded-sm ${c.running ? "bg-info" : c.type === "tool" ? "bg-tool" : "bg-llm"}`}
+                    className={`block h-full rounded-sm ${c.running ? "bg-info" : barColor(c.type)}`}
                     style={{
                       width: c.sec
                         ? `${Math.max(3, (Math.log1p(c.sec) / Math.log1p(maxSec)) * 100).toFixed(1)}%`
@@ -491,14 +499,16 @@ function ActionDetailPanel({
         <div className="flex flex-wrap gap-[18px]">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="text-xs font-medium text-muted-foreground">
-              {entry.type === "llm" ? "Prompt" : "Implementation"}
+              {entry.type === "llm" ? "Prompt" : entry.type === "hitl" ? "Answered by" : "Implementation"}
             </div>
             <span className="whitespace-nowrap font-mono text-[11px] text-accent-t">
               {entry.type === "llm"
                 ? (entry.promptName ?? "inline")
-                : entry.impl
-                  ? `${entry.impl}()`
-                  : "not resolved"}
+                : entry.type === "hitl"
+                  ? "a person (review page)"
+                  : entry.impl
+                    ? `${entry.impl}()`
+                    : "not resolved"}
             </span>
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
@@ -533,7 +543,7 @@ function ActionDetailPanel({
                 </span>
                 <span className="h-[5px] overflow-hidden rounded-sm bg-surface-2">
                   <span
-                    className={`block h-full rounded-sm ${m.running ? "bg-info" : entry.type === "tool" ? "bg-tool" : "bg-llm"}`}
+                    className={`block h-full rounded-sm ${m.running ? "bg-info" : barColor(entry.type)}`}
                     style={{ width: `${Math.max(2, ((m.sec ?? 0) / memberMax) * 100).toFixed(1)}%` }}
                   />
                 </span>

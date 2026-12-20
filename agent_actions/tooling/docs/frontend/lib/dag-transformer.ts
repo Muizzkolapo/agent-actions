@@ -46,6 +46,8 @@ export interface DAGNodeData {
   inputFields: string[]
   outputFields: string[]
   droppedFields: string[]
+  /** A human review action (`kind: hitl`): a person answers it, not a model or code. */
+  review?: boolean
   [key: string]: unknown
 }
 
@@ -59,7 +61,8 @@ export function buildDAGNodesAndEdges(actions: Record<string, Action>, workflowI
   for (const [key, action] of Object.entries(actions)) {
     if (action.wf !== workflowId) continue
 
-    const provider = action.type === "llm" ? getProvider(action.model) : "Tool"
+    const review = action.type === "hitl"
+    const provider = action.type === "llm" ? getProvider(action.model) : review ? "Review" : "Tool"
     const { inputFields, outputFields, droppedFields } = extractActionFields(action)
     const shortName = key.includes("/") ? key.split("/").pop()! : key
 
@@ -70,7 +73,8 @@ export function buildDAGNodesAndEdges(actions: Record<string, Action>, workflowI
         label: shortName,
         model: action.model || "unknown",
         provider,
-        impl: action.impl || "tool",
+        impl: review ? "a person reviews" : action.impl || "tool",
+        review,
         description: action.intent || "",
         inputFields,
         outputFields,

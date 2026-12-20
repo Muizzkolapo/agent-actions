@@ -202,14 +202,16 @@ function WorkflowCard({
       </p>
 
       <div className="flex w-full flex-col gap-[7px]">
-        <div className="flex h-[5px] gap-0.5 overflow-hidden rounded-[3px]" title="LLM vs tool actions">
+        <div className="flex h-[5px] gap-0.5 overflow-hidden rounded-[3px]" title="LLM, tool and review actions">
           <div className="bg-llm" style={{ flex: wf.llmCount || 0 }} />
           <div className="bg-tool" style={{ flex: wf.toolCount || 0 }} />
+          {wf.reviewCount > 0 && <div className="bg-warning" style={{ flex: wf.reviewCount }} />}
         </div>
         <div className="flex items-center gap-3 font-mono text-[11px] text-muted-foreground">
           <span className="font-medium text-foreground">{wf.actionCount} actions</span>
           <span className="text-llm-t">{wf.llmCount} llm</span>
           <span className="text-tool-t">{wf.toolCount} tool</span>
+          {wf.reviewCount > 0 && <span className="text-warning-t">{wf.reviewCount} review</span>}
           <span className="flex-1" />
           <IssuePill errors={issues.errors} warnings={issues.warnings} />
         </div>
@@ -313,7 +315,10 @@ function WorkflowDetail({
         <StatCell label="Actions" value={String(workflow.actionCount)} />
         <StatCell label="Stages" value={String(workflow.levels.length)} />
         <StatCell label="LLM" value={String(workflow.llmCount)} valueClass="text-llm-t" />
-        <StatCell label="Tool" value={String(workflow.toolCount)} valueClass="text-tool-t" last />
+        <StatCell label="Tool" value={String(workflow.toolCount)} valueClass="text-tool-t" last={!workflow.reviewCount} />
+        {workflow.reviewCount > 0 && (
+          <StatCell label="Review" value={String(workflow.reviewCount)} valueClass="text-warning-t" last />
+        )}
       </div>
 
       <div className="flex flex-wrap gap-1.5">

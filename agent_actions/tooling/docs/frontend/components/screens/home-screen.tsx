@@ -80,7 +80,7 @@ export function HomeScreen({ onNavigate, onOpenLogs }: HomeScreenProps) {
         <StatTile
           label="Actions"
           value={stats.total_actions.toLocaleString()}
-          sub={`${stats.llm_actions} LLM · ${stats.tool_actions} tool`}
+          sub={`${stats.llm_actions} LLM · ${stats.tool_actions} tool${stats.hitl_actions ? ` · ${stats.hitl_actions} review` : ""}`}
           onClick={() => onNavigate("actions")}
         />
         <StatTile

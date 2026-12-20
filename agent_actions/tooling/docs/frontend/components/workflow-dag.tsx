@@ -39,11 +39,18 @@ import type { Action } from "@/lib/mock-data"
 
 // On the header row, not the node's centre, so an expanded node keeps its edges in place.
 const HANDLE_STYLE = { top: NODE_HEIGHT / 2 }
+// Written out in full so Tailwind keeps each class.
+const HANDLE_BG = { llm: "!bg-llm", tool: "!bg-tool", warning: "!bg-warning" }
+const STRIPE_BG = { llm: "bg-llm", tool: "bg-tool", warning: "bg-warning" }
+const TAG_TEXT = { llm: "text-llm-t", tool: "text-tool-t", warning: "text-warning-t" }
+const FIELD_BORDER = { llm: "border-llm", tool: "border-tool", warning: "border-warning" }
 
 function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: string; data: DAGNodeData; isConnectable: boolean; isLlm: boolean; selected: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const { updateNode } = useReactFlow()
   const hasFields = data.inputFields.length > 0 || data.outputFields.length > 0
+  const review = !isLlm && data.review === true
+  const accent = isLlm ? "llm" : review ? "warning" : "tool"
 
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -61,18 +68,18 @@ function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: s
       }`}
     >
       <Handle type="target" position={Position.Left} isConnectable={isConnectable} style={HANDLE_STYLE}
-        className={`!h-1.5 !w-1.5 !min-w-0 !border-0 ${isLlm ? "!bg-llm" : "!bg-tool"}`}
+        className={`!h-1.5 !w-1.5 !min-w-0 !border-0 ${HANDLE_BG[accent]}`}
       />
 
       {/* Header row — clicks bubble to React Flow's node handlers; only the chevron stops propagation */}
       <div className="flex items-center" style={{ height: NODE_HEIGHT - 2 }}>
-        <div className={`w-[3px] self-stretch ${isLlm ? "bg-llm" : "bg-tool"}`} />
+        <div className={`w-[3px] self-stretch ${STRIPE_BG[accent]}`} />
         <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5">
           <div className="min-w-0 flex-1">
             <div className="truncate font-mono text-[12px] font-medium text-foreground">{data.label}</div>
             <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">{isLlm ? data.model : data.impl}</div>
           </div>
-          <span className={`shrink-0 font-mono text-[9px] font-semibold ${isLlm ? "text-llm-t" : "text-tool-t"}`}>{isLlm ? "LLM" : "TOOL"}</span>
+          <span className={`shrink-0 font-mono text-[9px] font-semibold ${TAG_TEXT[accent]}`}>{isLlm ? "LLM" : review ? "REVIEW" : "TOOL"}</span>
           {hasFields && (
             <button
               type="button"
@@ -101,9 +108,7 @@ function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: s
               </div>
               <div className="space-y-px">
                 {data.inputFields.map((f) => (
-                  <div key={f} className={`rounded-sm border-l-2 bg-surface-2 py-0.5 pl-2 ${
-                    isLlm ? "border-llm" : "border-tool"
-                  }`}>
+                  <div key={f} className={`rounded-sm border-l-2 bg-surface-2 py-0.5 pl-2 ${FIELD_BORDER[accent]}`}>
                     <span className="font-mono text-[10px] text-foreground-2">{f}</span>
                   </div>
                 ))}
@@ -130,7 +135,7 @@ function ExpandableDAGNode({ id, data, isConnectable, isLlm, selected }: { id: s
       )}
 
       <Handle type="source" position={Position.Right} isConnectable={isConnectable} style={HANDLE_STYLE}
-        className={`!h-1.5 !w-1.5 !min-w-0 !border-0 ${isLlm ? "!bg-llm" : "!bg-tool"}`}
+        className={`!h-1.5 !w-1.5 !min-w-0 !border-0 ${HANDLE_BG[accent]}`}
       />
     </div>
   )
@@ -290,6 +295,7 @@ function DAGContent({
       <MiniMap
         nodeColor={(n) =>
           n.type === "modelNode" ? "hsl(var(--llm))"
+          : (n.data as { review?: boolean } | undefined)?.review ? "hsl(var(--warning))"
           : n.type === "toolNode" ? "hsl(var(--tool))"
           : "hsl(var(--muted))"
         }

@@ -50,8 +50,10 @@ export function transformWorkflows(catalog: RawCatalogJson): Workflow[] {
   return Object.values(catalog.workflows).map((wf) => {
     let llmCount = 0
     let toolCount = 0
+    let reviewCount = 0
     for (const a of Object.values(wf.actions)) {
       if (a.type === "llm") llmCount++
+      else if (a.type === "hitl") reviewCount++
       else toolCount++
     }
 
@@ -71,6 +73,7 @@ export function transformWorkflows(catalog: RawCatalogJson): Workflow[] {
       actionCount: wf.action_count,
       llmCount,
       toolCount,
+      reviewCount,
       levels: wf.manifest?.levels ?? [],
       manifestStatus: statusFromManifest(wf.manifest),
       readme: wf.readme ?? null,

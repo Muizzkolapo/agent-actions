@@ -613,6 +613,7 @@
     "total_actions": 6,
     "llm_actions": 3,
     "tool_actions": 2,
+    "hitl_actions": 0,
     "total_prompts": 3,
     "total_schemas": 2,
     "total_tool_functions": 2,

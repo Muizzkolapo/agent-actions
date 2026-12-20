@@ -28,6 +28,7 @@
     "total_actions": 0,
     "llm_actions": 0,
     "tool_actions": 0,
+    "hitl_actions": 0,
     "total_prompts": 0,
     "total_schemas": 0,
     "total_tool_functions": 0,

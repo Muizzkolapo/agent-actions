@@ -1,7 +1,7 @@
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export type WorkflowStatus = "running" | "completed" | "failed" | "paused"
-export type ActionType = "llm" | "tool"
+export type ActionType = "llm" | "tool" | "hitl"
 export type RunStatus = "PAUSED" | "FAILED" | "SUCCESS" | "running"
 
 export interface Stats {
@@ -9,6 +9,7 @@ export interface Stats {
   total_actions: number
   llm_actions: number
   tool_actions: number
+  hitl_actions?: number
   total_prompts: number
   total_schemas: number
   total_tool_functions: number
@@ -37,6 +38,8 @@ export interface Workflow {
   actionCount: number
   llmCount: number
   toolCount: number
+  /** Human review (`kind: hitl`) actions: neither a model nor code answers them. */
+  reviewCount: number
   levels: string[][]
   manifestStatus: WorkflowStatus
   readme: string | null

@@ -238,6 +238,7 @@ _STAT_KEYS = (
     "total_actions",
     "llm_actions",
     "tool_actions",
+    "hitl_actions",
     "total_prompts",
     "total_schemas",
     "total_tool_functions",
@@ -292,6 +293,8 @@ def _count_workflow(stats: dict[str, Any], actions: dict[str, Any]) -> None:
             stats["llm_actions"] += 1
         elif action.get("type") == "tool":
             stats["tool_actions"] += 1
+        elif action.get("type") == "hitl":
+            stats["hitl_actions"] += 1
 
 
 def _runtime_warning_entries(
