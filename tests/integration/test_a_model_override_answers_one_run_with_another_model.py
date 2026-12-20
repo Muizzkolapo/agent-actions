@@ -141,9 +141,13 @@ def test_the_next_plain_run_uses_the_config_model_and_names_the_stored_change(pr
     plain = _run(project)
 
     # A plain run answers nothing again: the answers of model-b stand, and the run says
-    # that the stored model differs from the config's.
+    # that the stored model differs from the config's. Its history lists each action as
+    # kept from the earlier run, with no model.
     assert "tag_reply was edited since it completed (model)" in " ".join(plain.split())
-    assert _newest_run(project)["actions"] == {}
+    kept = _newest_run(project)["actions"]
+    assert "tag_reply" in kept
+    assert {entry["skip_reason"] for entry in kept.values()} == {"already completed"}
+    assert {entry.get("model") for entry in kept.values()} == {None}
     _run(project, "--rerun", "tag_reply", "--label", "back")
     assert _models_of_run(project, "back") == {("tag_reply", CONFIG_MODEL): 12}
     again = _run(project)
