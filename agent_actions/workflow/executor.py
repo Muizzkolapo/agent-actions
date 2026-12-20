@@ -1559,7 +1559,6 @@ class ActionExecutor:
             run_id=self.run_id,
             action_name=action_name,
             action_type=self._tracked_type(action_name),
-            action_config=self._config_of(action_name),
         )
 
     def _handle_run_success(
