@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'The "Recent events" of an action in agac docs show problems first: errors, then warnings, then info, with debug and framework events last. A line repeated across records or runs shows once with its count ("×12"). The panel showed the newest four events, so four copies of one DEBUG line could hide the error that failed the action.'
+time: 2026-12-20T13:00:00.000000+00:00

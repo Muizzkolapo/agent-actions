@@ -20,6 +20,33 @@ import type { Action, LogEvent, Run } from "@/lib/mock-data"
 type SortKey = "issues" | "dur" | "wf" | "name"
 
 const PLACEMENTS_SHOWN = 8
+const EVENTS_SHOWN = 4
+
+const LEVEL_RANK: Record<string, number> = { error: 0, warn: 1, info: 2, debug: 3 }
+
+/** A record's error names the record last ("… (record 1a2b3c4d)"); without it, the same
+ *  failure on every record reads as one line. */
+const withoutRecord = (message: string) => message.replace(/ \(record [0-9a-f]+\)$/, "")
+
+/** The events an action's panel shows: problems first, framework mechanics last, and a
+ *  line repeated across records or runs once, with its count. *events* is newest first. */
+function recentEvents(events: LogEvent[]): { event: LogEvent; message: string; count: number }[] {
+  const groups = new Map<string, { event: LogEvent; message: string; count: number }>()
+  for (const e of events) {
+    const message = withoutRecord(e.message)
+    const key = `${e.level}|${e.code}|${message}`
+    const group = groups.get(key)
+    if (group) group.count += 1
+    else groups.set(key, { event: e, message, count: 1 })
+  }
+  for (const group of groups.values()) {
+    if (group.count === 1) group.message = group.event.message
+  }
+  const rank = (e: LogEvent) => (LEVEL_RANK[e.level] ?? 2) * 2 + (e.diagnostic ? 1 : 0)
+  return [...groups.values()]
+    .sort((x, y) => rank(x.event) - rank(y.event) || y.event.timestamp.localeCompare(x.event.timestamp))
+    .slice(0, EVENTS_SHOWN)
+}
 
 /** What this action looks like inside the workflow scope the reader has chosen. */
 function scopeOf(entry: ActionEntry, workflow: string) {
@@ -608,6 +635,7 @@ function ActionDetailPanel({
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">Recent events</span>
+            <span className="text-[10.5px] text-muted-2">problems first</span>
             <span className="flex-1" />
             {events.length > 0 && (
               <button
@@ -618,7 +646,7 @@ function ActionDetailPanel({
               </button>
             )}
           </div>
-          {events.slice(0, 4).map((e) => (
+          {recentEvents(events).map(({ event: e, message, count }) => (
             <button
               key={e.id}
               onClick={() => onOpenLogs({ q: entry.name })}
@@ -626,12 +654,15 @@ function ActionDetailPanel({
               className="flex w-full flex-col gap-1 rounded-control border border-border-soft bg-well px-2.5 py-2 text-left hover:border-border-2"
             >
               <span className="flex items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
-                <span className="text-foreground-3">{e.level.toUpperCase()}</span>
+                <span className={e.level === "error" ? "text-danger-t" : e.level === "warn" ? "text-warning-t" : "text-foreground-3"}>
+                  {e.level.toUpperCase()}
+                </span>
                 <span>{e.code}</span>
+                {count > 1 && <span title={`${count} times in the loaded window`}>×{count}</span>}
                 <span className="flex-1" />
                 <span>{fmtClock(e.timestamp)}</span>
               </span>
-              <span className="line-clamp-2 text-[11.5px] leading-[1.45] text-foreground-2">{e.message}</span>
+              <span className="line-clamp-2 text-[11.5px] leading-[1.45] text-foreground-2 [overflow-wrap:anywhere]">{message}</span>
             </button>
           ))}
           {events.length === 0 && (
