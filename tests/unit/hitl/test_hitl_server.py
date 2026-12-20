@@ -439,18 +439,37 @@ def _pick_safe_ephemeral_port(headroom=6):
     raise RuntimeError(f"Could not find ephemeral port below {65535 - headroom} after 20 attempts")
 
 
-def test_find_available_port_with_collision():
-    """Test port search finds alternative when primary is occupied."""
+def _listen_on_consecutive_ports(count):
+    """The first of *count* consecutive ports on 127.0.0.1, and a listening socket on each.
+
+    The ephemeral range is shared with every process on the machine, parallel test workers
+    included, so a port can be taken between choosing the first and binding the rest: a
+    first port whose run is not free is given up for another. Each socket must listen() to
+    truly occupy its port (bind-only with SO_REUSEADDR is not enough).
+    """
     import socket
 
-    base_port = _pick_safe_ephemeral_port(headroom=2)
+    for _ in range(50):
+        base = _pick_safe_ephemeral_port(headroom=count + 1)
+        held = []
+        try:
+            for port in range(base, base + count):
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                held.append(sock)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("127.0.0.1", port))
+                sock.listen(1)
+        except OSError:
+            for sock in held:
+                sock.close()
+            continue
+        return base, held
+    raise RuntimeError(f"Could not listen on {count} consecutive ports after 50 attempts")
 
-    # Block the base port — must listen() to truly occupy it (bind-only
-    # with SO_REUSEADDR doesn't prevent another SO_REUSEADDR bind).
-    blocker_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    blocker_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    blocker_socket.bind(("127.0.0.1", base_port))
-    blocker_socket.listen(1)
+
+def test_find_available_port_with_collision():
+    """Test port search finds alternative when primary is occupied."""
+    base_port, blockers = _listen_on_consecutive_ports(1)
 
     try:
         server = HitlServer(
@@ -463,28 +482,18 @@ def test_find_available_port_with_collision():
         # Should find next available port
         actual_port = server._find_available_port()
 
-        # Should have skipped the blocked port
-        assert actual_port == base_port + 1
+        # Skips the blocked port for the next free one; another process may hold base + 1.
+        assert base_port < actual_port < base_port + 5
 
     finally:
-        blocker_socket.close()
+        for sock in blockers:
+            sock.close()
 
 
 def test_find_available_port_exhaustion_raises_network_error():
     """Test port search raises NetworkError when all ports are occupied."""
-    import socket
-
-    base_port = _pick_safe_ephemeral_port(headroom=6)
-
-    # Block 5 consecutive ports (the max_attempts range) — must listen()
-    # to truly occupy them (bind-only with SO_REUSEADDR is not enough).
-    blocker_sockets = []
-    for port in range(base_port, base_port + 5):
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("127.0.0.1", port))
-        sock.listen(1)
-        blocker_sockets.append(sock)
+    # Block 5 consecutive ports: the max_attempts range.
+    base_port, blocker_sockets = _listen_on_consecutive_ports(5)
 
     try:
         server = HitlServer(
