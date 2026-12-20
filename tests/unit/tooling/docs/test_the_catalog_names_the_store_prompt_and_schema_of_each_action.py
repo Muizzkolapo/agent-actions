@@ -203,6 +203,28 @@ def test_each_version_names_the_schema_its_value_fills_in(tmp_path, monkeypatch,
     assert not [r for r in caplog.records if "score_${rater}" in r.getMessage()]
 
 
+def test_each_version_of_a_workflow_with_no_loop_names_the_schema_its_value_fills_in(
+    tmp_path, monkeypatch, caplog
+):
+    """A workflow with no include, loop, route or join is read without the render, so the
+    catalog expands its versions itself. It named each version's schema `score_${rater}`."""
+    monkeypatch.chdir(tmp_path)
+    score = LOOPED[LOOPED.index("  - name: score\n") : LOOPED.index("  - name: note\n")]
+    versioned = PLAIN + score
+    _project(tmp_path, versioned.replace("schema: score\n", "schema: score_${rater}\n"))
+    _unnamed_schema(tmp_path, "score_1", "urgency")
+    _unnamed_schema(tmp_path, "score_2", "level")
+
+    catalog = _catalog(tmp_path)
+
+    actions = catalog["workflows"]["wf"]["actions"]
+    assert (actions["score_1"]["schema"], actions["score_2"]["schema"]) == ("score_1", "score_2")
+    assert "urgency" in actions["score_1"]["outputs"]
+    assert "level" in actions["score_2"]["outputs"]
+    assert catalog["schemas"]["score_2"]["used_by"] == [{"workflow": "wf", "action": "score_2"}]
+    assert not [r for r in caplog.records if "score_${rater}" in r.getMessage()]
+
+
 @SAVED
 def test_a_schema_name_the_load_renders_names_that_schema(tmp_path, saved):
     written = "    schema_name: \"{{ 'score' }}\"\n    schema: facts\n"
