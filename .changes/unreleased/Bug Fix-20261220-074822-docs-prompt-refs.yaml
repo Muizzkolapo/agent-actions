@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "agac docs links each action to the store prompt and the schema file that it names: the catalog of a workflow with an include, a loop, a route or a join, or of a workflow that has run, held the prompt text and the compiled schema, so the dashboard showed \"Prompt: inline\" and \"Output schema: none\", and every prompt was \"Not referenced by any action\""
+time: 2026-12-20T07:48:22Z

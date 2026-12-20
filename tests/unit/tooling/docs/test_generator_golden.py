@@ -148,7 +148,7 @@ def stubbed(monkeypatch):
     calls: list[tuple] = []
     workflows = _workflows()
 
-    def fake_parse(yaml_path, project_root=None, *, rendered=False):
+    def fake_parse(yaml_path, project_root=None, *, rendered=False, source_path=None):
         calls.append((yaml_path, rendered))
         return workflows.get(yaml_path)
 

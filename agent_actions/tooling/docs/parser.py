@@ -7,7 +7,12 @@ from typing import Any
 import click
 import yaml
 
-from agent_actions.config.includes import action_defaults, has_include, has_written_origin
+from agent_actions.config.includes import (
+    action_defaults,
+    expand_includes,
+    has_include,
+    has_written_origin,
+)
 from agent_actions.config.mcp_actions import MCP_KIND
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.paths import PathType
@@ -125,18 +130,74 @@ def _normalise_known_directives(
     return {**normalised, **unknown}
 
 
+def _written_name(value: Any) -> str | None:
+    """*value* when it is a name as written: a string with no Jinja tag the load renders."""
+    if isinstance(value, str) and value.strip() and "{{" not in value and "{%" not in value:
+        return value
+    return None
+
+
+def _source_references(
+    source: Any, source_path: str, project_root: Path | None
+) -> dict[str, dict[str, str]]:
+    """The store prompt and schema file each action of a source workflow names, by name.
+
+    The render replaces a ``$file.Prompt`` reference with the prompt's text and a schema
+    name with the compiled schema, so a rendered action no longer says which it uses. The
+    includes and loops are expanded as the render expands them, so a name is the rendered
+    action's, or its version base name.
+    """
+    if not isinstance(source, dict):
+        return {}
+    if has_include(source):
+        try:
+            source, _ = expand_includes(source, source_path, project_root=project_root)
+        except AgentActionsError as e:
+            logger.debug("Includes of %s not expanded to read references: %s", source_path, e)
+    references: dict[str, dict[str, str]] = {}
+    for entry in source.get("actions") or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            continue
+        named: dict[str, str] = {}
+        prompt = _written_name(entry.get("prompt"))
+        if prompt and prompt.strip().startswith("$"):
+            named["prompt"] = prompt
+        # The render reads schema_name over schema.
+        schema = _written_name(entry.get("schema_name")) or _written_name(entry.get("schema"))
+        if schema:
+            named["schema"] = schema
+        if named:
+            references[entry["name"]] = named
+    return references
+
+
+def _read_source(source_path: str) -> Any:
+    try:
+        with open(source_path, encoding="utf-8") as f:
+            return yaml.safe_load(f)
+    except (OSError, yaml.YAMLError) as e:
+        logger.debug("Source workflow %s not read for references: %s", source_path, e)
+        return None
+
+
 class WorkflowParser:
     """Parse and extract information from agent workflow YAML files."""
 
     @staticmethod
     def parse_workflow(  # noqa: C901
-        yaml_path: str, project_root: Path | None = None, *, rendered: bool = False
+        yaml_path: str,
+        project_root: Path | None = None,
+        *,
+        rendered: bool = False,
+        source_path: str | None = None,
     ) -> dict[str, Any] | None:
         """Parse a workflow YAML file and extract all relevant information.
 
         A source file (*rendered* false) with an include, loop, route or join entry, or an
         ``_include`` key, is loaded through the render step a run uses, with every check it
-        makes; a file that step refuses is reported and left out.
+        makes; a file that step refuses is reported and left out. An action of rendered
+        data keeps the prompt reference and schema name its source writes, read from
+        *source_path* for a rendered file.
         """
         try:
             with open(yaml_path, encoding="utf-8") as f:
@@ -168,9 +229,13 @@ class WorkflowParser:
             )
             return None
 
-        if not rendered and (
+        references: dict[str, dict[str, str]] = {}
+        if rendered and source_path:
+            references = _source_references(_read_source(source_path), source_path, project_root)
+        elif not rendered and (
             has_include(data) or has_written_origin(data) or has_route_or_join(data)
         ):
+            references = _source_references(data, yaml_path, project_root)
             root = resolve_project_root(project_root)
             try:
                 data = yaml.safe_load(
@@ -313,8 +378,16 @@ class WorkflowParser:
                 )
                 action["model"] = action_data.get("model_name") or inherited.get("model_name")
 
+            version_context = action_data.get("_version_context")
+            source_name = (
+                version_context.get("base_name") if isinstance(version_context, dict) else None
+            )
+            written = references.get(source_name or action_name, {})
+
             # Extract schema (for field-level lineage)
-            if "schema" in action_data:
+            if "schema" in written:
+                action["schema"] = written["schema"]
+            elif "schema" in action_data:
                 action["schema"] = action_data["schema"]
 
             # The runtime is handed defaults merged in and version bases expanded, so a
@@ -326,7 +399,7 @@ class WorkflowParser:
             # Extract additional action configuration fields
             action["granularity"] = action_data.get("granularity")  # RECORD or FILE
             action["guard"] = action_data.get("guard")  # Conditional execution
-            action["prompt"] = action_data.get("prompt")  # Prompt reference
+            action["prompt"] = written.get("prompt", action_data.get("prompt"))
 
             # Versions configuration (parallel execution)
             if "versions" in action_data:

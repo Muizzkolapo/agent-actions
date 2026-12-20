@@ -270,6 +270,26 @@ def _with_used_by(entries: dict[str, Any] | None) -> dict[str, Any]:
     return with_refs
 
 
+def _prompt_key(ref: Any, prompts: dict[str, Any]) -> str | None:
+    """The catalog key of the store prompt *ref* names, or None for inline text.
+
+    The scanner keys a prompt by its name in its file (``Ticket_Facts``); a workflow names
+    it as the runtime loads it, ``$support_desk.Ticket_Facts``.
+    """
+    if not isinstance(ref, str):
+        return None
+    if ref in prompts:
+        return ref
+    written = ref.strip()
+    if not written.startswith("$"):
+        return None
+    file_stem, _, name = written.split(maxsplit=1)[0][1:].partition(".")
+    entry = prompts.get(name)
+    if isinstance(entry, dict) and entry.get("source_file_name") == f"{file_stem}.md":
+        return name
+    return None
+
+
 def _record_use(entries: dict[str, Any], ref: Any, workflow_id: str, action_name: str) -> None:
     if ref and ref in entries:
         entries[ref]["used_by"].append({"workflow": workflow_id, "action": action_name})
@@ -495,13 +515,18 @@ class CatalogGenerator:
                 if impl_name and impl_name in tool_functions_data:
                     enriched_action["tool_function"] = tool_functions_data[impl_name]
 
+            # The dashboard finds an action's prompt by its catalog key.
+            prompt_key = _prompt_key(action.get("prompt"), catalog["prompts"])
+            if prompt_key:
+                enriched_action["prompt"] = prompt_key
+
             enriched_actions[action_name] = enriched_action
 
             action_with_workflow = enriched_action.copy()
             action_with_workflow["workflow_id"] = workflow_id
             catalog["actions"][f"{workflow_id}.{action_name}"] = action_with_workflow
 
-            _record_use(catalog["prompts"], action.get("prompt"), workflow_id, action_name)
+            _record_use(catalog["prompts"], prompt_key, workflow_id, action_name)
             schema_ref = action.get("schema")
             if isinstance(schema_ref, str):
                 _record_use(catalog["schemas"], schema_ref, workflow_id, action_name)
@@ -522,7 +547,10 @@ class CatalogGenerator:
         # Use rendered workflow if available, otherwise use original
         yaml_path = paths["rendered"] or paths["original"]
         workflow = self.parser.parse_workflow(
-            yaml_path, self.project_path, rendered=bool(paths["rendered"])
+            yaml_path,
+            self.project_path,
+            rendered=bool(paths["rendered"]),
+            source_path=paths["original"],
         )
         if workflow is None:
             return
