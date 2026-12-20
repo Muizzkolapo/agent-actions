@@ -129,7 +129,8 @@ def test_the_tunings_are_listed_newest_first_with_their_diff_and_accept_command(
         True,
         False,
     )
-    assert sandboxed["accept_command"].endswith("--accept --sandbox")
+    # --accept refuses a sandbox proposal, so the dashboard offers no command for it.
+    assert sandboxed["accept_command"] is None
 
 
 def test_a_proposal_of_another_version_is_left_out(project):
