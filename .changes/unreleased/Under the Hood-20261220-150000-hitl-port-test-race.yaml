@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: 'The HITL port tests hold every port they need before they test, and take another run of ports when one is taken: they bound five ports after checking only the first was free, and failed with "Address already in use" when a parallel test worker held one.'
+time: 2026-12-20T15:00:00.000000+00:00
