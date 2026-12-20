@@ -433,6 +433,7 @@ export function transformLogEvents(catalog: RawCatalogJson): LogEvent[] {
       category: raw.category ?? "",
       message: raw.message ?? "",
       diagnostic: raw.diagnostic === true,
+      earlierRun: raw.earlier_run === true,
       timestamp: meta.timestamp ?? "",
       actionName:
         orNull(typeof raw.data?.action_name === "string" ? raw.data.action_name : null) ??

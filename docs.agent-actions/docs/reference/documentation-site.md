@@ -110,8 +110,8 @@ The event explorer answers the question "why did that happen?". It reads the sam
 structured events that the framework writes to `agent_io/**/logs/events.json` and to
 the `logs/events.json` file of the project. It also reads the logs of earlier runs
 (`events.1.json` to `events.N.json`), so the errors of a failed run stay after the next
-run starts. It shows the most recent slice, shared across all logs, and keeps warnings
-and errors from further back:
+run starts. A row from an earlier run has an **earlier run** tag. The explorer shows the
+most recent slice, shared across all logs, and keeps warnings and errors from further back:
 
 - **Stream or grouped**: Rows in reverse-chronological order, or rows collapsed by
   event code, with counts and a share bar
@@ -120,6 +120,10 @@ and errors from further back:
 - **Diagnostics toggle**: By default, the explorer hides framework-internal events.
   The console also hides these events outside a verbose run
 - **Run trace**: Click an `invocation_id` to see that run as spans on a time axis
+
+The error and warning counts on the workflow and action pages count only the rows of the
+latest run. Thus, after a retry succeeds, these counts do not include the errors of the
+failed run. The event explorer still shows those errors.
 
 ![Logs & Events](/img/docs-site/logs.png)
 

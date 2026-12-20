@@ -185,6 +185,34 @@ class TestScanRunsReadsTheLogsOfEarlierRuns:
         assert list(run["action_metrics"]) == ["now"]
         assert run["runtime_warnings"] == []
 
+    def test_the_rows_of_earlier_runs_are_marked(self, tmp_path):
+        """The page counts the issues of a workflow or an action from the latest run
+        only, so a failure that a retry fixed stops showing as a current error."""
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(logs_dir / "events.json", [_warn_event("a", "now", "error")])
+        _write_log(logs_dir / "events.1.json", [_warn_event("a", "timed out", "error")])
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["message"], r.get("earlier_run", False)) for r in run["events"]] == [
+            ("timed out", True),
+            ("now", False),
+        ]
+
+    def test_a_run_killed_before_its_first_flush_keeps_the_earlier_logs(self, tmp_path):
+        """The run rotated events.json away and wrote nothing in its place."""
+        logs_dir = _logs_dir(tmp_path)
+        _write_log(logs_dir / "events.1.json", [_warn_event("a", "timed out", "error")])
+
+        run = scan_runs(tmp_path)["wf"]
+
+        assert [(r["seq"], r["message"], r["earlier_run"]) for r in run["events"]] == [
+            (-1, "timed out", True)
+        ]
+        assert run["level_counts"] == {"error": 1}
+        assert run["action_metrics"] == {}
+        assert run["events_path"] is None
+
     def test_the_window_stays_bounded_across_the_files(self, tmp_path):
         logs_dir = _logs_dir(tmp_path)
         _write_log(
@@ -203,4 +231,6 @@ class TestScanRunsReadsTheLogsOfEarlierRuns:
 
         assert len(errors) == EVENT_PROBLEM_LIMIT
         assert errors[-1]["message"] == "new"
+        assert all(r["earlier_run"] for r in errors[:-1])
+        assert "earlier_run" not in errors[-1]
         assert min(r["seq"] for r in rows if r["level"] == "info") == 10 - EVENT_TAIL_LIMIT

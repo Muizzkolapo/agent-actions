@@ -189,15 +189,17 @@ def scan_runs(project_root: Path) -> dict[str, Any]:
 
         # Load events.json for detailed execution data
         events_path = logs_dir / "events.json"
-        if not events_path.exists():
+        # A run killed before its first flush leaves the logs it rotated, but no events.json.
+        earlier = _rotated_event_logs(events_path)
+        if not events_path.exists() and not earlier:
             events_path = target_dir / "events.json"
         action_metrics: dict[str, Any] = {}
         runtime_warnings: list[dict[str, Any]] = []
         events: list[dict[str, Any]] = []
         level_counts: dict[str, int] = {}
-        if events_path.exists():
+        if events_path.exists() or earlier:
             try:
-                run_events = extract_run_events(events_path, _rotated_event_logs(events_path))
+                run_events = extract_run_events(events_path, earlier)
                 action_metrics = run_events.action_metrics
                 runtime_warnings = run_events.runtime_warnings
                 events = run_events.events
@@ -305,6 +307,8 @@ def _collect_earlier_windows(
 
     Their rows are numbered below zero, counting back from the first row of the
     current log, so the current log's rows keep the seq they would have alone.
+    Each carries ``earlier_run: True``: the page shows it in Logs, but counts it
+    in no workflow's or action's issues, which describe the latest run.
     """
     count = 0
     for path in paths:
@@ -316,6 +320,7 @@ def _collect_earlier_windows(
             logger.debug("Could not read earlier run events from %s: %s", path, e)
     for row in _window(tail, problems):
         row["seq"] -= count
+        row["earlier_run"] = True
 
 
 def _iter_events(path: Path) -> Iterator[dict[str, Any]]:
@@ -539,7 +544,8 @@ def extract_run_events(events_path: Path, earlier: Sequence[Path] = ()) -> RunEv
 
     *earlier* are the logs of earlier runs, oldest first. They add to the event
     window and the level totals, under the same budgets, so the errors of a failed
-    run outlive the next run; metrics and runtime warnings stay those of *events_path*.
+    run outlive the next run; their rows carry ``earlier_run: True``. Metrics and
+    runtime warnings stay those of *events_path*, which may be missing.
     """
     action_metrics: dict[str, Any] = {}
     runtime_warnings: list[dict[str, Any]] = []
