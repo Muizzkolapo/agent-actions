@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from "react"
 import { useCatalogData } from "@/lib/catalog-context"
-import { EM_DASH, fmtClock, fmtSeconds } from "@/lib/format"
+import { EM_DASH, fmtClock, fmtSeconds, fmtTimestampShort } from "@/lib/format"
+import { KEPT_FROM_EARLIER_RUN } from "@/lib/transformers"
 import {
   Card,
   EmptyState,
   Kbd,
   PageTitle,
+  runIdTail,
   SearchInput,
   Segmented,
   TypeTag,
@@ -36,6 +38,9 @@ interface Member {
   wf: string
   sec: number | null
   running: boolean
+  /** The newest run that ran this placement, and how it ended there. */
+  lastRun: Run | null
+  failedLast: boolean
 }
 
 interface ActionEntry {
@@ -56,6 +61,7 @@ interface ActionEntry {
   errors: number
   warnings: number
   running: boolean
+  failedLast: boolean
   sec: number | null
   source: string
   sample: Action
@@ -85,6 +91,19 @@ function buildCatalog(
     }
   }
 
+  // The newest run that ran each placement. The event log holds only the latest run, so an
+  // action that run kept from an earlier one, or did not reach, had no time at all.
+  const lastRan = new Map<string, { sec: number; failed: boolean; run: Run }>()
+  for (const run of [...runs].sort((x, y) => y.started.localeCompare(x.started))) {
+    for (const [name, a] of Object.entries(run.actions)) {
+      const key = `${run.wf}/${name}`
+      const status = a.status?.toLowerCase()
+      if (lastRan.has(key) || status === "running" || status === "skipped") continue
+      if (a.skipReason === KEPT_FROM_EARLIER_RUN) continue
+      lastRan.set(key, { sec: a.dur, failed: status === "failed", run })
+    }
+  }
+
   const byBase = new Map<string, ActionEntry>()
   for (const [key, a] of Object.entries(actions)) {
     const name = key.split("/").pop() ?? key
@@ -107,6 +126,7 @@ function buildCatalog(
         errors: 0,
         warnings: 0,
         running: false,
+        failedLast: false,
         sec: null,
         source: "",
         sample: a,
@@ -119,12 +139,15 @@ function buildCatalog(
     if (!entry.promptName) entry.promptName = a.promptName
     entry.guard = entry.guard || Boolean(a.guard)
     if (!entry.wfs.includes(a.wf)) entry.wfs.push(a.wf)
+    const last = lastRan.get(`${a.wf}/${name}`)
     entry.members.push({
       key,
       name,
       wf: a.wf,
-      sec: a.metrics.execution_time,
+      sec: last ? last.sec : a.metrics.execution_time,
       running: running.has(`${a.wf}/${name}`),
+      lastRun: last?.run ?? null,
+      failedLast: last?.failed ?? false,
     })
   }
 
@@ -147,10 +170,16 @@ function buildCatalog(
     entry.errors = entry.events.filter((e) => e.level === "error").length
     entry.warnings = entry.events.filter((e) => e.level === "warn").length
     entry.running = entry.members.some((m) => m.running)
+    entry.failedLast = entry.members.some((m) => m.failedLast)
     const timed = entry.members.map((m) => m.sec).filter((s): s is number => s != null && s > 0)
     entry.sec = timed.length ? Math.max(...timed) : null
+    const lastRun = entry.members[0]?.lastRun
     entry.source =
-      entry.members.length > 1 ? `wall, ×${entry.members.length} placements` : "last recorded run"
+      entry.members.length > 1
+        ? `wall, ×${entry.members.length} placements`
+        : lastRun
+          ? `${lastRun.label ?? runIdTail(lastRun.id)} · ${fmtTimestampShort(lastRun.started)}`
+          : "last recorded run"
   }
 
   return [...byBase.values()]
@@ -436,7 +465,9 @@ function ActionDetailPanel({
     ? { label: "running", text: "text-info-t", dot: "bg-info" }
     : errors > 0
       ? { label: "errors in window", text: "text-danger-t", dot: "bg-danger" }
-      : entry.sec != null
+      : entry.failedLast
+        ? { label: "failed last", text: "text-danger-t", dot: "bg-danger" }
+        : entry.sec != null
         ? { label: "succeeded last", text: "text-success-t", dot: "bg-success" }
         : { label: "not in loaded runs", text: "text-muted-foreground", dot: "bg-muted-2" }
 
