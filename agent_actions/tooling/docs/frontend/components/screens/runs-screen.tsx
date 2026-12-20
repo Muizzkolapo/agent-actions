@@ -261,7 +261,9 @@ function RunDetail({ run, onBack }: { run: Run; onBack: () => void }) {
                   ? "bg-muted-2"
                   : a.type === "tool"
                     ? "bg-tool"
-                    : "bg-llm"
+                    : a.type === "hitl"
+                      ? "bg-warning"
+                      : "bg-llm"
             const left = bar.start != null ? pctNumber(bar.start, timeline.span) : 0
             const rawWidth =
               bar.start != null && bar.end != null ? bar.end - bar.start : a.dur * 1000

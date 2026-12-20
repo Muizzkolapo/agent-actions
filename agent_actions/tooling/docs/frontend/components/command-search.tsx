@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { Command } from "cmdk"
 import { Search } from "lucide-react"
 import { useCatalogData } from "@/lib/catalog-context"
-import { Kbd } from "@/components/graphite"
+import { Kbd, typeTag } from "@/components/graphite"
 
 interface CommandSearchProps {
   open: boolean
@@ -76,8 +76,8 @@ export function CommandSearch({ open, onOpenChange, onNavigate }: CommandSearchP
         description: a.intent || `${a.type} action in ${a.wf}`,
         section: "actions",
         group: "Actions",
-        tag: a.type === "tool" ? "TOOL" : "LLM",
-        tagClass: a.type === "tool" ? "bg-tool/[0.08] text-tool-t" : "bg-llm/10 text-llm-t",
+        tag: typeTag(a.type).label,
+        tagClass: typeTag(a.type).cls,
       })
     }
 

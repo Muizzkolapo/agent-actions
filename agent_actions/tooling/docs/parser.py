@@ -8,10 +8,11 @@ import click
 import yaml
 
 from agent_actions.config.includes import action_defaults, has_include, has_written_origin
+from agent_actions.config.mcp_actions import MCP_KIND
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.config.paths import PathType
 from agent_actions.config.routes import has_route_or_join
-from agent_actions.config.schema import version_variant_names
+from agent_actions.config.schema import ActionKind, version_variant_names
 from agent_actions.config.schema_field import field_is_required, top_level_required_ids
 from agent_actions.errors import ConfigurationError
 from agent_actions.errors.base import AgentActionsError
@@ -291,13 +292,19 @@ class WorkflowParser:
                 "dependencies": all_dependencies,
             }
 
-            # Determine action type (llm or tool) from flat structure
-            if action_data.get("kind") == "tool":
-                action["type"] = "tool"
-                action["provider"] = "tool"
-                action["implementation"] = action_data.get("impl", "unknown")
+            # The type the runtime gives the action: a `kind: mcp` action runs as a built-in
+            # tool, and a `kind: hitl` action waits for a person, not for a model.
+            kind = action_data.get("kind")
+            if kind in (ActionKind.TOOL.value, MCP_KIND):
+                action["type"] = ActionKind.TOOL.value
+                action["provider"] = ActionKind.TOOL.value
+                default_impl = "agac.mcp" if kind == MCP_KIND else "unknown"
+                action["implementation"] = action_data.get("impl", default_impl)
                 if action_data.get("terminal"):
                     action["terminal"] = True
+            elif kind == ActionKind.HITL.value:
+                action["type"] = ActionKind.HITL.value
+                action["provider"] = "human"
             else:
                 # Default to LLM action
                 action["type"] = DEFAULT_ACTION_KIND

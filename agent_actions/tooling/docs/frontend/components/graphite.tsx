@@ -36,15 +36,22 @@ export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
   )
 }
 
+const TYPE_TAGS: Record<string, { label: string; cls: string }> = {
+  llm: { label: "LLM", cls: "bg-llm/10 text-llm-t" },
+  tool: { label: "TOOL", cls: "bg-tool/[0.08] text-tool-t" },
+  hitl: { label: "REVIEW", cls: "bg-warning-a12 text-warning-t" },
+}
+
+/** The kind of an action: a model call, code, or a person's review (`kind: hitl`). */
+export function typeTag(type: string | null | undefined): { label: string; cls: string } {
+  return TYPE_TAGS[type ?? ""] ?? TYPE_TAGS.tool
+}
+
 export function TypeTag({ type, className = "" }: { type: string; className?: string }) {
-  const isLlm = type === "llm"
+  const tag = typeTag(type)
   return (
-    <span
-      className={`shrink-0 rounded-sm px-1.5 py-0.5 text-center text-[9.5px] font-semibold ${
-        isLlm ? "bg-llm/10 text-llm-t" : "bg-tool/[0.08] text-tool-t"
-      } ${className}`}
-    >
-      {isLlm ? "LLM" : "TOOL"}
+    <span className={`shrink-0 rounded-sm px-1.5 py-0.5 text-center text-[9.5px] font-semibold ${tag.cls} ${className}`}>
+      {tag.label}
     </span>
   )
 }

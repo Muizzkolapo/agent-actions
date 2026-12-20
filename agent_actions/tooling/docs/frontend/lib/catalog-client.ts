@@ -29,6 +29,7 @@ export interface RawCatalogJson {
     total_actions: number
     llm_actions: number
     tool_actions: number
+    hitl_actions?: number
     total_prompts: number
     total_schemas: number
     total_tool_functions: number
@@ -82,7 +83,7 @@ export interface RawWorkflow {
 }
 
 export interface RawAction {
-  type: "llm" | "tool"
+  type: "llm" | "tool" | "hitl"
   name: string
   intent?: string
   dependencies: string[]
@@ -222,7 +223,7 @@ export interface RawExecution {
     started_at?: string
     ended_at?: string | null
     duration_seconds: number
-    type: "llm" | "tool"
+    type: "llm" | "tool" | "hitl"
     vendor?: string
     model?: string
     impl?: string
