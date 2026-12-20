@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: 'agac docs fills in each version''s value in a versioned action of a workflow that it reads without the render (no include, loop, route or join, and no run yet), as a run does: `schema: score_${rater}` names `score_1` and `score_2`, so each version lists the fields of its own schema file and each schema names the action that uses it. Before, every version named its schema `score_${rater}`, which no file has. `${param}` and `${param-1}` in the other fields, such as the intent, are filled in the same way.'
-time: 2026-12-20T17:00:00.000000+00:00

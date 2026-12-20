@@ -1,3 +1,0 @@
-kind: Bug Fix
-body: 'The agac docs Tuning view says what a tuning did: a `not better` verdict is a result, not a red failure; the held-back score says whether the tuned prompt scored higher, the same or lower; a sandbox tuning shows that the mock answered and counts mock calls, not the action''s model and model calls; and a sandbox proposal is never offered an `--accept` command, which refuses it.'
-time: 2026-12-20T14:30:00.000000+00:00
