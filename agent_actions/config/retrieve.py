@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -209,20 +209,45 @@ def alias_retrieve_prompts(data: Any, workflow_file: str) -> None:
 
 
 def _aliased_prompt(prompt: str, steps: Mapping[str, str], where: str) -> str:
-    """*prompt* with the alias written as step names inside each Jinja tag.
+    """*prompt* with the alias written as step names inside each Jinja tag."""
+    return _in_jinja_tags(prompt, lambda tag: _aliased(tag, steps, where))
+
+
+def written_prompt(prompt: str, steps: Mapping[str, str]) -> str:
+    """A loaded *prompt* with each step of *steps* (entry: step) written as its alias.
+
+    The reverse of the load's alias (``alias_retrieve_prompts``): ``<step>.matches`` reads
+    ``retrieve.<entry>.matches`` again.
+    """
+    entries = {step: entry for entry, step in steps.items()}
+    if not entries:
+        return prompt
+
+    def written(match: re.Match[str]) -> str:
+        token = match.group("path") or match.group("name")
+        head, dot, rest = (token or "").partition(".")
+        if head not in entries:
+            return match.group(0)
+        return f"{RETRIEVE_KEY}.{entries[head]}{dot}{rest}"
+
+    return _in_jinja_tags(prompt, lambda tag: _TOKEN.sub(written, tag))
+
+
+def _in_jinja_tags(prompt: str, rewrite: Callable[[str], str]) -> str:
+    """*prompt* with *rewrite* applied to each Jinja tag.
 
     Text in a ``{% raw %}`` block or a ``{# #}`` comment is kept as written.
     """
 
-    def aliased(text: str) -> str:
-        return _JINJA_TAG.sub(lambda tag: _aliased(tag.group(0), steps, where), text)
+    def rewritten(text: str) -> str:
+        return _JINJA_TAG.sub(lambda tag: rewrite(tag.group(0)), text)
 
     pieces: list[str] = []
     pos = 0
     for kept in _KEPT_TEXT.finditer(prompt):
-        pieces += [aliased(prompt[pos : kept.start()]), kept.group(0)]
+        pieces += [rewritten(prompt[pos : kept.start()]), kept.group(0)]
         pos = kept.end()
-    pieces.append(aliased(prompt[pos:]))
+    pieces.append(rewritten(prompt[pos:]))
     return "".join(pieces)
 
 

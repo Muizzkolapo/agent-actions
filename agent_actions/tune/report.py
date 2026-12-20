@@ -78,7 +78,8 @@ def list_tunings(project_root: Path) -> list[dict[str, Any]]:
                     "sandbox": in_sandbox,
                     "folder": str(path.parent.relative_to(project_root)),
                     "diff": diff.read_text(encoding="utf-8") if diff.is_file() else "",
-                    "accept_command": command + (" --sandbox" if in_sandbox else ""),
+                    # --accept refuses a sandbox proposal, so none is offered.
+                    "accept_command": None if in_sandbox else command,
                     "comparable": bool(proposal.get("holdout_check"))
                     and holdout_store(path.parent, workflow, in_sandbox).is_file(),
                 }
