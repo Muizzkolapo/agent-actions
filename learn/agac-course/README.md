@@ -18,6 +18,24 @@ The environment holds the released `agent-actions==5.1.0` from PyPI, not the cod
 repository, so the course always teaches the same agac. Notebook 00 checks the version and runs
 the starter project's 58 tests; if they pass, the course runs on your machine.
 
+### With your own Jupyter (for example Anaconda)
+
+The notebooks ask for the kernel named `python3`. In another Jupyter, that name means that
+Jupyter's own Python, which has no agac, so the first cell fails. Point `python3` at the course
+environment for this launch only:
+
+```bash
+/opt/anaconda3/bin/python --version          # must be 3.11 or later
+/opt/anaconda3/bin/python -m venv .venv      # once
+.venv/bin/pip install -r requirements.txt    # once
+.venv/bin/python -m ipykernel install --prefix .venv --name python3 --display-name "Python 3 (agac course)"   # once
+JUPYTER_PATH="$PWD/.venv/share/jupyter" /opt/anaconda3/bin/jupyter lab notebooks/00_start_here.ipynb          # each time
+```
+
+The kernel name at the top right then reads "Python 3 (agac course)", and the first cell prints
+`Course ready. Agent Actions CLI v5.1.0`. Anaconda's own `python3` kernel stays the same for
+your other work, because `JUPYTER_PATH` applies only to this launch.
+
 ## Folders
 
 | Path | What it holds |
