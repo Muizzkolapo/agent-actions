@@ -144,9 +144,7 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
         try:
             client = _build_client(api_key)
             gen_params = extract_generation_params(
-                agent_config,
-                key_map={"max_tokens": "max_output_tokens", "stop": "stop_sequences"},
-                stop_as_list=True,
+                agent_config, capabilities.GEMINI["request_keys"], stop_as_list=True
             )
             config = types.GenerateContentConfig(
                 **GeminiClient.VENDOR_PARAMS.apply(
@@ -231,9 +229,7 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
         try:
             client = _build_client(api_key)
             gen_params = extract_generation_params(
-                agent_config,
-                key_map={"max_tokens": "max_output_tokens", "stop": "stop_sequences"},
-                stop_as_list=True,
+                agent_config, capabilities.GEMINI["request_keys"], stop_as_list=True
             )
             config = types.GenerateContentConfig(
                 **GeminiClient.VENDOR_PARAMS.apply(

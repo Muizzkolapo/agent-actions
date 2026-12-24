@@ -168,7 +168,7 @@ class AnthropicClient(BaseClient):
         cfg = agent_config or {}
         params = extract_generation_params(
             cfg,
-            key_map={"stop": "stop_sequences"},
+            capabilities.ANTHROPIC["request_keys"],
             stop_as_list=True,
         )
         params.setdefault("max_tokens", _DEFAULT_MAX_TOKENS)

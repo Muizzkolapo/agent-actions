@@ -657,27 +657,27 @@ class TestConfigFieldsGenerationParams:
 class TestExtractGenerationParams:
     """extract_generation_params helper centralises parameter extraction."""
 
-    def test_extracts_core_params(self):
+    def test_extracts_each_setting_the_row_names(self):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
         config = {"temperature": 0.5, "max_tokens": 100, "top_p": 0.9, "stop": "END"}
-        result = extract_generation_params(config)
+        result = extract_generation_params(config, {key: key for key in config})
         assert result == {"temperature": 0.5, "max_tokens": 100, "top_p": 0.9, "stop": "END"}
 
     def test_skips_none_values(self):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
         config = {"temperature": None, "max_tokens": 100, "top_p": None, "stop": None}
-        result = extract_generation_params(config)
+        result = extract_generation_params(config, {key: key for key in config})
         assert result == {"max_tokens": 100}
 
-    def test_key_mapping(self):
+    def test_a_setting_goes_under_the_vendors_name(self):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
         config = {"max_tokens": 100, "stop": "END", "top_p": 0.9}
         result = extract_generation_params(
             config,
-            key_map={"max_tokens": "max_output_tokens", "stop": "stop_sequences"},
+            {"max_tokens": "max_output_tokens", "stop": "stop_sequences", "top_p": "top_p"},
         )
         assert result == {"max_output_tokens": 100, "stop_sequences": "END", "top_p": 0.9}
 
@@ -691,36 +691,30 @@ class TestExtractGenerationParams:
     def test_stop_as_list(self, stop_input, expected):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
-        result = extract_generation_params({"stop": stop_input}, stop_as_list=True)
+        result = extract_generation_params(
+            {"stop": stop_input}, {"stop": "stop"}, stop_as_list=True
+        )
         assert result == {"stop": expected}
 
-    def test_extra_params(self):
+    def test_a_setting_the_row_does_not_name_is_left_out(self):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
         config = {"temperature": 0.5, "frequency_penalty": 0.3, "presence_penalty": 0.1}
-        result = extract_generation_params(
-            config, extra_params=("frequency_penalty", "presence_penalty")
-        )
-        assert result == {
-            "temperature": 0.5,
-            "frequency_penalty": 0.3,
-            "presence_penalty": 0.1,
-        }
+        result = extract_generation_params(config, {"temperature": "temperature"})
+        assert result == {"temperature": 0.5}
 
     def test_empty_config_returns_empty(self):
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
-        assert extract_generation_params({}) == {}
+        assert extract_generation_params({}, {"temperature": "temperature"}) == {}
 
-    def test_combined_key_map_and_stop_as_list(self):
+    def test_combined_names_and_stop_as_list(self):
         """Cohere-style: top_p→p, stop→stop_sequences (as list)."""
         from agent_actions.llm.providers.generation_params import extract_generation_params
 
         config = {"top_p": 0.9, "stop": "DONE"}
         result = extract_generation_params(
-            config,
-            key_map={"top_p": "p", "stop": "stop_sequences"},
-            stop_as_list=True,
+            config, {"top_p": "p", "stop": "stop_sequences"}, stop_as_list=True
         )
         assert result == {"p": 0.9, "stop_sequences": ["DONE"]}
 

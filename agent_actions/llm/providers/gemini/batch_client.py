@@ -19,11 +19,13 @@ except ImportError:
     genai = None  # type: ignore[assignment]
     types = None  # type: ignore[assignment]
 from agent_actions.config.defaults import LLMDefaults
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.error_wrapper import (
     HTTPX_TRANSPORT_ERRORS,
     NoAnswer,
     is_unfinished,
 )
+from agent_actions.llm.providers.generation_params import extract_generation_params
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import UNIDENTIFIED_RECORD, BaseBatchClient, BatchTask
@@ -136,15 +138,8 @@ class GeminiBatchClient(BaseBatchClient):
             json_mode=json_mode,
             context_window=batch_task.model_config.get("context_window"),
         )
-        generation_config: dict[str, Any] = {}
-        if batch_task.model_config.get("temperature") is not None:
-            generation_config["temperature"] = batch_task.model_config["temperature"]
-        if batch_task.model_config.get("max_tokens") is not None:
-            generation_config["max_output_tokens"] = batch_task.model_config["max_tokens"]
-        generation_config.update(
-            self._sampling_params(
-                batch_task.model_config, key_map={"stop": "stop_sequences"}, stop_as_list=True
-            )
+        generation_config = extract_generation_params(
+            batch_task.model_config, capabilities.GEMINI["request_keys"], stop_as_list=True
         )
         # As online: JSON output, with the schema given in the prompt text.
         if json_mode:

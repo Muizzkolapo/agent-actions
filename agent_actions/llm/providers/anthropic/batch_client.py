@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
     PROMPT_CACHING_BETA_HEADER,
     message_params,
@@ -18,6 +19,7 @@ from agent_actions.llm.providers.error_wrapper import (
     is_unfinished,
     stopped_parse_error,
 )
+from agent_actions.llm.providers.generation_params import extract_generation_params
 from agent_actions.prompt.cache_scope import prompt_is_shared
 from agent_actions.prompt.message_builder import MessageBuilder
 from agent_actions.utils.atomic_write import atomic_json_write
@@ -155,15 +157,12 @@ class AnthropicBatchClient(BaseBatchClient):
             context_window=batch_task.model_config.get("context_window"),
         )
         params = {"model": model_name, "messages": message_params(envelope)}
-        self._add_optional_param(params, "temperature", batch_task.model_config.get("temperature"))
-        self._add_optional_param(
-            params, "max_tokens", batch_task.model_config.get("max_tokens"), default=4096
-        )
         params.update(
-            self._sampling_params(
-                batch_task.model_config, key_map={"stop": "stop_sequences"}, stop_as_list=True
+            extract_generation_params(
+                batch_task.model_config, capabilities.ANTHROPIC["request_keys"], stop_as_list=True
             )
         )
+        params.setdefault("max_tokens", 4096)
         from agent_actions.llm.providers.anthropic.client import AnthropicClient
 
         vendor_params = batch_task.model_config.get("vendor_params") or {}

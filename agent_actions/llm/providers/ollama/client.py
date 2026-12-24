@@ -81,6 +81,8 @@ _OLLAMA_ERRORS: tuple[type[Exception], ...] = (
 _VENDOR_PARAMS = VendorParamSpec(
     accepted=sdk_keyword_params(Client.chat), merged=frozenset({"options"})
 )
+# The daemon and the cloud take the same names, so their tables share one row.
+_REQUEST_KEYS: dict[str, str] = capabilities.OLLAMA_LOCAL["request_keys"]
 
 
 def _build_ollama_client(
@@ -185,9 +187,7 @@ def _call_ollama_json(
     fire_event(LLMRequestEvent(provider=vendor_slug, model=model, request_id=request_id))
     logger.debug("Calling Ollama with JSON mode, schema=%s, cloud=%s", bool(ollama_schema), cloud)
 
-    options = extract_generation_params(
-        agent_config, key_map={"max_tokens": "num_predict"}, stop_as_list=True
-    )
+    options = extract_generation_params(agent_config, _REQUEST_KEYS, stop_as_list=True)
 
     start_time = time.perf_counter()
     try:
@@ -260,7 +260,7 @@ def _call_ollama_non_json(
     start_time = time.perf_counter()
     try:
         non_json_options = extract_generation_params(
-            agent_config, key_map={"max_tokens": "num_predict"}, stop_as_list=True
+            agent_config, _REQUEST_KEYS, stop_as_list=True
         )
         chat_kwargs: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
         if non_json_options:

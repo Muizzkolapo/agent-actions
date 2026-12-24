@@ -9,6 +9,7 @@ from agent_actions.config.schema import (
     StorageConfig,
     WorkflowConfig,
 )
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.generation_params import extract_generation_params
 from agent_actions.output.response.config_fields import SIMPLE_CONFIG_FIELDS
 from agent_actions.output.response.expander import ActionExpander
@@ -185,9 +186,7 @@ class TestTheParamsTheProvidersActuallySend:
     def test_they_reach_a_client_through_the_real_expansion(self):
         agent = agent_for(temperature=0.7, frequency_penalty=0.2, presence_penalty=0.1)
 
-        params = extract_generation_params(
-            agent, extra_params=("frequency_penalty", "presence_penalty")
-        )
+        params = extract_generation_params(agent, capabilities.GROQ["request_keys"])
 
         assert params == {"temperature": 0.7, "frequency_penalty": 0.2, "presence_penalty": 0.1}
 

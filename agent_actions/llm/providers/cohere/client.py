@@ -129,9 +129,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
                     else {"type": "json_object"}
                 ),
                 **extract_generation_params(
-                    agent_config,
-                    key_map={"top_p": "p", "stop": "stop_sequences"},
-                    stop_as_list=True,
+                    agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
                 ),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(chat_kwargs, agent_config))
@@ -212,9 +210,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
                 "model": model_name,
                 "messages": messages,
                 **extract_generation_params(
-                    agent_config,
-                    key_map={"top_p": "p", "stop": "stop_sequences"},
-                    stop_as_list=True,
+                    agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
                 ),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(non_json_kwargs, agent_config))

@@ -29,9 +29,11 @@ from ollama import Client
 from agent_actions.config.defaults import LLMDefaults, OllamaCloudDefaults, OllamaDefaults
 from agent_actions.errors import ConfigurationError, VendorAPIError
 from agent_actions.llm.providers.error_wrapper import wrap_vendor_error
+from agent_actions.llm.providers.generation_params import extract_generation_params
 from agent_actions.llm.providers.ollama.client import (
     _ERROR_MAPPING_CLOUD,
     _ERROR_MAPPING_LOCAL,
+    _REQUEST_KEYS,
     _VENDOR_PARAMS,
     _extract_ollama_schema,
     read_json_reply,
@@ -125,14 +127,12 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             "messages": envelope.to_dicts(),
         }
 
-        temperature = batch_task.model_config.get("temperature")
-        if temperature is not None:
-            body["temperature"] = temperature
-
-        max_tokens = batch_task.model_config.get("max_tokens")
-        if max_tokens is not None:
-            body["max_tokens"] = max_tokens
-        body.update(self._sampling_params(batch_task.model_config, stop_as_list=True))
+        # The line keeps agac's own names; _process_single_task gives them Ollama's.
+        body.update(
+            extract_generation_params(
+                batch_task.model_config, {key: key for key in _REQUEST_KEYS}, stop_as_list=True
+            )
+        )
 
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
@@ -206,14 +206,7 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             messages = body["messages"]
             model = body.get("model", self._get_default_model())
 
-            options: dict[str, Any] = {}
-            temperature = body.get("temperature")
-            if temperature is not None:
-                options["temperature"] = temperature
-            max_tokens = body.get("max_tokens")
-            if max_tokens is not None:
-                options["num_predict"] = max_tokens
-            options.update({key: body[key] for key in ("top_p", "stop") if key in body})
+            options = extract_generation_params(body, _REQUEST_KEYS)
 
             # Handle JSON mode with structured outputs.
             # Cloud: format param not supported (ollama/ollama#12362).
