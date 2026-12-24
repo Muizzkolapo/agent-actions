@@ -1,1542 +1,286 @@
 /* ============================================================
-   agac docs — Docusaurus theme reskin
-   Maps the "agent-actions" terminal aesthetic onto Infima.
-   Drop in at:  src/css/custom.css   (replace the file)
+   agac docs — the Graphite look
+   Black, white and grey. Colour appears only for a state.
+   The values are the tokens of the Graphite design system, which the
+   `agac docs` console also uses. Borders, not shadows; sentence case.
+   The blog has its own look in blog.css, on top of this file.
+   Fonts load from docusaurus.config.ts.
    ============================================================ */
 
-/* Fonts are loaded via docusaurus.config.ts stylesheets[] —
-   do NOT duplicate with @import (causes render-blocking double-fetch). */
-
-/* ---------- our raw palette (theme-agnostic refs) ---------- */
 :root {
-  /* deck accent: raspberry */
-  --agac-signal: #C2255C;
-  --agac-signal-hi: #E2457F;
-  --agac-signal-dim: #A11E4C;
-  --agac-signal-soft: rgba(194, 37, 92, 0.10);
-  --agac-signal-line: rgba(194, 37, 92, 0.38);
-  --agac-accent-gradient: linear-gradient(140deg, #E2457F 0%, #C2255C 50%, #951A47 100%);
-  --agac-band: linear-gradient(120deg, #FCEEF3 0%, #F6DCE6 100%);
-  --agac-card-bg: linear-gradient(180deg, #FFFFFF 0%, #F6F6F9 100%);
-  --agac-card-border: #E3E4EA;
-  --agac-card-shadow: 0 1px 0 #FFFFFF, 0 18px 40px rgba(22, 24, 40, 0.08), 0 3px 8px rgba(22, 24, 40, 0.05);
-  --agac-card-shadow-hover: 0 1px 0 #FFFFFF, 0 24px 48px rgba(22, 24, 40, 0.12), 0 4px 10px rgba(22, 24, 40, 0.06);
-
-  --agac-add: #54d98c;
-  --agac-warn: #f5b23d;
-  --agac-info: #58a6ff;
-
-  /* the code panel is ALWAYS dark, both themes (our signature) */
-  --agac-code-bg: #1B1D23;
-  --agac-code-bg-raised: #262932;
-  --agac-code-gutter: #16181D;
-  --agac-code-border: #2B2E36;
-  --agac-code-fg: #E4E6EB;
-
-  --agac-font-display: 'Geist', system-ui, sans-serif;
-  --agac-font-body: 'Geist', system-ui, sans-serif;
-  --agac-font-mono: 'Geist Mono', ui-monospace, monospace;
-
-  --agac-r-sm: 8px;
-  --agac-r-md: 14px;
-  --agac-r-lg: 20px;
+  --g-bg: #f7f7f8;
+  --g-surface: #ffffff;
+  --g-hover: #f2f2f4;
+  --g-selected: #e9e9ec;
+  --g-border: #e4e4e7;
+  --g-border-strong: #d4d4d8;
+  --g-border-input: #8e8e97;
+  --g-text: #18181b;
+  --g-text-2: #52525b;
+  --g-text-3: #71717a;
+  --g-primary-hover: #3f3f46;
+  --g-on-primary: #ffffff;
+  --g-success: #15803d;
+  --g-warning: #b45309;
+  --g-warning-soft: #fef5e6;
+  --g-warning-border: #f6d9a8;
+  --g-danger: #b91c1c;
+  --g-danger-soft: #fdecec;
+  --g-danger-border: #f5c2c2;
+  --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
+  --g-r-md: 6px;
+  --g-r-lg: 10px;
 }
 
-/* =====================================================================
-   LIGHT THEME  (Infima :root)
-   ===================================================================== */
-:root {
-  /* primary = deck raspberry */
-  --ifm-color-primary: #C2255C;
-  --ifm-color-primary-dark: #A11E4C;
-  --ifm-color-primary-darker: #951A47;
-  --ifm-color-primary-darkest: #7A1539;
-  --ifm-color-primary-light: #D23A6E;
-  --ifm-color-primary-lighter: #E2457F;
-  --ifm-color-primary-lightest: #FF7AA5;
-
-  --ifm-background-color: #F4F4F7;
-  --ifm-background-surface-color: #ffffff;
-
-  --ifm-font-family-base: var(--agac-font-body);
-  --ifm-heading-font-family: var(--agac-font-display);
-  --ifm-font-family-monospace: var(--agac-font-mono);
-
-  --ifm-font-color-base: #16171A;
-  --ifm-heading-color: #16171A;
-  --ifm-color-content: #45474D;
-  --ifm-color-content-secondary: #6E7076;
-  --agac-fg-3: #9A9CA3;
-
-  --ifm-link-color: #16171A;
-  --ifm-link-hover-color: var(--agac-signal);
-
-  --ifm-navbar-height: 60px;
-  --ifm-navbar-background-color: rgba(255, 255, 255, 0.82);
-  --ifm-navbar-shadow: inset 0 -1px 0 #E3E4EA;
-  --ifm-navbar-link-color: #6E7076;
-  --ifm-navbar-link-hover-color: #16171A;
-
-  --ifm-toc-border-color: #E3E4EA;
-  --ifm-color-emphasis-100: #EEEFF3;
-  --ifm-color-emphasis-200: #E3E4EA;
-  --ifm-color-emphasis-300: #D9D9D4;
-
-  /* always-dark code blocks (deck code windows) */
-  --ifm-pre-background: var(--agac-code-bg);
-  --ifm-pre-color: var(--agac-code-fg);
-
-  --ifm-heading-font-weight: 700;
-  --ifm-h1-font-size: 2.9rem;
-  --ifm-code-font-size: 90%;
-  --ifm-code-border-radius: 6px;
-  --ifm-blockquote-color: #6E7076;
-  --ifm-blockquote-border-color: #D9D9D4;
-  --ifm-table-border-color: #E3E4EA;
-  --ifm-table-head-background: #F6F6F9;
-  --ifm-table-stripe-background: transparent;
-
-  --ifm-menu-color: #45474D;
-  --ifm-menu-color-active: var(--agac-signal);
-  --ifm-menu-color-background-active: transparent;
-  --ifm-menu-color-background-hover: transparent;
-
-  --docusaurus-highlighted-code-line-bg: #40202F;
-  --agac-grid-line: rgba(11, 14, 16, 0.09);
-}
-
-/* =====================================================================
-   DARK THEME  (charcoal + coral — primary)
-   ===================================================================== */
 [data-theme='dark'] {
-  --ifm-color-primary: #FF7AA5;
-  --ifm-color-primary-dark: #FF5F93;
-  --ifm-color-primary-darker: #F2507F;
-  --ifm-color-primary-darkest: #E2457F;
-  --ifm-color-primary-light: #FF8FB3;
-  --ifm-color-primary-lighter: #FFA3C1;
-  --ifm-color-primary-lightest: #FFC4D7;
-
-  --agac-signal: #FF7AA5;
-  --agac-signal-hi: #FF9CBD;
-  --agac-signal-dim: #E2457F;
-  --agac-signal-soft: rgba(255, 122, 165, 0.12);
-  --agac-signal-line: rgba(255, 122, 165, 0.40);
-  --agac-band: linear-gradient(120deg, rgba(226, 69, 127, 0.16) 0%, rgba(149, 26, 71, 0.22) 100%);
-  --agac-card-bg: linear-gradient(180deg, #23252D 0%, #1C1E24 100%);
-  --agac-card-border: #2B2E36;
-  --agac-card-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), 0 3px 8px rgba(0, 0, 0, 0.25);
-  --agac-card-shadow-hover: 0 24px 48px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.3);
-
-  --ifm-background-color: #121317;
-  --ifm-background-surface-color: #1C1E24;
-
-  --ifm-font-color-base: #F2F2EF;
-  --ifm-heading-color: #F2F2EF;
-  --ifm-color-content: #C9CBD0;
-  --ifm-color-content-secondary: #8C8F96;
-  --agac-fg-3: #6E7076;
-
-  --ifm-link-color: #F2F2EF;
-  --ifm-link-hover-color: var(--agac-signal);
-
-  --ifm-navbar-background-color: rgba(18, 19, 23, 0.82);
-  --ifm-navbar-shadow: inset 0 -1px 0 #2B2E36;
-  --ifm-navbar-link-color: #8C8F96;
-  --ifm-navbar-link-hover-color: #F2F2EF;
-
-  --ifm-toc-border-color: #2B2E36;
-  --ifm-color-emphasis-100: #1E2026;
-  --ifm-color-emphasis-200: #2B2E36;
-  --ifm-color-emphasis-300: #3A3D46;
-
-  --ifm-blockquote-color: #8C8F96;
-  --ifm-blockquote-border-color: #3A3D46;
-  --ifm-table-border-color: #2B2E36;
-  --ifm-table-head-background: #1C1E24;
-
-  --ifm-menu-color: #B8BAC0;
-  --ifm-menu-color-active: var(--agac-signal);
-
-  --ifm-pre-background: var(--agac-code-bg);
-  --ifm-pre-color: var(--agac-code-fg);
-
-  --docusaurus-highlighted-code-line-bg: #40202F;
-  --agac-grid-line: rgba(255, 255, 255, 0.07);
+  --g-bg: #09090b;
+  --g-surface: #111113;
+  --g-hover: #18181b;
+  --g-selected: #27272a;
+  --g-border: #27272a;
+  --g-border-strong: #3f3f46;
+  --g-border-input: #63636b;
+  --g-text: #f4f4f5;
+  --g-text-2: #a1a1aa;
+  --g-text-3: #8b8b94;
+  --g-primary-hover: #d4d4d8;
+  --g-on-primary: #09090b;
+  --g-success: #4ade80;
+  --g-warning: #fbbf24;
+  --g-warning-soft: #2b2110;
+  --g-warning-border: #5a4415;
+  --g-danger: #f87171;
+  --g-danger-soft: #2e1414;
+  --g-danger-border: #5c2626;
+  --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-/* =====================================================================
-   GLOBAL
-   ===================================================================== */
+/* Infima reads these. `html` outranks its own dark-theme defaults. */
+html:root {
+  --ifm-color-primary: var(--g-text);
+  --ifm-color-primary-dark: var(--g-text);
+  --ifm-color-primary-darker: var(--g-text);
+  --ifm-color-primary-darkest: var(--g-text);
+  --ifm-color-primary-light: var(--g-primary-hover);
+  --ifm-color-primary-lighter: var(--g-primary-hover);
+  --ifm-color-primary-lightest: var(--g-primary-hover);
+  --ifm-background-color: var(--g-bg);
+  --ifm-background-surface-color: var(--g-surface);
+  --ifm-font-family-base: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --ifm-heading-font-family: var(--ifm-font-family-base);
+  --ifm-font-family-monospace: 'Geist Mono', ui-monospace, Menlo, monospace;
+  --ifm-font-color-base: var(--g-text);
+  --ifm-font-color-secondary: var(--g-text-2);
+  --ifm-heading-color: var(--g-text);
+  --ifm-heading-font-weight: 600;
+  --ifm-color-content: var(--g-text);
+  --ifm-color-content-secondary: var(--g-text-2);
+  --ifm-color-emphasis-100: var(--g-hover);
+  --ifm-color-emphasis-200: var(--g-border);
+  --ifm-color-emphasis-300: var(--g-border-strong);
+  --ifm-link-color: var(--g-text);
+  --ifm-link-hover-color: var(--g-text);
+  --ifm-global-radius: var(--g-r-md);
+  --ifm-navbar-height: 60px;
+  --ifm-navbar-background-color: var(--g-bg);
+  --ifm-navbar-shadow: inset 0 -1px 0 var(--g-border-strong);
+  --ifm-navbar-link-color: var(--g-text-2);
+  --ifm-navbar-link-hover-color: var(--g-text);
+  --ifm-navbar-search-input-background-color: var(--g-surface);
+  --ifm-navbar-search-input-color: var(--g-text);
+  --ifm-navbar-search-input-placeholder-color: var(--g-text-3);
+  --ifm-menu-color: var(--g-text-2);
+  --ifm-menu-color-active: var(--g-text);
+  --ifm-menu-color-background-active: var(--g-selected);
+  --ifm-menu-color-background-hover: var(--g-hover);
+  --ifm-toc-border-color: var(--g-border);
+  --ifm-toc-link-color: var(--g-text-2);
+  --ifm-hr-background-color: var(--g-border);
+  --ifm-hr-height: 1px;
+  --ifm-blockquote-color: var(--g-text-2);
+  --ifm-blockquote-border-color: var(--g-border-strong);
+  --ifm-blockquote-border-left-width: 2px;
+  --ifm-table-border-color: var(--g-border);
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-head-background: transparent;
+  --ifm-table-cell-padding: 11px 16px;
+  --ifm-code-font-size: 0.92em;
+  --ifm-code-background: var(--g-selected);
+  --ifm-code-border-radius: 4px;
+  --ifm-pre-background: var(--g-surface);
+  --ifm-footer-background-color: var(--g-bg);
+  --ifm-footer-link-color: var(--g-text-2);
+  --ifm-footer-link-hover-color: var(--g-text);
+  --ifm-footer-title-color: var(--g-text);
+  --ifm-pagination-nav-color-hover: var(--g-text);
+  --docusaurus-highlighted-code-line-bg: var(--g-selected);
+}
+
+/* ---------- page ---------- */
 html, body { -webkit-font-smoothing: antialiased; }
-html { scroll-behavior: smooth; }
-::selection { background: var(--agac-signal-soft); }
-
-/* ---- motion primitives ---- */
-@keyframes agac-fade-up {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes agac-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes agac-cursor-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-@keyframes agac-glow-pulse {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.8; }
-}
-@keyframes agac-grain {
-  0%, 100% { transform: translate(0, 0); }
-  10% { transform: translate(-5%, -10%); }
-  30% { transform: translate(3%, -15%); }
-  50% { transform: translate(12%, 9%); }
-  70% { transform: translate(9%, 4%); }
-  90% { transform: translate(-1%, 7%); }
-}
-/* respect motion preferences */
+::selection { background: var(--g-border-strong); }
+:focus-visible { outline: 2px solid var(--g-text); outline-offset: 2px; }
+h1, h2, h3, h4 { letter-spacing: -0.015em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* blueprint hairline grid behind everything — a fixed overlay layer at z-index -1.
-   (NOT background-attachment:fixed, which mobile browsers drop — this is why
-   the grid must be a real fixed-position layer to show on phones.) It paints
-   above the solid body background but behind all content, so opaque surfaces
-   (navbar, cards, footer) hide it and transparent gutters reveal it. */
-body { background-color: var(--ifm-background-color); }
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(var(--agac-grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--agac-grid-line) 1px, transparent 1px);
-  background-size: 64px 64px;
-}
-/* content sits above the grid; opaque surfaces (navbar/footer/cards) hide it,
-   transparent gutters reveal it — works in both themes via --agac-grid-line. */
-#__docusaurus { position: relative; z-index: 1; }
-/* Structural wrappers: transparent so the grid shows in true negative space */
-.main-wrapper,
-[class*="docPage"],
-[class*="docItemWrapper"] {
-  background: transparent !important;
-}
-/* min-height lives on #__docusaurus (Docusaurus's own flex layout).
-   Do NOT set it here — it pushes the footer below the fold on short pages. */
-
-/* ---- Doc layout: one solid surface for the entire row ----
-   The docRoot holds sidebar + main + TOC as a single opaque band.
-   Grid shows above (between navbar and doc row) and below (before footer).
-   Internal panel dividers create the three-column structure. */
-[class*="docRoot"] {
-  background: var(--ifm-background-color) !important;
-  border-top: 1px solid var(--ifm-color-emphasis-200);
-}
-
-/* internal panel dividers */
-aside[class*="docSidebar"] {
-  border-right: 1px solid var(--ifm-color-emphasis-200);
-}
-/* TOC — the full-height column border creates dead space below a short TOC.
-   Instead, put the border on the TOC list itself so it's compact. */
-.theme-doc-toc-desktop {
-  border-left: none;
-}
-
-/* film grain texture — very subtle, adds tactile depth to the flat surfaces */
-body::after {
-  content: "";
-  position: fixed;
-  inset: -50%;
-  z-index: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 256px 256px;
-  opacity: 0.025;
-  animation: agac-grain 8s steps(10) infinite;
-}
-[data-theme='dark'] body::after { opacity: 0.04; }
-
-h1, h2, h3 { letter-spacing: -0.02em; }
-.markdown h1:first-child { font-size: var(--ifm-h1-font-size); }
-/* heading scale + rhythm — matches the static .prose */
-.markdown h2 { font-size: 25px; font-weight: 600; margin: 52px 0 18px; }
-.markdown h3 { font-size: 18px; font-weight: 600; margin: 36px 0 12px; }
-.markdown p { max-width: 68ch; line-height: 1.75; }
-
-/* breadcrumb row — anchor it with a bottom border */
-.theme-doc-breadcrumbs {
-  padding-bottom: 16px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--ifm-color-emphasis-200);
-}
-
-/* inline code (NOT code inside pre blocks — those get always-dark treatment) */
-code {
-  font-family: var(--agac-font-mono);
-}
-:not(pre) > code {
-  border: 1px solid var(--ifm-color-emphasis-200);
-  background: var(--ifm-color-emphasis-100);
-  color: var(--ifm-color-primary);
-  transition: border-color 150ms ease;
-}
-a:hover code { border-color: var(--ifm-color-primary); }
-/* code inside pre blocks must inherit the dark panel, not the inline style */
-pre code {
-  background: transparent;
-  border: none;
-  color: inherit;
-}
-
-/* blockquotes — clean left border, matches the reference */
-.markdown blockquote {
-  border-left: 2px solid var(--ifm-color-emphasis-300);
-  background: none;
-  border-radius: 0;
-  padding: 2px 0 2px 18px;
-  margin: 22px 0;
-  color: var(--ifm-color-content-secondary);
-  font-style: normal;
-}
-.markdown blockquote p { margin-bottom: 8px; }
-
-/* =====================================================================
-   NAVBAR
-   ===================================================================== */
-/* backdrop-filter on .navbar breaks the mobile sidebar on many devices —
-   it creates a stacking context that renders the menu behind the page.
-   Only apply it on desktop where the mobile sidebar isn't used. */
-@media (min-width: 997px) {
-  .navbar { backdrop-filter: blur(14px); }
-}
-.navbar { transition: box-shadow 300ms ease; }
-.navbar--fixed-top { animation: agac-fade-in 400ms ease both; }
-.navbar__title {
-  font-family: var(--agac-font-mono);
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-.navbar__link {
-  font-family: var(--agac-font-mono);
-  font-size: 13px;
-  transition: color 180ms ease;
-}
+/* ---------- navbar ---------- */
+/* The blog's bar is translucent. Desktop only: on a phone the filter puts the menu behind the page. */
+@media (min-width: 997px) { .navbar { backdrop-filter: blur(14px); } }
+.navbar__title { font-weight: 600; font-size: 16px; white-space: nowrap; }
+.navbar__link { font-size: 15px; font-weight: 500; }
+.navbar__link--active { color: var(--g-text); }
 .navbar__logo { height: 22px; }
+[data-theme='light'] .navbar__logo img { filter: grayscale(1) contrast(1.4); }
+[data-theme='dark'] .navbar__logo img { filter: grayscale(1); }
+.navbar [class*='searchBox'] input,
+.navbar input.navbar__search-input { border: 1px solid var(--g-border-input); border-radius: var(--g-r-md); }
+@media (max-width: 996px) { .navbar [class*='searchHintContainer'] { display: none; } }
+[class*='searchBar'] [class*='dropdownMenu'] { border: 1px solid var(--g-border); border-radius: var(--g-r-lg); box-shadow: var(--g-shadow-popover); }
+[class*='searchBar'] mark { background: none; color: inherit; font-weight: 600; text-decoration: underline; }
 
-/* GitHub icon link */
-.navbar__item.navbar__link[href*="github.com"] { font-weight: 500; }
+/* ---------- sidebar ---------- */
+.menu { padding: 20px 14px 48px 16px !important; font-size: 14px; }
+.menu__link { padding: 7px 10px; line-height: 20px; }
+.menu__link--active:not(.menu__link--sublist) { font-weight: 500; }
+.menu__list-item-collapsible:hover,
+.menu__list-item-collapsible--active { background: var(--g-hover); }
+.menu__link--sublist-caret::after, .menu__caret::before { opacity: 0.6; }
+.theme-doc-sidebar-item-category-level-1 { margin-top: 14px; }
+.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link { color: var(--g-text); font-weight: 600; }
 
-/* search box */
-.navbar .DocSearch-Button,
-.navbar [class*="searchBox"] { font-family: var(--agac-font-mono); }
+/* ---------- text ---------- */
+.theme-doc-markdown.markdown { max-width: 820px; overflow-wrap: break-word; }
+.markdown { --ifm-h1-font-size: 38px; --ifm-h1-vertical-rhythm-bottom: 1; }
+.markdown h1:first-child { font-size: 38px; line-height: 1.12; letter-spacing: -0.03em; margin-bottom: 16px; }
+.markdown h2 { font-size: 24px; line-height: 30px; margin: 44px 0 14px; padding-top: 32px; border-top: 1px solid var(--g-border); }
+.markdown h3 { font-size: 18px; line-height: 26px; margin: 32px 0 10px; }
+.markdown p { max-width: 70ch; line-height: 1.6; }
+.markdown a:not(.button) { text-decoration: underline; text-decoration-color: var(--g-border-input); text-underline-offset: 3px; }
+.markdown a:not(.button):hover { text-decoration-color: currentColor; }
+.markdown a.hash-link { text-decoration: none; }
+.markdown li { line-height: 1.6; }
+.markdown li + li { margin-top: 6px; }
+.markdown li::marker { color: var(--g-text-3); }
+.markdown blockquote { box-shadow: none; }
+:not(pre) > code { border: 0; padding: 0.1em 0.35em; }
 
-/* local search modal — match the agac theme */
-[class*="searchModal"],
-[class*="searchQueryInput"] { font-family: var(--agac-font-mono); }
-[class*="searchResultItem"] { transition: background 150ms ease; }
-[class*="searchResultItemPath"] { font-family: var(--agac-font-mono); font-size: 11px; }
-
-/* =====================================================================
-   MAIN CONTENT  (constrain reading width so the TOC isn't pushed off-screen)
-   ===================================================================== */
-.theme-doc-markdown.markdown { max-width: 820px; }
-/* let flex/grid children shrink instead of forcing horizontal page overflow */
-main[class*="docMainContainer"] [class*="col"] { min-width: 0; }
-.theme-doc-markdown { overflow-wrap: break-word; }
-/* wide tables scroll inside themselves rather than stretching the page */
-.theme-doc-markdown .table-wrapper, .markdown > table { display: block; max-width: 100%; overflow-x: auto; }
-/* code blocks must stay within the content column — no overflow into margins */
-.markdown [class*="codeBlockContainer"] { max-width: 100%; overflow: hidden; }
-
-/* =====================================================================
-   CODE BLOCKS  (always-dark "code instrument" with structured header)
-   Rendered by the swizzled CodeBlock/Layout component.
-   Token COLORS come from the custom Prism theme in docusaurus.config.ts
-   ===================================================================== */
-
-/* ---- outer container: floating terminal window ---- */
-[class*="codeBlockContainer"].cb-instrument {
-  background: var(--agac-code-bg) !important;
-  border: none;
-  border-radius: 14px !important;
-  box-shadow:
-    0 2px 4px rgba(0,0,0,0.08),
-    0 8px 24px rgba(0,0,0,0.12),
-    0 24px 48px -12px rgba(0,0,0,0.18);
-  font-family: var(--agac-font-mono);
-  position: relative;
-  padding-top: 0;
-  overflow: hidden;
-  transition: box-shadow 400ms ease, transform 350ms ease;
-}
-[class*="codeBlockContainer"].cb-instrument:hover {
-  box-shadow:
-    0 4px 8px rgba(0,0,0,0.1),
-    0 16px 40px rgba(0,0,0,0.18),
-    0 32px 64px -16px rgba(0,0,0,0.24);
-  transform: translateY(-2px);
-}
-
-/* dark mode: richer shadow + subtle border glow */
-[data-theme='dark'] [class*="codeBlockContainer"].cb-instrument {
-  box-shadow:
-    0 4px 8px rgba(0,0,0,0.3),
-    0 12px 32px rgba(0,0,0,0.4),
-    0 0 0 1px rgba(255,255,255,0.04),
-    inset 0 1px 0 rgba(255,255,255,0.03);
-}
-[data-theme='dark'] [class*="codeBlockContainer"].cb-instrument:hover {
-  box-shadow:
-    0 8px 16px rgba(0,0,0,0.35),
-    0 20px 48px rgba(0,0,0,0.45),
-    0 0 0 1px rgba(255,255,255,0.06),
-    inset 0 1px 0 rgba(255,255,255,0.04);
-}
-
-/* kill inherited pseudo-elements */
-[class*="codeBlockContainer"].cb-instrument::before,
-[class*="codeBlockContainer"].cb-instrument::after { content: none !important; display: none !important; }
-
-/* ---- header bar: seamless, no hard border ---- */
-.cb-head {
-  display: flex;
-  align-items: center;
-  height: 40px;
-  padding: 0 14px;
-  background: var(--agac-code-bg-raised);
-  border-bottom: none;
-  flex-shrink: 0;
-  /* subtle gradient fade from header to body instead of a border */
-  background-image: linear-gradient(to bottom, var(--agac-code-bg-raised), var(--agac-code-bg));
-  background-size: 100% 100%;
-  background-position: bottom;
-}
-
-/* traffic lights — larger, with subtle depth */
-.cb-lights {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 16px;
-  flex: none;
-}
-.cb-light {
-  width: 13px;
-  height: 13px;
-  border-radius: 99px;
-  display: block;
-  transition: box-shadow 300ms ease, transform 200ms ease;
-}
-.cb-light--red   { background: #ff5f57; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 -1px 1px rgba(0,0,0,0.1); }
-.cb-light--amber { background: #febc2e; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 -1px 1px rgba(0,0,0,0.1); }
-.cb-light--green { background: #28c840; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 -1px 1px rgba(0,0,0,0.1); }
-/* gentle glow on hover */
-[class*="codeBlockContainer"].cb-instrument:hover .cb-light--red   { box-shadow: 0 0 8px rgba(255,95,87,0.45); transform: scale(1.05); }
-[class*="codeBlockContainer"].cb-instrument:hover .cb-light--amber { box-shadow: 0 0 8px rgba(254,188,46,0.35); transform: scale(1.05); }
-[class*="codeBlockContainer"].cb-instrument:hover .cb-light--green { box-shadow: 0 0 8px rgba(40,200,64,0.35); transform: scale(1.05); }
-
-/* filename / language label */
-.cb-head-name {
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: rgba(226,232,236,0.65);
-  white-space: nowrap;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* right-aligned section: chip + copy */
-.cb-head-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 4px;
-  flex: none;
-}
-
-/* language chip badge */
-.cb-head-chip {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(226,232,236,0.35);
-  padding: 4px 10px;
-  background: rgba(255,255,255,0.04);
-  border: none;
-  border-radius: 6px;
-  white-space: nowrap;
-  line-height: 1;
-  font-weight: 500;
-}
-
-/* copy button in header */
-.cb-head-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  background: rgba(255,255,255,0.04);
-  border: none;
-  border-radius: 6px;
-  color: rgba(226,232,236,0.4);
-  font-family: var(--agac-font-mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 180ms ease, background 180ms ease;
-}
-.cb-head-btn:hover {
-  color: rgba(226,232,236,0.8);
-  background: rgba(255,255,255,0.08);
-}
-.cb-head-btn--copied {
-  color: var(--agac-add) !important;
-  background: rgba(84,217,140,0.1) !important;
-}
-.cb-head-btn-label {
-  font-size: 11.5px;
-}
-
-/* ---- code body ---- */
-.cb-body-wrap {
-  position: relative;
-  direction: ltr;
-}
-
-/* hide the default Docusaurus button group */
-.cb-instrument [class*="buttonGroup"] { display: none !important; }
-
-/* code block content area — padding on <pre>, zero on inner <code> wrapper
-   (Docusaurus's codeBlockLines adds its own var(--ifm-pre-padding) which doubles up) */
-.cb-instrument pre.prism-code,
-.cb-instrument [class*="codeBlock"] pre {
-  padding: 10px 14px !important;
-}
-.cb-instrument [class*="codeBlockLines"] {
-  padding: 0 !important;
-}
-
-/* code blocks fade in */
-.markdown [class*="codeBlockContainer"].cb-instrument { animation: agac-fade-up 500ms ease both; }
-
-/* highlighted line marker -> coral bar */
-pre.prism-code, [class*="codeBlock"] pre {
-  background: var(--agac-code-bg) !important;
-  font-size: 13px;
-  line-height: 22px;
-  font-family: var(--agac-font-mono) !important;
-}
-.theme-code-block-highlighted-line {
-  background: var(--docusaurus-highlighted-code-line-bg);
-  box-shadow: inset 2px 0 0 var(--agac-signal);
-}
-
-/* Token colors are defined via the custom PrismTheme in docusaurus.config.ts
-   (prism-react-renderer uses inline styles, not CSS classes). */
-
-/* =====================================================================
-   ADMONITIONS  → our callouts
-   ===================================================================== */
-.theme-admonition {
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: var(--agac-r-md);
-  background: var(--ifm-background-surface-color);
-  box-shadow: none;
-  position: relative;
-  padding-left: 20px;
-  transition: border-color 200ms ease, box-shadow 200ms ease;
-}
-.theme-admonition:hover {
-  border-color: var(--ifm-color-emphasis-300);
-  box-shadow: 0 2px 8px -2px rgba(0,0,0,0.08);
-}
-.theme-admonition::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 12px; bottom: 12px;
-  width: 2px;
-  border-radius: 99px;
-  background: var(--agac-info);
-}
-.theme-admonition-tip::before { background: var(--agac-add); }
-.theme-admonition-warning::before,
-.theme-admonition-caution::before,
-.theme-admonition-danger::before { background: var(--agac-warn); }
-.theme-admonition .admonitionHeading_node_modules-,
-.theme-admonition [class*="admonitionHeading"] {
-  font-family: var(--agac-font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-/* =====================================================================
-   TABLES  → mono data grid
-   ===================================================================== */
+/* ---------- tables ---------- */
 .markdown table {
-  border: 1px solid var(--ifm-table-border-color);
-  border-collapse: collapse;
-  display: table;
-  width: 100%;
-}
-.markdown table thead { background: var(--ifm-table-head-background); }
-.markdown table th {
-  font-family: var(--agac-font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--ifm-color-content-secondary);
-}
-.markdown table th, .markdown table td {
-  border: 1px solid var(--ifm-table-border-color);
-  padding: 10px 14px;
-}
-.markdown table code { white-space: nowrap; }
-.markdown table tbody tr { transition: background 150ms ease; }
-.markdown table tbody tr:hover { background: var(--ifm-color-emphasis-100); }
-
-/* =====================================================================
-   TABLE OF CONTENTS
-   ===================================================================== */
-.table-of-contents { font-family: var(--agac-font-mono); font-size: 12px; padding-left: 0; }
-.table-of-contents.table-of-contents__left-border {
-  border-left: none !important;
-}
-.table-of-contents .table-of-contents__link {
-  position: relative;
-  padding-left: 24px;
-  color: var(--ifm-color-content);
-  transition: color 150ms ease, padding-left 150ms ease;
-}
-.table-of-contents .table-of-contents__link:hover { padding-left: 28px; }
-.table-of-contents .table-of-contents__link::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 14px;
-  height: 1px;
-  background: var(--agac-fg-3);
-  transition: width 160ms ease, background 160ms ease;
-}
-.table-of-contents__link:hover { color: var(--ifm-font-color-base); }
-.table-of-contents .table-of-contents__link--active { color: var(--ifm-color-primary); font-weight: 500; }
-.table-of-contents .table-of-contents__link--active::before { background: var(--ifm-color-primary); width: 22px; }
-/* "# on this page" cap */
-.table-of-contents::before {
-  content: "# on this page";
   display: block;
-  font-family: var(--agac-font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ifm-color-content-secondary);
-  padding-left: 24px;
-  margin-bottom: 12px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--g-border);
+  border-radius: var(--g-r-lg);
+  background: var(--g-surface);
+  font-size: 15px;
+  line-height: 22px;
 }
+.markdown table th, .markdown table td { text-align: left; vertical-align: top; border: 0; }
+.markdown table tr { background: transparent; border: 0; }
+.markdown table tbody tr { border-top: 1px solid var(--g-border); }
+.markdown table th { font-size: 14px; font-weight: 500; color: var(--g-text-2); }
+.markdown table td:first-child > code { background: none; padding: 0; font-weight: 500; }
+.markdown table code { white-space: nowrap; }
 
-/* =====================================================================
-   PAGINATION + BREADCRUMBS
-   ===================================================================== */
-.pagination-nav__link {
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: var(--agac-r-md);
-  transition: all 200ms ease;
-}
-.pagination-nav__link:hover { border-color: var(--ifm-color-emphasis-300); transform: translateY(-2px); box-shadow: 0 4px 12px -4px rgba(0,0,0,0.15); }
-.pagination-nav__sublabel {
-  font-family: var(--agac-font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.pagination-nav__label { font-family: var(--agac-font-display); }
-.breadcrumbs__item { font-family: var(--agac-font-mono); font-size: 12px; }
+/* ---------- code blocks (src/theme/CodeBlock/Layout) ---------- */
+.cb-instrument { max-width: 100%; border: 1px solid var(--g-border); border-radius: var(--g-r-md); background: var(--g-surface) !important; box-shadow: none; }
+.cb-head { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--g-border); }
+.cb-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--g-text-2); }
+.cb-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--g-text-2); font: 500 13px var(--ifm-font-family-base); cursor: pointer; }
+.cb-head-btn:hover { background: var(--g-hover); color: var(--g-text); }
+.cb-head-btn--copied { color: var(--g-success); }
+.cb-instrument pre { margin: 0; background: transparent !important; font-size: 14px; line-height: 22px; }
+.cb-instrument pre code { font-size: inherit; padding: 14px 16px; }
+.theme-code-block-highlighted-line { box-shadow: inset 2px 0 0 var(--g-text); }
 
-/* =====================================================================
-   BUTTONS
-   ===================================================================== */
-.button { font-family: var(--agac-font-mono); border-radius: var(--agac-r-md); }
-.button--primary { color: #fff; }
+/* ---------- admonitions: grey, unless the note is a warning ---------- */
+.theme-admonition {
+  --ifm-alert-background-color: var(--g-surface);
+  --ifm-alert-background-color-highlight: var(--g-selected);
+  --ifm-alert-foreground-color: var(--g-text);
+  --ifm-alert-border-color: var(--g-border-strong);
+  border: 1px solid var(--ifm-alert-border-color);
+  border-radius: var(--g-r-lg);
+  box-shadow: none;
+}
+.theme-admonition-warning, .theme-admonition-caution {
+  --ifm-alert-background-color: var(--g-warning-soft);
+  --ifm-alert-background-color-highlight: var(--g-warning-border);
+  --ifm-alert-border-color: var(--g-warning-border);
+}
+.theme-admonition-danger {
+  --ifm-alert-background-color: var(--g-danger-soft);
+  --ifm-alert-background-color-highlight: var(--g-danger-border);
+  --ifm-alert-border-color: var(--g-danger-border);
+}
+.theme-admonition [class*='admonitionHeading'] { text-transform: none; font-size: 15px; font-weight: 600; }
+.theme-admonition [class*='admonitionIcon'] svg { fill: currentColor; }
+.theme-admonition-warning [class*='admonitionHeading'], .theme-admonition-caution [class*='admonitionHeading'] { color: var(--g-warning); }
+.theme-admonition-danger [class*='admonitionHeading'] { color: var(--g-danger); }
 
-/* =====================================================================
-   MARKDOWN PROSE  (lists, links, mermaid) — ports the static .prose motifs
-   ===================================================================== */
+/* ---------- table of contents, breadcrumbs, pagination ---------- */
+.table-of-contents { font-size: 14px; line-height: 20px; }
+.table-of-contents::before { content: 'On this page'; display: block; margin-bottom: 8px; padding-left: 10px; font-weight: 600; color: var(--g-text); }
+.table-of-contents__link:hover, .table-of-contents__link:hover code { color: var(--g-text); text-decoration: underline; }
+.table-of-contents__link--active, .table-of-contents__link--active code { color: var(--g-text); font-weight: 500; }
+.breadcrumbs { --ifm-breadcrumb-size-multiplier: 0.875; }
+.breadcrumbs__item--active .breadcrumbs__link { background: none; color: var(--g-text-2); }
+.pagination-nav__link { border-color: var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
+.pagination-nav__link:hover { border-color: var(--g-border-input); }
+.pagination-nav__sublabel { color: var(--g-text-2); }
 
-/* tree-glyph bullet lists — the signature ├─ └─ prose motif */
-.markdown ul {
-  list-style: none;
-  padding-left: 0;
-}
-.markdown ul > li {
-  position: relative;
-  padding-left: 26px;
-  margin-bottom: 10px;
-}
-.markdown ul > li::before {
-  content: "├─";
-  position: absolute;
-  left: 0;
-  top: 0;
-  font-family: var(--agac-font-mono);
-  font-size: 13px;
-  line-height: inherit;
-  color: var(--ifm-color-content-secondary);
-}
-.markdown ul > li:last-child::before { content: "└─"; }
-/* nested lists indent under their parent and keep the glyphs */
-.markdown li > ul { margin-top: 10px; padding-left: 14px; }
-
-/* ordered lists — coral mono markers */
-.markdown ol {
-  padding-left: 26px;
-}
-.markdown ol > li {
-  margin-bottom: 10px;
-  padding-left: 4px;
-}
-.markdown ol > li::marker {
-  font-family: var(--agac-font-mono);
-  font-size: 0.85em;
-  color: var(--ifm-color-primary);
-}
-
-/* prose links — persistent hairline underline, coral on hover */
-.markdown a:not(.card):not(.button) {
-  text-decoration: none;
-  border-bottom: 1px solid var(--agac-signal-line);
-  transition: color 160ms ease, border-color 160ms ease;
-}
-.markdown a:not(.card):not(.button):hover {
-  color: var(--ifm-color-primary);
-  border-bottom-color: var(--ifm-color-primary);
-}
-
-/* horizontal rule — dashed, matches the static .prose hr */
-.markdown hr {
-  border: none;
-  border-top: 1px dashed var(--ifm-color-emphasis-300);
-  background: none;
-  height: 0;
-  margin: 36px 0;
-}
-
-/* mermaid diagrams — floating terminal window treatment */
-.docusaurus-mermaid-container,
-.markdown [class*="mermaid"] {
-  background: var(--agac-code-bg);
-  border: none;
-  border-radius: 14px;
-  box-shadow:
-    0 2px 4px rgba(0,0,0,0.08),
-    0 8px 24px rgba(0,0,0,0.12),
-    0 24px 48px -12px rgba(0,0,0,0.18);
-  padding: 28px 24px;
-  margin: 28px 0;
-  display: flex;
-  justify-content: center;
-  transition: box-shadow 400ms ease, transform 350ms ease;
-}
-.docusaurus-mermaid-container:hover,
-.markdown [class*="mermaid"]:hover {
-  box-shadow:
-    0 4px 8px rgba(0,0,0,0.1),
-    0 16px 40px rgba(0,0,0,0.18),
-    0 32px 64px -16px rgba(0,0,0,0.24);
-  transform: translateY(-2px);
-}
+/* ---------- diagrams ---------- */
+.docusaurus-mermaid-container { margin: 24px 0; padding: 20px; overflow-x: auto; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
 .docusaurus-mermaid-container svg { max-width: 100%; height: auto; }
 
-/* =====================================================================
-   FOOTER  (theme-aware — overrides Infima's footer.style:'dark' coloring
-   so it works correctly in BOTH light and dark themes)
-   ===================================================================== */
-.footer {
-  /* override Infima dark-footer defaults that fight our theme tokens */
-  --ifm-footer-background-color: transparent;
-  --ifm-footer-color: var(--ifm-color-content);
-  --ifm-footer-title-color: var(--ifm-heading-color);
-  --ifm-footer-link-color: var(--ifm-color-content-secondary);
-  --ifm-footer-link-hover-color: var(--ifm-color-primary);
-  background: var(--ifm-background-color);
-  border-top: 1px solid var(--ifm-color-emphasis-200);
-  color: var(--ifm-color-content);
-  position: relative;
+/* ---------- footer ---------- */
+.footer { border-top: 1px solid var(--g-border-strong); font-size: 14px; }
+.footer__copyright { color: var(--g-text-2); }
+
+/* ---------- guard outcomes (src/components/GuardOutcomes.tsx) ---------- */
+.g-outcomes { margin-bottom: 24px; }
+.g-segment { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--g-border-strong); border-radius: var(--g-r-md); background: var(--g-surface); }
+.g-segment button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: transparent; color: var(--g-text); font: 500 14px var(--ifm-font-family-monospace); cursor: pointer; }
+.g-segment button:hover { background: var(--g-hover); }
+.g-segment button[aria-pressed='true'] { background: var(--g-selected); }
+.g-outcomes dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-border); }
+.g-outcomes dl > div { padding: 14px 16px; background: var(--g-surface); }
+.g-outcomes dt { font-size: 14px; font-weight: 400; color: var(--g-text-2); }
+.g-outcomes dd { margin: 4px 0 0; font-size: 17px; line-height: 24px; font-weight: 500; }
+
+/* ---------- home page (src/pages/index.tsx) ---------- */
+.agac-home { max-width: 1160px; margin: 0 auto; padding: 0 24px 72px; }
+.agac-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 64px; align-items: center; padding: 64px 0; }
+.agac-hero h1 { margin: 0 0 20px; font-size: clamp(38px, 5vw, 60px); line-height: 1.02; letter-spacing: -0.045em; }
+.agac-hero p { margin: 0 0 28px; max-width: 34em; font-size: 18px; line-height: 1.55; color: var(--g-text-2); }
+.agac-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.agac-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 18px; border: 1px solid var(--g-border-strong); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font: 500 15px var(--ifm-font-family-base); cursor: pointer; }
+.agac-btn:hover { background: var(--g-hover); color: var(--g-text); text-decoration: none; }
+.agac-btn-primary { border-color: transparent; background: var(--g-text); color: var(--g-on-primary); }
+.agac-btn-primary:hover { background: var(--g-primary-hover); color: var(--g-on-primary); }
+.agac-btn-install { font-family: var(--ifm-font-family-monospace); font-size: 14px; }
+.agac-art svg { display: block; width: 100%; max-height: 420px; }
+.agac-art .ink { fill: var(--g-text); }
+.agac-art .on-ink { fill: var(--g-border-input); }
+.agac-art .tile { fill: var(--g-surface); stroke: var(--g-border-strong); }
+.agac-art .tile-tool { fill: none; stroke: var(--g-border-input); }
+.agac-art .bar { fill: var(--g-border-input); }
+.agac-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; padding: 32px 0 48px; border-top: 1px solid var(--g-border-strong); }
+.agac-features h2 { margin: 0 0 8px; font-size: 18px; }
+.agac-features p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--g-text-2); }
+.agac-start h2 { margin: 0 0 16px; font-size: 24px; }
+.agac-start ul { margin: 0; padding: 0; list-style: none; overflow: hidden; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
+.agac-start li + li { border-top: 1px solid var(--g-border); }
+.agac-start a { display: flex; flex-wrap: wrap; gap: 2px 24px; padding: 16px; color: var(--g-text); }
+.agac-start a:hover { background: var(--g-hover); text-decoration: none; }
+.agac-start b { flex: 0 0 220px; font-weight: 600; }
+.agac-start span { flex: 1 1 280px; color: var(--g-text-2); }
+@media (max-width: 860px) {
+  .agac-home { padding: 0 16px 56px; }
+  .agac-hero { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 0; }
+  .agac-art svg { max-height: 300px; }
+  .agac-features { grid-template-columns: minmax(0, 1fr); gap: 24px; }
 }
-/* subtle top-edge glow in dark mode */
-[data-theme='dark'] .footer::before {
-  content: "";
-  position: absolute;
-  top: -1px; left: 10%; right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--agac-signal-line), transparent);
-  pointer-events: none;
-}
-.footer .footer__title {
-  font-family: var(--agac-font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ifm-heading-color);
-}
-.footer .footer__link-item {
-  font-size: 14px;
-  color: var(--ifm-color-content);
-  transition: color 180ms ease;
-  position: relative;
-}
-.footer .footer__link-item:hover { color: var(--ifm-color-primary); }
-/* coral underline that slides in on hover */
-.footer .footer__link-item::after {
-  content: "";
-  position: absolute;
-  bottom: -2px; left: 0;
-  width: 0; height: 1px;
-  background: var(--ifm-color-primary);
-  transition: width 200ms ease;
-}
-.footer .footer__link-item:hover::after { width: 100%; }
-.footer .footer__copyright {
-  font-family: var(--agac-font-mono); font-size: 12px;
-  color: var(--ifm-color-content-secondary);
-  border-top: 1px solid var(--ifm-color-emphasis-200);
-  padding-top: 24px;
-  margin-top: 8px;
-}
-.footer .footer__item { color: var(--ifm-color-content-secondary); }
-
-/* =====================================================================
-   HOMEPAGE  (src/pages/index.tsx) — ported from the static site
-   ===================================================================== */
-.agac-home { --b: var(--ifm-color-emphasis-200); --bs: var(--ifm-color-emphasis-300); }
-.agac-home-inner { max-width: 1080px; margin: 0 auto; padding: 0 48px; }
-
-.agac-hero { padding: 88px 0 56px; border-bottom: 1px solid var(--b); position: relative; overflow: visible; }
-/* radial glow behind hero — subtle coral bloom (stronger in dark, soft in light) */
-.agac-hero::before {
-  content: "";
-  position: absolute;
-  top: -120px; left: -10%;
-  width: 60%; height: 400px;
-  background: radial-gradient(ellipse at 30% 50%, rgba(255,92,61,0.06) 0%, transparent 70%);
-  pointer-events: none;
-  animation: agac-glow-pulse 6s ease-in-out infinite;
-  z-index: -1;
-}
-[data-theme='dark'] .agac-hero::before {
-  background: radial-gradient(ellipse at 30% 50%, var(--agac-signal-soft) 0%, transparent 70%);
-}
-.agac-hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; }
-/* staggered hero entrance */
-.agac-eyebrow {
-  display: inline-flex; align-items: center; gap: 10px;
-  font-family: var(--agac-font-mono); font-size: 12px;
-  color: var(--ifm-color-content-secondary);
-  border: 1px solid var(--b); background: var(--ifm-background-surface-color);
-  border-radius: 99px; padding: 6px 14px; margin-bottom: 28px; white-space: nowrap;
-  animation: agac-fade-up 600ms ease both;
-  animation-delay: 100ms;
-}
-.agac-eyebrow .dot {
-  width: 6px; height: 6px; border-radius: 99px; background: var(--agac-add);
-  box-shadow: 0 0 6px 1px rgba(84,217,140,0.4);
-  animation: agac-glow-pulse 2s ease-in-out infinite;
-}
-.agac-hero-title {
-  font-family: var(--agac-font-display); font-weight: 600;
-  font-size: 68px; line-height: 0.98; letter-spacing: -0.04em;
-  color: var(--ifm-heading-color); margin: 0 0 24px; max-width: 16ch;
-  animation: agac-fade-up 700ms ease both;
-  animation-delay: 200ms;
-}
-.agac-hero-title .sig {
-  color: var(--agac-signal);
-  text-shadow: 0 0 40px var(--agac-signal-soft);
-}
-.agac-hero-sub {
-  font-size: 19px; line-height: 1.6; color: var(--ifm-color-content);
-  max-width: 52ch; margin: 0 0 36px;
-  animation: agac-fade-up 700ms ease both;
-  animation-delay: 350ms;
-}
-.agac-actions {
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-  animation: agac-fade-up 700ms ease both;
-  animation-delay: 500ms;
-}
-.agac-btn {
-  display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 20px;
-  border-radius: var(--agac-r-md); font-family: var(--agac-font-mono);
-  font-size: 13.5px; font-weight: 500; cursor: pointer; text-decoration: none;
-  white-space: nowrap; border: 1px solid transparent; transition: all 180ms ease;
-}
-.agac-btn-primary {
-  background: var(--agac-signal); color: #fff;
-  box-shadow: 0 0 0 0 rgba(255,92,61,0);
-  position: relative; overflow: hidden;
-}
-/* shimmer sweep on hover */
-.agac-btn-primary::after {
-  content: "";
-  position: absolute;
-  top: 0; left: -100%; width: 100%; height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
-  transition: left 400ms ease;
-}
-.agac-btn-primary:hover::after { left: 100%; }
-.agac-btn-primary:hover {
-  background: var(--agac-signal-hi); color:#fff;
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px -8px var(--agac-signal-line), 0 0 20px -4px rgba(255,92,61,0.3);
-  text-decoration: none;
-}
-.agac-btn-ghost { background: var(--ifm-background-surface-color); color: var(--ifm-heading-color); border-color: var(--bs); }
-.agac-btn-ghost:hover { background: var(--ifm-color-emphasis-100); color: var(--ifm-heading-color); border-color: var(--agac-fg-3); text-decoration: none; }
-.agac-btn-ghost.copied { color: var(--agac-add); border-color: var(--agac-add); }
-
-/* hero code window — floating terminal window */
-.agac-code {
-  background: var(--agac-code-bg); border: none;
-  border-radius: 14px; overflow: hidden;
-  box-shadow:
-    0 2px 4px rgba(0,0,0,0.08),
-    0 8px 24px rgba(0,0,0,0.12),
-    0 24px 48px -12px rgba(0,0,0,0.18);
-  font-family: var(--agac-font-mono);
-  animation: agac-fade-up 800ms ease both;
-  animation-delay: 400ms;
-  transition: box-shadow 400ms ease, transform 350ms ease;
-}
-.agac-code:hover {
-  box-shadow:
-    0 4px 8px rgba(0,0,0,0.1),
-    0 16px 40px rgba(0,0,0,0.18),
-    0 32px 64px -16px rgba(0,0,0,0.24);
-  transform: translateY(-3px);
-}
-[data-theme='dark'] .agac-code {
-  box-shadow:
-    0 4px 8px rgba(0,0,0,0.3),
-    0 12px 32px rgba(0,0,0,0.4),
-    0 0 0 1px rgba(255,255,255,0.04),
-    inset 0 1px 0 rgba(255,255,255,0.03);
-}
-[data-theme='dark'] .agac-code:hover {
-  box-shadow:
-    0 8px 16px rgba(0,0,0,0.35),
-    0 20px 48px rgba(0,0,0,0.45),
-    0 0 0 1px rgba(255,92,61,0.08),
-    inset 0 1px 0 rgba(255,255,255,0.04);
-}
-/* blinking cursor after last code line */
-.agac-code-pre code .agac-code-line:last-child::after {
-  content: "▊";
-  color: var(--agac-signal);
-  animation: agac-cursor-blink 1.2s step-end infinite;
-  margin-left: 2px;
-  font-size: 12px;
-}
-.agac-code-head {
-  display: flex; align-items: center; height: 48px; padding: 0 18px; gap: 10px;
-  background-image: linear-gradient(to bottom, var(--agac-code-bg-raised), var(--agac-code-bg));
-}
-.agac-lights { display: flex; gap: 8px; }
-.agac-light { width: 13px; height: 13px; border-radius: 99px; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 -1px 1px rgba(0,0,0,0.1); }
-.agac-code-name { margin-left: 10px; font-size: 13px; font-weight: 500; color: rgba(226,232,236,0.65); }
-.agac-code-body { display: flex; font-size: 13.5px; line-height: 24px; }
-.agac-gutter { padding: 16px 0; background: var(--agac-code-gutter); text-align: right; color: rgba(226,232,236,0.25); user-select: none; }
-.agac-gutter span { display: block; padding: 0 16px 0 18px; height: 24px; }
-.agac-code-pre { margin: 0; padding: 16px 0; overflow-x: auto; flex: 1; }
-.agac-code-line { display: block; padding: 0 24px; min-height: 24px; white-space: pre; }
-.agac-code-line.hi { background: rgba(255,92,61,.09); box-shadow: inset 2px 0 0 var(--ifm-color-primary); }
-
-/* features */
-.agac-features { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--b); }
-.agac-feature {
-  padding: 36px 32px 40px; border-right: 1px solid var(--b); position: relative;
-  transition: background 200ms ease;
-}
-.agac-feature:hover { background: var(--ifm-color-emphasis-100); }
-.agac-feature:last-child { border-right: none; }
-.agac-feature-ic {
-  width: 38px; height: 38px; display: grid; place-items: center;
-  border: 1px solid var(--bs); border-radius: var(--agac-r-md);
-  color: var(--agac-signal); margin-bottom: 18px;
-  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
-}
-.agac-feature:hover .agac-feature-ic {
-  transform: scale(1.08);
-  border-color: var(--agac-signal-line);
-  box-shadow: 0 0 16px -4px var(--agac-signal-soft);
-}
-.agac-feature-idx { position: absolute; top: 20px; right: 24px; font-family: var(--agac-font-mono); font-size: 11px; color: var(--agac-fg-3); }
-.agac-feature h3 { font-family: var(--agac-font-display); font-weight: 600; font-size: 17px; color: var(--ifm-heading-color); margin: 0 0 8px; }
-.agac-feature p { font-size: 14px; line-height: 1.6; color: var(--ifm-color-content-secondary); margin: 0; }
-
-/* quicklinks */
-.agac-qnav { padding: 56px 0 96px; }
-.agac-qnav-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 28px; }
-.agac-qnav-title { font-family: var(--agac-font-display); font-weight: 600; font-size: 24px; letter-spacing: -0.02em; color: var(--ifm-heading-color); }
-.agac-qnav-cap { font-family: var(--agac-font-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--agac-fg-3); }
-.agac-qnav-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-.agac-qnav-card {
-  display: flex; flex-direction: column; gap: 12px; padding: 22px 24px;
-  border: 1px solid var(--b); border-radius: var(--agac-r-lg);
-  background: var(--ifm-background-surface-color);
-  text-decoration: none; transition: all 250ms ease;
-  position: relative; overflow: hidden;
-}
-/* subtle gradient shimmer on hover */
-.agac-qnav-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 20% 50%, var(--agac-signal-soft) 0%, transparent 60%);
-  opacity: 0;
-  transition: opacity 300ms ease;
-  pointer-events: none;
-}
-.agac-qnav-card:hover::before { opacity: 1; }
-.agac-qnav-card:hover {
-  border-color: var(--agac-signal-line);
-  transform: translateY(-3px);
-  box-shadow: 0 8px 24px -8px rgba(255,92,61,0.12);
-  text-decoration: none;
-}
-.agac-qnav-card-top { display: flex; align-items: center; justify-content: space-between; }
-.agac-qnav-card .path { font-family: var(--agac-font-mono); font-size: 12px; color: var(--agac-signal); }
-.agac-qnav-card-top svg { color: var(--agac-fg-3); }
-.agac-qnav-card h4 { font-family: var(--agac-font-display); font-weight: 600; font-size: 17px; color: var(--ifm-heading-color); margin: 0; }
-.agac-qnav-card p { font-size: 13.5px; line-height: 1.55; color: var(--ifm-color-content-secondary); margin: 0; }
-.agac-qnav-card .count { font-family: var(--agac-font-mono); font-size: 11px; color: var(--agac-fg-3); }
-
-@media (max-width: 980px) {
-  .agac-hero-grid { grid-template-columns: 1fr; }
-  .agac-features, .agac-qnav-grid { grid-template-columns: 1fr; }
-  .agac-feature { border-right: none; border-bottom: 1px solid var(--b); }
-  .agac-hero-title { font-size: 44px; }
-  .agac-hero::before { width: 100%; left: -20%; top: -80px; height: 300px; }
-  .agac-home-inner { padding: 0 20px; }
-  .agac-hero { padding: 56px 0 40px; }
-  .agac-qnav { padding: 40px 0 64px; }
-
-  /* code blocks on mobile: tighter padding, slight margin from edges */
-  [class*="codeBlockContainer"].cb-instrument {
-    border-radius: 10px !important;
-    margin-left: 4px;
-    margin-right: 4px;
-  }
-  .cb-instrument pre.prism-code,
-  .cb-instrument [class*="codeBlock"] pre {
-    padding: 14px 14px !important;
-  }
-  .cb-head {
-    height: 40px;
-    padding: 0 12px;
-  }
-  .cb-lights { gap: 6px; }
-  .cb-light { width: 11px; height: 11px; }
-  .cb-head-name { font-size: 12px; padding: 0 8px; }
-  .cb-head-chip { font-size: 9px; padding: 3px 7px; }
-  .cb-head-btn { height: 26px; padding: 0 8px; font-size: 11px; }
-  .cb-head-btn-label { font-size: 11px; }
-
-  /* mobile navbar sidebar — solid background */
-  .navbar-sidebar {
-    background: var(--ifm-background-color);
-  }
-}
-
-/* =====================================================================
-   DECK DESIGN SYSTEM  — matches the Task Decomposition slide deck:
-   off-white gradient pages, ink type, raspberry accent, soft-shadow
-   cards, a pink band for call-outs, always-dark code windows.
-   This layer sits last so it wins over the older terminal styling above.
-   ===================================================================== */
-
-/* page surface: the deck's light gradient instead of the blueprint grid + grain */
-body::before, body::after { display: none !important; content: none !important; }
-/* on the root so it covers the whole canvas; body stays transparent */
-html { background: linear-gradient(160deg, #FFFFFF 0%, #F4F4F7 45%, #ECEDF2 100%) fixed; }
-html[data-theme='dark'] { background: linear-gradient(150deg, #1E2026 0%, #16171C 45%, #0C0D10 100%) fixed; }
-body { background: transparent; }
-[class*="docRoot"] { background: transparent !important; }
-
-/* type */
-h1, h2, h3, h4 { letter-spacing: -0.025em; }
-.markdown h1:first-child { font-weight: 700; letter-spacing: -0.035em; }
-.markdown h2 { font-size: 28px; font-weight: 700; }
-.markdown h3 { font-size: 20px; font-weight: 600; }
-.markdown p { line-height: 1.72; }
-
-/* inline code: raspberry text on a pale pink chip */
-:not(pre) > code {
-  background: #FBEFF3;
-  border: 1px solid #F2D3DF;
-  color: var(--agac-signal-dim);
-}
-[data-theme='dark'] :not(pre) > code {
-  background: rgba(255, 122, 165, 0.10);
-  border-color: rgba(255, 122, 165, 0.22);
-  color: #FF9CBD;
-}
-
-/* code windows: the deck's dark window, rounder, softer shadow */
-[class*="codeBlockContainer"].cb-instrument {
-  border-radius: 18px !important;
-  box-shadow: 0 24px 50px rgba(12, 14, 24, 0.22), 0 4px 10px rgba(12, 14, 24, 0.10);
-}
-[class*="codeBlockContainer"].cb-instrument:hover {
-  box-shadow: 0 30px 60px rgba(12, 14, 24, 0.28), 0 6px 14px rgba(12, 14, 24, 0.12);
-}
-.cb-head { background-image: linear-gradient(180deg, #262932 0%, #1B1D23 100%); border-bottom: 1px solid #2B2E36; }
-.theme-code-block-highlighted-line { box-shadow: inset 3px 0 0 #E2457F; }
-.cb-head-btn--copied { color: #A6E3A1 !important; background: rgba(166, 227, 161, 0.10) !important; }
-
-/* call-outs: deck cards, with the pink band for notes and tips */
-.theme-admonition {
-  background: var(--agac-card-bg);
-  border: 1px solid var(--agac-card-border);
-  border-radius: 18px;
-  box-shadow: var(--agac-card-shadow);
-  padding: 20px 24px 18px 28px;
-}
-.theme-admonition:hover { border-color: var(--agac-card-border); box-shadow: var(--agac-card-shadow-hover); }
-.theme-admonition-note, .theme-admonition-info, .theme-admonition-tip {
-  background: var(--agac-band);
-  border-color: transparent;
-}
-.theme-admonition::before { top: 18px; bottom: 18px; width: 3px; background: var(--agac-signal); }
-.theme-admonition-warning::before,
-.theme-admonition-caution::before { background: #E3A008; }
-.theme-admonition-danger::before { background: #D64545; }
-.theme-admonition [class*="admonitionHeading"] { color: var(--agac-signal-dim); font-weight: 600; }
-[data-theme='dark'] .theme-admonition [class*="admonitionHeading"] { color: var(--agac-signal); }
-
-/* tables: a card with hairline rows, as on the slides */
-.markdown table {
-  border: 1px solid var(--agac-card-border);
-  border-collapse: separate;
-  border-spacing: 0;
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--ifm-background-surface-color);
-  box-shadow: 0 10px 28px rgba(22, 24, 40, 0.06);
-}
-[data-theme='dark'] .markdown table { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); }
-.markdown table th {
-  font-family: var(--agac-font-body);
-  font-size: 13px;
-  letter-spacing: 0;
-  text-transform: none;
-  font-weight: 600;
-  color: var(--ifm-color-content-secondary);
-}
-.markdown table th, .markdown table td {
-  border: none;
-  border-bottom: 1px solid var(--agac-card-border);
-  padding: 12px 18px;
-}
-.markdown table tr:last-child td { border-bottom: none; }
-.markdown table tbody tr:hover { background: var(--agac-signal-soft); }
-
-/* prose lists: raspberry dots instead of tree glyphs */
-.markdown ul > li { padding-left: 22px; }
-.markdown ul > li::before,
-.markdown ul > li:last-child::before {
-  content: "";
-  top: 0.68em;
-  left: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--agac-signal);
-}
-.markdown li > ul > li::before { background: transparent; border: 1.5px solid var(--agac-signal); }
-
-/* links */
-.markdown a:not(.card):not(.button) { border-bottom-color: var(--agac-signal-line); }
-
-/* sidebar + TOC: raspberry active state */
-
-/* pagination: deck cards */
-.pagination-nav__link {
-  background: var(--agac-card-bg);
-  border: 1px solid var(--agac-card-border);
-  border-radius: 18px;
-  box-shadow: var(--agac-card-shadow);
-}
-.pagination-nav__link:hover { border-color: var(--agac-signal-line); box-shadow: var(--agac-card-shadow-hover); }
-.pagination-nav__sublabel { color: var(--agac-signal); }
-
-/* buttons: the accent slide's gradient */
-.button { border-radius: 12px; font-family: var(--agac-font-body); font-weight: 600; }
-.button--primary { background: var(--agac-accent-gradient); border: none; box-shadow: 0 12px 28px rgba(194, 37, 92, 0.28); }
-.button--primary:hover { filter: brightness(1.06); }
-
-/* mermaid: on a light card in light mode (the diagrams are drawn in ink) */
-.docusaurus-mermaid-container,
-.markdown [class*="mermaid"] {
-  background: var(--agac-card-bg);
-  border: 1px solid var(--agac-card-border);
-  border-radius: 20px;
-  box-shadow: var(--agac-card-shadow);
-}
-[data-theme='dark'] .docusaurus-mermaid-container,
-[data-theme='dark'] .markdown [class*="mermaid"] { background: var(--agac-code-bg); }
-
-/* footer: transparent over the page gradient */
-.footer { background: transparent; }
-[data-theme='dark'] .footer::before { background: linear-gradient(90deg, transparent, var(--agac-signal-line), transparent); }
-
-/* ---------------- homepage ---------------- */
-.agac-hero::before { display: none; }
-.agac-eyebrow { background: var(--ifm-background-surface-color); border-color: #D9D9D4; font-size: 13px; }
-[data-theme='dark'] .agac-eyebrow { border-color: #3A3D46; }
-.agac-eyebrow .dot { background: var(--agac-signal); box-shadow: 0 0 8px 1px rgba(226, 69, 127, 0.45); }
-.agac-hero-title { font-weight: 700; font-size: 66px; letter-spacing: -0.045em; line-height: 1; }
-.agac-hero-title .sig { color: var(--agac-signal); text-shadow: none; }
-.agac-hero-sub { color: var(--ifm-color-content); }
-.agac-btn { border-radius: 12px; font-family: var(--agac-font-body); font-size: 15px; font-weight: 600; height: 48px; padding: 0 22px; }
-.agac-btn-primary { background: var(--agac-accent-gradient); box-shadow: 0 14px 30px rgba(194, 37, 92, 0.30); }
-.agac-btn-primary:hover { background: var(--agac-accent-gradient); filter: brightness(1.06); box-shadow: 0 18px 36px rgba(194, 37, 92, 0.36); }
-.agac-btn-ghost { background: var(--agac-card-bg); border-color: var(--agac-card-border); box-shadow: 0 6px 16px rgba(22, 24, 40, 0.06); }
-.agac-btn-ghost.copied { color: #2E8B57; border-color: #2E8B57; }
-.agac-code { border-radius: 18px; box-shadow: 0 30px 60px rgba(12, 14, 24, 0.24), 0 6px 14px rgba(12, 14, 24, 0.10); }
-.agac-code-head { background-image: linear-gradient(180deg, #262932 0%, #1B1D23 100%); border-bottom: 1px solid #2B2E36; }
-.agac-code-line.hi { background: #40202F; box-shadow: inset 3px 0 0 #E2457F; }
-.agac-code-pre code .agac-code-line:last-child::after { color: #E2457F; }
-
-/* features: three deck cards instead of a ruled strip */
-.agac-features { gap: 24px; border-bottom: none; padding: 48px 0 8px; }
-.agac-feature {
-  background: var(--agac-card-bg);
-  border: 1px solid var(--agac-card-border) !important;
-  border-radius: 20px;
-  box-shadow: var(--agac-card-shadow);
-  padding: 32px 30px 34px;
-  transition: transform 220ms ease, box-shadow 220ms ease;
-}
-.agac-feature:hover { background: var(--agac-card-bg); transform: translateY(-3px); box-shadow: var(--agac-card-shadow-hover); }
-.agac-feature-ic { border: none; background: var(--agac-signal-soft); color: var(--agac-signal); border-radius: 12px; width: 42px; height: 42px; }
-.agac-feature-idx { color: var(--agac-signal); }
-.agac-feature h3 { font-size: 19px; font-weight: 700; }
-.agac-feature p { font-size: 15px; }
-
-/* quick links: deck cards */
-.agac-qnav-card {
-  background: var(--agac-card-bg);
-  border: 1px solid var(--agac-card-border);
-  border-radius: 20px;
-  box-shadow: var(--agac-card-shadow);
-  padding: 26px 28px;
-}
-.agac-qnav-card::before { background: radial-gradient(circle at 20% 50%, rgba(226, 69, 127, 0.08) 0%, transparent 60%); }
-.agac-qnav-card:hover { border-color: var(--agac-signal-line); box-shadow: var(--agac-card-shadow-hover); }
-.agac-qnav-card h4 { font-size: 19px; font-weight: 700; }
-.agac-qnav-title { font-weight: 700; font-size: 30px; letter-spacing: -0.03em; }
-
-@media (max-width: 980px) {
-  .agac-hero-title { font-size: 46px; }
-  .agac-features { gap: 16px; padding-top: 32px; }
-}
-
-/* =====================================================================
-   CLEAN, NOT CLI — sans UI everywhere; mono only inside code
-   ===================================================================== */
-.navbar__title { font-family: var(--agac-font-display); font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
-.navbar__link { font-family: var(--agac-font-body); font-size: 15px; font-weight: 500; }
-.navbar .DocSearch-Button, .navbar [class*="searchBox"],
-[class*="searchModal"], [class*="searchQueryInput"], [class*="searchResultItemPath"] { font-family: var(--agac-font-body); }
-.navbar [class*="searchBox"] input { border-radius: 12px; }
-
-.breadcrumbs__item { font-family: var(--agac-font-body); font-size: 14px; }
-.breadcrumbs__item--active .breadcrumbs__link { background: var(--agac-signal-soft); color: var(--agac-signal); border-radius: 999px; }
-.theme-doc-breadcrumbs { border-bottom: none; }
-
-/* sidebar: Docusaurus's own menu, styled like the deck */
-.menu { font-family: var(--agac-font-body); font-size: 14.5px; padding: 20px 14px 48px 18px !important; }
-.menu__link { border-radius: 10px; padding: 7px 12px; color: var(--ifm-color-content); transition: background 150ms ease, color 150ms ease; }
-.menu__link:hover { background: var(--ifm-color-emphasis-100); color: var(--ifm-font-color-base); }
-.menu__link--active:not(.menu__link--sublist) { background: var(--agac-signal-soft); color: var(--agac-signal); font-weight: 600; }
-.menu__link--sublist-caret::after, .menu__caret::before { opacity: 0.5; }
-.menu__list-item-collapsible .menu__link--active { color: var(--ifm-font-color-base); }
-.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link { font-weight: 600; color: var(--ifm-font-color-base); }
-.menu__list .menu__list { border-left: 1px solid var(--ifm-color-emphasis-200); margin-left: 12px; padding-left: 6px; }
-
-/* table of contents */
-.table-of-contents { font-family: var(--agac-font-body); font-size: 13.5px; }
-.table-of-contents::before {
-  content: "On this page";
-  font-family: var(--agac-font-body);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  padding-left: 14px;
-}
-.table-of-contents .table-of-contents__link { padding-left: 14px; border-left: 2px solid transparent; }
-.table-of-contents .table-of-contents__link:hover { padding-left: 14px; }
-.table-of-contents .table-of-contents__link::before { display: none; }
-.table-of-contents .table-of-contents__link--active { border-left-color: var(--agac-signal); }
-.table-of-contents ul { border-left: 1px solid var(--ifm-color-emphasis-200); }
-
-.pagination-nav__sublabel { font-family: var(--agac-font-body); font-size: 12.5px; letter-spacing: 0.04em; text-transform: none; font-weight: 600; }
-.theme-admonition [class*="admonitionHeading"] { font-family: var(--agac-font-body); font-size: 13px; letter-spacing: 0.04em; }
-.markdown hr { border-top-style: solid; border-top-color: var(--ifm-color-emphasis-200); }
-
-.footer .footer__title { font-family: var(--agac-font-body); font-size: 13px; letter-spacing: 0.02em; text-transform: none; font-weight: 600; }
-.footer .footer__copyright { font-family: var(--agac-font-body); font-size: 13px; }
-.footer .footer__link-item::after { display: none; }
-
-/* homepage */
-.agac-eyebrow { font-family: var(--agac-font-body); font-size: 14px; font-weight: 500; gap: 10px; padding: 6px 16px 6px 10px; }
-.agac-eyebrow svg { flex: none; }
-.agac-btn { font-family: var(--agac-font-body); }
-.agac-btn-ghost { font-family: var(--agac-font-mono); font-size: 14px; font-weight: 500; }
-.agac-feature-idx, .agac-qnav-card .count { display: none; }
-.agac-qnav-card .path { font-family: var(--agac-font-body); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: var(--agac-signal); }
-.agac-qnav-cap { display: none; }
-.agac-art { display: flex; justify-content: center; align-items: center; animation: agac-fade-up 800ms ease both; animation-delay: 300ms; }
-.agac-art svg { width: 100%; max-width: 470px; height: auto; }
-.agac-art .tile { fill: #FFFFFF; stroke: #DADBE2; }
-.agac-art .tile-tool { fill: #FFFFFF; stroke: #16171A; }
-.agac-art .bar { fill: #B8BAC0; }
-.agac-art .bar-tool { fill: #6E7076; }
-[data-theme='dark'] .agac-art .tile, [data-theme='dark'] .agac-art .tile-tool { fill: #1C1E24; stroke: #3A3D46; }
-[data-theme='dark'] .agac-art .tile-tool { stroke: #8C8F96; }
-[data-theme='dark'] .agac-art .bar { fill: #4A4D57; }
-[data-theme='dark'] .agac-art .block { fill: #0C0D10; stroke: #3A3D46; }
-[data-theme='dark'] .agac-eyebrow svg rect { fill: #E2E8F0; }
-
-/* =====================================================================
-   CLEANER — flat surfaces, hairlines instead of shadows, pink only
-   where it means something (links, the current page, the main button)
-   ===================================================================== */
-:root {
-  --agac-card-bg: #FFFFFF;
-  --agac-card-border: #E8E9EE;
-  --agac-card-shadow: none;
-  --agac-card-shadow-hover: none;
-  --agac-band: #FBF3F6;
-}
-[data-theme='dark'] {
-  --agac-card-bg: #17181D;
-  --agac-card-border: #2A2C33;
-  --agac-band: rgba(255, 122, 165, 0.07);
-}
-
-/* flat page */
-html { background: #FFFFFF; }
-html[data-theme='dark'] { background: #111216; }
-.navbar { background: rgba(255, 255, 255, 0.92); }
-[data-theme='dark'] .navbar { background: rgba(17, 18, 22, 0.92); }
-
-/* no lifting or glowing on hover */
-.agac-feature:hover, .agac-qnav-card:hover, .pagination-nav__link:hover,
-[class*="codeBlockContainer"].cb-instrument:hover, .agac-code:hover,
-.docusaurus-mermaid-container:hover, .markdown [class*="mermaid"]:hover { transform: none; }
-.agac-qnav-card::before { display: none; }
-
-/* code windows: a quiet shadow, no hover change */
-[class*="codeBlockContainer"].cb-instrument,
-[class*="codeBlockContainer"].cb-instrument:hover { border-radius: 14px !important; box-shadow: 0 1px 2px rgba(16, 18, 24, 0.06), 0 6px 18px rgba(16, 18, 24, 0.08); }
-[data-theme='dark'] [class*="codeBlockContainer"].cb-instrument { box-shadow: 0 0 0 1px #2A2C33; }
-[class*="codeBlockContainer"].cb-instrument:hover .cb-light { box-shadow: none !important; transform: none !important; }
-
-/* inline code: neutral chip */
-:not(pre) > code { background: #F3F4F6; border: 1px solid #ECEDF1; color: #16171A; }
-[data-theme='dark'] :not(pre) > code { background: #1E2026; border-color: #2A2C33; color: #E4E6EB; }
-
-/* lists: quiet grey dots */
-.markdown ul > li::before, .markdown ul > li:last-child::before { width: 5px; height: 5px; top: 0.72em; left: 6px; background: #B8BAC0; }
-.markdown li > ul > li::before { background: transparent; border: 1px solid #B8BAC0; }
-.markdown ol > li::marker { font-family: var(--agac-font-body); color: var(--ifm-color-content-secondary); font-size: 0.95em; }
-
-/* tables: hairlines only */
-.markdown table { box-shadow: none !important; border-radius: 12px; }
-.markdown table thead { background: #FAFAFB; }
-[data-theme='dark'] .markdown table thead { background: #17181D; }
-.markdown table tbody tr:hover { background: transparent; }
-
-/* call-outs: thin left rule, very light tint */
-.theme-admonition, .theme-admonition:hover { box-shadow: none; border-radius: 12px; padding: 16px 20px 14px 24px; }
-.theme-admonition::before { top: 14px; bottom: 14px; width: 2px; }
-
-/* mermaid + pagination: plain bordered panels */
-.docusaurus-mermaid-container, .markdown [class*="mermaid"] { box-shadow: none; border-radius: 14px; }
-.pagination-nav__link, .pagination-nav__link:hover { box-shadow: none; border-radius: 12px; }
-
-/* breadcrumbs + sidebar: less colour */
-.breadcrumbs__item--active .breadcrumbs__link { background: transparent; color: var(--ifm-color-content-secondary); padding-left: 4px; }
-.menu__list .menu__list { border-left: none; margin-left: 8px; }
-.menu__link--active:not(.menu__link--sublist) { background: var(--ifm-color-emphasis-100); }
-.table-of-contents ul { border-left: none; }
-
-/* buttons: solid accent, no gradient or glow */
-.button--primary, .agac-btn-primary, .agac-btn-primary:hover { background: #C2255C; box-shadow: none; filter: none; }
-.agac-btn-primary:hover, .button--primary:hover { background: #A11E4C; }
-[data-theme='dark'] .agac-btn-primary { background: #E2457F; }
-.agac-btn-primary::after { display: none; }
-.agac-btn-ghost { box-shadow: none; }
-
-/* homepage: more air, fewer boxes */
-.agac-hero { border-bottom: none; padding: 104px 0 72px; }
-.agac-eyebrow { border-color: var(--agac-card-border); }
-.agac-features { padding: 24px 0 8px; gap: 20px; }
-.agac-feature { padding: 28px 28px 30px; border-radius: 16px; }
-.agac-feature-ic { background: transparent; width: auto; height: auto; justify-content: start; margin-bottom: 14px; }
-.agac-qnav { padding: 72px 0 112px; }
-.agac-qnav-card { border-radius: 16px; padding: 24px 26px; }
-.agac-qnav-card-top svg { display: none; }
-.agac-art .tile { stroke: #E3E4EA; }
-
-/* type with Geist: a touch tighter, medium-weight headings */
-.markdown h1:first-child, .agac-hero-title { font-weight: 600; letter-spacing: -0.04em; }
-.markdown h2 { font-weight: 600; letter-spacing: -0.03em; }
-.markdown h3, .agac-feature h3, .agac-qnav-card h4, .agac-qnav-title { font-weight: 600; letter-spacing: -0.02em; }
-.navbar__title { font-weight: 600; letter-spacing: -0.03em; }
-body { font-feature-settings: "ss01", "cv11"; }
-
-/* =====================================================================
-   SLIDE STYLE: CODE WINDOWS AND DIAGRAMS (as in the Task Decomposition deck)
-   ===================================================================== */
-
-/* code window: the deck's .win */
-[class*="codeBlockContainer"].cb-instrument,
-[class*="codeBlockContainer"].cb-instrument:hover {
-  background: linear-gradient(180deg, #262932 0%, #16181D 100%) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 16px 36px rgba(12, 14, 24, 0.20), 0 3px 8px rgba(12, 14, 24, 0.10);
-}
-[data-theme='dark'] [class*="codeBlockContainer"].cb-instrument,
-[data-theme='dark'] [class*="codeBlockContainer"].cb-instrument:hover { box-shadow: 0 0 0 1px #2A2C33, 0 16px 36px rgba(0, 0, 0, 0.35); }
-.cb-instrument pre.prism-code, .cb-instrument [class*="codeBlock"] pre { background: transparent !important; padding: 14px 20px 16px !important; }
-.cb-head { height: 44px; padding: 0 16px; background: transparent; background-image: none; border-bottom: 1px solid #2B2E36; }
-.cb-light, .cb-light--red, .cb-light--amber, .cb-light--green { width: 11px; height: 11px; box-shadow: none; }
-.cb-head-name { font-family: var(--agac-font-mono); font-size: 13px; font-weight: 400; color: #9AA0AA; padding: 0 10px; }
-.cb-head-btn { background: transparent; color: #7C838F; }
-.cb-head-btn:hover { background: rgba(255, 255, 255, 0.06); color: #E4E6EB; }
-.cb-instrument .theme-code-block-highlighted-line,
-.cb-instrument .docusaurus-highlight-code-line { background: #40202F !important; box-shadow: inset 3px 0 0 #E2457F; }
-
-/* diagram panel: the deck's .dia-wide */
-.docusaurus-mermaid-container, .markdown [class*="mermaid"] {
-  background: #FFFFFF;
-  border: 1px solid #E3E4EA;
-  border-radius: 18px;
-  padding: 28px 20px;
-}
-[data-theme='dark'] .docusaurus-mermaid-container,
-[data-theme='dark'] .markdown [class*="mermaid"] { background: #17181D; border-color: #2A2C33; }
-
-/* diagram nodes: the deck's .node (white card, 2px ink outline, rounded) */
-.docusaurus-mermaid-container .node rect,
-.docusaurus-mermaid-container .node polygon,
-.docusaurus-mermaid-container .node circle,
-.docusaurus-mermaid-container .node path.basic,
-.docusaurus-mermaid-container rect.actor {
-  fill: #FFFFFF !important;
-  stroke: #16171A !important;
-  stroke-width: 2px !important;
-  filter: drop-shadow(0 6px 10px rgba(22, 24, 40, 0.08));
-}
-.docusaurus-mermaid-container .node rect,
-.docusaurus-mermaid-container rect.actor { rx: 12px; ry: 12px; }
-.docusaurus-mermaid-container .nodeLabel,
-.docusaurus-mermaid-container .node .label,
-.docusaurus-mermaid-container .node text,
-.docusaurus-mermaid-container text.actor,
-.docusaurus-mermaid-container text.actor > tspan { color: #16171A !important; fill: #16171A !important; }
-
-/* arrows: solid ink, as on the slides */
-.docusaurus-mermaid-container .flowchart-link,
-.docusaurus-mermaid-container .edgePath .path,
-.docusaurus-mermaid-container .messageLine0,
-.docusaurus-mermaid-container .messageLine1 { stroke: #16171A !important; stroke-width: 2px !important; }
-.docusaurus-mermaid-container marker path,
-.docusaurus-mermaid-container .arrowheadPath,
-.docusaurus-mermaid-container .arrowMarkerPath { fill: #16171A !important; stroke: #16171A !important; }
-.docusaurus-mermaid-container .actor-line { stroke: #C4C6CC !important; }
-
-/* edge labels: raspberry, like the deck's step ids (font left as Mermaid measured it) */
-.docusaurus-mermaid-container .edgeLabel,
-.docusaurus-mermaid-container .edgeLabel p,
-.docusaurus-mermaid-container .edgeLabel rect { background-color: #FFFFFF !important; fill: #FFFFFF !important; }
-.docusaurus-mermaid-container .edgeLabel span,
-.docusaurus-mermaid-container .edgeLabel p,
-.docusaurus-mermaid-container .messageText { color: #A11E4C !important; fill: #A11E4C !important; }
-
-/* subgraphs: the deck's soft pink band */
-.docusaurus-mermaid-container .cluster rect { fill: #FBF3F6 !important; stroke: #F0D3DE !important; stroke-width: 1px !important; rx: 14px; ry: 14px; }
-.docusaurus-mermaid-container .cluster-label .nodeLabel,
-.docusaurus-mermaid-container .cluster text { color: #A11E4C !important; fill: #A11E4C !important; }
-
-/* sequence notes */
-.docusaurus-mermaid-container .note { fill: #FBF3F6 !important; stroke: #F0D3DE !important; }
-
-/* dark mode */
-[data-theme='dark'] .docusaurus-mermaid-container .node rect,
-[data-theme='dark'] .docusaurus-mermaid-container .node polygon,
-[data-theme='dark'] .docusaurus-mermaid-container .node circle,
-[data-theme='dark'] .docusaurus-mermaid-container .node path.basic,
-[data-theme='dark'] .docusaurus-mermaid-container rect.actor { fill: #1E2026 !important; stroke: #D7D9DE !important; filter: none; }
-[data-theme='dark'] .docusaurus-mermaid-container .nodeLabel,
-[data-theme='dark'] .docusaurus-mermaid-container .node .label,
-[data-theme='dark'] .docusaurus-mermaid-container .node text,
-[data-theme='dark'] .docusaurus-mermaid-container text.actor,
-[data-theme='dark'] .docusaurus-mermaid-container text.actor > tspan { color: #E4E6EB !important; fill: #E4E6EB !important; }
-[data-theme='dark'] .docusaurus-mermaid-container .flowchart-link,
-[data-theme='dark'] .docusaurus-mermaid-container .edgePath .path,
-[data-theme='dark'] .docusaurus-mermaid-container .messageLine0,
-[data-theme='dark'] .docusaurus-mermaid-container .messageLine1 { stroke: #B8BAC0 !important; }
-[data-theme='dark'] .docusaurus-mermaid-container marker path,
-[data-theme='dark'] .docusaurus-mermaid-container .arrowheadPath,
-[data-theme='dark'] .docusaurus-mermaid-container .arrowMarkerPath { fill: #B8BAC0 !important; stroke: #B8BAC0 !important; }
-[data-theme='dark'] .docusaurus-mermaid-container .edgeLabel,
-[data-theme='dark'] .docusaurus-mermaid-container .edgeLabel p,
-[data-theme='dark'] .docusaurus-mermaid-container .edgeLabel rect { background-color: #17181D !important; fill: #17181D !important; }
-[data-theme='dark'] .docusaurus-mermaid-container .edgeLabel span,
-[data-theme='dark'] .docusaurus-mermaid-container .edgeLabel p,
-[data-theme='dark'] .docusaurus-mermaid-container .messageText,
-[data-theme='dark'] .docusaurus-mermaid-container .cluster-label .nodeLabel,
-[data-theme='dark'] .docusaurus-mermaid-container .cluster text { color: #FF7AA5 !important; fill: #FF7AA5 !important; }
-[data-theme='dark'] .docusaurus-mermaid-container .cluster rect,
-[data-theme='dark'] .docusaurus-mermaid-container .note { fill: rgba(255, 122, 165, 0.06) !important; stroke: rgba(255, 122, 165, 0.25) !important; }
-.docusaurus-mermaid-container foreignObject { overflow: visible; }
-.docusaurus-mermaid-container .noteText, .docusaurus-mermaid-container .noteText > tspan { fill: #A11E4C !important; }
-[data-theme='dark'] .docusaurus-mermaid-container .noteText, [data-theme='dark'] .docusaurus-mermaid-container .noteText > tspan { fill: #FF7AA5 !important; }
-
-/* =====================================================================
-   LIGHT / DARK PARITY — same look in both modes, every label readable
-   ===================================================================== */
-/* one raspberry for buttons in both modes (white on #E2457F was 3.9:1) */
-[data-theme='dark'] .agac-btn-primary,
-[data-theme='dark'] .button--primary { background: #C2255C; }
-[data-theme='dark'] .agac-btn-primary:hover,
-[data-theme='dark'] .button--primary:hover { background: #A11E4C; }
-
-/* code window labels */
-.cb-head-btn, .cb-head-btn-label { color: #9AA0AA; }
-
-/* search box: readable placeholder and shortcut hint in light mode */
-.navbar__search-input::placeholder { color: #6E7076; opacity: 1; }
-[data-theme='dark'] .navbar__search-input::placeholder { color: #9A9CA3; }
-[class*="searchHint"] { color: #6E7076 !important; border-color: #C4C6CC !important; background: transparent !important; box-shadow: none !important; }
-[data-theme='dark'] [class*="searchHint"] { color: #B8BAC0 !important; border-color: #4A4D57 !important; }

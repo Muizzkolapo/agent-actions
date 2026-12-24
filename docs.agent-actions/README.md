@@ -24,6 +24,14 @@ npm run build
 
 This command generates static content into the `build` directory and can be served using any static contents hosting service.
 
+## Style
+
+The docs pages use the Graphite look: black, white and grey, with colour only for a state such as a warning. The tokens (`--g-*`) are at the top of `src/css/custom.css`. The code colours are in `docusaurus.config.ts`.
+
+## Look up page
+
+The index at `/lookup` reads its entries from `src/data/lookup.ts`. When you add or change a setting, a command or a common error in the docs, update its entry there. Each entry links to a docs page. The build fails if that page does not exist.
+
 ## Blog
 
 The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own essay design. The styles are in `src/css/blog.css`, and each rule applies only to blog pages (`html.blog-wrapper`), so the docs pages do not change.

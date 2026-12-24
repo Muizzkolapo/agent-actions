@@ -3,9 +3,23 @@ title: Guards
 sidebar_position: 1
 ---
 
+import GuardOutcomes from '@site/src/components/GuardOutcomes';
+
 # Guards
 
 A guard examines a condition for each record. The result decides if the action runs for that record. Thus guards are quality checkpoints in your workflow.
+
+## on_false Options
+
+`on_false` sets what happens to a record that fails the condition. Select a value to see its result. A record that passes the condition always runs.
+
+<GuardOutcomes />
+
+| Value | Description |
+|----------|-------------|
+| `skip` | The action does not run. The record continues to the downstream actions, with its original content. |
+| `filter` | The framework removes the record from the action output fully. The downstream actions do not see it. The exception is the first action of a branch of a [router](../configuration/routes.md): a record that it sends elsewhere returns at the join. |
+| `warn` | The record continues to LLM processing as usual. The framework logs a warning. |
 
 ## Syntax
 
@@ -22,14 +36,6 @@ A guard examines a condition for each record. The result decides if the action r
 | `on_false` | string | `filter` (SQL) / `skip` (UDF) | The result when the condition is false. **The default depends on the guard type.** The default for SQL-style guards is `filter`. The default for UDF guards is `skip`. |
 | `passthrough_on_error` | boolean | `true` | If the evaluation fails, let the record continue. A timeout does not obey it. See [Timeouts](#timeouts) |
 | `timeout` | number | `5` | The number of seconds that the condition may take on one record (greater than 0). The time counts the evaluation only, not the wait for a free worker. Not allowed on a UDF guard. `defaults: guard_timeout` sets it for every guard of the workflow |
-
-## on_false Options
-
-| Value | Description |
-|----------|-------------|
-| `skip` | The action does not run. The record continues to the downstream actions, with its original content. |
-| `filter` | The framework removes the record from the action output fully. The downstream actions do not see it. The exception is the first action of a branch of a [router](../configuration/routes.md): a record that it sends elsewhere returns at the join. |
-| `warn` | The record continues to LLM processing as usual. The framework logs a warning. |
 
 ## Condition Expressions
 
