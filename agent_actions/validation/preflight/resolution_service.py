@@ -25,7 +25,7 @@ from agent_actions.config.path_config import (
 )
 from agent_actions.errors import ConfigurationError
 from agent_actions.llm.config.endpoints import Endpoint, project_endpoint
-from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES
+from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES, wire_vendor
 from agent_actions.llm.config.vendor import (
     NON_LLM_VENDORS,
     ONLINE_ONLY_VENDORS,
@@ -197,6 +197,10 @@ _VENDOR_PARAMS_KEY_HINT = (
     "vendor_params takes the keyword arguments of the vendor SDK's request; a parameter "
     "newer than the installed SDK goes under extra_body where the SDK has it."
 )
+_VENDOR_PARAMS_VALUE_HINT = (
+    "agac sends the value as written. An older SDK does not know the newest names and values: "
+    "when the vendor's docs list this one, update the SDK or ignore this warning."
+)
 _VENDOR_PARAMS_CONFLICT_HINT = (
     "The vendor's API refuses these settings together: change one, or turn the "
     "vendor_params setting off."
@@ -239,6 +243,8 @@ class WorkflowResolutionService:
             result.add_warning(warning)
         for error in self._check_vendor_params():
             result.add_error(error)
+        for warning in self._check_vendor_param_values():
+            result.add_warning(warning)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
 
@@ -917,6 +923,48 @@ class WorkflowResolutionService:
             if runs_in_batch(config):
                 errors.extend(self._unsent_in_batch(action_name, vendor_params, spec.allowed()))
         return errors
+
+    def _check_vendor_param_values(self) -> list[StaticTypeWarning]:
+        """Warn on a ``vendor_params`` value or nested name the vendor's SDK does not know.
+
+        A warning only: an SDK older than the value does not know it either. A server that
+        speaks OpenAI's API has values of its own and is not checked.
+        """
+        from agent_actions.errors import DependencyError
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+        from agent_actions.llm.providers.vendor_param_values import value_defects
+        from agent_actions.llm.realtime.services.invocation import _resolve_client
+
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor_params = config.get(VENDOR_PARAMS_KEY)
+            vendor = (config.get("model_vendor") or "").lower()
+            if not vendor_params or not vendor:
+                continue
+            if wire_vendor(vendor) != vendor or (vendor == "openai" and config.get("base_url")):
+                continue
+            try:
+                client = _resolve_client(vendor)
+            except DependencyError:
+                continue  # A missing SDK is reported on its own.
+            spec = getattr(client, "VENDOR_PARAMS", None)
+            if spec is None:
+                continue
+            warnings.extend(
+                StaticTypeWarning(
+                    message=f"Action '{action_name}': vendor_params for '{vendor}': {problem}.",
+                    location=FieldLocation(
+                        agent_name=action_name,
+                        config_field=VENDOR_PARAMS_KEY,
+                        raw_reference=f"{VENDOR_PARAMS_KEY}={sorted(vendor_params)}",
+                    ),
+                    referenced_agent=action_name,
+                    referenced_field=VENDOR_PARAMS_KEY,
+                    hint=_VENDOR_PARAMS_VALUE_HINT,
+                )
+                for problem in value_defects(spec, vendor_params)
+            )
+        return warnings
 
     # ── OpenAI reasoning models ────────────────────────────────────────
 

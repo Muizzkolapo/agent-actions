@@ -45,12 +45,15 @@ class VendorParamSpec:
     *accepted* is every keyword of the SDK request (``None``: any key). *reserved* are
     the keys agac sets itself. A key in *merged* whose value is a dict is merged into
     the dict agac built under that key, the workflow's entries winning; every other
-    key replaces agac's value.
+    key replaces agac's value. *request_type* is the SDK's type of the request, a
+    TypedDict, a model or a typed function, that ``value_defects`` checks the values
+    against (``None``: no check).
     """
 
     accepted: frozenset[str] | None
     reserved: frozenset[str] = ALWAYS_RESERVED
     merged: frozenset[str] = frozenset()
+    request_type: Any = None
 
     def allowed(self) -> list[str] | None:
         """The keys a workflow may set, sorted; ``None`` when any key passes."""

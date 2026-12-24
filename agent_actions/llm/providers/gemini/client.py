@@ -122,6 +122,7 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=frozenset(types.GenerateContentConfig.model_fields),
         reserved=ALWAYS_RESERVED | {"http_options"},
+        request_type=types.GenerateContentConfig,
     )
 
     @staticmethod

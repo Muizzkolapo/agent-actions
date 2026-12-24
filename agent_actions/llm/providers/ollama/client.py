@@ -79,7 +79,9 @@ _OLLAMA_ERRORS: tuple[type[Exception], ...] = (
 
 # ``options`` merges into the generation options agac sets, so ``num_ctx`` keeps ``num_predict``.
 _VENDOR_PARAMS = VendorParamSpec(
-    accepted=sdk_keyword_params(Client.chat), merged=frozenset({"options"})
+    accepted=sdk_keyword_params(Client.chat),
+    merged=frozenset({"options"}),
+    request_type=Client.chat,
 )
 
 

@@ -82,6 +82,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
         accepted=sdk_keyword_params(groq.resources.chat.completions.Completions.create),
         reserved=ALWAYS_RESERVED,
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),
+        request_type=groq.types.chat.completion_create_params.CompletionCreateParams,
     )
 
     @staticmethod

@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: "agac inspect and agac run warn on a value or a nested name in `vendor_params` that the installed vendor SDK does not know, and list the valid ones: `reasoning_effort: hihg`, Gemini's `thinking_config: {thinkng_level: LOW}`, Claude's `output_config: {efort: low}` and `service_tier: flx` passed the check before the run, and then every record failed. It is a warning, not an error, because an older SDK does not know the newest values. An `openai` action with `base_url`, a `llamafile` action and a declared endpoint are not checked, because their server has values of its own."
+time: 2026-12-24T20:19:32Z

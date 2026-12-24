@@ -153,6 +153,7 @@ class AnthropicClient(BaseClient):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(anthropic.resources.messages.Messages.create),
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),
+        request_type=anthropic.types.message_create_params.MessageCreateParamsNonStreaming,
     )
 
     @staticmethod
