@@ -31,6 +31,7 @@ from agent_actions.llm.config.vendor import (
     ONLINE_ONLY_VENDORS,
     api_key_env_var,
     canonical_vendor,
+    claude_is_4_7_or_later,
     gemini_is_3_6_or_later,
     openai_model_reasons,
     runs_in_batch,
@@ -204,6 +205,18 @@ _VENDOR_PARAMS_CONFLICT_HINT = (
     "vendor_params setting off."
 )
 
+# The sampling values Claude 4.7 and later take: the vendor's defaults, and no top_k.
+_CLAUDE_SAMPLING_DEFAULTS: dict[str, tuple[float, ...]] = {
+    "temperature": (1,),
+    "top_p": (0.99, 1),
+    "top_k": (),
+}
+
+
+def _first_set(key: str, places: list[tuple[str, dict[str, Any]]]) -> tuple[str, Any]:
+    """The first of *places* that sets *key*, by its name, and the value there."""
+    return next(((name, at[key]) for name, at in places if at.get(key) is not None), ("", None))
+
 
 class WorkflowResolutionService:
     """Performs unified pre-flight resolution checks."""
@@ -243,6 +256,8 @@ class WorkflowResolutionService:
             result.add_error(error)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
+        for warning in self._check_claude_model_settings():
+            result.add_warning(warning)
 
         if os.environ.get("AA_SKIP_ENV_VALIDATION") != "1":
             errors, warnings, targets = self._check_api_keys()
@@ -961,6 +976,66 @@ class WorkflowResolutionService:
                 )
             )
         return errors
+
+    # ── Claude 4.7 and later ───────────────────────────────────────────
+
+    def _check_claude_model_settings(self) -> list[StaticTypeWarning]:
+        """Warn of a sampling value or a thinking budget the action's Claude model refuses."""
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            model_name = config.get("model_name")
+            if vendor != "anthropic" or not isinstance(model_name, str):
+                continue
+            if not claude_is_4_7_or_later(model_name):
+                continue
+
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+            extra_body = vendor_params.get("extra_body")
+            passed_through = [
+                (VENDOR_PARAMS_KEY, vendor_params),
+                (
+                    f"{VENDOR_PARAMS_KEY}.extra_body",
+                    extra_body if isinstance(extra_body, dict) else {},
+                ),
+            ]
+            # (field, what the model takes, what it refuses, the fix)
+            problems: list[tuple[str, str, str, str]] = []
+            for key, defaults in _CLAUDE_SAMPLING_DEFAULTS.items():
+                if key == "top_p" and model_name.lower().startswith("claude-haiku-5-5"):
+                    defaults = (0.99,)  # its default; it refuses 1 too
+                place, value = _first_set(key, [*passed_through, ("", config)])
+                if value is None or value in defaults:
+                    continue
+                field, fix = key, f"Write {key}: null on this action."
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}."
+                problems.append((field, f"only the default {key}", f"{field}: {value}", fix))
+            place, thinking = _first_set("thinking", passed_through)
+            if isinstance(thinking, dict) and thinking.get("type") == "enabled":
+                field = f"{place}.thinking"
+                fix = f"Write thinking: {{type: adaptive}} in {place}."
+                problems.append((field, "no thinking budget", f"{field} with type: enabled", fix))
+            for field, takes, refused, fix in problems:
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': model '{model_name}' takes {takes}: "
+                            f"Claude 4.7 and later refuse {refused} on every record."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"{refused}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return warnings
 
     @staticmethod
     def _unsent_in_batch(
