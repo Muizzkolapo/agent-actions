@@ -31,10 +31,12 @@ from agent_actions.llm.config.vendor import (
     ONLINE_ONLY_VENDORS,
     api_key_env_var,
     canonical_vendor,
+    gemini_is_3_6_or_later,
     openai_model_reasons,
     runs_in_batch,
     vendor_needs_api_key,
 )
+from agent_actions.llm.providers.capabilities import CLAUDE_ONLY_KEYS, SHARED_KEYS
 from agent_actions.llm.providers.client_base import api_key_env_name
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
@@ -1089,7 +1091,7 @@ class WorkflowResolutionService:
     # ── Settings the vendor does not take ──────────────────────────────
 
     def _check_settings_not_taken(self) -> list[StaticTypeWarning]:
-        """Warn of a setting that is not sent, since the vendor does not take its value.
+        """Warn of each setting, or value of one, that the action's vendor or model does not take.
 
         The versions of one action share a setting, so they warn once, under its name.
         """
@@ -1102,11 +1104,35 @@ class WorkflowResolutionService:
         for action_name, config in self.action_configs.items():
             vendor = (config.get("model_vendor") or "").lower()
             table = _resolve_capabilities(vendor) or {}
+            # agac-provider, tool and hitl have no row: they send no request.
+            if "request_keys" not in table:
+                continue
+            not_taken = [key for key in SHARED_KEYS if key not in table["request_keys"]]
+            not_taken += table.get("ignored_keys", ())
+            if vendor != "anthropic":
+                not_taken += CLAUDE_ONLY_KEYS
             # (key, what is wrong, the fix)
-            problems: list[tuple[str, str, str]] = []
+            problems: list[tuple[str, str, str]] = [
+                (
+                    key,
+                    f"vendor '{vendor}' takes no {key}, so it has no effect",
+                    f"Write {key}: null on this action.",
+                )
+                for key in not_taken
+            ]
+            model_name = str(config.get("model_name") or "")
+            if vendor == "gemini" and gemini_is_3_6_or_later(model_name):
+                problems += [
+                    (
+                        key,
+                        f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
+                        f"Write {key}: null on this action.",
+                    )
+                    for key in table["ignored_keys_since_3_6"]
+                ]
             for key, bounds in table.get("request_ranges", {}).items():
                 value = config.get(key)
-                if value is None or in_range(value, bounds):
+                if in_range(value, bounds):
                     continue
                 taken = f"a {key} from {bounds[0]} to {bounds[1]}"
                 problems.append(
@@ -1118,6 +1144,9 @@ class WorkflowResolutionService:
                 )
             name = config.get("version_base_name") or action_name
             for key, problem, fix in problems:
+                # Unset, or turned off as enable_prompt_caching can be; 0 is a value.
+                if config.get(key) is None or config[key] is False:
+                    continue
                 message = f"Action '{name}': {problem}."
                 warnings[message] = StaticTypeWarning(
                     message=message,

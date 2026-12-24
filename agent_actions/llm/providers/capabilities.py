@@ -6,7 +6,8 @@ too, so checking a workflow never pays for importing a vendor SDK it does not ca
 ``request_keys`` is the vendor's name for each generation setting an action may set. A
 setting with no name there is not sent to that vendor. ``request_ranges`` is the lowest and
 the highest value the vendor takes, where the config accepts more: a value outside is not
-sent, and preflight warns.
+sent, and preflight warns. ``ignored_keys`` are settings that are sent, but that no model of
+the vendor uses.
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ GEMINI: dict[str, Any] = {
         "top_p": "top_p",
         "stop": "stop_sequences",
     },
+    "ignored_keys_since_3_6": ("temperature", "top_p"),
 }
 GROQ: dict[str, Any] = {
     "supports_json_mode": True,
@@ -75,6 +77,7 @@ GROQ: dict[str, Any] = {
         "frequency_penalty": "frequency_penalty",
         "presence_penalty": "presence_penalty",
     },
+    "ignored_keys": ("frequency_penalty", "presence_penalty"),
 }
 COHERE: dict[str, Any] = {
     "supports_json_mode": True,
@@ -161,3 +164,6 @@ SDK_VENDORS: dict[str, tuple[dict[str, Any], str]] = {
 SHARED_KEYS: tuple[str, ...] = tuple(
     dict.fromkeys(key for table, _ in SDK_VENDORS.values() for key in table["request_keys"])
 )
+
+# Not in Anthropic's row: the clients send each key of a row, and the generation hash counts it.
+CLAUDE_ONLY_KEYS: tuple[str, ...] = ("enable_prompt_caching",)

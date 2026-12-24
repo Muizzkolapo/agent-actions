@@ -216,12 +216,24 @@ actions:
 
 :::note[Vendor-Specific Parameter Mapping]
 Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`) to the API keys of each vendor:
-- **OpenAI / Groq**: The parameters go to the API unchanged. OpenAI and Groq also support `frequency_penalty` and `presence_penalty`. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
+- **OpenAI / Groq**: The parameters go to the API unchanged. They also get `frequency_penalty` and `presence_penalty`, but no Groq model uses them. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
 - **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
 - **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`. Cohere takes a `frequency_penalty` and a `presence_penalty` from 0 to 1. Agent Actions does not send any other value, and preflight warns: `Action '<a>': vendor 'cohere' takes a frequency_penalty from 0 to 1, so agac does not send frequency_penalty: 1.5.`
 - **Ollama**: `max_tokens` → `num_predict`. The parameters go in the `options` dict. `stop` strings are wrapped in a list.
 :::
+
+### Settings a vendor does not take
+
+Each vendor takes some of these settings only. A setting that the vendor does not take has no effect:
+
+| Vendor or model | Settings with no effect |
+|-----------------|-------------------------|
+| `anthropic`, `gemini`, `groq` | `frequency_penalty` and `presence_penalty` |
+| Gemini 3.6 and later | `temperature` and `top_p` |
+| Every vendor except `anthropic` | `enable_prompt_caching` |
+
+Preflight does not refuse such a setting, but warns: `Action '<a>': vendor 'anthropic' takes no frequency_penalty, so it has no effect.` To drop a value that an action inherits from `defaults:` or from the `default_agent_config:` of the project, write the key with `null` on the action, for example `frequency_penalty: null`. `enable_prompt_caching: false` gives no warning. An `agac-provider`, tool or hitl action gives none, because it sends no request.
 
 ### Vendor parameters
 

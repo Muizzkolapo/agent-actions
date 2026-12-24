@@ -53,6 +53,16 @@ def effective_run_mode(action_config: Mapping[str, Any]) -> RunMode:
     return RunMode.BATCH if runs_in_batch(action_config) else RunMode.ONLINE
 
 
+# An alias such as gemini-flash-latest names no version, so it is not read as a newer model.
+_GEMINI_VERSION = re.compile(r"^(?:models/)?gemini-(\d{1,2})(?:\.(\d{1,2}))?(?!\d)")
+
+
+def gemini_is_3_6_or_later(model_name: str) -> bool:
+    """Whether a Gemini model ignores the temperature and top_p of a request."""
+    version = _GEMINI_VERSION.match(model_name.lower())
+    return version is not None and (int(version[1]), int(version[2] or 0)) >= (3, 6)
+
+
 # Dated snapshots and fine-tunes ("ft:o4-mini-...") included; gpt-5-chat-* does not reason.
 _ALWAYS_REASONING = re.compile(r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?!.*-chat))(?:[-:]|$)")
 _REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?!.*-chat)(?:[-:]|$)")
