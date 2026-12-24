@@ -525,6 +525,8 @@ api_key: OPENAI_API_KEY  # Uses $OPENAI_API_KEY from environment
 
 `agac-provider`, `ollama_local` and `llamafile` take no key. If an action on another vendor has no `api_key`, the error names the variable of that vendor in the table.
 
+An `api_key` in the project file or in `defaults:` reaches the actions of every vendor. Preflight warns when an action sends the variable of another vendor in the table: `Action 'review' sends the key in OPENAI_API_KEY to vendor 'anthropic', but OPENAI_API_KEY is the usual variable of vendor 'openai'.` To fix it, write the name of the right variable in `api_key` on the action. A variable name of your own gives no warning. An action with a `base_url` gives none, because the key belongs to that server.
+
 ### Runtime Variables
 
 | Variable | Default | Description |
