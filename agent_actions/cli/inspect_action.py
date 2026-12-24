@@ -2,10 +2,13 @@
 
 import json as json_lib
 import logging
+import os
+import re
 from pathlib import Path
 from typing import Any
 
 import click
+from pydantic import SecretStr
 from rich.text import Text
 
 from agent_actions.cli.cli_decorators import (
@@ -14,6 +17,11 @@ from agent_actions.cli.cli_decorators import (
     workflow_option,
 )
 from agent_actions.config import sandbox
+from agent_actions.llm.config.endpoints import looks_like_credential, project_endpoint
+from agent_actions.llm.config.vendor import vendor_needs_api_key
+from agent_actions.llm.providers.capabilities import sends_to_base_url
+from agent_actions.llm.providers.client_base import api_key_env_name
+from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
 from agent_actions.llm.providers.tools.builtin import MCP, builtin_tool
 from agent_actions.output.response.config_fields import get_default
 from agent_actions.services.workflow_inspector import WorkflowInspector
@@ -49,6 +57,80 @@ def _describe_names(branch: dict[str, Any]) -> str:
     )
 
 
+_HIDDEN = "(hidden)"
+_URL_USER = re.compile(r"://[^/?#\s]*@")
+_URL_QUERY = re.compile(r"(://[^?\s]*\?)\S+")
+
+
+def _shown(name: str, value: Any) -> Any:
+    """*value* of the setting *name* as it may be printed, with each credential in it hidden.
+
+    A header and a query parameter can carry one under any name, so each of them is hidden.
+    """
+    lowered = name.lower()
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    if isinstance(value, list):
+        return [_shown(name, item) for item in value]
+    if "header" in lowered or "query" in lowered:
+        return {str(key): _HIDDEN for key in value} if isinstance(value, dict) else _HIDDEN
+    if looks_like_credential(lowered) or "password" in lowered:
+        return _HIDDEN
+    if isinstance(value, dict):
+        return {str(key): _shown(str(key), item) for key, item in value.items()}
+    return _URL_QUERY.sub(rf"\1{_HIDDEN}", _URL_USER.sub(f"://{_HIDDEN}@", str(value)))
+
+
+def _variable_shown(api_key: SecretStr | str) -> str:
+    """The variable that *api_key* names, hidden when it can be a key pasted in its place."""
+    name = api_key_env_name(api_key)
+    return name if name in os.environ or re.fullmatch(r"[A-Z_][A-Z0-9_]*", name) else _HIDDEN
+
+
+def _request_settings(
+    config: dict[str, Any], sources: dict[str, str]
+) -> dict[str, dict[str, Any]]:
+    """The value and the source of each request setting of an LLM action, safe to print.
+
+    Empty for another kind of action. A key or a server the vendor does not read is left out.
+    """
+    if not sources:
+        return {}
+    vendor = str(config.get("model_vendor"))
+    endpoint = project_endpoint(vendor)
+    key = url = key_source = url_source = None
+    if endpoint is not None:
+        key_source = url_source = f"endpoints.{vendor}"
+        url = endpoint.url
+        if endpoint.auth is not None:
+            key = _variable_shown(endpoint.auth.env) if endpoint.auth.env else "(a command)"
+    if vendor_needs_api_key(vendor):
+        key, key_source = _variable_shown(config["api_key"]), sources.get("api_key")
+    if sends_to_base_url(vendor):
+        url, url_source = config.get("base_url"), sources.get("base_url")
+
+    facts: dict[str, tuple[Any, str | None]] = {
+        "model_vendor": (
+            vendor,
+            "--sandbox" if sandbox.is_active() else sources.get("model_vendor"),
+        ),
+        "model_name": (config.get("model_name"), sources.get("model_name")),
+        "api_key": (key, key_source),
+        "base_url": (_shown("base_url", url), url_source),
+    }
+    params = config.get(VENDOR_PARAMS_KEY) or {}
+    for setting, source in sources.items():
+        if setting not in facts:
+            block, _, key = setting.partition(".")
+            value = params.get(key) if block == VENDOR_PARAMS_KEY else config.get(setting)
+            facts[setting] = (_shown(key or setting, value), source)
+    return {
+        setting: {"value": value, "source": source}
+        for setting, (value, source) in facts.items()
+        if source is not None
+    }
+
+
 class ActionCommand(BaseInspectCommand):
     """Show detailed information about a single action."""
 
@@ -69,13 +151,21 @@ class ActionCommand(BaseInspectCommand):
         action_config = inspector.action_configs[self.action_name]
         dependency_info = self._analyze_dependencies(inspector)
         info = dependency_info[self.action_name]
+        settings = _request_settings(
+            action_config, inspector.setting_sources.get(self.action_name, {})
+        )
 
         if self.json_output:
-            self._output_json(action_config, info)
+            self._output_json(action_config, info, settings)
         else:
-            self._output_rich(action_config, info, inspector)
+            self._output_rich(action_config, info, inspector, settings)
 
-    def _output_json(self, action_config: dict[str, Any], info: dict[str, Any]) -> None:
+    def _output_json(
+        self,
+        action_config: dict[str, Any],
+        info: dict[str, Any],
+        settings: dict[str, Any] | None = None,
+    ) -> None:
         output = {
             "workflow": self.agent_name,
             "action": self.action_name,
@@ -89,6 +179,7 @@ class ActionCommand(BaseInspectCommand):
                 action_config,
                 action_schema=self._get_action_schema(self.action_name),
             ),
+            "settings": settings or {},
         }
         branch = branch_of(action_config)
         if branch is not None:
@@ -96,7 +187,11 @@ class ActionCommand(BaseInspectCommand):
         click.echo(json_lib.dumps(output, indent=2))
 
     def _output_rich(
-        self, action_config: dict[str, Any], info: dict[str, Any], inspector=None
+        self,
+        action_config: dict[str, Any],
+        info: dict[str, Any],
+        inspector=None,
+        settings: dict[str, Any] | None = None,
     ) -> None:
         kind = self._stringify(action_config.get("kind", DEFAULT_ACTION_KIND))
         model = _escape_markup(str(action_config.get("model_name") or "—"))
@@ -184,8 +279,32 @@ class ActionCommand(BaseInspectCommand):
                 self.console.print()
             self._print_field(label, value, label_width)
 
+        if settings:
+            self._print_settings_section(settings)
         self._print_prompt_section(action_config.get("prompt"))
         self._print_schema_section(action_config)
+
+    def _print_settings_section(self, settings: dict[str, Any]) -> None:
+        self.console.print()
+        self._print_section_rule(
+            "Settings", subtitle="the value of each request setting, and where it comes from"
+        )
+        rows = [
+            (setting, self._setting_text(fact["value"]), fact["source"])
+            for setting, fact in settings.items()
+        ]
+        name_width, value_width = (max(len(row[column]) for row in rows) for column in (0, 1))
+        for name, value, source in rows:
+            line = f"    {name:<{name_width}}  {value:<{value_width}}  {source}"
+            self.console.print(Text(line), soft_wrap=True, highlight=False)
+
+    @staticmethod
+    def _setting_text(value: object) -> str:
+        if value is None:
+            return "none"
+        if isinstance(value, str) and value.isprintable():
+            return value
+        return json_lib.dumps(value, ensure_ascii=False)
 
     def _print_prompt_section(self, prompt: object) -> None:
         if not isinstance(prompt, str) or not prompt.strip():

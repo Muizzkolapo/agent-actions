@@ -107,7 +107,65 @@ This subcommand shows these items for one action:
 - The prompt template, with no values in its field references
 - The output schema
 - The model and run settings
+- The value of each request setting, and [where it comes from](#where-a-setting-comes-from)
 - The downstream actions that use the action
+
+#### Where a Setting Comes From
+
+A setting of an LLM action can be in many places: on the action, under `vendors:`, in a `defaults:` block, or in the
+project file. The `Settings` section shows the value that wins, and the place that it comes from:
+
+```text
+── Settings ──────────────────────────────────────────────────────────────────
+   the value of each request setting, and where it comes from
+
+    model_vendor                 openai                          action
+    model_name                   gpt-6-luna                      action
+    api_key                      GATEWAY_KEY                     vendors.openai
+    base_url                     https://gateway.example.com/v1  vendors.openai
+    temperature                  0.7                             default_agent_config
+    max_tokens                   1024                            defaults of workflow 'my_workflow'
+    vendor_params.extra_headers  {"Helicone-Auth": "(hidden)"}   action
+```
+
+The section has a row for the vendor, the model, the key, the `base_url`, each generation setting such as `temperature`,
+and each key of `vendor_params`. A setting that no place writes has no row.
+
+| Source | The value comes from |
+|--------|----------------------|
+| `action` | The action. For an included action: its branch file, or the `override:` of the include |
+| `vendors.<vendor>` | The entry of the vendor under `vendors:` in `agent_actions.yml` |
+| `defaults of include '<name>'` | The `defaults:` of the include that the action comes from |
+| `defaults of workflow '<name>'` | The `defaults:` of the workflow |
+| `default_agent_config` | The `default_agent_config:` of `agent_actions.yml` |
+| `usual variable of '<vendor>'` | agac. No place gives an `api_key`, so the action reads the usual variable of its vendor, such as `ANTHROPIC_API_KEY` |
+| `endpoints.<name>` | The [endpoint](../configuration/endpoints.md) that the action uses. It gives the URL and the key |
+| `--sandbox` | The sandbox. It sends each LLM action to the mock provider `agac-provider` |
+
+- The `api_key` row shows the name of the environment variable, not its value.
+- A `null` on the action shows as `none`. Its source is `action`.
+- The section leaves out a key or a `base_url` that the vendor does not read. For example, an action on an endpoint
+  does not use the `api_key` that it inherits. The mock provider uses no key and no `base_url`.
+- `(hidden)` replaces a value that can be a credential. The section hides the value of each header, of each query
+  parameter, and of each text setting with a name such as `token` or `password`. It also hides an `api_key` that
+  does not look like the name of a variable, because it can be a key that you pasted there.
+- When no place writes a `base_url`, the client uses the server of the vendor. It can also read a variable
+  of its own, such as `OPENAI_BASE_URL` or `OLLAMA_HOST`. The section does not show such a variable.
+
+With `--json`, the same facts are under `settings`:
+
+```bash
+agac inspect action -w my_workflow summarize --json | jq '.settings.api_key'
+```
+
+```json
+{
+  "value": "GATEWAY_KEY",
+  "source": "vendors.openai"
+}
+```
+
+For a tool action or a HITL action, `settings` is empty.
 
 ### inspect context
 

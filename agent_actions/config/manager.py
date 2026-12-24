@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -27,13 +29,19 @@ from agent_actions.llm.config.vendor import canonical_vendor
 from agent_actions.llm.config.vendor_settings import (
     NO_SETTINGS,
     VendorSettings,
+    apply_vendor_settings,
     overruled_settings,
     parse_vendor_settings,
 )
+from agent_actions.llm.providers.generation_params import GENERATION_PARAMS, VENDOR_PARAMS_KEY
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events import ConfigLoadEvent, ConfigLoadStartEvent
-from agent_actions.output.response.config_fields import get_default
-from agent_actions.output.response.expander_merge import merge_vendor_params
+from agent_actions.output.response.config_fields import get_default, inherit_simple_fields
+from agent_actions.output.response.expander_merge import (
+    action_vendor_params,
+    layered_defaults,
+    merge_vendor_params,
+)
 
 if TYPE_CHECKING:
     from agent_actions.output.response.config_schema import AgentConfig
@@ -198,6 +206,90 @@ def _warn_of_overruled_defaults(
             )
 
 
+_REQUEST_SETTINGS = ("model_vendor", "model_name", "api_key", "base_url", *GENERATION_PARAMS)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Written:
+    """A value and the block that writes it; it is equal, and true, as the value alone is."""
+
+    value: Any
+    source: str = dataclasses.field(compare=False)
+
+    def __bool__(self) -> bool:
+        return bool(self.value)
+
+
+def _written_in(block: Mapping[str, Any], source: str) -> dict[str, Any]:
+    """The request settings of *block*, each with *source*; ``vendor_params`` key by key."""
+    written: dict[str, Any] = {}
+    for key, value in block.items():
+        if key == VENDOR_PARAMS_KEY:
+            if isinstance(value, dict):  # The project's block is checked after this.
+                written[key] = {name: _Written(param, source) for name, param in value.items()}
+        elif key in _REQUEST_SETTINGS:
+            written[key] = _Written(value, source)
+    return written
+
+
+def _sources_for(
+    agent: dict[str, Any], own: dict[str, Any], defaults: dict[str, Any], block: VendorSettings
+) -> dict[str, str]:
+    """The source of each request setting of *agent*; a setting that no block writes has none.
+
+    The steps of the expander run again, on values that carry their source: no order of
+    precedence is written twice.
+    """
+    traced: dict[str, Any] = {}
+    inherit_simple_fields(traced, own, defaults)
+    apply_vendor_settings(traced, own, block)
+    if agent.get("api_key") and not traced["api_key"]:
+        traced["api_key"] = _Written(None, f"usual variable of '{agent['model_vendor']}'")
+    params = action_vendor_params(own, defaults, block.vendor_params) or {}
+    traced.update({f"{VENDOR_PARAMS_KEY}.{key}": param for key, param in params.items()})
+    return {key: value.source for key, value in traced.items() if isinstance(value, _Written)}
+
+
+def _setting_sources(
+    config: dict[str, Any],
+    agents: list[dict[str, Any]],
+    project_defaults: dict[str, Any],
+    workflow_defaults: dict[str, Any],
+    vendor_blocks: dict[str, str],
+) -> dict[str, dict[str, str]]:
+    """The block each request setting comes from, by the name of the LLM action.
+
+    *config* is what the expander made *agents* from. *vendor_blocks* maps a vendor to the
+    name it has under ``vendors:``.
+    """
+    from agent_actions.output.response.expander import ActionExpander
+
+    defaults = merge_workflow_defaults(
+        _written_in(project_defaults, "default_agent_config"),
+        _written_in(workflow_defaults, f"defaults of workflow '{config['name']}'"),
+    )
+    actions = {action["name"]: action for action in config["actions"]}
+    sources: dict[str, dict[str, str]] = {}
+    for agent in agents:
+        action = actions.get(agent["agent_type"])
+        if action is None or agent.get("kind") in {"tool", "hitl"}:
+            continue
+        vendor = str(agent.get("model_vendor"))
+        inherited, include = defaults, ActionExpander.include_defaults(action)
+        if include:
+            source = f"defaults of include '{action['_include']['instance']}'"
+            inherited = layered_defaults(defaults, _written_in(include, source))
+        settings = config["vendors"].get(vendor, NO_SETTINGS)
+        given = {key: value for key, value in settings if value is not None}
+        block = settings.model_copy(
+            update=_written_in(given, f"vendors.{vendor_blocks.get(vendor)}")
+        )
+        sources[agent["agent_type"]] = _sources_for(
+            agent, _written_in(action, "action"), inherited, block
+        )
+    return sources
+
+
 def _refuse_or_raise(block: Any, surface: str, operation: str) -> None:
     """Raise the framework's own error for a misplaced context_scope directive."""
     try:
@@ -237,6 +329,8 @@ class ConfigManager:
         self.agent_name: str | None = None
         self.agent_configs: dict[str, AgentConfig] = {}
         self.execution_order: list[str] = []
+        # The block that each request setting comes from, by the name of the LLM action.
+        self.setting_sources: dict[str, dict[str, str]] = {}
         self.tool_path: list[str] | None = None
         self.template_dir = str(resolve_project_root(project_root) / "templates")
 
@@ -427,6 +521,12 @@ class ConfigManager:
         expanded = agent_config_map.get(workflow_name, [])
         # Here, not at the _project_root stamp: dependency inference runs before it.
         observe_suite_judge_context_refs(expanded, project_root)
+        vendor_blocks = {
+            canonical_vendor(name): name for name in project_config.get("vendors") or {}
+        }
+        self.setting_sources = _setting_sources(
+            config_for_expander, expanded, project_defaults, workflow_defaults, vendor_blocks
+        )
         return expanded
 
     def _invalid_workflow(self, error: ValidationError, workflow_name: str) -> ConfigurationError:

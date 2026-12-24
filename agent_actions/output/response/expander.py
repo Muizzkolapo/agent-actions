@@ -33,6 +33,7 @@ from .expander_action_types import (
     process_tool_action,
 )
 from .expander_merge import (
+    action_vendor_params,
     adapt_inherited_expect,
     collect_judge_context_refs,
     inherited_context_scope,
@@ -41,7 +42,6 @@ from .expander_merge import (
     merge_compare,
     merge_expect,
     merge_failure_limit,
-    merge_vendor_params,
     observe_judge_context_refs,
     process_chunk_config,
 )
@@ -326,10 +326,7 @@ class ActionExpander:
             agent["failure_limit"] = failure_limit
 
         # Left out when unset, so a project's default_agent_config value still applies.
-        vendor_params = merge_vendor_params(
-            merge_vendor_params(defaults.get("vendor_params"), settings.vendor_params),
-            action.get("vendor_params"),
-        )
+        vendor_params = action_vendor_params(action, defaults, settings.vendor_params)
         if vendor_params is not None:
             agent["vendor_params"] = vendor_params
 
@@ -344,11 +341,15 @@ class ActionExpander:
     @staticmethod
     def defaults_for(action: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         """*defaults* with the instance defaults of an included action over them."""
+        instance = ActionExpander.include_defaults(action)
+        return layered_defaults(defaults, instance) if instance else defaults
+
+    @staticmethod
+    def include_defaults(action: dict[str, Any]) -> dict[str, Any]:
+        """The ``defaults:`` of the include that *action* comes from; empty when it has none."""
         origin = action.get("_include")
         instance = origin.get("defaults") if isinstance(origin, dict) else None
-        if not instance:
-            return defaults
-        return layered_defaults(defaults, dump_defaults(DefaultsConfig.model_validate(instance)))
+        return dump_defaults(DefaultsConfig.model_validate(instance)) if instance else {}
 
     @staticmethod
     def expand_actions_to_agents(action_config: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:

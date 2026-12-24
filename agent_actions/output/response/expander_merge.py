@@ -328,6 +328,14 @@ def merge_vendor_params(base: Any, override: Any) -> dict[str, Any] | None:
     return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
 
 
+def action_vendor_params(
+    action: dict[str, Any], defaults: dict[str, Any], block: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """*action*'s ``vendor_params`` over *block*, the ones of its vendor, over *defaults*'s."""
+    inherited = merge_vendor_params(defaults.get("vendor_params"), block)
+    return merge_vendor_params(inherited, action.get("vendor_params"))
+
+
 def merge_failure_limit(base: Any, override: Any) -> dict[str, Any] | None:
     """*override*'s ``failure_limit:`` over *base*'s, key by key; None when neither sets one."""
     base = base if isinstance(base, dict) else None
