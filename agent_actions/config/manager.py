@@ -23,6 +23,13 @@ from agent_actions.config.schema import (
 )
 from agent_actions.errors import ConfigurationError, ConfigValidationError, TemplateRenderingError
 from agent_actions.llm.config.endpoints import clear_project_endpoints, load_project_endpoints
+from agent_actions.llm.config.vendor import canonical_vendor
+from agent_actions.llm.config.vendor_settings import (
+    NO_SETTINGS,
+    VendorSettings,
+    overruled_settings,
+    parse_vendor_settings,
+)
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events import ConfigLoadEvent, ConfigLoadStartEvent
 from agent_actions.output.response.config_fields import get_default
@@ -155,6 +162,40 @@ def merge_over_agent_defaults(base: dict[str, Any], agent: dict[str, Any]) -> di
         else:
             merged[key] = value
     return merged
+
+
+def _warn_of_overruled_defaults(
+    config: dict[str, Any], workflow_defaults: dict[str, Any], vendors: dict[str, VendorSettings]
+) -> None:
+    """Warn once for each ``defaults:`` block that writes a value ``vendors:`` overrules.
+
+    *config* is the workflow as the expander gets it. The settings are named without their
+    values: a header in ``vendor_params`` can hold a credential.
+    """
+    from agent_actions.output.response.expander import ActionExpander
+
+    defaults = config["defaults"]
+    blocks = {f"workflow '{config['name']}'": (workflow_defaults, defaults)}
+    for action in config["actions"]:
+        origin = action.get("_include") or {}
+        if origin.get("defaults"):
+            blocks[f"include '{origin['instance']}'"] = (
+                origin["defaults"],
+                ActionExpander.defaults_for(action, defaults),
+            )
+    for owner, (block, inherited) in blocks.items():
+        vendor = canonical_vendor(inherited.get("model_vendor"))
+        overruled = overruled_settings(block, inherited, vendors.get(vendor, NO_SETTINGS))
+        if overruled:
+            logger.warning(
+                "The defaults of %s write %s for vendor '%s', but other values under "
+                "vendors.%s in agent_actions.yml win. Write a value on the action that needs "
+                "it, or remove it from the defaults.",
+                owner,
+                ", ".join(overruled),
+                vendor,
+                vendor,
+            )
 
 
 def _refuse_or_raise(block: Any, surface: str, operation: str) -> None:
@@ -357,6 +398,7 @@ class ConfigManager:
         # Beside its reader, like default_agent_config above: the plain loader
         # stays a dict read, and a refusal names the endpoint and the key itself.
         load_project_endpoints(project_config)
+        vendors = parse_vendor_settings(project_config.get("vendors"))
         # Validate entire workflow config (actions, defaults, duplicates,
         # dangling deps, circular deps) in one pass via Pydantic.
         try:
@@ -368,15 +410,18 @@ class ConfigManager:
             action.model_dump(mode="python", exclude_unset=True, by_alias=True)
             for action in workflow.actions
         ]
-        merged_defaults = merge_workflow_defaults(
-            project_defaults, dump_defaults(workflow.defaults)
-        )
+        workflow_defaults = dump_defaults(workflow.defaults)
+        merged_defaults = merge_workflow_defaults(project_defaults, workflow_defaults)
         workflow_name = workflow.name
         config_for_expander = {
             "name": workflow_name,
             "actions": validated_actions,
             "defaults": merged_defaults,
+            "vendors": vendors,
         }
+
+        if vendors:
+            _warn_of_overruled_defaults(config_for_expander, workflow_defaults, vendors)
 
         agent_config_map = ActionExpander.expand_actions_to_agents(config_for_expander)
         expanded = agent_config_map.get(workflow_name, [])
