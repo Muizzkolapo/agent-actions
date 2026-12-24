@@ -9,21 +9,20 @@ const pyproject = fs.readFileSync(path.resolve(__dirname, '../pyproject.toml'), 
 const versionMatch = pyproject.match(/^version\s*=\s*"([^"]+)"/m);
 const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 
-// Graphite code colours: ink for structure, grey for values and comments. Colour marks
-// a state only, so diff lines are the one place that has it. prism-react-renderer
-// writes inline styles, so these cannot live in the CSS.
-const graphitePrismTheme = (c: Record<'ink' | 'value' | 'comment' | 'added' | 'removed', string>): PrismTheme => ({
+// Code colours: blue for keys, ink for text, grey for values and comments.
+// prism-react-renderer writes inline styles, so these cannot live in the CSS.
+const codeTheme = (c: Record<'ink' | 'key' | 'value' | 'comment' | 'added' | 'removed', string>): PrismTheme => ({
   plain: {color: c.ink, backgroundColor: 'transparent'},
   styles: [
     {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: c.comment, fontStyle: 'italic'}},
     {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: c.value}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name'], style: {color: c.ink, fontWeight: '500'}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name'], style: {color: c.key, fontWeight: '500'}},
     {types: ['inserted'], style: {color: c.added}},
     {types: ['deleted'], style: {color: c.removed}},
   ],
 });
-const lightPrismTheme = graphitePrismTheme({ink: '#18181B', value: '#52525B', comment: '#71717A', added: '#15803D', removed: '#B91C1C'});
-const darkPrismTheme = graphitePrismTheme({ink: '#F4F4F5', value: '#A1A1AA', comment: '#8B8B94', added: '#4ADE80', removed: '#F87171'});
+const lightPrismTheme = codeTheme({ink: '#16161A', key: '#2445D6', value: '#52525B', comment: '#71717A', added: '#15803D', removed: '#B91C1C'});
+const darkPrismTheme = codeTheme({ink: '#F4F4F5', key: '#9DB0FF', value: '#A1A1AA', comment: '#8B8B94', added: '#4ADE80', removed: '#F87171'});
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 

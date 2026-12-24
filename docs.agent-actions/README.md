@@ -26,7 +26,7 @@ This command generates static content into the `build` directory and can be serv
 
 ## Style
 
-The docs pages use the Graphite look: black, white and grey, with colour only for a state such as a warning. The tokens (`--g-*`) are at the top of `src/css/custom.css`. The code colours are in `docusaurus.config.ts`.
+The docs pages are ink on white, and colour names the kind of a thing: blue for a model or a setting, yellow for a tool, red for a person or a problem, green for a command. An element gets its colour from `data-kind`. The colours and the other tokens are at the top of `src/css/custom.css`. The code colours are in `docusaurus.config.ts`.
 
 ## Look up page
 

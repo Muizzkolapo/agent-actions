@@ -34,39 +34,56 @@ function InstallButton() {
   );
 }
 
-/** One big prompt becomes seven narrow steps; the dashed one is plain code. */
-function DecomposeArt() {
-  const bars = [120, 96, 132, 104, 118, 90];
-  const tiles = [118, 96, 130, 108, 84, 140, 104];
-  return (
-    <div className="agac-art" aria-hidden="true">
-      <svg viewBox="0 0 552 600" fill="none">
-        <rect className="ink" x="0" y="120" width="190" height="360" rx="12" />
-        {bars.map((w, i) => (
-          <rect className="on-ink" key={i} x="30" y={168 + i * 48} width={w} height="12" rx="4" />
-        ))}
-        <rect className="ink" x="212" y="296" width="62" height="8" />
-        <path className="ink" d="M270 284 L298 300 L270 316 Z" />
-        {tiles.map((w, i) => {
-          const y = 12 + i * 84;
-          const tool = i === 6;
-          return (
-            <g key={i}>
-              <rect className={tool ? 'tile-tool' : 'tile'} x="322" y={y} width="228" height="64" rx="10"
-                strokeWidth="2" strokeDasharray={tool ? '9 7' : undefined} />
-              <rect className="bar" x="346" y={y + 26} width={w} height="12" rx="4" />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
+type Kind = 'model' | 'tool' | 'person';
 
-const FEATURES = [
-  {t: 'Action composition', d: 'Define actions in YAML with explicit dependencies. The engine resolves the execution order.'},
-  {t: 'Schema validation', d: 'Every action output is validated against its declared schema before the next action reads it.'},
-  {t: 'Built-in repair', d: 'Declare expectations and the framework regenerates failing output, up to a configurable number of iterations.'},
+/** The actions of examples/contract_reviewer, in run order. */
+const ACTIONS: {name: string; kind: Kind; text: string; code: string}[] = [
+  {
+    name: 'find_clauses', kind: 'model',
+    text: 'A model reads each part of the contract and quotes the clauses in it.',
+    code: '- name: find_clauses\n  prompt: $contract_reviewer.Find_Clauses\n  schema: clause_findings',
+  },
+  {
+    name: 'check_quotes', kind: 'tool',
+    text: 'A Python function keeps a clause only if its quote is really in the text.',
+    code: '- name: check_quotes\n  dependencies: [find_clauses]\n  kind: tool\n  impl: check_quotes',
+  },
+  {
+    name: 'confirm_clauses', kind: 'model',
+    text: 'A model answers if each quote states its clause. With no quotes left, the action is skipped.',
+    code: "- name: confirm_clauses\n  dependencies: [check_quotes]\n  guard:\n    condition: 'check_quotes.kept_count > 0'\n    on_false: skip",
+  },
+  {
+    name: 'assemble_contract', kind: 'tool',
+    text: 'A Python function joins the parts of a contract and sets the flags from the policy.',
+    code: '- name: assemble_contract\n  dependencies: [confirm_clauses]\n  kind: tool\n  impl: assemble_contract\n  granularity: file',
+  },
+  {
+    name: 'write_memo', kind: 'model',
+    text: 'A model writes a short memo. A memo of the wrong length goes back for repair.',
+    code: '- name: write_memo\n  dependencies: [assemble_contract]\n  expect:\n    repair: auto',
+  },
+  {
+    name: 'golden_check', kind: 'tool',
+    text: 'A Python function compares each review with a known correct answer.',
+    code: '- name: golden_check\n  dependencies: [assemble_contract]\n  kind: tool\n  impl: golden_check',
+  },
+  {
+    name: 'approve_review', kind: 'person',
+    text: 'The run waits here. The legal lead approves or rejects each review.',
+    code: '- name: approve_review\n  dependencies: [write_memo, golden_check]\n  kind: hitl',
+  },
+];
+
+// Degrees. A fallen domino rests on the next one, so these depend on the gap and the
+// thickness that `.agac-dominoes` sets in custom.css.
+const STANDING = [15, 7, 2, 0, 0, 0, 0];
+const FALLEN = [61, 61, 61, 61, 62, 64, 90];
+
+const KINDS: {kind: Kind; title: string; text: string; link: string; to: string}[] = [
+  {kind: 'model', title: 'Models', text: 'Send a prompt to a hosted or a local model. The schema checks the answer.', link: 'Write a prompt', to: '/docs/reference/prompts/prompt-store'},
+  {kind: 'tool', title: 'Tools', text: 'Run your own Python function where the work needs no model.', link: 'Add a tool', to: '/docs/guides/custom-tools'},
+  {kind: 'person', title: 'People', text: 'Stop the run until a person approves or rejects the data.', link: 'Add a review', to: '/docs/guides/human-in-the-loop'},
 ];
 
 const START = [
@@ -78,34 +95,72 @@ const START = [
 ];
 
 export default function Home(): React.JSX.Element {
+  const [selected, setSelected] = useState(0);
+  const [fallen, setFallen] = useState(false);
+  const action = ACTIONS[selected];
   return (
     <Layout title="agent-actions" description="YAML-native multi-agent DAG workflows with schema-first validation">
       <main className="agac-home">
-        <section className="agac-hero">
+        <section className="agac-hero agac-wrap">
+          <h1>One action falls. The rest cascade.</h1>
           <div>
-            <h1>One action falls. The rest cascade.</h1>
             <p>
               agent-actions is an agentic workflow engine that runs in your terminal.
-              Define an LLM pipeline in YAML. The engine handles orchestration,
-              validation and error recovery.
+              Write an LLM pipeline in YAML. Each action waits for the one before it,
+              and the engine checks every answer on the way.
             </p>
             <div className="agac-actions">
               <Link className="agac-btn agac-btn-primary" to="/docs/">Get started {I(IC.arrow)}</Link>
-              <InstallButton />
+              <button type="button" className="agac-btn" onClick={() => setFallen(!fallen)}>
+                {fallen ? 'Stand them up' : 'Push the first one'}
+              </button>
             </div>
           </div>
-          <DecomposeArt />
         </section>
-        <section className="agac-features">
-          {FEATURES.map((f) => (
-            <div key={f.t}>
-              <h2>{f.t}</h2>
-              <p>{f.d}</p>
+        <div className="agac-wrap">
+          <div className="agac-lane">
+            <div className="agac-floor">
+              <div className="agac-dominoes" role="group" aria-label="Actions of the contract_reviewer example">
+                {ACTIONS.map((a, i) => (
+                  <button
+                    type="button"
+                    key={a.name}
+                    data-kind={a.kind}
+                    aria-pressed={i === selected}
+                    onClick={() => setSelected(i)}
+                    style={{
+                      transform: `rotate(${(fallen ? FALLEN : STANDING)[i]}deg)`,
+                      transitionDelay: `${(fallen ? i : ACTIONS.length - 1 - i) * 0.13}s`,
+                    }}>
+                    <span>{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <section className="agac-action agac-wrap" aria-label="Selected action" aria-live="polite">
+          <div>
+            <h2>{action.name}</h2>
+            <p>{action.text}</p>
+            <p className="agac-hint">Select a domino to read its action. This is the contract_reviewer example.</p>
+          </div>
+          <pre data-kind={action.kind}>{action.code}</pre>
+        </section>
+        <section className="agac-kinds" aria-label="Kinds of action">
+          {KINDS.map((k) => (
+            <div key={k.kind} data-kind={k.kind}>
+              <h2>{k.title}</h2>
+              <p>{k.text}</p>
+              <Link to={k.to}>{k.link}</Link>
             </div>
           ))}
         </section>
-        <section className="agac-start">
-          <h2>Where to go next</h2>
+        <section className="agac-start agac-wrap">
+          <div className="agac-start-head">
+            <h2>Where to go next</h2>
+            <InstallButton />
+          </div>
           <ul>
             {START.map((c) => (
               <li key={c.to}><Link to={c.to}><b>{c.t}</b><span>{c.d}</span></Link></li>
