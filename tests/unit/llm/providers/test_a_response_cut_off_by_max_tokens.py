@@ -3,6 +3,8 @@
 A model that thinks first can spend the whole budget thinking. The record used to fail
 at its first attempt with "Empty response content from Anthropic API", which did not say
 why, and the error was not retriable.
+
+An answer that fills the model's context window is cut off too, and max_tokens does not help it.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from agent_actions.errors import ResponseTruncatedError, VendorAPIError
 from agent_actions.llm.providers import client_base
 from agent_actions.llm.providers.anthropic.client import AnthropicClient
 from agent_actions.llm.providers.cohere.client import CohereClient
+from agent_actions.llm.providers.error_wrapper import unfinished_parse_error
 from agent_actions.llm.providers.gemini.client import GeminiClient
 from agent_actions.llm.providers.groq.client import GroqClient
 from agent_actions.llm.providers.ollama.client import OllamaLocalClient
@@ -25,6 +28,8 @@ from agent_actions.llm.providers.openai.client import OpenAIClient
 from agent_actions.processing.recovery.retry import classify_error, is_retriable_error
 
 CONFIG = {"model_name": "m", "agent_type": "act"}
+WINDOW_FULL = "model_context_window_exceeded"
+WINDOW_FULL_ADVICE = "send less text, or use a model with a larger context window"
 
 
 @pytest.fixture(autouse=True)
@@ -153,3 +158,34 @@ def test_a_json_answer_cut_off_by_anthropic_stays_a_parse_error_for_repair():
         (result,) = AnthropicClient.call_json("k", CONFIG, "p", {"t": "x"}, None)
 
     assert "stop_reason=max_tokens" in result["_parse_error"]
+
+
+def test_a_json_answer_that_filled_the_context_window_is_a_parse_error_for_repair():
+    text = '{"items": ["a", "b"'
+    with patch("anthropic.Anthropic") as sdk:
+        sdk.return_value.messages.create.return_value = MagicMock(
+            content=[SimpleNamespace(text=text)], stop_reason=WINDOW_FULL
+        )
+        (result,) = AnthropicClient.call_json("k", CONFIG, "p", {"t": "x"}, None)
+
+    assert result["raw_response"] == text
+    assert f"stop_reason={WINDOW_FULL}" in result["_parse_error"]
+    assert WINDOW_FULL_ADVICE in result["_parse_error"]
+    assert "max_tokens" not in result["_parse_error"]
+
+
+def test_thinking_that_filled_the_context_window_is_a_retriable_error_with_its_own_advice():
+    with pytest.raises(ResponseTruncatedError) as caught:
+        _anthropic(WINDOW_FULL)
+
+    assert f"(stop_reason={WINDOW_FULL})" in str(caught.value)
+    assert WINDOW_FULL_ADVICE in str(caught.value)
+    assert "max_tokens" not in str(caught.value)
+    assert is_retriable_error(caught.value)
+
+
+def test_the_parse_error_every_client_shares_gives_a_full_window_the_same_advice():
+    assert unfinished_parse_error(WINDOW_FULL) == (
+        f"The answer was cut off at the output limit (stop_reason={WINDOW_FULL}); "
+        f"{WINDOW_FULL_ADVICE}"
+    )

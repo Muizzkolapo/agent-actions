@@ -32,6 +32,7 @@ from agent_actions.llm.providers.error_wrapper import (
     is_stopped_by_provider,
     is_truncated,
     stopped_parse_error,
+    window_full_advice,
     wrap_vendor_error,
 )
 from agent_actions.llm.providers.generation_params import (
@@ -76,7 +77,9 @@ _OWN_STOP_REASONS = frozenset({None, "end_turn", "stop_sequence"})
 
 def no_tool_answer_message(stop_reason: Any, text: str) -> str:
     """The parse error for a JSON-mode message that holds no tool answer and no readable text."""
-    return f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    message = f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    advice = window_full_advice(stop_reason)
+    return f"{message}; {advice}" if advice else message
 
 
 def no_answer(stop_reason: Any, *, only_text: bool, model_name: str, operation: str) -> NoAnswer:

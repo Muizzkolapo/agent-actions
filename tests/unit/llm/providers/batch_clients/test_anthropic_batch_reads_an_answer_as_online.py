@@ -12,6 +12,8 @@ from agent_actions.llm.batch.processing.reconciler import BatchResultReconciler
 from agent_actions.llm.batch.services.shared import settle_unanswered
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
 
+WINDOW_FULL = "model_context_window_exceeded"
+WINDOW_FULL_ADVICE = "send less text, or use a model with a larger context window"
 THINKING = {"type": "thinking", "thinking": "Let me work out the quiz", "signature": "sig"}
 
 
@@ -48,6 +50,15 @@ class TestAnAnswerWithNoTextOrTool:
         assert BatchResultReconciler.is_answered(result) is False
         assert result.content is None
         assert "stop_reason=max_tokens" in (result.error or "")
+
+    def test_thinking_that_filled_the_context_window_is_sent_again_with_its_own_advice(self):
+        result = _client().parse_provider_response(_result([THINKING], WINDOW_FULL))
+
+        assert (result.content, result.retriable) == (None, True)
+        for message in (result.error or "", result.parse_error or ""):
+            assert f"stop_reason={WINDOW_FULL}" in message
+            assert WINDOW_FULL_ADVICE in message
+            assert "max_tokens" not in message
 
     def test_a_redacted_thinking_block_alone_fails_it_too(self):
         redacted = {"type": "redacted_thinking", "data": "opaque"}
@@ -96,6 +107,19 @@ class TestACutOffTextAnswer:
         )
 
         assert (result.success, result.content) == (True, text)
+
+    def test_an_answer_that_filled_the_context_window_is_a_parse_error(self):
+        text = '{"items": ["a", "b"'
+        result = _client().parse_provider_response(
+            _result([{"type": "text", "text": text}], WINDOW_FULL)
+        )
+
+        settle_unanswered([result], json_mode=True)
+
+        assert result.content["raw_response"] == text
+        assert f"stop_reason={WINDOW_FULL}" in result.content["_parse_error"]
+        assert WINDOW_FULL_ADVICE in result.content["_parse_error"]
+        assert "max_tokens" not in result.content["_parse_error"]
 
     def test_a_finished_text_answer_is_still_read(self):
         text = '```json\n{"concepts": [{"concept": "tides"}]}\n```'
