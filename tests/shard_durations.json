@@ -429,7 +429,6 @@
 "tests/unit/config/test_documented_dependencies_are_lists.py": 0.04,
 "tests/unit/config/test_find_project_root_dir.py": 0.02,
 "tests/unit/config/test_each_instance_gets_its_own_copy_of_a_shared_schema.py": 0.0,
-"tests/unit/config/test_every_vendor_the_templates_name_loads.py": 0.02,
 "tests/unit/config/test_expect_config.py": 0.06,
 "tests/unit/config/test_expect_is_validated_on_default_agent_config.py": 0.04,
 "tests/unit/config/test_field_is_required_nested_list.py": 0.02,
