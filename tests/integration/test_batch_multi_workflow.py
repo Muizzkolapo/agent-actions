@@ -56,7 +56,7 @@ def captured_check_status(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     """Capture (action_name, output_directory) the CLI passes to the service."""
     calls: list[dict] = []
 
-    def fake_check_status(self, batch_id, output_directory, action_name):
+    def fake_check_status(self, batch_id, output_directory, action_name, agent_config):
         calls.append(
             {
                 "batch_id": batch_id,

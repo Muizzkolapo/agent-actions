@@ -71,6 +71,12 @@ Batch job status: completed
 
 `--batch-id` is required. The command does not use the last job as a fallback. You must give the batch ID from the submission output.
 
+The command asks the provider with the [`api_key`](../configuration/index.md#model-fields) of the action. To do this, the command loads the workflow configuration. In these cases the command uses the usual variable of the provider instead, such as `OPENAI_API_KEY`:
+
+- The configuration does not load, or it has no action of that name. Then the command also shows a warning.
+- The variable that `api_key` names is not set.
+- The action has another `model_vendor` now. The key of the new vendor is not sent to the provider of the batch.
+
 ## batch retrieve
 
 When a batch is complete, retrieve the results:
@@ -94,6 +100,8 @@ agac batch retrieve --batch-id batch_abc123
 The command writes the results to `agent_workflow/<workflow>/agent_io/target/<action>/<batch-id>_results.jsonl`. Then it prints that path.
 
 The command reads each answer as `agac run` reads it. With `json_mode: false`, the file holds the answer as text in the `output_field` of the action. To do this, the command loads the workflow configuration. The configuration can fail to load, or it can have no action of that name. A limit variable that is not an integer, such as `AGAC_RECORD_LIMIT=abc`, also stops the load. Then the command shows a warning and writes the raw answers of the provider.
+
+The command uses the same API key as [`batch status`](#batch-status).
 
 ## Batch Workflow {/* #batch-agentic-workflow */}
 

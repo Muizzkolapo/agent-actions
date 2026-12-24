@@ -178,7 +178,8 @@ class BatchClientResolver:
             output_directory: Output directory (used as fallback when
                 registry_manager is None)
             agent_config: Optional agent config for API key resolution on
-                cache miss (avoids falling back to hardcoded env var names)
+                cache miss (avoids falling back to hardcoded env var names).
+                Ignored when its vendor is not the vendor of the batch
 
         Returns:
             BaseBatchClient instance
@@ -189,6 +190,10 @@ class BatchClientResolver:
         client_type = self._resolve_client_type(batch_id, registry_manager, output_directory)
 
         if client_type:
+            # model_vendor can be edited while a batch is out: the key and the settings
+            # are then for another vendor.
+            if agent_config and (agent_config.get("model_vendor") or "").lower() != client_type:
+                agent_config = None
             # With the action's config, only the client built for exactly that config will
             # do: a sibling's may send to another host or wait another timeout.
             cached = (

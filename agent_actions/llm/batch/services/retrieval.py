@@ -49,7 +49,8 @@ class BatchRetrievalService:
             registry_manager_factory: Factory function to create registry managers
             storage_backend: Storage backend for metadata persistence
             action_name: Action name for backend lookups (required)
-            agent_config: The action's config, so its answers are read as `agac run` reads them
+            agent_config: The action's config, so the provider is asked with its API key and
+                its answers are read as `agac run` reads them
         """
         if not action_name:
             raise ConfigurationError(
@@ -86,7 +87,9 @@ class BatchRetrievalService:
         try:
             action_name = self._action_name
             manager = self._registry_manager_factory(action_name)
-            provider = self._client_resolver.get_for_batch_id(batch_id, manager, output_dir)
+            provider = self._client_resolver.get_for_batch_id(
+                batch_id, manager, output_dir, agent_config=self._agent_config
+            )
 
             entry = manager.get_batch_job_by_id(batch_id)
             file_name = entry.file_name if entry else None
