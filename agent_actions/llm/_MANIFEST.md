@@ -31,7 +31,7 @@ Cohere, etc.).
 | `AgentManager.get_agent_paths()` | `agent_config/{workflow}.yml` | Reads | — |
 | `ClientInvocationService.invoke_client()` | `.env` | Reads | `actions[].model_vendor` |
 | `ToolClient.invoke()` | `tools/{workflow}/*.py` | Reads | `actions[].impl` |
-| `BaseVendorConfig` | `.env` | Reads | `api_key_env_name` |
+| `api_key_env_var()` | `.env` | Reads | the vendor's key variable, such as `OPENAI_API_KEY` |
 | `create_dynamic_agent()` | `schema/{workflow}/{action}.yml` | Reads | `actions[].schema` |
 | `OutputHandler.save_main_output()` | `agent_io/target/{action}/` | Writes | — |
 | `BatchSubmissionService.submit_batch_job()` | `agent_io/staging/` | Reads | — |
@@ -40,7 +40,7 @@ Cohere, etc.).
 | `BatchRetrievalService.retrieve_results()` | `agent_io/target/{action}/` | Writes | — |
 | `batch_cli` | `agent_actions.yml` | Reads | — |
 
-**Internal only**: `VendorType`, `ResponseFormat`, `VendorConfig`, `BatchJobEntry`, `SubmissionResult`, `BatchContextManager`, `BatchRegistryManager`, `BatchContextMetadata`, `BatchTaskPreparator`, `BatchClientResolver`, `ContextService`, `PromptService`, `CLIENT_REGISTRY` -- no direct project surface.
+**Internal only**: `VendorType`, `BatchJobEntry`, `SubmissionResult`, `BatchContextManager`, `BatchRegistryManager`, `BatchContextMetadata`, `BatchTaskPreparator`, `BatchClientResolver`, `ContextService`, `PromptService`, `CLIENT_REGISTRY` -- no direct project surface.
 
 ## Dependencies
 

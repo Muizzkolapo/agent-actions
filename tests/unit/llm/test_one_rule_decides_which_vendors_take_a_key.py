@@ -1,6 +1,6 @@
 """`vendor_needs_api_key` is the one rule expansion and preflight read.
 
-Every built-in vendor has a row in `VENDOR_CONFIGS`; a vendor with no row would read as
+Every built-in vendor has a row in `API_KEY_ENV_VARS`; a vendor with no row would read as
 "unknown" and be asked for a key. A runtime profile and a declared endpoint answer from
 their own declarations, and an alias answers as the vendor it names. Expansion and preflight
 agree with it for a vendor added later, not only for today's.
@@ -14,7 +14,7 @@ from agent_actions.errors import ConfigValidationError
 from agent_actions.llm.config import endpoints
 from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES, RuntimeProfile
 from agent_actions.llm.config.vendor import (
-    VENDOR_CONFIGS,
+    API_KEY_ENV_VARS,
     VendorType,
     api_key_env_var,
     vendor_needs_api_key,
@@ -24,7 +24,7 @@ from agent_actions.validation.preflight.resolution_service import WorkflowResolu
 
 
 def test_every_built_in_vendor_has_a_row():
-    assert set(VENDOR_CONFIGS) == {v.value for v in VendorType}
+    assert set(API_KEY_ENV_VARS) == {v.value for v in VendorType}
 
 
 @pytest.mark.parametrize(

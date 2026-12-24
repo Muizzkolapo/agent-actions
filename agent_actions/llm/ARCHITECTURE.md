@@ -25,7 +25,7 @@ The module has **four packages**:
 
 | Package | What it does |
 |---------|-------------|
-| `config/` | Pydantic models for vendor configuration (temperature, model_name, API keys) |
+| `config/` | Vendor names and key variables, runtime profiles, declared endpoints, prices |
 | `realtime/` | Online path — send one prompt, get one response, synchronously |
 | `batch/` | Batch path — submit hundreds of prompts, poll for completion, process results |
 | `providers/` | The actual SDK calls to OpenAI, Anthropic, Gemini, etc. |
@@ -592,32 +592,21 @@ This lets retry logic work uniformly without knowing which provider is in use.
 ## Config Layer (config/)
 
 ```
-BaseVendorConfig (Pydantic, extra="forbid")
-│
-│  Shared fields:
-│  ├── vendor_type      (enum: openai, anthropic, gemini, ...)
-│  ├── api_key_env_name (env var name for API key)
-│  ├── model_name       (which model to use)
-│  ├── temperature      (0.0 - 2.0)
-│  ├── top_p            (0.0 - 1.0)
-│  ├── max_tokens       (max response length)
-│  ├── json_mode        (true/false)
-│  └── default_timeout  (seconds)
-│
-├── OpenAIConfig      + frequency_penalty, presence_penalty, top_k
-├── AnthropicConfig   + enable_prompt_caching, tools_mode
-├── GeminiConfig      + safety_settings, generation_config
-├── GroqConfig        (no extras)
-├── CohereConfig      + k (top-k), p (top-p)
-├── OllamaLocalConfig + base_url (no API key)
-├── OllamaCloudConfig + base_url
-├── ToolVendorConfig  (placeholder, no LLM)
-├── HitlVendorConfig  (placeholder, no LLM)
-└── AgacProviderConfig (mock provider)
+vendor.py
+├── VendorType         the name of each built-in vendor: openai, anthropic, gemini, ...
+├── VENDOR_ALIASES     another name for a vendor (google → gemini)
+├── API_KEY_ENV_VARS   the variable each vendor's key is read from; None when it takes none
+├── vendor_names()     every name model_vendor accepts: vendors, runtime profiles, endpoints
+└── vendor_needs_api_key()   whether an action on the vendor must name an api_key
 
-extra="forbid" means typos in YAML (e.g. "temperture") raise
-an error instead of being silently ignored.
+runtime_profiles.py    one measured row per named OpenAI-compatible runtime (llamafile)
+endpoints.py           the endpoints: block of agent_actions.yml
+prices.py              the prices: block of agent_actions.yml
 ```
+
+The settings of an action (`temperature`, `max_tokens`, ...) are checked by the action schema in
+`agent_actions/config/schema.py`. Each vendor's names for them are the `request_keys` of its row in
+`providers/capabilities.py`.
 
 ---
 
@@ -671,7 +660,7 @@ Both paths share:
 | `batch/infrastructure/registry.py` | Thread-safe batch job registry |
 | `batch/infrastructure/context.py` | Context map save/load |
 | `batch/infrastructure/batch_client_resolver.py` | Cached provider resolution |
-| `config/vendor.py` | All vendor config Pydantic models |
+| `config/vendor.py` | The vendor names, their aliases and key variables |
 
 ### Provider shared
 | File | Role |
@@ -892,7 +881,7 @@ Config (YAML):                     Runtime:
 
 
 Providers that skip key resolution:
-  OllamaLocal  → api_key_env_name = None, invoke() skips get_api_key
+  OllamaLocal  → API_KEY_ENV_VARS holds None, invoke() skips get_api_key
   llamafile    → RuntimeProfileClient.get_api_key() returns NO_KEY_PLACEHOLDER
   Tool/HITL    → not BaseClient subclasses, no get_api_key call
   AGAC (mock)  → overrides get_api_key() to return "agac-mock-key"

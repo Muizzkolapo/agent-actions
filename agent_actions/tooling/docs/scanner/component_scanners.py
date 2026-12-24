@@ -8,6 +8,8 @@ from typing import Any
 import yaml
 
 from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES
+from agent_actions.llm.config.vendor import VendorType
+from agent_actions.llm.providers.capabilities import SDK_VENDORS, of_profile
 from agent_actions.prompt.handler import PromptLoader
 
 logger = logging.getLogger(__name__)
@@ -17,104 +19,25 @@ logger = logging.getLogger(__name__)
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 
-def scan_vendors(project_root: Path) -> dict[str, Any]:
-    """Scan for LLM vendor configurations via AST parsing."""
+def scan_vendors() -> dict[str, Any]:
+    """Each vendor ``model_vendor`` names, with the shared generation keys its request carries."""
     vendors: dict[str, Any] = {}
-    vendor_file = project_root.parent / "agent_actions" / "llm" / "config" / "vendor.py"
-
-    # Also check if we're inside agent_actions already
-    if not vendor_file.exists():
-        vendor_file = _PACKAGE_ROOT / "llm" / "config" / "vendor.py"
-
-    if not vendor_file.exists():
-        return vendors
-
-    try:
-        source = vendor_file.read_text()
-        tree = ast.parse(source)
-
-        # Extract VendorType enum values and config classes
-        enum_values: dict[str, Any] = {}
-        config_classes: dict[str, Any] = {}
-
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-
-            # Check for VendorType enum
-            is_enum = any(
-                (isinstance(b, ast.Name) and b.id in ("Enum", "str")) for b in node.bases
-            )
-            if node.name == "VendorType" and is_enum:
-                for item in node.body:
-                    if isinstance(item, ast.Assign):
-                        for target in item.targets:
-                            if isinstance(target, ast.Name) and isinstance(
-                                item.value, ast.Constant
-                            ):
-                                enum_values[target.id] = item.value.value
-
-            # Check for *Config classes inheriting from BaseVendorConfig
-            is_config = any(
-                (isinstance(b, ast.Name) and b.id == "BaseVendorConfig") for b in node.bases
-            )
-            if is_config:
-                docstring = ast.get_docstring(node) or ""
-                fields = []
-                for item in node.body:
-                    if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-                        field_name = item.target.id
-                        default_val = None
-                        if item.value:
-                            # Try to get the constant default
-                            if isinstance(item.value, ast.Constant):
-                                default_val = item.value.value
-                            elif isinstance(item.value, ast.Call):
-                                # Field(...) - extract default keyword
-                                for kw in item.value.keywords:
-                                    if kw.arg == "default" and isinstance(kw.value, ast.Constant):
-                                        default_val = kw.value.value
-                        fields.append({"name": field_name, "default": default_val})
-                config_classes[node.name] = {
-                    "fields": fields,
-                    "docstring": docstring,
-                }
-
-        # Map enum values to config classes by matching vendor_type
-        config_map = {
-            "OPENAI": "OpenAIConfig",
-            "ANTHROPIC": "AnthropicConfig",
-            "GEMINI": "GoogleConfig",
-            "GROQ": "GroqConfig",
-            "COHERE": "CohereConfig",
-            "OLLAMA_LOCAL": "OllamaLocalConfig",
-            "OLLAMA_CLOUD": "OllamaCloudConfig",
-            "TOOL": "ToolVendorConfig",
-            "AGAC_PROVIDER": "AgacProviderConfig",
+    for vendor in VendorType:
+        capabilities, _ = SDK_VENDORS.get(vendor.value, ({}, ""))
+        vendors[vendor.value] = {
+            "id": vendor.value,
+            "enum_name": vendor.name,
+            "enum_value": vendor.value,
+            "fields": _shared_key_fields(capabilities),
+            "docstring": "",
         }
-
-        for enum_name, enum_val in enum_values.items():
-            config_cls_name = config_map.get(enum_name, "")
-            config_info = config_classes.get(config_cls_name, {})
-            vendors[enum_val] = {
-                "id": enum_val,
-                "enum_name": enum_name,
-                "enum_value": enum_val,
-                "config_class": config_cls_name,
-                "fields": config_info.get("fields", []),
-                "docstring": config_info.get("docstring", ""),
-            }
-
-    except (OSError, SyntaxError, UnicodeDecodeError) as e:
-        logger.debug("Could not scan vendors from %s: %s", vendor_file, e)
 
     for name, profile in RUNTIME_PROFILES.items():
         vendors[name] = {
             "id": name,
             "enum_name": "",
             "enum_value": name,
-            "config_class": "",
-            "fields": [],
+            "fields": _shared_key_fields(of_profile(profile)),
             "docstring": (
                 f"OpenAI-compatible runtime ({profile.wire}). "
                 f"Default base_url: {profile.default_base_url}. "
@@ -123,6 +46,10 @@ def scan_vendors(project_root: Path) -> dict[str, Any]:
         }
 
     return vendors
+
+
+def _shared_key_fields(capabilities: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"name": key} for key in capabilities.get("request_keys", ())]
 
 
 def scan_error_types() -> dict[str, Any]:

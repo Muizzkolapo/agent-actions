@@ -447,6 +447,6 @@ schema is never valid output.
 
 11. **ActionEntryValidationOrchestrator stops on critical failure.** If `ActionEntryStructureValidator` returns `is_critical_failure=True` (entry is not a dict), the remaining 7 validators never run. This means you will only see structural errors, not semantic ones, until the structure is fixed.
 
-12. **WorkflowResolutionService resolves API key env var names from vendor config Pydantic models.** It reads `model_fields["api_key_env_name"].default` from the vendor's config class. If a vendor config class changes its default env var name, the resolution service picks it up automatically -- there is no separate mapping to maintain.
+12. **WorkflowResolutionService resolves API key env var names with `api_key_env_var()`.** The names are in one dict, `API_KEY_ENV_VARS` in `llm/config/vendor.py`. If a vendor's variable changes there, the resolution service picks it up automatically -- there is no separate mapping to maintain.
 
 13. **Type checking rejects booleans for integer/number.** `_check_field_types()` explicitly rejects `bool` values when the expected type is `integer` or `number`, even though Python's `isinstance(True, int)` returns True. This is intentional: JSON Schema treats boolean and integer as distinct types.

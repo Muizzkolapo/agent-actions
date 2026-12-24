@@ -691,7 +691,7 @@ def _scan_project_artifacts(project_root: Path) -> dict[str, Any]:
         "schemas_data": scanner.scan_schemas(project_root),
         "runs_data": scanner.scan_runs(project_root),
         "logs_data": scanner.scan_logs(project_root),
-        "vendors_data": scanner.scan_vendors(project_root),
+        "vendors_data": scanner.scan_vendors(),
         "error_types_data": scanner.scan_error_types(),
         "event_types_data": scanner.scan_event_types(),
         "examples_data": scanner.scan_examples(project_root),

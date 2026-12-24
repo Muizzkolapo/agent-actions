@@ -6,7 +6,6 @@ hand cannot pass.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
@@ -52,8 +51,8 @@ def test_vendor_names_includes_the_new_profile():
     assert PROFILE_VENDOR in vendor_names()
 
 
-def test_the_docs_vendor_scan_lists_the_new_profile_with_its_url(tmp_path: Path):
-    entry = scan_vendors(tmp_path)[PROFILE_VENDOR]
+def test_the_docs_vendor_scan_lists_the_new_profile_with_its_url():
+    entry = scan_vendors()[PROFILE_VENDOR]
 
     assert "http://localhost:9911/v1" in entry["docstring"]
 
