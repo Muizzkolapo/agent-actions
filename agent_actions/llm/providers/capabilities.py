@@ -30,6 +30,11 @@ def _efforts(**efforts: str) -> dict[str, dict[str, Any]]:
 
 # A server that speaks the OpenAI API, whatever its model, and an OpenAI model with no other row.
 _OPENAI_FORM = _efforts(off="none", low="low", medium="medium", high="high", max="high")
+# Claude 4.6 to 4.8 do not think for an effort alone.
+_CLAUDE_LEVELS: dict[str, dict[str, Any]] = {
+    word: {"thinking": {"type": "adaptive"}, "output_config": {"effort": word}}
+    for word in ("low", "medium", "high", "max")
+}
 
 OPENAI: dict[str, Any] = {
     "supports_json_mode": True,
@@ -70,6 +75,17 @@ ANTHROPIC: dict[str, Any] = {
         "top_p": "top_p",
         "stop": "stop_sequences",
     },
+    # "off" sends no effort: some models refuse it beside xhigh or max, and every default is lower.
+    "reasoning": (
+        # 4.5 and older think within a budget of tokens, not at a level.
+        (r"claude-([1-3]\b|instant|[a-z]+-4\b(?!-([6-9]|\d\d)(?!\d)))", {"off": {}}),
+        (r"claude-(fable|mythos|opus-5-[56]\b|sonnet-5-6\b)", _CLAUDE_LEVELS),
+        (
+            r"claude-sonnet-5-5\b",
+            {"off": {"thinking": {"type": "between_tools"}}, **_CLAUDE_LEVELS},
+        ),
+        (r"", {"off": {"thinking": {"type": "disabled"}}, **_CLAUDE_LEVELS}),
+    ),
 }
 
 
@@ -279,7 +295,7 @@ def _reasoning_rows(vendor: str, agent_config: Mapping[str, Any]) -> _ReasoningR
 def reasoning_words(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Each word of ``reasoning`` that the action's model can do, with what it adds to a request.
 
-    Empty for a model that can do none, and when agac cannot set it on the vendor yet.
+    Empty for a model that can do none.
     """
     rows = _reasoning_rows(vendor, agent_config)
     model = str(agent_config.get("model_name") or "").lower().removeprefix("ft:")

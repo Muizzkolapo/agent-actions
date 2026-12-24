@@ -11,8 +11,7 @@ consistent retry handling across all providers.
 import logging
 import time
 import uuid
-from collections.abc import Mapping
-from typing import Any, ClassVar, TypeGuard
+from typing import Any, ClassVar
 
 import anthropic
 from anthropic.lib import streaming
@@ -20,6 +19,7 @@ from anthropic.types import Message, RawMessageStreamEvent
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    DEFAULT_MAX_TOKENS,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
     server_busy_errors,
@@ -35,10 +35,10 @@ from agent_actions.llm.providers.error_wrapper import (
     wrap_vendor_error,
 )
 from agent_actions.llm.providers.generation_params import (
-    VENDOR_PARAMS_KEY,
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.sdk_models import build_sdk_models
@@ -66,9 +66,6 @@ build_sdk_models(
     streaming.MessageStreamEvent,
     getattr(streaming, "ParsedMessageStreamEvent", None),
 )
-
-# The API requires max_tokens; agac sends this when the action sets none.
-_DEFAULT_MAX_TOKENS = 4096
 
 # The stop reasons of a message the model ended itself.
 _OWN_STOP_REASONS = frozenset({None, "end_turn", "stop_sequence"})
@@ -139,13 +136,6 @@ def json_answer_in(text: str) -> dict[str, Any] | list[dict[str, Any]] | None:
     return None
 
 
-def _sends_interleaved_thinking(vendor_params: Mapping[str, Any]) -> bool:
-    """Whether the request carries the beta that lets a thinking budget exceed max_tokens."""
-    headers = vendor_params.get("extra_headers")
-    beta = headers.get("anthropic-beta") if isinstance(headers, dict) else None
-    return isinstance(beta, str) and "interleaved-thinking" in beta
-
-
 class AnthropicClient(BaseClient):
     """Anthropic Claude API client for JSON and non-JSON LLM invocations."""
 
@@ -171,12 +161,13 @@ class AnthropicClient(BaseClient):
             capabilities.ANTHROPIC["request_keys"],
             stop_as_list=True,
         )
-        params.setdefault("max_tokens", _DEFAULT_MAX_TOKENS)
+        params.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
 
         api_args: dict[str, Any] = {
             "model": model_name,
             "messages": messages,
             **params,
+            **reasoning_params("anthropic", cfg),
         }
         # The tool is offered, not forced: forced, claude-haiku-5-5 returns a nested array as
         # one JSON string, which no repair undoes. vendor_params.tool_choice can force it.
@@ -186,59 +177,6 @@ class AnthropicClient(BaseClient):
             api_args["extra_headers"] = PROMPT_CACHING_BETA_HEADER
         spec = AnthropicClient.VENDOR_PARAMS
         return spec.apply(spec.fit(api_args), cfg)
-
-    @staticmethod
-    def vendor_params_conflicts(agent_config: Mapping[str, Any]) -> list[str]:
-        """What the API refuses beside the action's ``vendor_params.thinking``, one line each.
-
-        With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
-        top_k and no forced tool; an enabled thinking's ``budget_tokens`` must be below
-        ``max_tokens``, unless the interleaved-thinking beta lets it run past.
-        """
-        vendor_params = agent_config.get(VENDOR_PARAMS_KEY) or {}
-        thinking = vendor_params.get("thinking")
-        if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
-            return []
-
-        extra_body = vendor_params.get("extra_body")
-        sources = (vendor_params, extra_body if isinstance(extra_body, dict) else {}, agent_config)
-
-        def sent(key: str) -> Any:
-            return next((src[key] for src in sources if src.get(key) is not None), None)
-
-        def number(value: Any) -> TypeGuard[int | float]:
-            return isinstance(value, int | float) and not isinstance(value, bool)
-
-        problems: list[str] = []
-        temperature, top_p, top_k = sent("temperature"), sent("top_p"), sent("top_k")
-        if number(temperature) and temperature != 1:
-            problems.append(f"with thinking on, temperature must be 1 or unset, not {temperature}")
-        if number(top_p) and top_p < 0.95:
-            problems.append(f"with thinking on, top_p must be 0.95 or more, or unset, not {top_p}")
-        if top_k is not None:
-            problems.append(f"with thinking on, top_k must be unset, not {top_k}")
-        tool_choice = sent("tool_choice")
-        forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
-        if forced in ("any", "tool"):
-            problems.append(
-                f"with thinking on, tool_choice cannot force a tool (type {forced!r}); "
-                "use auto or none"
-            )
-
-        budget = thinking.get("budget_tokens")
-        max_tokens = sent("max_tokens")
-        limit = max_tokens if number(max_tokens) else _DEFAULT_MAX_TOKENS
-        if (
-            thinking.get("type") == "enabled"
-            and number(budget)
-            and budget >= limit
-            and not _sends_interleaved_thinking(vendor_params)
-        ):
-            named = limit if number(max_tokens) else f"{limit}, the default"
-            problems.append(
-                f"thinking.budget_tokens ({budget}) must be below max_tokens ({named})"
-            )
-        return problems
 
     @staticmethod
     def _needs_streaming(api_args: dict[str, Any]) -> bool:

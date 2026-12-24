@@ -219,7 +219,7 @@ actions:
 :::note[Vendor-Specific Parameter Mapping]
 Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`, `seed`) to the API keys of each vendor:
 - **OpenAI / Groq**: The parameters go to the API unchanged. They also get `frequency_penalty` and `presence_penalty`, but no Groq model uses them. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` Some models reason only with some efforts. See [OpenAI models that reason](#openai-models-that-reason).
-- **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
+- **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list). Claude 4.7 and later take only the default `temperature` and `top_p`. They take no `top_k` and no thinking budget (`thinking: {type: enabled, ...}`). The API refuses any other value on every record. Preflight does not refuse it, but warns and gives the fix: `Action '<a>': model 'claude-opus-5-5' takes only the default temperature: Claude 4.7 and later refuse temperature: 0.3 on every record.` To drop a value that an action inherits from `defaults:`, write `temperature: null` on the action. For a thinking budget, write `thinking: {type: adaptive}` in its place.
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
 - **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`. Cohere takes a `frequency_penalty` and a `presence_penalty` from 0 to 1. Agent Actions does not send any other value, and preflight warns: `Action '<a>': vendor 'cohere' takes a frequency_penalty from 0 to 1, so agac does not send frequency_penalty: 1.5.`
 - **Ollama**: `max_tokens` → `num_predict`. The parameters go in the `options` dict. `stop` strings are wrapped in a list.
@@ -284,7 +284,7 @@ actions:
 | `max` | The highest level that the model has |
 | `null`, or no key | Agent Actions sends no level. The model uses its own default. On an action, `null` drops the level that the action inherits |
 
-Each model has its own levels. This table shows what Agent Actions sends, online and in batch: `reasoning_effort` to OpenAI, Groq and each server with the OpenAI API, `thinking_level` or `thinking_budget` to Gemini, `thinking` to Cohere and `think` to Ollama. "Refused" means that preflight stops the run:
+Each model has its own levels. This table shows what Agent Actions sends, online and in batch: `reasoning_effort` to OpenAI, Groq and each server with the OpenAI API, `thinking_level` or `thinking_budget` to Gemini, `thinking` to Cohere and `think` to Ollama. Claude gets the level as the `effort` of `output_config`, together with `thinking: {type: adaptive}`. "Refused" means that preflight stops the run:
 
 | Model | `off` | `low` | `medium` | `high` | `max` |
 |-------|-------|-------|----------|--------|-------|
@@ -298,6 +298,10 @@ Each model has its own levels. This table shows what Agent Actions sends, online
 | gpt-4 and older, and the `gpt-5-chat` models | Sends nothing | Refused | Refused | Refused | Refused |
 | Each other name on `openai` | `none` | `low` | `medium` | `high` | `high` |
 | Each model on an `openai` action with `base_url`, on `llamafile` and on a declared endpoint | `none` | `low` | `medium` | `high` | `high` |
+| claude-opus-5-5, claude-opus-5-6, claude-sonnet-5-6, each Claude Fable and each Claude Mythos | Refused | `low` | `medium` | `high` | `max` |
+| claude-sonnet-5-5 | `thinking: {type: between_tools}` | `low` | `medium` | `high` | `max` |
+| Each other Claude model from 4.6 on, such as claude-haiku-5-5, and each other name on `anthropic` | `thinking: {type: disabled}` | `low` | `medium` | `high` | `max` |
+| Claude 4.5 and older | Sends nothing | Refused | Refused | Refused | Refused |
 | `gemini`: gemini-4-neon and gemini-4-hydrogen | Refused | `LOW` | `MEDIUM` | `HIGH` | `XHIGH` |
 | `gemini`: gemini-3-pro | Refused | `LOW` | Refused | `HIGH` | `HIGH` |
 | `gemini`: each other model of Gemini 3 and later, and each other name, such as gemini-flash-latest | Refused | `LOW` | `MEDIUM` | `HIGH` | `HIGH` |
@@ -313,7 +317,6 @@ Each model has its own levels. This table shows what Agent Actions sends, online
 | `cohere`: each other name, such as command-a-plus-05-2026 | `disabled` | 1,024 tokens | 4,096 tokens | 16,384 tokens | No limit |
 | `ollama_local` and `ollama_cloud`: gpt-oss | Refused | `low` | `medium` | `high` | `high` |
 | `ollama_local` and `ollama_cloud`: each other name | `false` | `low` | `medium` | `high` | `high` |
-| Each model on `anthropic` | Refused | Refused | Refused | Refused | Refused |
 
 A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from.
 
@@ -322,10 +325,12 @@ A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`,
 - **Groq models that are not in this table count as models that do not reason.** If such a model reasons, `off` does not stop it. Set its `reasoning_effort` in `vendor_params`.
 - **Cohere takes a number of tokens and no level.** Agent Actions chose the three numbers. For another number, set `vendor_params: {thinking: {type: enabled, token_budget: 8192}}`.
 - **The Ollama server decides for each model other than gpt-oss.** A model that does not have the level uses its own default. A model that cannot switch its thinking off uses its lowest level for `off`, which costs tokens.
-- **Anthropic has no levels yet.** Agent Actions cannot set `reasoning` on it, and preflight refuses it. Use the vendor's own setting in [`vendor_params`](#vendor-parameters). To drop a level that the action inherits, write `reasoning: null` on the action.
-- **Do not set the same thing two times.** Preflight refuses `reasoning` together with the vendor's own name for it in `vendor_params` or in its `extra_body`: `reasoning_effort`, `thinking_config` (Gemini), `thinking` (Cohere) or `think` (Ollama). A part of `thinking_config` or `thinking` is refused too, because it replaces the level. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
+- **Do not set the same thing two times.** Preflight refuses `reasoning` together with the vendor's own name for it in `vendor_params` or in its `extra_body`: `reasoning_effort`, `thinking` or `output_config` (Claude), `thinking_config` (Gemini), `thinking` (Cohere) or `think` (Ollama). A part of `thinking_config`, `thinking` or `output_config` is refused too, because it replaces the level. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
 - **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
 - **An OpenAI model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
+- **On Claude, a level other than `off` limits the other settings.** Claude then takes no `temperature` other than 1, no `top_p` below 0.95 and no `top_k`. Preflight refuses each of these on the action and in `vendor_params`, for example: `Action '<a>': with reasoning: low, temperature must be 1 or unset, not 0.3.` It also refuses a `tool_choice` that forces a tool, except on claude-haiku-5-5, claude-opus-5, claude-sonnet-5, claude-fable-5 and claude-mythos-5, which take one. With a forced tool, claude-haiku-5-5 does not think.
+- **On Claude, the thinking counts against `max_tokens`.** Agent Actions sends 4096 when no `max_tokens` is set. Preflight warns when a Claude action has a level other than `off` and no `max_tokens`. Set a `max_tokens` with room for the thinking and the answer.
+- **Claude 4.5 and older think within a budget, not at a level.** Set the budget in `vendor_params`, for example `thinking: {type: enabled, budget_tokens: 2048}`.
 - **A judge or a tuner with its own model gets no level.** The level is for the model of the action. An `llm_judge` rule with a `model`, and `agac tune` with a tuner model, use the default of their model. They keep the other settings of the action, such as `temperature`. With the model of the action, they get its level.
 - **Quotes are not necessary.** YAML reads a bare `off` as `false`, and Agent Actions reads that as `off`. Only in the `range` of `versions:`, write `"off"` in quotes.
 

@@ -9,6 +9,7 @@ from typing import Any
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    DEFAULT_MAX_TOKENS,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
     server_busy_errors,
@@ -19,7 +20,10 @@ from agent_actions.llm.providers.error_wrapper import (
     is_unfinished,
     stopped_parse_error,
 )
-from agent_actions.llm.providers.generation_params import extract_generation_params
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.prompt.cache_scope import prompt_is_shared
 from agent_actions.prompt.message_builder import MessageBuilder
 from agent_actions.utils.atomic_write import atomic_json_write
@@ -162,7 +166,8 @@ class AnthropicBatchClient(BaseBatchClient):
                 batch_task.model_config, capabilities.ANTHROPIC["request_keys"], stop_as_list=True
             )
         )
-        params.setdefault("max_tokens", 4096)
+        params.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+        params.update(reasoning_params("anthropic", batch_task.model_config))
         from agent_actions.llm.providers.anthropic.client import AnthropicClient
 
         vendor_params = batch_task.model_config.get("vendor_params") or {}

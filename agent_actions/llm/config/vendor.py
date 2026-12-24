@@ -94,6 +94,27 @@ def openai_model_reasons(model_name: str, reasoning_effort: Any = None) -> bool:
     return bool(_REASONING_OPTIONAL.match(name)) and reasoning_effort not in (None, "none")
 
 
+# claude-sonnet-4-20250514 has a date where a minor version stands; claude-3-7-sonnet puts
+# the version before the family, as only older models do.
+_CLAUDE_VERSION = re.compile(r"^claude-[a-z]+-(\d{1,2})(?:-(\d{1,2}))?(?!\d)")
+
+
+def claude_is_4_7_or_later(model_name: str) -> bool:
+    """Whether a Claude model takes only the default sampling values and no thinking budget."""
+    version = _CLAUDE_VERSION.match(model_name.lower())
+    return version is not None and (int(version[1]), int(version[2] or 0)) >= (4, 7)
+
+
+_TAKES_A_FORCED_TOOL = re.compile(
+    r"^claude-(?:haiku-5-5|(?:opus|sonnet|fable|mythos)-5(?!-\d{1,2}(?!\d)))(?!\d)"
+)
+
+
+def claude_takes_a_forced_tool(model_name: str) -> bool:
+    """Whether Anthropic documents that the model takes a forced tool with thinking on."""
+    return _TAKES_A_FORCED_TOOL.match(model_name.lower()) is not None
+
+
 def vendor_names() -> list[str]:
     """Every name ``model_vendor`` accepts: vendor types, runtime profiles, declared endpoints."""
     from agent_actions.llm.config.endpoints import project_endpoints
