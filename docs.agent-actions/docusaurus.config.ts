@@ -9,27 +9,20 @@ const pyproject = fs.readFileSync(path.resolve(__dirname, '../pyproject.toml'), 
 const versionMatch = pyproject.match(/^version\s*=\s*"([^"]+)"/m);
 const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 
-// Code palette from the Task Decomposition slide deck's code windows.
-// Each token type uses a distinct hue so they're visually separable at a glance.
-// prism-react-renderer applies inline styles, so CSS overrides don't work.
-const agacPrismTheme: PrismTheme = {
-  plain: {
-    color: '#E4E6EB',           // the slide deck's code window text
-    backgroundColor: '#1B1D23',
-  },
+// Code colours: blue for keys, ink for text, grey for values and comments.
+// prism-react-renderer writes inline styles, so these cannot live in the CSS.
+const codeTheme = (c: Record<'ink' | 'key' | 'value' | 'comment' | 'added' | 'removed', string>): PrismTheme => ({
+  plain: {color: c.ink, backgroundColor: 'transparent'},
   styles: [
-    { types: ['comment', 'prolog', 'doctype', 'cdata'], style: { color: '#7C838F', fontStyle: 'italic' as const } },
-    { types: ['keyword', 'boolean', 'important'], style: { color: '#FF7AA5' } },   // raspberry — keywords
-    { types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'inserted', 'selector'], style: { color: '#A6E3A1' } },  // soft green — strings
-    { types: ['number'], style: { color: '#8AB4FF' } },
-    { types: ['function', 'builtin'], style: { color: '#C9A0FF' } },
-    { types: ['class-name', 'maybe-class-name', 'tag'], style: { color: '#F5C27A' } },
-    { types: ['punctuation', 'operator', 'symbol'], style: { color: '#7C838F' } },
-    { types: ['property', 'attr-name', 'variable', 'parameter', 'constant', 'atrule', 'key'], style: { color: '#5FD7C7' } },  // teal — keys (YAML keys are 'atrule'), as on the slides
-    { types: ['deleted'], style: { color: '#FF6B7A' } },
-    { types: ['changed'], style: { color: '#F5C27A' } },
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: c.comment, fontStyle: 'italic'}},
+    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: c.value}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name'], style: {color: c.key, fontWeight: '500'}},
+    {types: ['inserted'], style: {color: c.added}},
+    {types: ['deleted'], style: {color: c.removed}},
   ],
-};
+});
+const lightPrismTheme = codeTheme({ink: '#16161A', key: '#2445D6', value: '#52525B', comment: '#71717A', added: '#15803D', removed: '#B91C1C'});
+const darkPrismTheme = codeTheme({ink: '#F4F4F5', key: '#9DB0FF', value: '#A1A1AA', comment: '#8B8B94', added: '#4ADE80', removed: '#F87171'});
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -168,7 +161,6 @@ const config: Config = {
     // Enable light/dark mode toggle
     colorMode: {
       defaultMode: 'light',
-      // Light-first, as in the slide deck; dark follows the deck's dark slides.
       disableSwitch: false,
       respectPrefersColorScheme: false,
     },
@@ -193,6 +185,7 @@ const config: Config = {
           position: 'left',
           label: 'Documentation',
         },
+        {to: '/lookup', label: 'Look up', position: 'left'},
         {to: '/blog', label: 'Blog', position: 'left'},
         {
           href: 'https://github.com/Muizzkolapo/agent-actions',
@@ -202,9 +195,7 @@ const config: Config = {
       ],
     },
     footer: {
-      /* style: 'light' — footer colors are fully controlled by custom.css
-         using theme-aware CSS vars. Avoid 'dark' which injects Infima's
-         forced-dark overrides that collide with our custom tokens. */
+      // 'dark' would force Infima's own colours over the theme-aware ones in custom.css.
       style: 'light',
       links: [
         {
@@ -221,6 +212,10 @@ const config: Config = {
             {
               label: 'Design Patterns',
               to: '/docs/guides/design-patterns',
+            },
+            {
+              label: 'Look up',
+              to: '/lookup',
             },
             {
               label: 'CLI Reference',
@@ -262,9 +257,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Agent Actions.`,
     },
     prism: {
-      // Both themes use the agac instrument palette — code blocks are always-dark
-      theme: agacPrismTheme,
-      darkTheme: agacPrismTheme,
+      theme: lightPrismTheme,
+      darkTheme: darkPrismTheme,
       // Load full grammars for languages where prism-react-renderer's built-in
       // subset misses tokens (e.g. bash comments after blank lines)
       additionalLanguages: ['bash', 'python', 'json', 'yaml', 'toml', 'diff'],
