@@ -113,6 +113,7 @@ const sidebars: SidebarsConfig = {
             'reference/configuration/routes',
             'reference/configuration/loops',
             'reference/configuration/defaults',
+            'reference/configuration/vendors',
             'reference/configuration/endpoints',
             'reference/configuration/mcp-servers',
           ],

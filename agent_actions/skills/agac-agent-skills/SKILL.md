@@ -64,6 +64,8 @@ defaults:
       reference_data: $file:reference_data.json
 ```
 
+With more than one vendor, write no `api_key` in `defaults:`, because it goes to every vendor. An action with no `api_key` reads the usual variable of its vendor, such as `ANTHROPIC_API_KEY`. To give one vendor another key, a `base_url` or `vendor_params`, write `vendors: {anthropic: {api_key: TEAM_CLAUDE_KEY}}` in `agent_actions.yml`: the value on an action wins, then `vendors:`, then `defaults:` (docs: `reference/configuration/vendors`).
+
 To read input rows from a database instead of `staging/`, set `data_source: {type: database, connection: <name>, sql: <query>}`; to write an action's results to a table, add a top-level `outputs:` block. Connections are named in `agent_actions.yml`, with credentials as `${NAME}`. See [references/database-io.md](references/database-io.md).
 
 To read a CSV file, set `file_type: [csv]`: each row is one record, and the header row names the fields (`source.<column>`). For CSV work, start from the example `csv_classify` (`agac init example csv_classify`): an LLM labels each row, `expect:` rules (`accepted_values`, `llm_judge` with `repair: auto`) check it, a guard skips rows, and a FILE tool writes a CSV table. It runs with `--sandbox` and no API key.

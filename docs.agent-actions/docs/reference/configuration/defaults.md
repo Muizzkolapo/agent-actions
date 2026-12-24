@@ -128,9 +128,10 @@ Thus one action can use Claude while the other actions use GPT-4. All of the act
 Agent Actions resolves a value in this order:
 
 1. The value in the action (if defined)
-2. The value in the workflow `defaults:` (if defined)
-3. The project `default_agent_config` value in `agent_actions.yml` (if defined)
-4. The system default (the built-in fallback)
+2. The value for the vendor of the action under `vendors:` in `agent_actions.yml` (if defined). Only `api_key`, `base_url` and `vendor_params` can be there. See [Vendor Settings](./vendors.md)
+3. The value in the workflow `defaults:` (if defined)
+4. The project `default_agent_config` value in `agent_actions.yml` (if defined)
+5. The system default (the built-in fallback)
 
 ```yaml
 defaults:
