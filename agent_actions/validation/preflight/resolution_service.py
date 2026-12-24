@@ -16,7 +16,7 @@ import shutil
 from collections.abc import Iterator
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypeGuard, TypeVar
 
 from agent_actions.config.path_config import (
     SeedFileError,
@@ -33,12 +33,14 @@ from agent_actions.llm.config.vendor import (
     api_key_env_var,
     canonical_vendor,
     claude_is_4_7_or_later,
+    claude_takes_a_forced_tool,
     gemini_is_3_6_or_later,
     openai_model_reasons,
     openai_model_takes_no_stop,
     runs_in_batch,
     vendor_needs_api_key,
 )
+from agent_actions.llm.providers.anthropic import DEFAULT_MAX_TOKENS as CLAUDE_DEFAULT_MAX_TOKENS
 from agent_actions.llm.providers.capabilities import (
     CLAUDE_ONLY_KEYS,
     SDK_VENDORS,
@@ -241,6 +243,71 @@ def _vendor_params_places(config: dict[str, Any]) -> list[tuple[str, dict[str, A
     ]
 
 
+def _is_number(value: Any) -> TypeGuard[int | float]:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _sends_interleaved_thinking(vendor_params: dict[str, Any]) -> bool:
+    """Whether the request carries the beta that lets a thinking budget exceed max_tokens."""
+    headers = vendor_params.get("extra_headers")
+    beta = headers.get("anthropic-beta") if isinstance(headers, dict) else None
+    return isinstance(beta, str) and "interleaved-thinking" in beta
+
+
+def _claude_thinking_conflicts(
+    config: dict[str, Any], thinking: Any, thinking_on: str
+) -> list[tuple[str, str, str]]:
+    """What the API refuses beside a *thinking* that is on: (place, setting, problem).
+
+    With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
+    top_k and no forced tool; an enabled thinking's ``budget_tokens`` must be below
+    ``max_tokens``, unless the interleaved-thinking beta lets it run past. *thinking_on*
+    says in the messages what turned it on.
+    """
+    if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
+        return []
+
+    places = [*_vendor_params_places(config), ("", config)]
+    problems: list[tuple[str, str, str]] = []
+
+    def refuse(place: str, key: str, rule: str) -> None:
+        problems.append((place, key, f"{thinking_on}, {key} {rule}"))
+
+    place, temperature = _first_set("temperature", places)
+    if _is_number(temperature) and temperature != 1:
+        refuse(place, "temperature", f"must be 1 or unset, not {temperature}")
+    place, top_p = _first_set("top_p", places)
+    if _is_number(top_p) and top_p < 0.95:
+        refuse(place, "top_p", f"must be 0.95 or more, or unset, not {top_p}")
+    place, top_k = _first_set("top_k", places)
+    if top_k is not None:
+        refuse(place, "top_k", f"must be unset, not {top_k}")
+    place, tool_choice = _first_set("tool_choice", places)
+    forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
+    if forced in ("any", "tool"):
+        refuse(place, "tool_choice", f"cannot force a tool (type {forced!r}); use auto or none")
+
+    vendor_place, vendor_params = places[0]
+    budget = thinking.get("budget_tokens")
+    _, max_tokens = _first_set("max_tokens", places)
+    limit = max_tokens if _is_number(max_tokens) else CLAUDE_DEFAULT_MAX_TOKENS
+    if (
+        thinking.get("type") == "enabled"
+        and _is_number(budget)
+        and budget >= limit
+        and not _sends_interleaved_thinking(vendor_params)
+    ):
+        named = limit if _is_number(max_tokens) else f"{limit}, the default"
+        problems.append(
+            (
+                vendor_place,
+                "thinking",
+                f"thinking.budget_tokens ({budget}) must be below max_tokens ({named})",
+            )
+        )
+    return problems
+
+
 def _reasoning_problems(
     vendor: str, config: dict[str, Any], word: str
 ) -> list[tuple[str, str, str]]:
@@ -324,6 +391,11 @@ class WorkflowResolutionService:
             result.add_error(error)
         for error in self._check_reasoning():
             result.add_error(error)
+        level_errors, level_warnings = self._check_claude_level_settings()
+        for error in level_errors:
+            result.add_error(error)
+        for warning in level_warnings:
+            result.add_warning(warning)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
         for warning in self._check_claude_model_settings():
@@ -959,8 +1031,7 @@ class WorkflowResolutionService:
     def _check_vendor_params(self) -> list[StaticTypeError]:
         """Refuse a ``vendor_params`` key the vendor's request does not take, or agac sets.
 
-        Also refuse settings the vendor's API refuses beside a ``vendor_params`` value, as
-        the client's ``vendor_params_conflicts`` names them (Anthropic's thinking).
+        Also refuse the settings that Anthropic refuses beside ``vendor_params.thinking``.
         """
         from agent_actions.errors import DependencyError
         from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
@@ -983,10 +1054,12 @@ class WorkflowResolutionService:
             problems = [
                 (problem, _VENDOR_PARAMS_KEY_HINT) for problem in spec.defects(vendor_params)
             ]
-            conflicts = getattr(client, "vendor_params_conflicts", None)
-            if conflicts is not None:
+            if vendor == "anthropic":
+                conflicts = _claude_thinking_conflicts(
+                    config, vendor_params.get("thinking"), "with thinking on"
+                )
                 problems += [
-                    (problem, _VENDOR_PARAMS_CONFLICT_HINT) for problem in conflicts(config)
+                    (problem, _VENDOR_PARAMS_CONFLICT_HINT) for _, _, problem in conflicts
                 ]
             for problem, hint in problems:
                 errors.append(
@@ -1035,6 +1108,72 @@ class WorkflowResolutionService:
                     )
                 )
         return errors
+
+    def _check_claude_level_settings(
+        self,
+    ) -> tuple[list[StaticTypeError], list[StaticTypeWarning]]:
+        """The settings beside a ``reasoning`` that makes a Claude model think.
+
+        Returns (errors, warnings): each setting that Anthropic refuses with thinking on,
+        and a ``max_tokens`` left unset, which the thinking then shares with the answer.
+        """
+        errors: list[StaticTypeError] = []
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            if vendor != "anthropic" or word in (None, "off"):
+                continue
+            words = reasoning_words(vendor, config)
+            if word not in words:
+                continue  # Refused on its own.
+            model_name = str(config.get("model_name") or "")
+            for place, key, problem in _claude_thinking_conflicts(
+                config, words[word]["thinking"], f"with reasoning: {word}"
+            ):
+                if key == "tool_choice" and claude_takes_a_forced_tool(model_name):
+                    continue
+                field, fix = key, f"Write {key}: null on this action"
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}"
+                if "off" in words and not claude_is_4_7_or_later(model_name):
+                    fix += ", or write reasoning: off"
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"reasoning={word}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=f"{fix}.",
+                    )
+                )
+            _, max_tokens = _first_set(
+                "max_tokens", [*_vendor_params_places(config), ("", config)]
+            )
+            if max_tokens is None:
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': reasoning: {word} with no max_tokens: agac "
+                            f"sends max_tokens: {CLAUDE_DEFAULT_MAX_TOKENS}, and the thinking "
+                            "counts against it."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field="max_tokens",
+                            raw_reference=f"reasoning={word}, max_tokens=None",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field="max_tokens",
+                        hint="Set max_tokens on this action, with room for the thinking and the "
+                        "answer.",
+                    )
+                )
+        return errors, warnings
 
     # ── OpenAI reasoning models ────────────────────────────────────────
 

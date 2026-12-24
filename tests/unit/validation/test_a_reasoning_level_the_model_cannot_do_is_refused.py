@@ -133,7 +133,8 @@ def test_the_check_loads_no_sdk():
         from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
         actions = {
             "a": {"model_vendor": "openai", "model_name": "gpt-5", "reasoning": "off"},
-            "b": {"model_vendor": "anthropic", "model_name": "m", "reasoning": "low"},
+            "b": {"model_vendor": "anthropic", "model_name": "claude-opus-4-6",
+                  "reasoning": "low", "temperature": 0.3},
             "c": {"model_vendor": "openai", "model_name": "gpt-5.1", "reasoning": "low",
                   "temperature": 0.3},
         }
@@ -169,6 +170,32 @@ def test_a_level_beside_the_vendors_own_name_is_refused(vendor, vendor_params, p
         )
     ]
     assert _errors(**config, reasoning=None) == []
+
+
+@pytest.mark.parametrize("word", ["off", "low"])
+@pytest.mark.parametrize("name", ["thinking", "output_config"])
+@pytest.mark.parametrize("place", ["vendor_params", "vendor_params.extra_body"])
+def test_a_level_beside_either_name_of_claude_is_refused(place, name, word):
+    value = {name: {"type": "adaptive"} if name == "thinking" else {"format": {}}}
+    config = {
+        "model_vendor": "anthropic",
+        "model_name": "claude-opus-4-6",
+        "max_tokens": 16000,
+        "vendor_params": value if place == "vendor_params" else {"extra_body": value},
+    }
+
+    def errors(level: str | None) -> list[tuple[str, str, str | None]]:
+        # The oldest SDK that agac takes knows no output_config, and says so on its own.
+        return [e for e in _errors(**config, reasoning=level) if e[0] != "vendor_params"]
+
+    assert errors(word) == [
+        (
+            f"{place}.{name}",
+            f"Action 'classify': reasoning: {word} and {place}.{name} set the same thing.",
+            "Remove one of the two, or write reasoning: null on this action.",
+        )
+    ]
+    assert errors(None) == []
 
 
 def test_other_vendor_params_stay():
@@ -225,6 +252,126 @@ def test_a_top_p_is_warned_of_only_while_the_level_makes_the_model_reason():
 
     assert fields("low") == ["top_p"]
     assert fields("off") == []
+
+
+# ── Beside another setting, on Claude ─────────────────────────────────
+
+
+def _claude(model: str = "claude-opus-4-6", **config: Any) -> dict[str, Any]:
+    return {"model_vendor": "anthropic", "model_name": model, "max_tokens": 16000, **config}
+
+
+@pytest.mark.parametrize(
+    ("config", "field", "problem", "fix"),
+    [
+        (
+            {"temperature": 0.3},
+            "temperature",
+            "temperature must be 1 or unset, not 0.3",
+            "Write temperature: null on this action",
+        ),
+        (
+            {"top_p": 0.9},
+            "top_p",
+            "top_p must be 0.95 or more, or unset, not 0.9",
+            "Write top_p: null on this action",
+        ),
+        (
+            {"vendor_params": {"extra_body": {"top_k": 40}}},
+            "vendor_params.extra_body.top_k",
+            "top_k must be unset, not 40",
+            "Remove top_k from vendor_params.extra_body",
+        ),
+        (
+            {"vendor_params": {"tool_choice": {"type": "any"}}},
+            "vendor_params.tool_choice",
+            "tool_choice cannot force a tool (type 'any'); use auto or none",
+            "Remove tool_choice from vendor_params",
+        ),
+    ],
+)
+@pytest.mark.parametrize("word", WORDS)
+def test_what_claude_refuses_beside_thinking_is_refused_beside_a_level(
+    word, config, field, problem, fix
+):
+    expected = [
+        (
+            field,
+            f"Action 'classify': with reasoning: {word}, {problem}.",
+            f"{fix}, or write reasoning: off.",
+        )
+    ]
+
+    assert _errors(**_claude(reasoning=word, **config)) == (expected if word != "off" else [])
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"temperature": 1},
+        {"temperature": None, "top_p": None},
+        {"top_p": 0.95},
+        {"vendor_params": {"tool_choice": {"type": "auto"}, "service_tier": "auto"}},
+    ],
+)
+def test_what_claude_takes_beside_thinking_passes(config):
+    assert _errors(**_claude(reasoning="low", **config)) == []
+
+
+@pytest.mark.parametrize("model", ["claude-opus-4-7", "claude-opus-5-5", "claude-mythos-preview"])
+def test_a_fix_that_does_not_help_the_claude_model_is_not_named(model):
+    """Claude 4.7 and later take no temperature with thinking off, and some have no off."""
+    ((field, _, hint),) = _errors(**_claude(model, reasoning="low", temperature=0.3))
+
+    assert (field, hint) == ("temperature", "Write temperature: null on this action.")
+
+
+@pytest.mark.parametrize(
+    ("model", "refused"),
+    [
+        ("claude-opus-4-6", True),
+        ("claude-sonnet-5-5", True),
+        ("claude-opus-5-5", True),
+        ("claude-fable-5-1", True),
+        ("claude-haiku-5-5", False),
+        ("claude-sonnet-5", False),
+        ("claude-opus-5", False),
+        ("claude-fable-5", False),
+        ("claude-mythos-5", False),
+    ],
+)
+def test_a_forced_tool_beside_a_level_is_refused_only_where_the_api_refuses_it(model, refused):
+    config = _claude(model, vendor_params={"tool_choice": {"type": "tool", "name": "classify"}})
+
+    fields = [field for field, _, _ in _errors(**config, reasoning="low")]
+
+    assert fields == ["vendor_params.tool_choice"] * refused
+
+
+@pytest.mark.parametrize("word", WORDS)
+@pytest.mark.parametrize("model", ["claude-opus-4-6", "claude-sonnet-5-5"])
+def test_a_claude_level_with_no_max_tokens_is_warned_of(model, word):
+    def warned(**config: Any) -> list[tuple[str, str, str | None]]:
+        result = _result(**{**_claude(model, reasoning=word), **config})
+        return [(w.location.config_field, w.message, w.hint) for w in result.warnings]
+
+    expected = [
+        (
+            "max_tokens",
+            f"Action 'classify': reasoning: {word} with no max_tokens: agac sends max_tokens: "
+            "4096, and the thinking counts against it.",
+            "Set max_tokens on this action, with room for the thinking and the answer.",
+        )
+    ]
+
+    assert warned(max_tokens=None) == (expected if word != "off" else [])
+    assert warned(max_tokens=2048) == []
+    assert warned(max_tokens=None, vendor_params={"max_tokens": 2048}) == []
+
+
+def test_no_level_and_another_vendor_need_no_max_tokens():
+    assert _result(**_claude(max_tokens=None)).warnings == []
+    assert _result(reasoning="low").warnings == []
 
 
 # ── Where the key is written ──────────────────────────────────────────
@@ -405,6 +552,28 @@ def test_a_level_and_an_effort_from_two_places_are_refused(tmp_path):
         assert ["vendor_params.reasoning_effort"] == [
             error.location.config_field for error in result.errors
         ]
+
+
+def test_one_level_in_defaults_is_read_by_each_vendor(tmp_path):
+    actions = _action("asks_openai") + _action(
+        "asks_claude", "model_vendor: anthropic", "model_name: claude-opus-5-5"
+    )
+
+    def refused(level: str) -> dict[str | None, tuple[str, str | None]]:
+        loaded = _load(tmp_path / level, actions, f"  reasoning: {level}\n  max_tokens: 9000\n")
+        assert {action["reasoning"] for action in loaded.values()} == {level}
+        result = WorkflowResolutionService(action_configs=loaded).resolve_all()
+        assert result.warnings == []
+        return {e.referenced_agent: (e.location.config_field, e.hint) for e in result.errors}
+
+    assert refused("low") == {}
+    assert refused("off") == {
+        "asks_claude": (
+            "reasoning",
+            "Write reasoning: low on this action, the lowest level of this model, or use another "
+            "model.",
+        )
+    }
 
 
 def test_a_tool_a_review_and_a_built_in_step_may_have_a_level(tmp_path):

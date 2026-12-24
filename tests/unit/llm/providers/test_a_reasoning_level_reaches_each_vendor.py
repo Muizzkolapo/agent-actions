@@ -7,22 +7,37 @@ a tuner with a model of its own gets none.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import patch
 
+import anthropic
 import pytest
 
 from agent_actions.expectations.judge import judge_call
 from agent_actions.llm.batch.services.side_batch import submit_side_batch
-from agent_actions.llm.providers import capabilities
+from agent_actions.llm.providers import capabilities, client_base
+from agent_actions.llm.providers.anthropic.client import AnthropicClient
 from agent_actions.tune.tuner import tuner_config
 from agent_actions.workflow.executor import _compute_generation_hash
+from tests._support.sdk_http import http_library
 from tests.unit.expectations.judging import invoke_judge
+from tests.unit.llm.providers.test_an_sdk_imported_before_agent_actions import _MESSAGE_STREAM
+from tests.unit.llm.providers.test_anthropic_repair_reads_the_first_calls_cache_entry import (
+    FEEDBACK,
+    PAGES,
+    STATIC,
+    _anthropic_batch,
+    _config,
+    _marked_texts,
+    _online,
+)
 from tests.unit.llm.providers.test_the_key_table_changes_no_request import (
     BASE_URL,
     BATCH,
     CASES,
     ENDPOINT,
+    SCHEMAS,
     _body,
     _wire,
 )
@@ -34,6 +49,17 @@ def _efforts(*efforts: str | None) -> dict[str, dict[str, Any] | None]:
     return {
         word: {"reasoning_effort": effort} if effort else None
         for word, effort in zip(WORDS, efforts, strict=True)
+    }
+
+
+def _claude(off: str | None) -> dict[str, dict[str, Any] | None]:
+    """A Claude model with levels, and the ``thinking`` type that is off on it."""
+    return {
+        "off": {"thinking": {"type": off}} if off else None,
+        **{
+            word: {"thinking": {"type": "adaptive"}, "output_config": {"effort": word}}
+            for word in WORDS[1:]
+        },
     }
 
 
@@ -81,6 +107,36 @@ MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
     (BASE_URL, "gpt-4o"): _ANY_SERVER,
     (ENDPOINT, "gpt-5.2-pro"): _ANY_SERVER,
     ("llamafile", "gpt-6-luna"): _ANY_SERVER,
+    ("anthropic", "claude-2.1"): _NO_REASONING,
+    ("anthropic", "claude-instant-1.2"): _NO_REASONING,
+    ("anthropic", "claude-3-haiku-20240307"): _NO_REASONING,
+    ("anthropic", "claude-3-7-sonnet-20250219"): _NO_REASONING,
+    ("anthropic", "claude-opus-4-0"): _NO_REASONING,
+    ("anthropic", "claude-sonnet-4-20250514"): _NO_REASONING,
+    ("anthropic", "claude-opus-4-1-20250805"): _NO_REASONING,
+    ("anthropic", "claude-sonnet-4-5"): _NO_REASONING,
+    ("anthropic", "claude-haiku-4-5-20251001"): _NO_REASONING,
+    ("anthropic", "claude-opus-4-5-20251101"): _NO_REASONING,
+    ("anthropic", "claude-opus-4-6"): _claude("disabled"),
+    ("anthropic", "Claude-Sonnet-4-6"): _claude("disabled"),
+    ("anthropic", "claude-opus-4-7"): _claude("disabled"),
+    ("anthropic", "claude-opus-4-8-20260601"): _claude("disabled"),
+    ("anthropic", "claude-opus-5"): _claude("disabled"),
+    ("anthropic", "claude-sonnet-5"): _claude("disabled"),
+    ("anthropic", "claude-haiku-5-5"): _claude("disabled"),
+    ("anthropic", "claude-sonnet-5-5"): _claude("between_tools"),
+    ("anthropic", "claude-opus-5-5"): _claude(None),
+    ("anthropic", "claude-opus-5-6"): _claude(None),
+    ("anthropic", "claude-sonnet-5-6"): _claude(None),
+    ("anthropic", "claude-fable-5"): _claude(None),
+    ("anthropic", "claude-fable-5-2"): _claude(None),
+    ("anthropic", "claude-mythos-preview"): _claude(None),
+    ("anthropic", "claude-mythos-5-1"): _claude(None),
+    # Names that agac does not know: the form of the newest models, and no refusal.
+    ("anthropic", "claude-opus-4-10"): _claude("disabled"),
+    ("anthropic", "claude-sonnet-5-7"): _claude("disabled"),
+    ("anthropic", "claude-opus-6"): _claude("disabled"),
+    ("anthropic", "my-claude"): _claude("disabled"),
 }
 SENT = [
     pytest.param(vendor, model, word, sent, id=f"{vendor}-{model}-{word}")
@@ -98,7 +154,9 @@ REFUSED = [
 
 def _request(path: str, vendor: str, mode: str, **settings: Any) -> dict[str, Any]:
     body = _body(path, vendor, mode, settings)
-    return body["body"] if path == "batch" else body
+    if path == "batch":
+        return body["params" if vendor == "anthropic" else "body"]
+    return body
 
 
 @pytest.mark.parametrize(("vendor", "model", "word", "sent"), SENT)
@@ -110,6 +168,53 @@ def test_a_level_adds_its_names_to_each_request_and_nothing_else(vendor, model, 
             **plain,
             **sent,
         }
+
+
+@pytest.mark.parametrize("word", ["off", "low", "max"])
+def test_a_claude_request_that_streams_holds_the_level(word):
+    """The SDK refuses a max_tokens this large in a request that does not stream."""
+    http = http_library(anthropic)
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: Any) -> Any:
+        sent.append(json.loads(request.content))
+        events = (f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in _MESSAGE_STREAM)
+        headers = {"content-type": "text/event-stream"}
+        return http.Response(200, headers=headers, text="".join(events))
+
+    sdk = anthropic.Anthropic(
+        api_key="k", http_client=http.Client(transport=http.MockTransport(handler))
+    )
+    config = {"model_name": "claude-opus-4-6", "max_tokens": 32_000, "reasoning": word}
+    with patch.object(client_base, "get_or_create_client", lambda *_a, **_k: sdk):
+        AnthropicClient.call_json("k", config, "p", {"t": "x"}, SCHEMAS["anthropic"])
+
+    (body,) = sent
+    assert body["stream"] is True
+    level = MAP["anthropic", "claude-opus-4-6"][word]
+    assert {key: body[key] for key in ("thinking", "output_config") if key in body} == level
+
+
+@pytest.mark.parametrize("word", ["off", "low"])
+def test_a_claude_repair_and_a_cached_prompt_hold_the_level(word, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_PROVIDER_KEY", "k")
+    config = {**_config(STATIC), "model_name": "claude-opus-4-6", "reasoning": word}
+    plain = {**config, "reasoning": None}
+    feedback = dict.fromkeys(PAGES, FEEDBACK)
+
+    def bodies(settings: dict[str, Any]) -> list[dict[str, Any]]:
+        """The first call and its repair, online and as the SDK submits the batch."""
+        return [
+            *_online(settings),
+            *_anthropic_batch(tmp_path, settings),
+            *_anthropic_batch(tmp_path, settings, feedback),
+        ]
+
+    held = bodies(config)
+    level = MAP["anthropic", "claude-opus-4-6"][word]
+
+    assert held == [{**body, **level} for body in bodies(plain)]
+    assert all(_marked_texts(body) for body in held)
 
 
 def test_each_word_of_the_map_is_in_its_order():
@@ -165,6 +270,16 @@ def test_a_judge_batch_reasons_as_the_action_only_with_the_actions_model(model, 
 
     (line,) = submit.call_args.kwargs["tasks"]
     assert line["body"].get("reasoning_effort") == effort
+
+
+@pytest.mark.parametrize("model", [None, "claude-opus-5-5"])
+def test_a_claude_judge_reasons_as_the_action_only_with_the_actions_model(model):
+    action = _action(model_vendor="anthropic", model_name="claude-opus-4-6", temperature=None)
+    with _wire("anthropic") as sent:
+        invoke_judge(action, "It is short.", "text", model=model)
+
+    (body,) = sent
+    assert body.get("thinking") == (None if model else {"type": "disabled"})
 
 
 def test_the_tuner_reasons_as_the_action_only_with_the_actions_model():

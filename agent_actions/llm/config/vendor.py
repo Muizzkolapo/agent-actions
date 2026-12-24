@@ -105,6 +105,16 @@ def claude_is_4_7_or_later(model_name: str) -> bool:
     return version is not None and (int(version[1]), int(version[2] or 0)) >= (4, 7)
 
 
+_TAKES_A_FORCED_TOOL = re.compile(
+    r"^claude-(?:haiku-5-5|(?:opus|sonnet|fable|mythos)-5(?!-\d{1,2}(?!\d)))(?!\d)"
+)
+
+
+def claude_takes_a_forced_tool(model_name: str) -> bool:
+    """Whether Anthropic documents that the model takes a forced tool with thinking on."""
+    return _TAKES_A_FORCED_TOOL.match(model_name.lower()) is not None
+
+
 def vendor_names() -> list[str]:
     """Every name ``model_vendor`` accepts: vendor types, runtime profiles, declared endpoints."""
     from agent_actions.llm.config.endpoints import project_endpoints
