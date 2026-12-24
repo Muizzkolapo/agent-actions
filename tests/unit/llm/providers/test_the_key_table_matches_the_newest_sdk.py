@@ -34,8 +34,10 @@ SDK_NAMES: dict[str, frozenset[str]] = {
 
 # Names a row keeps though one of the two SDK sets lacks them.
 ALLOWED: dict[str, frozenset[str]] = {
-    # anthropic 2.25 takes neither; VendorParamSpec.fit sends them in extra_body.
-    "anthropic": frozenset({"temperature", "top_p"}),
+    # anthropic 2.25 takes none of these; VendorParamSpec.fit sends them in extra_body.
+    "anthropic": frozenset({"temperature", "top_p", "top_k"}),
+    # The OpenAI SDK takes no top_k; an OpenAI-compatible server gets it in extra_body.
+    **dict.fromkeys(capabilities.PROFILES, frozenset({"top_k"})),
 }
 
 
