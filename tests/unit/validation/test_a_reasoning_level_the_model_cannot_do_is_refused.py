@@ -555,9 +555,12 @@ def test_a_level_and_an_effort_from_two_places_are_refused(tmp_path):
 
 
 def test_one_level_in_defaults_is_read_by_each_vendor(tmp_path):
-    actions = _action("asks_openai") + _action(
-        "asks_claude", "model_vendor: anthropic", "model_name: claude-opus-5-5"
+    claude = (
+        "model_vendor: anthropic",
+        "model_name: claude-opus-5-5",
+        "api_key: ANTHROPIC_API_KEY",
     )
+    actions = _action("asks_openai") + _action("asks_claude", *claude)
 
     def refused(level: str) -> dict[str | None, tuple[str, str | None]]:
         loaded = _load(tmp_path / level, actions, f"  reasoning: {level}\n  max_tokens: 9000\n")
