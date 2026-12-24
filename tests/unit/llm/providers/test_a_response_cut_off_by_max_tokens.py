@@ -9,10 +9,12 @@ An answer that fills the model's context window is cut off too, and max_tokens d
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import anthropic
 import pytest
 from ollama import ChatResponse, Message
 
@@ -26,6 +28,7 @@ from agent_actions.llm.providers.groq.client import GroqClient
 from agent_actions.llm.providers.ollama.client import OllamaLocalClient
 from agent_actions.llm.providers.openai.client import OpenAIClient
 from agent_actions.processing.recovery.retry import classify_error, is_retriable_error
+from tests._support.sdk_http import http_library
 
 CONFIG = {"model_name": "m", "agent_type": "act"}
 WINDOW_FULL = "model_context_window_exceeded"
@@ -189,3 +192,79 @@ def test_the_parse_error_every_client_shares_gives_a_full_window_the_same_advice
         f"The answer was cut off at the output limit (stop_reason={WINDOW_FULL}); "
         f"{WINDOW_FULL_ADVICE}"
     )
+
+
+def _tool_answer(content: list[Any], stop_reason: str) -> list[dict[str, Any]]:
+    with patch("anthropic.Anthropic") as sdk:
+        sdk.return_value.messages.create.return_value = MagicMock(
+            content=content, stop_reason=stop_reason
+        )
+        return AnthropicClient.call_json("k", CONFIG, "p", {"t": "x"}, None)
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "says"),
+    [
+        ("max_tokens", "cut off at the output limit (stop_reason=max_tokens)"),
+        (WINDOW_FULL, WINDOW_FULL_ADVICE),
+        ("refusal", "The provider stopped the answer before its end (stop_reason=refusal)"),
+    ],
+)
+def test_a_tool_answer_that_was_cut_off_is_a_parse_error_for_repair(stop_reason, says):
+    tool = SimpleNamespace(input={"items": ["a", "b"]})
+
+    (result,) = _tool_answer([SimpleNamespace(thinking="..."), tool], stop_reason)
+
+    assert json.loads(result["raw_response"]) == {"items": ["a", "b"]}
+    assert says in result["_parse_error"]
+
+
+def test_a_tool_answer_before_the_cut_is_whole():
+    """The limit cut the block that follows it."""
+    content = [SimpleNamespace(input={"items": ["a", "b"]}), SimpleNamespace(text="That is")]
+
+    assert _tool_answer(content, "max_tokens") == [{"items": ["a", "b"]}]
+
+
+def test_a_streamed_tool_answer_that_the_sdk_completes_is_a_parse_error():
+    """The SDK reads the part it got as a whole object: here the list has lost its end."""
+    message = {
+        "id": "m",
+        "type": "message",
+        "role": "assistant",
+        "model": "m",
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }
+    tool = {"type": "tool_use", "id": "t1", "name": "quiz", "input": {}}
+    part = {"type": "input_json_delta", "partial_json": '{"items": ["a", "b", "c'}
+    events: list[dict[str, Any]] = [
+        {"type": "message_start", "message": message},
+        {"type": "content_block_start", "index": 0, "content_block": tool},
+        {"type": "content_block_delta", "index": 0, "delta": part},
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "max_tokens", "stop_sequence": None},
+            "usage": {"output_tokens": 32_000},
+        },
+        {"type": "message_stop"},
+    ]
+    body = "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events)
+    http = http_library(anthropic)
+
+    def answer(_request: Any) -> Any:
+        return http.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    def client(cls: type, api_key: str | None, **kwargs: Any) -> Any:
+        sent_by = http.Client(transport=http.MockTransport(answer))
+        return cls(api_key=api_key, http_client=sent_by, **kwargs)
+
+    config = {**CONFIG, "max_tokens": 32_000}
+    with patch.object(client_base, "get_or_create_client", client):
+        (result,) = AnthropicClient.call_json("k", config, "p", {"t": "x"}, None)
+
+    assert json.loads(result["raw_response"])["items"][:2] == ["a", "b"]
+    assert "stop_reason=max_tokens" in result["_parse_error"]

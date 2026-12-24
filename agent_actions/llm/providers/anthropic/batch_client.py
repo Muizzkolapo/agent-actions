@@ -17,12 +17,13 @@ from agent_actions.llm.providers.error_wrapper import (
     is_stopped_by_provider,
     is_unfinished,
     stopped_parse_error,
+    unfinished_parse_error,
 )
 from agent_actions.prompt.cache_scope import prompt_is_shared
 from agent_actions.prompt.message_builder import MessageBuilder
 from agent_actions.utils.atomic_write import atomic_json_write
 
-from ..batch_base import BaseBatchClient, BatchTask
+from ..batch_base import BaseBatchClient, BatchResult, BatchTask
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,21 @@ class AnthropicBatchClient(BaseBatchClient):
         result = self._get_attribute_or_key(raw_response, "result")
         message = self._get_attribute_or_key(result, "message", {})
         return is_unfinished(self._get_attribute_or_key(message, "stop_reason"))
+
+    def parse_provider_response(self, raw_response: Any) -> BatchResult:
+        """A tool answer cut off in its last block is a parse error, as in online's JSON mode."""
+        parsed = super().parse_provider_response(raw_response)
+        # Cut-off text is a string, and has its parse error already.
+        if isinstance(parsed.content, dict | list):
+            message = self._get_attribute_or_key(
+                self._get_attribute_or_key(raw_response, "result"), "message", {}
+            )
+            blocks = self._get_attribute_or_key(message, "content", [])
+            if isinstance(blocks, list) and self._extract_tool_use_content(blocks[:-1]) is None:
+                parsed.parse_error = unfinished_parse_error(
+                    self._get_attribute_or_key(message, "stop_reason")
+                )
+        return parsed
 
     def _extract_content_from_response(self, raw_response: Any) -> Any:
         """Extract content from Anthropic response."""

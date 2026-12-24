@@ -6,7 +6,10 @@ with the stop reason; the thinking block is never the record's content.
 
 from __future__ import annotations
 
+import json
 from typing import Any
+
+import pytest
 
 from agent_actions.llm.batch.processing.reconciler import BatchResultReconciler
 from agent_actions.llm.batch.services.shared import settle_unanswered
@@ -128,9 +131,32 @@ class TestACutOffTextAnswer:
 
         assert result.content == {"concepts": [{"concept": "tides"}]}
 
-    def test_a_tool_answer_is_returned_as_online_returns_it(self):
-        tool = {"type": "tool_use", "id": "t1", "name": "quiz", "input": {"a": 1}}
 
-        result = _client().parse_provider_response(_result([tool], "max_tokens"))
+class TestACutOffToolAnswer:
+    """A part of a tool's input reads as a whole one, so only the stop reason tells."""
 
-        assert result.content == {"a": 1}
+    LIST = {"type": "tool_use", "id": "t1", "name": "quiz", "input": {"items": ["a", "b"]}}
+
+    @pytest.mark.parametrize(
+        ("stop_reason", "says"),
+        [
+            ("max_tokens", "cut off at the output limit (stop_reason=max_tokens)"),
+            (WINDOW_FULL, WINDOW_FULL_ADVICE),
+            ("refusal", "The provider stopped the answer before its end (stop_reason=refusal)"),
+        ],
+    )
+    def test_it_is_a_parse_error_that_holds_the_part_as_written(self, stop_reason, says):
+        result = _client().parse_provider_response(_result([THINKING, self.LIST], stop_reason))
+
+        settle_unanswered([result], json_mode=True)
+
+        assert json.loads(result.content["raw_response"]) == {"items": ["a", "b"]}
+        assert says in result.content["_parse_error"]
+
+    def test_a_tool_answer_before_the_cut_is_whole(self):
+        """The limit cut the block that follows it."""
+        text = {"type": "text", "text": "That is"}
+
+        result = _client().parse_provider_response(_result([self.LIST, text], "max_tokens"))
+
+        assert (result.content, result.parse_error) == ({"items": ["a", "b"]}, None)
