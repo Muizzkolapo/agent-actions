@@ -138,6 +138,13 @@ def extract_generation_params(
     return result
 
 
+def in_range(value: Any, bounds: tuple[float, float]) -> bool:
+    """Whether *value* is a number within *bounds*."""
+    lowest, highest = bounds
+    # A quoted number in default_agent_config is still text here.
+    return isinstance(value, int | float) and lowest <= value <= highest
+
+
 def request_timeout_seconds(agent_config: dict[str, Any]) -> float:
     """The action's ``request_timeout``, or the default when it is unset or null.
 

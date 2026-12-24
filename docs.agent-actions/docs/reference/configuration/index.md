@@ -208,6 +208,8 @@ actions:
 | `max_tokens` | integer | The maximum number of response tokens |
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
+| `frequency_penalty` | float | A penalty for repeated tokens (-2.0 to 2.0). OpenAI, Groq, Cohere, Ollama, `llamafile` and a declared endpoint get it. Cohere takes 0 to 1 |
+| `presence_penalty` | float | A penalty for tokens that are already present (-2.0 to 2.0). The same vendors get it. Cohere takes 0 to 1 |
 | `vendor_params` | object | Other request parameters of the vendor SDK, passed through as written. See [Vendor parameters](#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs of the action: metrics to leave out, a direction, margin or kind for each metric, the default margin, the gate, `alpha`, `min_pairs` and the correction. An edit runs nothing again. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after this action when too many of its checked records are bad: `max_share` (default 0.2), `min_records` (default 20) and `count` (default `[failed, exhausted]`). An edit runs nothing again. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
@@ -217,7 +219,7 @@ Agent Actions automatically maps the generation parameters (`temperature`, `max_
 - **OpenAI / Groq**: The parameters go to the API unchanged. OpenAI and Groq also support `frequency_penalty` and `presence_penalty`. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
 - **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
-- **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`
+- **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`. Cohere takes a `frequency_penalty` and a `presence_penalty` from 0 to 1. Agent Actions does not send any other value, and preflight warns: `Action '<a>': vendor 'cohere' takes a frequency_penalty from 0 to 1, so agac does not send frequency_penalty: 1.5.`
 - **Ollama**: `max_tokens` → `num_predict`. The parameters go in the `options` dict. `stop` strings are wrapped in a list.
 :::
 

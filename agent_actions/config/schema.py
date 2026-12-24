@@ -735,10 +735,16 @@ class ActionConfig(_RetryValidators):
         default=None, ge=0.0, le=1.0, description="Top-p sampling parameter"
     )
     frequency_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Frequency penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Frequency penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     presence_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Presence penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Presence penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     stop: str | list[str] | None = Field(default=None, description="Stop sequences")
     vendor_params: dict[str, Any] | None = Field(
@@ -953,10 +959,16 @@ class DefaultsConfig(_RetryValidators):
     )
     top_p: float | None = Field(default=None, ge=0.0, le=1.0, description="Default top-p")
     frequency_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Default frequency penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Default frequency penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     presence_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Default presence penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Default presence penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     stop: str | list[str] | None = Field(default=None, description="Default stop seq")
     vendor_params: dict[str, Any] | None = Field(

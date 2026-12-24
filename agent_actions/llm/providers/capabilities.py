@@ -4,7 +4,9 @@ Each client class takes its ``CAPABILITIES`` from here, and preflight reads them
 too, so checking a workflow never pays for importing a vendor SDK it does not call.
 
 ``request_keys`` is the vendor's name for each generation setting an action may set. A
-setting with no name there is not sent to that vendor.
+setting with no name there is not sent to that vendor. ``request_ranges`` is the lowest and
+the highest value the vendor takes, where the config accepts more: a value outside is not
+sent, and preflight warns.
 """
 
 from __future__ import annotations
@@ -86,7 +88,11 @@ COHERE: dict[str, Any] = {
         "max_tokens": "max_tokens",
         "top_p": "p",
         "stop": "stop_sequences",
+        "frequency_penalty": "frequency_penalty",
+        "presence_penalty": "presence_penalty",
     },
+    # The config accepts a penalty from -2.0 to 2.0.
+    "request_ranges": {"frequency_penalty": (0, 1), "presence_penalty": (0, 1)},
 }
 # Ollama takes these inside the request's ``options``.
 _OLLAMA_REQUEST_KEYS = {
@@ -94,6 +100,8 @@ _OLLAMA_REQUEST_KEYS = {
     "max_tokens": "num_predict",
     "top_p": "top_p",
     "stop": "stop",
+    "frequency_penalty": "frequency_penalty",
+    "presence_penalty": "presence_penalty",
 }
 OLLAMA_LOCAL: dict[str, Any] = {
     "supports_json_mode": True,

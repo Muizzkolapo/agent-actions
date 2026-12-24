@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: '`frequency_penalty` and `presence_penalty` now reach Cohere and Ollama: online, and for Ollama in `run_mode: batch` too. The config took both keys on every vendor, but only OpenAI, Groq and the OpenAI-compatible servers got them, so on Cohere and Ollama they did nothing. Cohere takes a penalty from 0 to 1: agac does not send another value, and `agac inspect` and `agac run` warn and name the action. An answer that a workflow already holds stays, and nothing runs again by itself: both keys counted as generation settings before, so this is no edit.'
+time: 2026-12-24T20:25:45.000000+00:00

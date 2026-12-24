@@ -58,7 +58,7 @@ def test_gemini_generation_config_carries_top_p_and_stop_sequences():
     assert "frequency_penalty" not in config
 
 
-def test_ollama_options_carry_top_p_and_stop():
+def test_ollama_options_carry_every_setting():
     client = OllamaBatchClient(base_url="http://localhost:11434")
     client.client = MagicMock()
     client.client.chat.return_value = {
@@ -70,7 +70,7 @@ def test_ollama_options_carry_top_p_and_stop():
     client._process_single_task(_line(client, SETTINGS), 0, 1)
 
     options = client.client.chat.call_args.kwargs["options"]
-    assert (options["top_p"], options["stop"]) == (0.9, ["END"])
+    assert options == {**SETTINGS, "stop": ["END"]}
 
 
 @pytest.mark.parametrize(

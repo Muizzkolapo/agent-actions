@@ -30,6 +30,7 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
+    in_range,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -64,6 +65,17 @@ def _answer_text(response: Any) -> str | None:
         if isinstance(text, str):
             return text
     return None
+
+
+def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
+    """The action's generation settings, without one whose value Cohere does not take."""
+    params = extract_generation_params(
+        agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
+    )
+    for key, bounds in capabilities.COHERE["request_ranges"].items():
+        if key in params and not in_range(params[key], bounds):
+            del params[key]
+    return params
 
 
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
@@ -128,9 +140,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
                     if schema
                     else {"type": "json_object"}
                 ),
-                **extract_generation_params(
-                    agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
-                ),
+                **_request_params(agent_config),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(chat_kwargs, agent_config))
         except (RateLimitError, NetworkError, VendorAPIError):
@@ -209,9 +219,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
             non_json_kwargs = {
                 "model": model_name,
                 "messages": messages,
-                **extract_generation_params(
-                    agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
-                ),
+                **_request_params(agent_config),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(non_json_kwargs, agent_config))
         except (RateLimitError, NetworkError, VendorAPIError):

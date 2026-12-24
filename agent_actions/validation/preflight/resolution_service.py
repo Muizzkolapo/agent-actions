@@ -266,6 +266,8 @@ class WorkflowResolutionService:
             result.add_error(error)
         for warning in self._check_runtime_json_object():
             result.add_warning(warning)
+        for warning in self._check_settings_not_taken():
+            result.add_warning(warning)
 
         return result
 
@@ -1083,6 +1085,52 @@ class WorkflowResolutionService:
                 )
             )
         return warnings
+
+    # ── Settings the vendor does not take ──────────────────────────────
+
+    def _check_settings_not_taken(self) -> list[StaticTypeWarning]:
+        """Warn of a setting that is not sent, since the vendor does not take its value.
+
+        The versions of one action share a setting, so they warn once, under its name.
+        """
+        from agent_actions.llm.providers.generation_params import in_range
+        from agent_actions.validation.preflight.vendor_compatibility_validator import (
+            _resolve_capabilities,
+        )
+
+        warnings: dict[str, StaticTypeWarning] = {}
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            table = _resolve_capabilities(vendor) or {}
+            # (key, what is wrong, the fix)
+            problems: list[tuple[str, str, str]] = []
+            for key, bounds in table.get("request_ranges", {}).items():
+                value = config.get(key)
+                if value is None or in_range(value, bounds):
+                    continue
+                taken = f"a {key} from {bounds[0]} to {bounds[1]}"
+                problems.append(
+                    (
+                        key,
+                        f"vendor '{vendor}' takes {taken}, so agac does not send {key}: {value!r}",
+                        f"Write {taken} on this action, or {key}: null.",
+                    )
+                )
+            name = config.get("version_base_name") or action_name
+            for key, problem, fix in problems:
+                message = f"Action '{name}': {problem}."
+                warnings[message] = StaticTypeWarning(
+                    message=message,
+                    location=FieldLocation(
+                        agent_name=name,
+                        config_field=key,
+                        raw_reference=f"{key}={config[key]!r}, vendor={vendor}",
+                    ),
+                    referenced_agent=name,
+                    referenced_field=key,
+                    hint=fix,
+                )
+        return list(warnings.values())
 
     # ── Helpers ────────────────────────────────────────────────────────
 
