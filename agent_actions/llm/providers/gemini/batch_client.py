@@ -25,7 +25,10 @@ from agent_actions.llm.providers.error_wrapper import (
     NoAnswer,
     is_unfinished,
 )
-from agent_actions.llm.providers.generation_params import extract_generation_params
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import UNIDENTIFIED_RECORD, BaseBatchClient, BatchTask
@@ -141,6 +144,7 @@ class GeminiBatchClient(BaseBatchClient):
         generation_config = extract_generation_params(
             batch_task.model_config, capabilities.GEMINI["request_keys"], stop_as_list=True
         )
+        generation_config.update(reasoning_params("gemini", batch_task.model_config))
         # As online: JSON output, with the schema given in the prompt text.
         if json_mode:
             generation_config["response_mime_type"] = "application/json"

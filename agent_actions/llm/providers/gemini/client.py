@@ -36,6 +36,7 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
+    reasoning_params,
     request_timeout_seconds,
 )
 from agent_actions.llm.providers.mixins import (
@@ -151,6 +152,7 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
                     {
                         "response_mime_type": "application/json",
                         **gen_params,
+                        **reasoning_params("gemini", agent_config),
                         **_timeout_options(agent_config),
                     },
                     agent_config,
@@ -233,7 +235,12 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
             )
             config = types.GenerateContentConfig(
                 **GeminiClient.VENDOR_PARAMS.apply(
-                    {**gen_params, **_timeout_options(agent_config)}, agent_config
+                    {
+                        **gen_params,
+                        **reasoning_params("gemini", agent_config),
+                        **_timeout_options(agent_config),
+                    },
+                    agent_config,
                 )
             )
             envelope = MessageBuilder.build(

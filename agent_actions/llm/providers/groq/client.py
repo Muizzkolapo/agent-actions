@@ -37,6 +37,7 @@ from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.mixins import JSONResponseMixin
@@ -127,6 +128,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
                 else {"type": "json_object"}
             ),
             **extract_generation_params(agent_config, capabilities.GROQ["request_keys"]),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 
@@ -196,6 +198,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
             "messages": envelope.to_dicts(),
             "model": model_name,
             **extract_generation_params(agent_config, _TEXT_MODE_REQUEST_KEYS),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 

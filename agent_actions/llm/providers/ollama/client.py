@@ -35,6 +35,7 @@ from agent_actions.llm.providers.error_wrapper import (
 from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     extract_generation_params,
+    reasoning_params,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -195,6 +196,7 @@ def _call_ollama_json(
             "model": model,
             "messages": messages,
             "stream": False,
+            **reasoning_params(vendor_slug, agent_config),
         }
         # Local: API-enforced structured output via format param.
         # Cloud: schema already injected into prompt by MessageBuilder
@@ -262,7 +264,12 @@ def _call_ollama_non_json(
         non_json_options = extract_generation_params(
             agent_config, _REQUEST_KEYS, stop_as_list=True
         )
-        chat_kwargs: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+        chat_kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            **reasoning_params(vendor_slug, agent_config),
+        }
         if non_json_options:
             chat_kwargs["options"] = non_json_options
         client = _build_ollama_client(agent_config, api_key, cloud=cloud)

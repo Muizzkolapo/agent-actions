@@ -100,6 +100,57 @@ def test_a_level_on_a_model_that_does_not_reason_names_the_ways_out():
     ]
 
 
+@pytest.mark.parametrize(
+    ("vendor", "model", "word", "message", "hint"),
+    [
+        (
+            "gemini",
+            "gemini-3.8-flash",
+            "off",
+            "model 'gemini-3.8-flash' takes no reasoning: off, only low, medium, high or max.",
+            "Write reasoning: low on this action, the lowest level of this model, or use another "
+            "model.",
+        ),
+        (
+            "gemini",
+            "gemini-2.5-pro",
+            "low",
+            "model 'gemini-2.5-pro' takes no reasoning: low.",
+            "Write reasoning: null on this action, or use a model that takes a level. If this "
+            "model takes thinking_config, set it in vendor_params.",
+        ),
+        (
+            "gemini",
+            "gemini-2.5-flash",
+            "high",
+            "model 'gemini-2.5-flash' takes no reasoning: high, only off.",
+            "Write reasoning: null on this action, or use a model that takes a level. If this "
+            "model takes thinking_config, set it in vendor_params.",
+        ),
+        (
+            "groq",
+            "llama-3.3-70b-versatile",
+            "low",
+            "model 'llama-3.3-70b-versatile' takes no reasoning: low, only off.",
+            "Write reasoning: null on this action, or use a model that takes a level. If this "
+            "model takes reasoning_effort, set it in vendor_params.",
+        ),
+        (
+            "ollama_local",
+            "gpt-oss:20b",
+            "off",
+            "model 'gpt-oss:20b' takes no reasoning: off, only low, medium, high or max.",
+            "Write reasoning: low on this action, the lowest level of this model, or use another "
+            "model.",
+        ),
+    ],
+)
+def test_the_refusal_on_each_vendor_names_its_way_out(vendor, model, word, message, hint):
+    assert _errors(model_vendor=vendor, model_name=model, reasoning=word) == [
+        ("reasoning", f"Action 'classify': {message}", hint)
+    ]
+
+
 @pytest.mark.parametrize("word", WORDS)
 @pytest.mark.parametrize("vendor", NOT_YET)
 def test_a_vendor_that_agac_cannot_set_it_on_yet_is_refused(vendor, word):
@@ -136,14 +187,19 @@ def test_the_check_loads_no_sdk():
             "b": {"model_vendor": "anthropic", "model_name": "m", "reasoning": "low"},
             "c": {"model_vendor": "openai", "model_name": "gpt-5.1", "reasoning": "low",
                   "temperature": 0.3},
+            "d": {"model_vendor": "gemini", "model_name": "gemini-3.8-flash", "reasoning": "off"},
+            "e": {"model_vendor": "groq", "model_name": "openai/gpt-oss-20b", "reasoning": "off"},
+            "f": {"model_vendor": "cohere", "model_name": "command-r", "reasoning": "low"},
+            "g": {"model_vendor": "ollama_local", "model_name": "gpt-oss", "reasoning": "off"},
         }
         result = WorkflowResolutionService(action_configs=actions).resolve_all()
-        print(len(result.errors), sorted({"openai", "anthropic"} & set(sys.modules)))
+        sdks = {"openai", "anthropic", "google.genai", "groq", "cohere", "ollama"}
+        print(len(result.errors), sorted(sdks & set(sys.modules)))
     """
     done = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(script)], capture_output=True, text=True, check=True
     )
-    assert done.stdout.split("\n")[-2] == "3 []"
+    assert done.stdout.split("\n")[-2] == "7 []"
 
 
 # ── Beside another setting ────────────────────────────────────────────
@@ -169,6 +225,65 @@ def test_a_level_beside_the_vendors_own_name_is_refused(vendor, vendor_params, p
         )
     ]
     assert _errors(**config, reasoning=None) == []
+
+
+@pytest.mark.parametrize(
+    ("vendor", "model", "name", "value"),
+    [
+        ("gemini", "gemini-3.8-flash", "thinking_config", {"thinking_level": "HIGH"}),
+        ("gemini", "gemini-3.8-flash", "thinking_config", {"thinking_budget": 512}),
+        ("gemini", "gemini-3.8-flash", "thinking_config", {"include_thoughts": True}),
+        ("gemini", "gemini-3.8-flash", "thinking_config", None),
+        ("groq", "openai/gpt-oss-20b", "reasoning_effort", "high"),
+        ("cohere", "command-a-plus-05-2026", "thinking", {"type": "disabled"}),
+        ("cohere", "command-a-plus-05-2026", "thinking", {"token_budget": 9}),
+        ("ollama_local", "qwen3:8b", "think", False),
+        ("ollama_cloud", "gpt-oss:120b-cloud", "think", "high"),
+    ],
+)
+def test_a_level_beside_the_name_of_each_vendor_is_refused(vendor, model, name, value):
+    """vendor_params replace the whole value, so a part of it also removes the level."""
+    action = {"model_vendor": vendor, "model_name": model}
+    for run_mode in ("online", "batch") if vendor != "cohere" else ("online",):
+        config = {**action, "run_mode": run_mode, "vendor_params": {name: value}}
+
+        ((field, message, _),) = _errors(**config, reasoning="low")
+
+        assert field == f"vendor_params.{name}"
+        assert f"reasoning: low and vendor_params.{name} set the same thing." in message
+        assert _errors(**config, reasoning=None) == []
+
+    nested = {"extra_body": {name: value}}
+    fields = [field for field, _, _ in _errors(**action, reasoning="low", vendor_params=nested)]
+    # The request of the others takes no extra_body, which is an error of its own.
+    refused = [] if vendor == "groq" else ["vendor_params"]
+    assert fields == [*refused, f"vendor_params.extra_body.{name}"]
+
+
+@pytest.mark.parametrize(
+    ("vendor", "model", "vendor_params"),
+    [
+        ("gemini", "gemini-3.8-flash", {"top_k": 40}),
+        ("groq", "openai/gpt-oss-20b", {"reasoning_format": "parsed"}),
+        ("cohere", "command-a-plus-05-2026", {"k": 40}),
+        ("ollama_local", "qwen3:8b", {"options": {"num_ctx": 8192}, "keep_alive": "10m"}),
+    ],
+)
+def test_another_name_of_each_vendor_stays(vendor, model, vendor_params):
+    config = {"model_vendor": vendor, "model_name": model, "vendor_params": vendor_params}
+
+    assert _errors(**config, reasoning="low") == []
+
+
+@pytest.mark.parametrize("model", ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest"])
+def test_a_level_changes_no_warning_of_a_gemini_temperature(model):
+    config = {"model_vendor": "gemini", "model_name": model, "temperature": 0.3, "top_p": 0.9}
+    plain, level = (_result(**config, reasoning=word) for word in (None, "low"))
+
+    assert plain.errors == level.errors == []
+    assert [w.message for w in level.warnings] == [w.message for w in plain.warnings]
+    ignored = ["temperature", "top_p"] if model == "gemini-3.8-flash" else []
+    assert [w.location.config_field for w in level.warnings] == ignored
 
 
 def test_other_vendor_params_stay():
@@ -405,6 +520,40 @@ def test_a_level_and_an_effort_from_two_places_are_refused(tmp_path):
         assert ["vendor_params.reasoning_effort"] == [
             error.location.config_field for error in result.errors
         ]
+
+
+def test_a_level_of_the_defaults_is_checked_for_the_model_of_each_action(tmp_path):
+    models = {
+        "luna": ("openai", "gpt-6-luna"),
+        "flash": ("gemini", "gemini-3.8-flash"),
+        "alias": ("google", "gemini-3-pro-preview"),
+        "budget": ("gemini", "gemini-2.5-flash"),
+        "oss": ("groq", "openai/gpt-oss-120b"),
+        "llama": ("groq", "llama-3.3-70b-versatile"),
+        "command": ("cohere", "command-a-plus-05-2026"),
+        "daemon": ("ollama_local", "gpt-oss:20b"),
+        "cloud": ("ollama_cloud", "qwen3:8b"),
+    }
+    refused = {
+        "off": {"flash", "alias", "oss", "daemon"},
+        "medium": {"alias", "budget", "llama"},
+        "max": {"budget", "llama"},
+    }
+    for word, names in refused.items():
+        for own in ("", "reasoning: null"):
+            actions = "".join(
+                _action(
+                    name,
+                    f"model_vendor: {vendor}",
+                    f"model_name: {model}",
+                    *([own] if own and name in names else []),
+                )
+                for name, (vendor, model) in models.items()
+            )
+            loaded = _load(tmp_path / f"{word}{len(own)}", actions, f"  reasoning: {word}\n")
+            errors = WorkflowResolutionService(action_configs=loaded).resolve_all().errors
+
+            assert {error.referenced_agent for error in errors} == (set() if own else names)
 
 
 def test_a_tool_a_review_and_a_built_in_step_may_have_a_level(tmp_path):

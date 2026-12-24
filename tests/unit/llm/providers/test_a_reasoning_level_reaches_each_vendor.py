@@ -11,18 +11,24 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from pydantic.alias_generators import to_snake
 
 from agent_actions.expectations.judge import judge_call
 from agent_actions.llm.batch.services.side_batch import submit_side_batch
+from agent_actions.llm.config.endpoints import load_project_endpoints
 from agent_actions.llm.providers import capabilities
+from agent_actions.llm.realtime.services.invocation import _resolve_client
 from agent_actions.tune.tuner import tuner_config
 from agent_actions.workflow.executor import _compute_generation_hash
 from tests.unit.expectations.judging import invoke_judge
 from tests.unit.llm.providers.test_the_key_table_changes_no_request import (
+    ANSWER,
     BASE_URL,
     BATCH,
     CASES,
+    CHAT_REPLY,
     ENDPOINT,
+    REPLIES,
     _body,
     _wire,
 )
@@ -37,8 +43,34 @@ def _efforts(*efforts: str | None) -> dict[str, dict[str, Any] | None]:
     }
 
 
+def _levels(*levels: str | None) -> dict[str, dict[str, Any] | None]:
+    """Gemini's words. ``off`` is None: no level of a model that takes one switches it off."""
+    return {
+        word: {"thinking_config": {"thinking_level": level}} if level else None
+        for word, level in zip(WORDS, (None, *levels), strict=True)
+    }
+
+
+def _think(*values: bool | str | None) -> dict[str, dict[str, Any] | None]:
+    return {
+        word: None if value is None else {"think": value}
+        for word, value in zip(WORDS, values, strict=True)
+    }
+
+
 _NO_REASONING = {"off": {}, **dict.fromkeys(WORDS[1:])}
 _ANY_SERVER = _efforts("none", "low", "medium", "high", "high")
+_NO_THINKING_BUDGET = {
+    "off": {"thinking_config": {"thinking_budget": 0}},
+    **dict.fromkeys(WORDS[1:]),
+}
+_COHERE = {
+    "off": {"thinking": {"type": "disabled"}},
+    "low": {"thinking": {"type": "enabled", "token_budget": 1024}},
+    "medium": {"thinking": {"type": "enabled", "token_budget": 4096}},
+    "high": {"thinking": {"type": "enabled", "token_budget": 16384}},
+    "max": {"thinking": {"type": "enabled"}},
+}
 # What each word adds to a request, by vendor and model. None: preflight refuses the word.
 MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
     ("openai", "gpt-3.5-turbo"): _NO_REASONING,
@@ -81,6 +113,50 @@ MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
     (BASE_URL, "gpt-4o"): _ANY_SERVER,
     (ENDPOINT, "gpt-5.2-pro"): _ANY_SERVER,
     ("llamafile", "gpt-6-luna"): _ANY_SERVER,
+    ("gemini", "gemini-3.8-flash"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "models/gemini-3.6-flash"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-3.5-flash-lite"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-3.1-pro-preview"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-3-pro-preview"): _levels("LOW", None, "HIGH", "HIGH"),
+    ("gemini", "models/gemini-3-pro-preview"): _levels("LOW", None, "HIGH", "HIGH"),
+    ("gemini", "gemini-4-carbon"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-4-argon"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-4-neon"): _levels("LOW", "MEDIUM", "HIGH", "XHIGH"),
+    ("gemini", "models/Gemini-4-Hydrogen-001"): _levels("LOW", "MEDIUM", "HIGH", "XHIGH"),
+    ("gemini", "gemini-flash-latest"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
+    ("gemini", "gemini-2.5-flash"): _NO_THINKING_BUDGET,
+    ("gemini", "models/gemini-2.5-flash-lite"): _NO_THINKING_BUDGET,
+    ("gemini", "gemini-2.5-flash-preview-09-2025"): _NO_THINKING_BUDGET,
+    ("gemini", "gemini-2.5-pro"): dict.fromkeys(WORDS),
+    ("gemini", "gemini-2.0-flash"): _NO_REASONING,
+    ("gemini", "models/gemini-1.5-pro-002"): _NO_REASONING,
+    ("groq", "openai/gpt-oss-20b"): _efforts(None, "low", "medium", "high", "high"),
+    ("groq", "openai/gpt-oss-120b"): _efforts(None, "low", "medium", "high", "high"),
+    ("groq", "meta-models/muse-spark-open"): _efforts(None, "low", "medium", "high", "xhigh"),
+    ("groq", "qwen/qwen3.8-27b"): _efforts("none", "low", "medium", "high", "high"),
+    ("groq", "qwen/qwen3-32b"): _efforts("none", None, None, None, None),
+    ("groq", "qwen/qwen3.6-27b"): _efforts("none", None, None, None, None),
+    ("groq", "llama-3.3-70b-versatile"): _NO_REASONING,
+    ("groq", "meta-llama/llama-4-scout-17b-16e-instruct"): _NO_REASONING,
+    ("cohere", "command-a-plus-05-2026"): _COHERE,
+    ("cohere", "command-a-reasoning-08-2025"): _COHERE,
+    ("cohere", "north-mini-code-1.0"): _COHERE,
+    ("cohere", "command-a-03-2025"): _NO_REASONING,
+    ("cohere", "command-a-vision-07-2025"): _NO_REASONING,
+    ("cohere", "command-r-plus-08-2024"): _NO_REASONING,
+    ("cohere", "command-r7b-12-2024"): _NO_REASONING,
+    ("cohere", "c4ai-aya-expanse-32b"): _NO_REASONING,
+    **{
+        (vendor, model): words
+        for vendor in ("ollama_local", "ollama_cloud")
+        for model, words in {
+            "qwen3:8b": _think(False, "low", "medium", "high", "high"),
+            "deepseek-r1": _think(False, "low", "medium", "high", "high"),
+            "gpt-oss:20b": _think(None, "low", "medium", "high", "high"),
+            "gpt-oss:120b-cloud": _think(None, "low", "medium", "high", "high"),
+            "hf.co/acme/gpt-oss-20b-GGUF:Q4_K_M": _think(None, "low", "medium", "high", "high"),
+        }.items()
+    },
 }
 SENT = [
     pytest.param(vendor, model, word, sent, id=f"{vendor}-{model}-{word}")
@@ -96,8 +172,19 @@ REFUSED = [
 ]
 
 
+def _snake(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {to_snake(name): _snake(inner) for name, inner in value.items()}
+    return value
+
+
 def _request(path: str, vendor: str, mode: str, **settings: Any) -> dict[str, Any]:
     body = _body(path, vendor, mode, settings)
+    if vendor == "gemini":
+        # The SDK sends the names of a batch line in camel case.
+        request = body["request"] if path == "batch" else _snake(body)
+        generation_config = request.pop("generation_config", {})
+        return {**request, **generation_config}
     return body["body"] if path == "batch" else body
 
 
@@ -165,6 +252,96 @@ def test_a_judge_batch_reasons_as_the_action_only_with_the_actions_model(model, 
 
     (line,) = submit.call_args.kwargs["tasks"]
     assert line["body"].get("reasoning_effort") == effort
+
+
+# An action of each vendor whose model takes a level, and the model of a judge that takes none.
+OWN_FORM = [
+    ("gemini", "gemini-3.8-flash", "gemini-2.0-flash"),
+    ("groq", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"),
+    ("cohere", "command-a-plus-05-2026", "command-r-08-2024"),
+    ("ollama_local", "qwen3:8b", "llama3"),
+    ("ollama_cloud", "qwen3:8b", "llama3"),
+]
+
+
+@pytest.mark.parametrize(("vendor", "model", "judge"), OWN_FORM)
+def test_a_judge_of_each_vendor_gets_the_level_only_with_the_actions_model(vendor, model, judge):
+    def online(level: str | None, judge_model: str | None) -> dict[str, Any]:
+        action = _action(model_vendor=vendor, model_name=model, reasoning=level)
+        with _wire(vendor) as sent:
+            invoke_judge(action, "It is short.", "text", model=judge_model)
+        return sent[0]
+
+    def in_batch(level: str | None, judge_model: str | None) -> dict[str, Any]:
+        action = _action(model_name=model, reasoning=level)
+        config = judge_call("It is short.", "text", key="k", model=judge_model).request_config(
+            action
+        )
+        row = {"target_id": "r1", "content": {}, "prompt": "p"}
+        return BATCH[vendor]().prepare_tasks([row], config)[0]
+
+    for request in (online, in_batch) if vendor in BATCH else (online,):
+        assert request("low", None) != request(None, None)
+        assert request("low", judge) == request(None, judge)
+
+
+def test_an_endpoint_at_an_ollama_url_gets_the_openai_form():
+    load_project_endpoints(
+        {"endpoints": {ENDPOINT: {"url": "http://localhost:11434/v1", "auth": "none"}}}
+    )
+    config = _action(model_vendor=ENDPOINT, model_name="gpt-oss:20b")
+    with _wire(ENDPOINT) as sent:
+        _resolve_client(ENDPOINT).invoke(config, "p", {"t": "x"}, None)
+
+    (body,) = sent
+    assert body["reasoning_effort"] == "none"
+    assert "think" not in body
+
+
+THOUGHT = "It is short, so a."
+THOUGHTFUL = {
+    "groq": {
+        **CHAT_REPLY,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": ANSWER, "reasoning": THOUGHT},
+                "finish_reason": "stop",
+            }
+        ],
+    },
+    "cohere": {
+        **REPLIES["cohere"],
+        "message": {
+            "role": "assistant",
+            "content": [
+                {"type": "thinking", "thinking": THOUGHT},
+                {"type": "text", "text": ANSWER},
+            ],
+        },
+    },
+    "ollama": {
+        **REPLIES["ollama"],
+        "message": {"role": "assistant", "content": ANSWER, "thinking": THOUGHT},
+    },
+}
+
+
+@pytest.mark.parametrize("json_mode", [True, False], ids=["json", "text"])
+@pytest.mark.parametrize("vendor", ["groq", "cohere", "ollama_local", "ollama_cloud"])
+def test_the_thinking_of_a_reply_is_not_part_of_the_answer(vendor, json_mode):
+    model = next(model for name, model, _ in OWN_FORM if name == vendor)
+    config = _action(model_vendor=vendor, model_name=model, reasoning="low", json_mode=json_mode)
+    wire = vendor.partition("_")[0]
+    with patch.dict(REPLIES, THOUGHTFUL), _wire(wire):
+        answer = _resolve_client(vendor).invoke(config, "p", {"t": "x"}, None)
+        if "ollama" in vendor:
+            client = BATCH[vendor]()
+            row = {"target_id": "r1", "content": {"t": "x"}, "prompt": "p"}
+            line = client._process_single_task(client.prepare_tasks([row], config)[0], 0, 1)
+            assert line["response"]["body"]["choices"][0]["message"]["content"] == ANSWER
+
+    assert answer == [{"label": "a"} if json_mode else {"raw_response": ANSWER}]
 
 
 def test_the_tuner_reasons_as_the_action_only_with_the_actions_model():

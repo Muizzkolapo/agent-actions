@@ -254,13 +254,15 @@ def _reasoning_problems(
         if name in settings
     ]
     if word not in words:
-        *others, last = words
-        taken = f"{', '.join(others)} or {last}" if others else last
+        problem = f"model '{config.get('model_name')}' takes no reasoning: {word}"
+        if words:
+            *others, last = words
+            problem += f", only {', '.join(others)} or {last}" if others else f", only {last}"
         lowest = next((name for name in words if name != "off"), None)
         problems.append(
             (
                 "reasoning",
-                f"model '{config.get('model_name')}' takes no reasoning: {word}, only {taken}",
+                problem,
                 f"Write reasoning: {lowest} on this action, the lowest level of this model, or "
                 "use another model."
                 if lowest

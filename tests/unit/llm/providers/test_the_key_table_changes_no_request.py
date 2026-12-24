@@ -49,6 +49,8 @@ SETTINGS: dict[str, Any] = {
     "reasoning": "low",
 }
 CONFIGS: dict[str, dict[str, Any]] = {"every setting": SETTINGS, "no setting": {}}
+# A model that takes the level, of a vendor whose row for an unknown name takes none.
+MODELS = {"groq": "openai/gpt-oss-20b"}
 ANSWER = '{"label": "a"}'
 JSON_SCHEMA = {
     "type": "object",
@@ -179,7 +181,7 @@ def _body(path: str, vendor: str, mode: str, settings: dict[str, Any]) -> dict[s
     """The body of one request, or one batch line."""
     config: dict[str, Any] = {
         "agent_type": "classify",
-        "model_name": "m",
+        "model_name": MODELS.get(vendor, "m"),
         "api_key": "SHARED_KEY_TEST",
         "json_mode": mode != "text",
         **settings,
@@ -263,8 +265,11 @@ def _row(vendor: str) -> dict[str, str]:
 @pytest.mark.parametrize(("path", "vendor", "mode"), CASES)
 def test_a_request_holds_the_names_of_its_vendors_row(path, vendor, mode):
     row = _row(vendor)
-    words = capabilities.reasoning_words("openai" if vendor == BASE_URL else vendor, {})
-    names = {*row.values(), *_names_set(words.get(SETTINGS["reasoning"], {}), {})}
+    words = capabilities.reasoning_words(
+        "openai" if vendor == BASE_URL else vendor, {"model_name": MODELS.get(vendor, "m")}
+    )
+    level = _names_set(words.get(SETTINGS["reasoning"], {}), {})
+    names = {*row.values(), *level}
     if vendor in (BASE_URL, ENDPOINT, "llamafile"):
         # Another server at a base_url may know only the older name.
         names = names - {row["max_tokens"]} | {"max_tokens"}
@@ -272,9 +277,10 @@ def test_a_request_holds_the_names_of_its_vendors_row(path, vendor, mode):
         names -= {"frequency_penalty", "presence_penalty"}
     elif path == "batch" and vendor in ("ollama_local", "ollama_cloud"):
         # Its line holds agac's own names; the chat() call it makes holds Ollama's.
-        names = set(row)
+        names = {*row, "think"}
     if (path, vendor) == ("online", "gemini"):
-        names = {to_camel(name) for name in names}
+        # The SDK sends the inside of thinking_config as it is written.
+        names = {*(to_camel(name) for name in row.values()), *level}
 
     body = _body(path, vendor, mode, SETTINGS)
 

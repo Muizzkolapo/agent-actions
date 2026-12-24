@@ -284,7 +284,7 @@ actions:
 | `max` | The highest level that the model has |
 | `null`, or no key | Agent Actions sends no level. The model uses its own default. On an action, `null` drops the level that the action inherits |
 
-Each model has its own levels. This table shows the `reasoning_effort` that Agent Actions sends, online and in batch. "Refused" means that preflight stops the run:
+Each model has its own levels. This table shows what Agent Actions sends, online and in batch: `reasoning_effort` to OpenAI, Groq and each server with the OpenAI API, `thinking_level` or `thinking_budget` to Gemini, `thinking` to Cohere and `think` to Ollama. "Refused" means that preflight stops the run:
 
 | Model | `off` | `low` | `medium` | `high` | `max` |
 |-------|-------|-------|----------|--------|-------|
@@ -298,15 +298,34 @@ Each model has its own levels. This table shows the `reasoning_effort` that Agen
 | gpt-4 and older, and the `gpt-5-chat` models | Sends nothing | Refused | Refused | Refused | Refused |
 | Each other name on `openai` | `none` | `low` | `medium` | `high` | `high` |
 | Each model on an `openai` action with `base_url`, on `llamafile` and on a declared endpoint | `none` | `low` | `medium` | `high` | `high` |
-| Each model on `anthropic`, `gemini`, `groq`, `cohere`, `ollama_local` and `ollama_cloud` | Refused | Refused | Refused | Refused | Refused |
+| `gemini`: gemini-4-neon and gemini-4-hydrogen | Refused | `LOW` | `MEDIUM` | `HIGH` | `XHIGH` |
+| `gemini`: gemini-3-pro | Refused | `LOW` | Refused | `HIGH` | `HIGH` |
+| `gemini`: each other model of Gemini 3 and later, and each other name, such as gemini-flash-latest | Refused | `LOW` | `MEDIUM` | `HIGH` | `HIGH` |
+| `gemini`: gemini-2.5-flash and gemini-2.5-flash-lite | A budget of 0 | Refused | Refused | Refused | Refused |
+| `gemini`: gemini-2.5-pro | Refused | Refused | Refused | Refused | Refused |
+| `gemini`: Gemini 2.0 and older | Sends nothing | Refused | Refused | Refused | Refused |
+| `groq`: the openai/gpt-oss models | Refused | `low` | `medium` | `high` | `high` |
+| `groq`: meta-models/muse-spark-open | Refused | `low` | `medium` | `high` | `xhigh` |
+| `groq`: qwen/qwen3.8-27b | `none` | `low` | `medium` | `high` | `high` |
+| `groq`: each other Qwen 3 model | `none` | Refused | Refused | Refused | Refused |
+| `groq`: each other name | Sends nothing | Refused | Refused | Refused | Refused |
+| `cohere`: Command R, command-a-03-2025, Command A Vision, Command A Translate and Aya | Sends nothing | Refused | Refused | Refused | Refused |
+| `cohere`: each other name, such as command-a-plus-05-2026 | `disabled` | 1,024 tokens | 4,096 tokens | 16,384 tokens | No limit |
+| `ollama_local` and `ollama_cloud`: gpt-oss | Refused | `low` | `medium` | `high` | `high` |
+| `ollama_local` and `ollama_cloud`: each other name | `false` | `low` | `medium` | `high` | `high` |
+| Each model on `anthropic` | Refused | Refused | Refused | Refused | Refused |
 
 A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from.
 
-- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens.
-- **Some vendors have no levels yet.** Agent Actions cannot set `reasoning` on them, and preflight refuses it. Use the vendor's own setting in [`vendor_params`](#vendor-parameters). To drop a level that the action inherits, write `reasoning: null` on the action.
-- **Do not set the same thing two times.** Preflight refuses `reasoning` together with a `reasoning_effort` in `vendor_params` or in its `extra_body`. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
+- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens on a model that this table names.
+- **Gemini 2.5 takes a budget of tokens and no level.** Set the budget with `vendor_params: {thinking_config: {thinking_budget: 2048}}`.
+- **Groq models that are not in this table count as models that do not reason.** If such a model reasons, `off` does not stop it. Set its `reasoning_effort` in `vendor_params`.
+- **Cohere takes a number of tokens and no level.** Agent Actions chose the three numbers. For another number, set `vendor_params: {thinking: {type: enabled, token_budget: 8192}}`.
+- **The Ollama server decides for each model other than gpt-oss.** A model that does not have the level uses its own default. A model that cannot switch its thinking off uses its lowest level for `off`, which costs tokens.
+- **Anthropic has no levels yet.** Agent Actions cannot set `reasoning` on it, and preflight refuses it. Use the vendor's own setting in [`vendor_params`](#vendor-parameters). To drop a level that the action inherits, write `reasoning: null` on the action.
+- **Do not set the same thing two times.** Preflight refuses `reasoning` together with the vendor's own name for it in `vendor_params` or in its `extra_body`: `reasoning_effort`, `thinking_config` (Gemini), `thinking` (Cohere) or `think` (Ollama). A part of `thinking_config` or `thinking` is refused too, because it replaces the level. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
 - **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
-- **A model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
+- **An OpenAI model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
 - **A judge or a tuner with its own model gets no level.** The level is for the model of the action. An `llm_judge` rule with a `model`, and `agac tune` with a tuner model, use the default of their model. They keep the other settings of the action, such as `temperature`. With the model of the action, they get its level.
 - **Quotes are not necessary.** YAML reads a bare `off` as `false`, and Agent Actions reads that as `off`. Only in the `range` of `versions:`, write `"off"` in quotes.
 
@@ -351,10 +370,10 @@ One example for each vendor:
 |--------|---------|
 | `anthropic` | `vendor_params: {thinking: {type: enabled, budget_tokens: 2048}, service_tier: auto}` |
 | `openai` | `vendor_params: {service_tier: flex}` |
-| `groq` | `vendor_params: {reasoning_effort: default, reasoning_format: parsed}` |
-| `gemini` | `vendor_params: {thinking_config: {thinking_budget: 0}, top_k: 40}` |
+| `groq` | `vendor_params: {reasoning_format: parsed, service_tier: flex}` |
+| `gemini` | `vendor_params: {thinking_config: {thinking_budget: 2048}, top_k: 40}` |
 | `cohere` | `vendor_params: {k: 40, safety_mode: CONTEXTUAL}` |
-| `ollama_local`, `ollama_cloud` | `vendor_params: {think: false, keep_alive: 10m, options: {num_ctx: 8192, repeat_penalty: 1.1}}` |
+| `ollama_local`, `ollama_cloud` | `vendor_params: {keep_alive: 10m, options: {num_ctx: 8192, repeat_penalty: 1.1}}` |
 | `llamafile` and other OpenAI-compatible servers | `vendor_params: {extra_body: {top_k: 40}}` |
 
 :::note[Anthropic: the schema tool, and long answers]

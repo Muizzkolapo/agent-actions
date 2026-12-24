@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from agent_actions.llm.providers import capabilities
-from agent_actions.llm.providers.generation_params import extract_generation_params
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import BaseBatchClient, BatchTask
@@ -109,6 +112,7 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             **extract_generation_params(
                 batch_task.model_config, capabilities.GROQ["request_keys"]
             ),
+            **reasoning_params("groq", batch_task.model_config),
         }
 
         if schema:

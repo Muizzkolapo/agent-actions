@@ -31,6 +31,7 @@ from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     extract_generation_params,
     in_range,
+    reasoning_params,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -75,7 +76,7 @@ def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
     for key, bounds in capabilities.COHERE["request_ranges"].items():
         if key in params and not in_range(params[key], bounds):
             del params[key]
-    return params
+    return {**params, **reasoning_params("cohere", agent_config)}
 
 
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):

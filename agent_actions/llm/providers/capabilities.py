@@ -71,6 +71,15 @@ ANTHROPIC: dict[str, Any] = {
         "stop": "stop_sequences",
     },
 }
+
+
+def _gemini_levels(**levels: str) -> dict[str, dict[str, Any]]:
+    return {word: {"thinking_config": {"thinking_level": level}} for word, level in levels.items()}
+
+
+# Gemini 3 and later, and a name with no version. No level of these switches the thinking off.
+_GEMINI_FORM = _gemini_levels(low="LOW", medium="MEDIUM", high="HIGH", max="HIGH")
+
 GEMINI: dict[str, Any] = {
     "supports_json_mode": True,
     "supports_batch": True,
@@ -86,6 +95,18 @@ GEMINI: dict[str, Any] = {
         "seed": "seed",
     },
     "ignored_keys_since_3_6": ("temperature", "top_p"),
+    "reasoning": (
+        (r"(models/)?gemini-(1\.|2\.0)", {"off": {}}),
+        # Gemini 2.5 takes a budget and no level, and 2.5 Pro takes no budget of 0.
+        (r"(models/)?gemini-2\.5-flash", {"off": {"thinking_config": {"thinking_budget": 0}}}),
+        (r"(models/)?gemini-2\.5", {}),
+        (r"(models/)?gemini-3-pro", _gemini_levels(low="LOW", high="HIGH", max="HIGH")),
+        (
+            r"(models/)?gemini-4-(neon|hydrogen)",
+            {**_GEMINI_FORM, **_gemini_levels(max="XHIGH")},
+        ),
+        (r"", _GEMINI_FORM),
+    ),
 }
 GROQ: dict[str, Any] = {
     "supports_json_mode": True,
@@ -104,7 +125,24 @@ GROQ: dict[str, Any] = {
         "seed": "seed",
     },
     "ignored_keys": ("frequency_penalty", "presence_penalty"),
+    "reasoning": (
+        (r"openai/gpt-oss", _efforts(low="low", medium="medium", high="high", max="high")),
+        (
+            r"meta-models/muse-spark",
+            _efforts(low="low", medium="medium", high="high", max="xhigh"),
+        ),
+        (r"qwen/qwen3\.8-27b", _OPENAI_FORM),
+        (r"qwen/qwen3", _efforts(off="none")),
+        (r"", {"off": {}}),
+    ),
 }
+
+
+def _cohere_thinking(token_budget: int | None = None) -> dict[str, Any]:
+    budget = {} if token_budget is None else {"token_budget": token_budget}
+    return {"thinking": {"type": "enabled", **budget}}
+
+
 COHERE: dict[str, Any] = {
     "supports_json_mode": True,
     "supports_batch": False,
@@ -123,6 +161,19 @@ COHERE: dict[str, Any] = {
     },
     # The config accepts a penalty from -2.0 to 2.0.
     "request_ranges": {"frequency_penalty": (0, 1), "presence_penalty": (0, 1)},
+    "reasoning": (
+        (r"command-r(-|7b|$)|command-a-(03|translate|vision)|c4ai-", {"off": {}}),
+        (
+            r"",
+            {
+                "off": {"thinking": {"type": "disabled"}},
+                "low": _cohere_thinking(1024),
+                "medium": _cohere_thinking(4096),
+                "high": _cohere_thinking(16384),
+                "max": _cohere_thinking(),
+            },
+        ),
+    ),
 }
 # Ollama takes these inside the request's ``options``.
 _OLLAMA_REQUEST_KEYS = {
@@ -134,6 +185,18 @@ _OLLAMA_REQUEST_KEYS = {
     "presence_penalty": "presence_penalty",
     "seed": "seed",
 }
+# An argument of chat(), not one of the ``options``. The ollama SDK 0.6.1 refuses "max".
+_OLLAMA_LEVELS = {
+    "low": {"think": "low"},
+    "medium": {"think": "medium"},
+    "high": {"think": "high"},
+    "max": {"think": "high"},
+}
+_OLLAMA_REASONING = (
+    # Told not to think, gpt-oss thinks at its lowest level. Its name can follow a namespace.
+    (r"(.*/)?gpt-oss", _OLLAMA_LEVELS),
+    (r"", {"off": {"think": False}, **_OLLAMA_LEVELS}),
+)
 OLLAMA_LOCAL: dict[str, Any] = {
     "supports_json_mode": True,
     "supports_batch": True,
@@ -142,6 +205,7 @@ OLLAMA_LOCAL: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "reasoning": _OLLAMA_REASONING,
 }
 OLLAMA_CLOUD: dict[str, Any] = {
     "supports_json_mode": True,
@@ -151,6 +215,7 @@ OLLAMA_CLOUD: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens", "api_key"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "reasoning": _OLLAMA_REASONING,
 }
 ENDPOINT: dict[str, Any] = {
     **OPENAI,
@@ -214,7 +279,7 @@ def _reasoning_rows(vendor: str, agent_config: Mapping[str, Any]) -> _ReasoningR
 def reasoning_words(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Each word of ``reasoning`` that the action's model can do, with what it adds to a request.
 
-    Empty when agac cannot set it on the vendor yet.
+    Empty for a model that can do none, and when agac cannot set it on the vendor yet.
     """
     rows = _reasoning_rows(vendor, agent_config)
     model = str(agent_config.get("model_name") or "").lower().removeprefix("ft:")

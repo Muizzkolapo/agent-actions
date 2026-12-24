@@ -29,7 +29,10 @@ from ollama import Client
 from agent_actions.config.defaults import LLMDefaults, OllamaCloudDefaults, OllamaDefaults
 from agent_actions.errors import ConfigurationError, VendorAPIError
 from agent_actions.llm.providers.error_wrapper import wrap_vendor_error
-from agent_actions.llm.providers.generation_params import extract_generation_params
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.llm.providers.ollama.client import (
     _ERROR_MAPPING_CLOUD,
     _ERROR_MAPPING_LOCAL,
@@ -134,6 +137,8 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             )
         )
 
+        body.update(reasoning_params(self.vendor_slug, batch_task.model_config))
+
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
         elif batch_task.model_config.get("json_mode"):
@@ -226,6 +231,8 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
                 "options": options,
                 "format": format_param,
             }
+            if "think" in body:
+                chat_kwargs["think"] = body["think"]
             ollama_response = self.client.chat(**_VENDOR_PARAMS.apply(chat_kwargs, body))
 
             return self._transform_ollama_response(
