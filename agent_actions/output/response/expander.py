@@ -44,6 +44,7 @@ from .expander_schema import (
     process_schema_config,
 )
 from .expander_validation import (
+    fill_usual_api_key,
     inherited_routing_kind,
     resolved_granularity,
     validate_action_name,
@@ -214,6 +215,7 @@ class ActionExpander:
         validate_endpoint_action(action, agent, action.get("name", "unknown"))
         validate_record_concurrency(action, agent, action_kind, action.get("name", "unknown"))
         if action_kind not in {"tool", "hitl"}:
+            fill_usual_api_key(agent, action.get("name", "unknown"))
             validate_required_fields(agent, action.get("name", "unknown"))
 
         # Process schema configuration

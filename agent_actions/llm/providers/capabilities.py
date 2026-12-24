@@ -101,3 +101,9 @@ SDK_VENDORS: dict[str, tuple[dict[str, Any], str]] = {
     "ollama_cloud": (OLLAMA_CLOUD, "ollama"),
     **{vendor: (table, "openai") for vendor, table in PROFILES.items()},
 }
+
+
+def sends_to_base_url(vendor: str) -> bool:
+    """Whether the vendor's client sends its requests to a configured ``base_url``."""
+    capabilities, _module = SDK_VENDORS.get(vendor, ({}, ""))
+    return "base_url" in capabilities.get("optional_fields", [])

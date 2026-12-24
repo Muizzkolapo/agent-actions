@@ -149,7 +149,6 @@ Layer 1: Pydantic field defaults
 
 Layer 2: Project defaults (agent_actions.yml → default_agent_config)
   default_agent_config:
-    api_key: OPENAI_API_KEY
     model_name: gpt-6-luna
     chunk_config: {chunk_size: 300, chunk_overlap: 10}
 

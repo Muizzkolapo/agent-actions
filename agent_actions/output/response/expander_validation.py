@@ -6,6 +6,7 @@ from agent_actions.config.types import RunMode
 from agent_actions.errors import ConfigurationError, ConfigValidationError
 from agent_actions.llm.config.endpoints import project_endpoint
 from agent_actions.llm.config.vendor import api_key_env_var, vendor_names, vendor_needs_api_key
+from agent_actions.llm.providers.capabilities import sends_to_base_url
 from agent_actions.output.response.config_fields import get_default
 from agent_actions.utils.constants import (
     HITL_FILE_GRANULARITY_ERROR,
@@ -134,6 +135,32 @@ def validate_action_name(action_name: str | None) -> None:
         )
 
 
+def fill_usual_api_key(agent: dict[str, Any], action_name: str) -> None:
+    """Name the usual variable of the vendor's key on an LLM action with no ``api_key``.
+
+    Refused when the action sends to a ``base_url``: the vendor's key would go to that server.
+    """
+    vendor = str(agent.get("model_vendor") or "")
+    if agent.get("api_key") or not vendor or not vendor_needs_api_key(vendor):
+        return
+    base_url = agent.get("base_url")
+    if base_url and sends_to_base_url(vendor):
+        raise ConfigValidationError(
+            "api_key",
+            f"Action '{action_name}': vendor '{vendor}' sends its requests to base_url "
+            f"{base_url}, and no api_key is written for that server",
+            context={
+                "action": action_name,
+                "vendor": vendor,
+                "hint": (
+                    f"Write api_key on action '{action_name}': the name of the environment "
+                    "variable that holds the key of that server."
+                ),
+            },
+        )
+    agent["api_key"] = api_key_env_var(vendor)
+
+
 def validate_required_fields(agent: dict[str, Any], action_name: str) -> None:
     """
     Validate that required configuration fields are present after hierarchy resolution.
@@ -154,7 +181,7 @@ def validate_required_fields(agent: dict[str, Any], action_name: str) -> None:
         "model_name": agent.get("model_name"),
         "api_key": agent.get("api_key"),
     }
-    if vendor and not vendor_needs_api_key(vendor):
+    if not vendor or not vendor_needs_api_key(vendor):
         del required_fields["api_key"]
     missing_fields = [field for field, value in required_fields.items() if not value]
     if missing_fields:
@@ -170,7 +197,6 @@ def validate_required_fields(agent: dict[str, Any], action_name: str) -> None:
             context={
                 "action_name": action_name,
                 "model_vendor": vendor or None,
-                "api_key_env_var": api_key_env_var(vendor) if vendor else None,
                 "missing_fields": missing_fields,
                 "missing_display": missing_display,
                 "operation": "expand_actions_to_agents",

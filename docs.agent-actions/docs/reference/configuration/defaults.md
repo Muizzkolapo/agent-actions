@@ -274,7 +274,6 @@ This section gives patterns to configure the defaults.
 defaults:
   model_vendor: openai
   model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
 
 # Avoid: Repeating in every action
 actions:

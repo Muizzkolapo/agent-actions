@@ -40,7 +40,7 @@ The `agac init my_workflow` command creates the standard project structure:
 
 ```
 my_workflow/
-├── agent_actions.yml      # Project configuration (API key variable names, defaults)
+├── agent_actions.yml      # Project configuration and defaults
 ├── agent_workflow/        # Workflow definitions
 ├── prompt_store/          # Prompt templates (optional)
 ├── schema/                # Output schemas for validation
@@ -49,7 +49,7 @@ my_workflow/
 └── tools/                 # Custom Python functions
 ```
 
-**`agent_actions.yml`** is the project marker file. The file tells Agent Actions that the directory is a project. The file also stores the default configuration, for example the name of the environment variable for your API key and the model settings. If the file does not exist, the commands that read the project fail with `Project not found`.
+**`agent_actions.yml`** is the project marker file. The file tells Agent Actions that the directory is a project. The file also stores the default configuration, for example the model settings. If the file does not exist, the commands that read the project fail with `Project not found`.
 
 For this tutorial, you create a workflow in `agent_workflow/`:
 
@@ -174,7 +174,6 @@ actions:
 
 ```yaml
 default_agent_config:
-  api_key: OPENAI_API_KEY        # Environment variable name for your API key
   model_vendor: openai           # openai, anthropic, google, groq, cohere, ollama_local, ollama_cloud, llamafile
   model_name: gpt-6-luna        # Any model supported by your provider
 
@@ -185,11 +184,12 @@ seed_data_path: seed_data
 
 Agent Actions automatically stores all workflow outputs in `agent_io/store/<workflow>.db`. You do not need a storage configuration.
 
-Use a provider for which you have an API key. This example uses Anthropic:
+Use a provider for which you have an API key. Put the key in the usual variable of the provider, for example `OPENAI_API_KEY`. You do not name it in the configuration. See [Provider Configuration](../installation.md#provider-configuration).
+
+This example uses Anthropic, and reads `ANTHROPIC_API_KEY`:
 
 ```yaml
 default_agent_config:
-  api_key: ANTHROPIC_API_KEY
   model_vendor: anthropic
   model_name: claude-sonnet-5-5
 ```
