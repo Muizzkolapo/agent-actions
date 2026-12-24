@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An Anthropic action that sets `temperature` or `top_p`, or `top_k` in the `extra_body` of its `vendor_params`, works again with the newest Anthropic SDK, on a model that takes the setting. SDK 2.25, which a new install gets, names API version 2026-10-21, and that version refuses the three settings on every model, so every record of such an action failed, online and in batch. agac now names version 2023-06-01 on every Anthropic request, whichever SDK is installed. An online action can name another version with `anthropic-version` in the `extra_headers` of its `vendor_params`."
+time: 2026-12-24T19:55:00Z

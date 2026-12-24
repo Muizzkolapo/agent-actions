@@ -20,6 +20,7 @@ from anthropic.types import Message, RawMessageStreamEvent
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    API_VERSION_HEADER,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
     server_busy_errors,
@@ -265,7 +266,9 @@ class AnthropicClient(BaseClient):
         model_name: str = agent_config[MODEL_NAME_KEY]
         from agent_actions.llm.providers.client_base import get_or_create_client
 
-        client = get_or_create_client(anthropic.Anthropic, api_key)
+        client = get_or_create_client(
+            anthropic.Anthropic, api_key, default_headers=API_VERSION_HEADER
+        )
         json_mode = schema is not None
         enable_caching = agent_config.get("enable_prompt_caching", False)
         envelope = MessageBuilder.build(
