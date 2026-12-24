@@ -1,5 +1,6 @@
 """Checks the values of ``vendor_params`` against the request types of the vendor's SDK."""
 
+import json
 import logging
 import reprlib
 import warnings
@@ -21,7 +22,6 @@ from typing import (
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from pydantic.errors import PydanticUserError
-from pydantic_core import to_jsonable_python
 
 from agent_actions.llm.providers.generation_params import VendorParamSpec
 
@@ -50,9 +50,9 @@ def value_defects(spec: VendorParamSpec, vendor_params: Mapping[str, Any]) -> li
     if spec.request_type is None:
         return []
     problems: list[str] = []
-    # The JSON form, as sent: YAML can give a number as a key, which JSON writes as text.
-    params = to_jsonable_python(dict(vendor_params), bytes_mode="base64", fallback=str)
     try:
+        # The JSON form, as sent: YAML can give a number as a key, which JSON writes as text.
+        params = json.loads(json.dumps(dict(vendor_params), default=str))
         hints = get_type_hints(spec.request_type, include_extras=True)
         for key, value in params.items():
             if key in hints and key not in spec.reserved:
