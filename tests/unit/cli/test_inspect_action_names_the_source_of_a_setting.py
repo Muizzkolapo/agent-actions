@@ -350,7 +350,7 @@ class TestSeveralLevels:
         }
 
     def test_a_value_that_two_levels_write_comes_from_the_nearer_one(self, tmp_path):
-        same = {"temperature": 0.5, "vendor_params": {"seed": 7}}
+        same = {"max_tokens": 512, "vendor_params": {"seed": 7}}
         root = _project(
             tmp_path,
             [{**OPENAI, "name": "own", **same, "api_key": "SAME"}, {**OPENAI, "name": "inherits"}],
@@ -362,10 +362,10 @@ class TestSeveralLevels:
 
         own, inherits = _facts(root, "own"), _facts(root, "inherits")
 
-        for name in ("api_key", "temperature", "vendor_params.seed"):
+        for name in ("api_key", "max_tokens", "vendor_params.seed"):
             assert own[name][1] == "action", name
         assert inherits["api_key"] == ("SAME", "vendors.openai")
-        assert inherits["temperature"] == (0.5, WORKFLOW_DEFAULTS)
+        assert inherits["max_tokens"] == (512, WORKFLOW_DEFAULTS)
         assert inherits["vendor_params.seed"] == (7, "vendors.openai")
 
 
