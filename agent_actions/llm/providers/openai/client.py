@@ -138,10 +138,14 @@ class OpenAIClient(BaseClient):
 
     @classmethod
     def _generation_params(cls, agent_config: dict[str, Any]) -> dict[str, Any]:
-        return extract_generation_params(
+        table = cls.CAPABILITIES
+        if agent_config.get("base_url"):
+            table = capabilities.OPENAI_COMPATIBLE
+        params = extract_generation_params(
             agent_config,
-            {**cls.CAPABILITIES["request_keys"], "max_tokens": cls._max_tokens_key(agent_config)},
+            {**table["request_keys"], "max_tokens": cls._max_tokens_key(agent_config)},
         )
+        return cls.VENDOR_PARAMS.fit(params)
 
     @classmethod
     def _no_answer(cls, message: Any, finish_reason: Any, model_name: str) -> NoAnswer | None:

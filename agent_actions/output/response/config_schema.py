@@ -49,6 +49,7 @@ class DefaultAgentConfig(BaseModel):
         default=None, strict=True, gt=0, description="Default context window, in tokens"
     )
     seed: int | None = Field(default=None, description="Default sampling seed")
+    top_k: int | None = Field(default=None, ge=1, description="Default top-k")
     vendor_params: dict[str, Any] | None = Field(
         default=None, description="Default request parameters passed to the vendor SDK"
     )
@@ -119,6 +120,7 @@ class AgentConfig(BaseModel):
         description="Tokens of prompt the model reads; outranks agac's table of models",
     )
     seed: int | None = Field(default=None, description="Sampling seed")
+    top_k: int | None = Field(default=None, ge=1, description="Top-k sampling")
     vendor_params: dict[str, Any] | None = Field(
         default=None, description="Request parameters passed to the vendor SDK as written"
     )

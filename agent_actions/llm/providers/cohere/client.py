@@ -69,13 +69,13 @@ def _answer_text(response: Any) -> str | None:
 
 def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
     """The action's generation settings, without one whose value Cohere does not take."""
-    params = extract_generation_params(
-        agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
-    )
-    for key, bounds in capabilities.COHERE["request_ranges"].items():
-        if key in params and not in_range(params[key], bounds):
-            del params[key]
-    return params
+    ranges = capabilities.COHERE["request_ranges"]
+    taken = {
+        key: value
+        for key, value in agent_config.items()
+        if key not in ranges or in_range(value, ranges[key])
+    }
+    return extract_generation_params(taken, capabilities.COHERE["request_keys"], stop_as_list=True)
 
 
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):

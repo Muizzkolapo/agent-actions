@@ -97,10 +97,10 @@ class TestAKeyTheSchemaDoesNotDeclare:
         assert "unknown defaults key 'totally_bogus'" in message
 
     def test_a_typo_the_cutoff_barely_admits_is_still_named(self):
-        """`top_k` scores 0.800 against `top_p`, the lowest-scoring near miss
+        """`top_n` scores 0.800 against `top_p`, the lowest-scoring near miss
         the framework should still name. Pins the cutoff from above; the
         superseded spellings pin it from below."""
-        assert "did you mean 'top_p'?" in refusal(top_k=40)
+        assert "did you mean 'top_p'?" in refusal(top_n=40)
 
 
 class TestASupersededSpellingKeepsBeingRefused:
@@ -223,6 +223,7 @@ class TestTheParamsTheProvidersActuallySend:
             ("temperature", 2.1, "less than"),
             ("top_p", -0.1, "greater than"),
             ("top_p", 1.1, "less than"),
+            ("top_k", 0, "greater than"),
             ("frequency_penalty", -2.5, "greater than"),
             ("frequency_penalty", 2.5, "less than"),
             ("presence_penalty", -2.5, "greater than"),
@@ -234,7 +235,7 @@ class TestTheParamsTheProvidersActuallySend:
     ):
         """By the range, not by the field name: an undeclared field is refused
         with its name in the message too. `top_p` matters most — a near match
-        points there from `top_k` — but a range is only a guard where something
+        points there from `top_n` — but a range is only a guard where something
         checks it, so each surface is asserted."""
         assert bound in bounds_refusal(model, **{field: value})
 

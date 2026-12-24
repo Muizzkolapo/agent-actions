@@ -38,6 +38,7 @@ SIMPLE_CONFIG_FIELDS = {
     "temperature": None,  # Default: None (use provider default)
     "max_tokens": None,  # Default: None (use provider default)
     "top_p": None,  # Default: None (use provider default)
+    "top_k": None,  # Default: None (every vendor except OpenAI and Groq)
     "frequency_penalty": None,  # Default: None (OpenAI, Groq, Cohere and Ollama)
     "presence_penalty": None,  # Default: None (OpenAI, Groq, Cohere and Ollama)
     "seed": None,  # Default: None (every vendor except Anthropic)

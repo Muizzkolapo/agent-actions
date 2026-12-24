@@ -394,6 +394,7 @@ SUMMARY_INTENT = '    intent: "Say what the item is"\n'
         "stop: END",
         "presence_penalty: 1.0",
         "seed: 7",
+        "top_k: 40",
     ],
 )
 def test_a_generation_setting_on_the_action_is_named_as_an_edit(completed, setting):

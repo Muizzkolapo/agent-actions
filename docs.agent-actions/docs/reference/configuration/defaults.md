@@ -59,6 +59,7 @@ The examples on this page omit the lines that are not the subject of the example
 | `temperature` | float | The LLM temperature (0.0-2.0) |
 | `max_tokens` | integer | The maximum number of response tokens |
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
+| `top_k` | integer | The number of most likely tokens that the model selects each token from, 1 or more (every vendor except OpenAI and Groq). It is not the `top_k` of a `context_scope.retrieve` entry. See [Top-k](./index.md#top-k) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `seed` | integer | A number that makes the sampling of the model repeatable (every vendor except Anthropic). It is not the `seed` of `context_scope`. See [Seed](./index.md#seed) |
 | `vendor_params` | object | Other request parameters of the vendor SDK. An action's `vendor_params` merge over these key by key. See [Vendor parameters](./index.md#vendor-parameters) |

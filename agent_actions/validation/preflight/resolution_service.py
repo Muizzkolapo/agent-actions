@@ -37,7 +37,11 @@ from agent_actions.llm.config.vendor import (
     runs_in_batch,
     vendor_needs_api_key,
 )
-from agent_actions.llm.providers.capabilities import CLAUDE_ONLY_KEYS, SHARED_KEYS
+from agent_actions.llm.providers.capabilities import (
+    CLAUDE_ONLY_KEYS,
+    OPENAI_COMPATIBLE,
+    SHARED_KEYS,
+)
 from agent_actions.llm.providers.client_base import api_key_env_name
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
@@ -1179,6 +1183,8 @@ class WorkflowResolutionService:
         for action_name, config in self.action_configs.items():
             vendor = (config.get("model_vendor") or "").lower()
             table = _resolve_capabilities(vendor) or {}
+            if vendor == "openai" and config.get("base_url"):
+                table = OPENAI_COMPATIBLE
             # agac-provider, tool and hitl have no row: they send no request.
             if "request_keys" not in table:
                 continue
