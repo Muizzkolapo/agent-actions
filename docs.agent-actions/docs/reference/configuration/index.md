@@ -214,7 +214,7 @@ actions:
 
 :::note[Vendor-Specific Parameter Mapping]
 Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`) to the API keys of each vendor:
-- **OpenAI / Groq**: The parameters go to the API unchanged. OpenAI and Groq also support `frequency_penalty` and `presence_penalty`. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
+- **OpenAI / Groq**: The parameters go to the API unchanged. OpenAI and Groq also support `frequency_penalty` and `presence_penalty`. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` Some models reason only with some efforts. See [OpenAI models that reason](#openai-models-that-reason).
 - **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
 - **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`
@@ -285,6 +285,33 @@ In text mode, the record fails with that error, and `retry` does not send it aga
 
 An Anthropic or Gemini answer that the model ended itself with no text in it is an empty answer. In text mode, [`on_empty`](#execution-fields) decides its result. In JSON mode, it is a parse error.
 :::
+
+### OpenAI models that reason
+
+An OpenAI model that reasons on a request takes only the default `temperature` and `top_p`, which are 1. The model and its `reasoning_effort` decide:
+
+| Model | When it reasons |
+|-------|-----------------|
+| The o-series, gpt-5, gpt-5.2-pro, gpt-6-astra and each later Astra, gpt-6.1-sol, gpt-6.2-sol | Always |
+| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | Always, unless `reasoning_effort` is `none`. With no effort set, they reason |
+| gpt-5.1 and later gpt-5 models | Only when `reasoning_effort` is set to a value other than `none` |
+
+A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from. The `gpt-5-chat` models do not reason.
+
+To set a temperature on gpt-6-luna, turn its reasoning off:
+
+```yaml
+defaults:
+  model_vendor: openai
+  model_name: gpt-6-luna
+  temperature: 0.3
+  vendor_params:
+    reasoning_effort: none
+```
+
+- **Preflight refuses a `temperature` other than 1 on a model that reasons.** It reads `vendor_params` and its `extra_body` first, because a value there wins in the request. The message names the place: `not 0.3 from vendor_params`.
+- **Preflight warns of a `top_p` other than 1 on a model that reasons.** It also warns of a `stop` on gpt-6-luna and gpt-6.3-astra, which take none at any effort. A warning does not stop the run, but OpenAI refuses the value on every record.
+- **Preflight does not check other GPT-6 models**, such as gpt-6-cyber. OpenAI accepts or refuses their values.
 
 ### Execution Fields
 

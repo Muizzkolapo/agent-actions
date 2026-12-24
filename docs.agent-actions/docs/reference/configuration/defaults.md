@@ -313,8 +313,10 @@ defaults:
   model_name: gpt-6-luna
 
   # Generation parameters
-  temperature: 0.7
   max_tokens: 2000
+  temperature: 0.7
+  vendor_params:
+    reasoning_effort: none  # gpt-6-luna takes a temperature only with its reasoning off
 
   # Processing configuration
   json_mode: true
@@ -328,6 +330,8 @@ Generation parameters, for example `temperature`, `max_tokens`, `top_p` and `sto
 
 ```yaml
 defaults:
+  model_vendor: ollama_local
+  model_name: gemma4:e2b
   temperature: 0.7
   max_tokens: 2000
 
@@ -340,6 +344,8 @@ actions:
     temperature: 0.1  # Override: more deterministic
     stop: ["\n"]      # Stop at newline
 ```
+
+Not every model takes these values. gpt-6-luna, the model of a new project, takes only `temperature: 1` while it reasons, and it takes no `stop`. See [OpenAI models that reason](./index.md#openai-models-that-reason).
 
 ### 6. Use Limits for Test Runs
 

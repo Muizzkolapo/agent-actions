@@ -53,20 +53,34 @@ def effective_run_mode(action_config: Mapping[str, Any]) -> RunMode:
     return RunMode.BATCH if runs_in_batch(action_config) else RunMode.ONLINE
 
 
-# Dated snapshots and fine-tunes ("ft:o4-mini-...") included; gpt-5-chat-* does not reason.
-_ALWAYS_REASONING = re.compile(r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?!.*-chat))(?:[-:]|$)")
+# Dated snapshots, fine-tunes ("ft:o4-mini-...") and variants ("gpt-6.3-astra-law") included;
+# gpt-5-chat-* does not reason. A GPT-6 name with no documented rule is in none of these.
+_ALWAYS_REASONING = re.compile(
+    r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?!.*-chat)|gpt-5\.2-pro|gpt-6(?:\.\d+)?-astra|gpt-6\.[12]-sol)"
+    r"(?:[-:]|$)"
+)
+_REASONING_UNLESS_NONE = re.compile(r"^(?:ft:)?(?:gpt-6-(?:luna|sol)|gpt-6\.1-terra)(?:[-:]|$)")
 _REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?!.*-chat)(?:[-:]|$)")
+_TAKES_NO_STOP = re.compile(r"^(?:ft:)?(?:gpt-6-luna|gpt-6\.3-astra)(?:[-:]|$)")
+
+
+def openai_model_takes_no_stop(model_name: str) -> bool:
+    """Whether OpenAI names the model as one that supports no stop sequences."""
+    return _TAKES_NO_STOP.match(model_name.lower()) is not None
 
 
 def openai_model_reasons(model_name: str, reasoning_effort: Any = None) -> bool:
     """Whether an OpenAI model reasons on a request, so it takes only the default temperature.
 
-    The o-series and gpt-5 always reason. gpt-5.1 and later default to reasoning_effort
-    ``none``, which does not reason, so they count only when another effort is set.
+    The o-series, gpt-5, GPT-6 Astra, gpt-6.1-sol and gpt-6.2-sol always reason. gpt-6-luna,
+    gpt-6-sol and gpt-6.1-terra reason unless reasoning_effort is ``none``. gpt-5.1 and later
+    5.x default to ``none``, so they count only when another effort is set.
     """
     name = model_name.lower()
     if _ALWAYS_REASONING.match(name):
         return True
+    if _REASONING_UNLESS_NONE.match(name):
+        return bool(reasoning_effort != "none")
     return bool(_REASONING_OPTIONAL.match(name)) and reasoning_effort not in (None, "none")
 
 

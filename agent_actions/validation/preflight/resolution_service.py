@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import shutil
+from collections.abc import Iterator
 from difflib import get_close_matches
 from pathlib import Path
 from typing import Any, TypeVar
@@ -32,6 +33,7 @@ from agent_actions.llm.config.vendor import (
     api_key_env_var,
     canonical_vendor,
     openai_model_reasons,
+    openai_model_takes_no_stop,
     runs_in_batch,
     vendor_needs_api_key,
 )
@@ -54,6 +56,9 @@ _VENDORS_WITHOUT_ENDPOINT = NON_LLM_VENDORS
 # vendor_params keys an online request sends that a batch line has nowhere to put
 # (VendorParamSpec.apply_to_body drops them).
 _BATCH_UNSENT_VENDOR_PARAMS = ("extra_headers", "extra_query")
+
+# The settings of a request that an OpenAI model which reasons may refuse, and its effort.
+_OPENAI_SETTINGS = ("reasoning_effort", "temperature", "top_p", "stop")
 
 
 _HEADER_ENV_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -236,6 +241,8 @@ class WorkflowResolutionService:
         for error in endpoint_errors:
             result.add_error(error)
         for warning in endpoint_warnings:
+            result.add_warning(warning)
+        for warning in self._check_openai_model_settings():
             result.add_warning(warning)
         for error in self._check_vendor_params():
             result.add_error(error)
@@ -920,40 +927,108 @@ class WorkflowResolutionService:
 
     # ── OpenAI reasoning models ────────────────────────────────────────
 
+    def _openai_actions(self) -> Iterator[tuple[str, str, dict[str, tuple[str, Any]]]]:
+        """Each action that calls OpenAI: its name, its model, and what its request sends.
+
+        Each of ``_OPENAI_SETTINGS`` comes with the place that sets it, "" for the action.
+        A server at a ``base_url`` is not OpenAI.
+        """
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            model_name = config.get("model_name")
+            if vendor != "openai" or config.get("base_url") or not isinstance(model_name, str):
+                continue
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+            extra_body = vendor_params.get("extra_body")
+            places = [
+                (VENDOR_PARAMS_KEY, vendor_params),
+                (
+                    f"{VENDOR_PARAMS_KEY}.extra_body",
+                    extra_body if isinstance(extra_body, dict) else {},
+                ),
+            ]
+            # The SDK lays extra_body over the request; a batch line lays it under.
+            if runs_in_batch(config):
+                places.reverse()
+            sent = {key: ("", config.get(key)) for key in _OPENAI_SETTINGS}
+            for place, settings in places:
+                sent.update({key: (place, settings[key]) for key in sent if key in settings})
+            yield action_name, model_name, sent
+
+    def _check_openai_model_settings(self) -> list[StaticTypeWarning]:
+        """Warn of a top_p or a stop that the action's OpenAI model does not take."""
+        warnings: list[StaticTypeWarning] = []
+        for action_name, model_name, sent in self._openai_actions():
+            _, effort = sent["reasoning_effort"]
+            # (setting, what the model takes, the default that passes)
+            refused: list[tuple[str, str, Any]] = []
+            if openai_model_reasons(model_name, effort):
+                refused.append(
+                    ("top_p", "is a reasoning model and takes only the default top_p (1)", 1)
+                )
+            if openai_model_takes_no_stop(model_name):
+                refused.append(("stop", "takes no stop", None))
+            for key, takes, default in refused:
+                place, value = sent[key]
+                if value in (None, default):
+                    continue
+                field, fix = key, f"Write {key}: null on this action."
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}."
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': model '{model_name}' {takes}: OpenAI "
+                            f"refuses {field}: {value} on every record."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"{field}={value}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return warnings
+
     def _check_reasoning_model_temperature(self) -> list[StaticTypeError]:
         """Refuse a temperature other than 1 on an OpenAI model that reasons.
 
         OpenAI refuses it on every record; dropping it would change what the author asked
-        for without a word. A server at a ``base_url`` is not OpenAI and is not checked.
+        for without a word.
         """
-        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
-
         errors: list[StaticTypeError] = []
-        for action_name, config in self.action_configs.items():
-            vendor = (config.get("model_vendor") or "").lower()
-            temperature = config.get("temperature")
-            model_name = config.get("model_name")
-            if vendor != "openai" or config.get("base_url") or not isinstance(model_name, str):
-                continue
+        for action_name, model_name, sent in self._openai_actions():
+            place, temperature = sent["temperature"]
             if temperature is None or temperature == 1:
                 continue
-            effort = (config.get(VENDOR_PARAMS_KEY) or {}).get("reasoning_effort")
+            effort_place, effort = sent["reasoning_effort"]
             if not openai_model_reasons(model_name, effort):
                 continue
+            field, source, fix = "temperature", "", "Set temperature: 1 on this action"
+            if place:
+                field, source = f"{place}.temperature", f" from {place}"
+                fix = f"Remove temperature from {place}"
+            if not openai_model_reasons(model_name, "none"):
+                fix += f", set {effort_place or 'vendor_params'}.reasoning_effort: none"
             errors.append(
                 StaticTypeError(
                     message=(
                         f"Action '{action_name}': model '{model_name}' is a reasoning model "
-                        f"and takes only the default temperature (1), not {temperature}."
+                        f"and takes only the default temperature (1), not {temperature}{source}."
                     ),
                     location=FieldLocation(
                         agent_name=action_name,
-                        config_field="temperature",
-                        raw_reference=f"temperature={temperature}, model_name={model_name}",
+                        config_field=field,
+                        raw_reference=f"{field}={temperature}, model_name={model_name}",
                     ),
                     referenced_agent=action_name,
-                    referenced_field="temperature",
-                    hint="Set temperature: 1 on this action, or use a model that does not reason.",
+                    referenced_field=field,
+                    hint=f"{fix}, or use a model that does not reason.",
                 )
             )
         return errors
