@@ -157,12 +157,12 @@ Layer 3: Workflow defaults (agent_config/{name}.yml → defaults section)
   defaults:
     model_vendor: openai
     model_name: gpt-6.2-sol
-    temperature: 0.3
+    max_tokens: 2000
 
 Layer 4: Per-action overrides (each action in the actions list)
   actions:
     - name: extract
-      temperature: 0.0    ← overrides workflow default
+      max_tokens: 500     ← overrides workflow default
 
 Layer 5: Runtime injection (by ConfigManager and ActionExpander)
   model_vendor → forced to "tool" when kind=="tool"
