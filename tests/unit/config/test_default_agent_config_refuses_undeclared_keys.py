@@ -110,6 +110,13 @@ class TestEveryDocumentedKeyStillLoads:
 
         assert manager.agent_configs["a1"].model_dump()["temperature"] == 0.42
 
+    def test_a_quoted_project_seed_reaches_every_agent_as_a_number(self, tmp_path):
+        manager = _project(tmp_path, {**BASE, "model_vendor": "openai", "seed": "7"})
+
+        manager.merge_agent_configs(manager.get_user_agents())
+
+        assert manager.agent_configs["a1"].model_dump()["seed"] == 7
+
 
 class TestEveryShippedProjectStillLoads:
     def _project_files(self) -> list[Path]:

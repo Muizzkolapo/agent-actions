@@ -387,7 +387,14 @@ SUMMARY_INTENT = '    intent: "Say what the item is"\n'
 
 @pytest.mark.parametrize(
     "setting",
-    ["temperature: 0.9", "max_tokens: 50", "top_p: 0.5", "stop: END", "presence_penalty: 1.0"],
+    [
+        "temperature: 0.9",
+        "max_tokens: 50",
+        "top_p: 0.5",
+        "stop: END",
+        "presence_penalty: 1.0",
+        "seed: 7",
+    ],
 )
 def test_a_generation_setting_on_the_action_is_named_as_an_edit(completed, setting):
     _edit(completed, SUMMARY_INTENT, f"{SUMMARY_INTENT}    {setting}\n")

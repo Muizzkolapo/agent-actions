@@ -40,6 +40,7 @@ SIMPLE_CONFIG_FIELDS = {
     "top_p": None,  # Default: None (use provider default)
     "frequency_penalty": None,  # Default: None (OpenAI, Groq, Cohere and Ollama)
     "presence_penalty": None,  # Default: None (OpenAI, Groq, Cohere and Ollama)
+    "seed": None,  # Default: None (every vendor except Anthropic)
     "stop": None,  # Default: None (no stop sequences)
     # Retry configuration (transport-layer failure handling)
     "retry": None,  # Default: None (retry disabled unless configured)

@@ -44,6 +44,7 @@ SETTINGS: dict[str, Any] = {
     "stop": "END",
     "frequency_penalty": 0.5,
     "presence_penalty": 0.25,
+    "seed": 7,
 }
 CONFIGS: dict[str, dict[str, Any]] = {"every setting": SETTINGS, "no setting": {}}
 ANSWER = '{"label": "a"}'
@@ -234,6 +235,9 @@ def test_the_generation_hash_of_an_action_is_the_same():
     }
 
     assert _compute_generation_hash(action) == "befd4763d118cffb"
+    # The load writes a null for each setting that an action leaves unset.
+    assert _compute_generation_hash({**action, "seed": None}) == "befd4763d118cffb"
+    assert _compute_generation_hash({**action, "seed": 0}) != "befd4763d118cffb"
 
 
 def _names_set(body: dict[str, Any], unset: dict[str, Any]) -> set[str]:

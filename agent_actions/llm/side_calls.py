@@ -10,12 +10,27 @@ requester is handed an executor and does not know which.
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from agent_actions.llm.providers.usage_tracker import counted_as
 from agent_actions.output.response.response_builder import ResponseBuilder
+
+
+def without_seed(agent_config: Mapping[str, Any]) -> dict[str, Any]:
+    """*agent_config* for a call that asks one prompt again to get another answer."""
+    config = {**agent_config, "seed": None}
+    vendor_params = config.get("vendor_params")
+    if isinstance(vendor_params, dict):
+        vendor_params = {key: value for key, value in vendor_params.items() if key != "seed"}
+        # Ollama takes the seed as an option.
+        options = vendor_params.get("options")
+        if isinstance(options, dict):
+            vendor_params["options"] = {k: v for k, v in options.items() if k != "seed"}
+        config["vendor_params"] = vendor_params
+    return config
 
 
 @dataclass(frozen=True)
@@ -37,8 +52,13 @@ class SideCall:
         from agent_actions.prompt.cache_scope import REQUEST_VARIES_PER_RECORD_KEY
 
         # json_mode False: the requester reads the model's own text, not a best-effort
-        # parse. The prompt is this call's alone, so it gets no prompt-cache mark.
-        config = {**agent_config, "json_mode": False, REQUEST_VARIES_PER_RECORD_KEY: True}
+        # parse. The prompt is this call's alone, so it gets no prompt-cache mark. With one
+        # seed, the copies would be one answer.
+        config = {
+            **without_seed(agent_config),
+            "json_mode": False,
+            REQUEST_VARIES_PER_RECORD_KEY: True,
+        }
         if self.model is not None:
             config["model_name"] = self.model
         return config

@@ -180,3 +180,14 @@ def test_the_tuner_call_drops_the_actions_answer_limits():
     assert config["max_tokens"] is None and config["stop"] is None
     assert config["vendor_params"] == {"options": {}, "top_p": 1}
     assert action["max_tokens"] == 40
+
+
+def test_the_tuner_call_drops_the_actions_seed():
+    """A round with no gain sends the same prompt again: one seed would get one rewrite."""
+    action = {"model_name": "small", "seed": 7, "vendor_params": {"options": {"seed": 7}}}
+
+    config = tuner_config(action, None)
+
+    assert config["seed"] is None
+    assert config["vendor_params"] == {"options": {}}
+    assert action["seed"] == 7

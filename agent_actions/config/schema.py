@@ -746,6 +746,9 @@ class ActionConfig(_RetryValidators):
         le=2.0,
         description="Presence penalty (OpenAI, Groq, Cohere, Ollama)",
     )
+    seed: int | None = Field(
+        default=None, description="Sampling seed (OpenAI, Gemini, Groq, Cohere, Ollama)"
+    )
     stop: str | list[str] | None = Field(default=None, description="Stop sequences")
     vendor_params: dict[str, Any] | None = Field(
         default=None,
@@ -969,6 +972,9 @@ class DefaultsConfig(_RetryValidators):
         ge=-2.0,
         le=2.0,
         description="Default presence penalty (OpenAI, Groq, Cohere, Ollama)",
+    )
+    seed: int | None = Field(
+        default=None, description="Default sampling seed (OpenAI, Gemini, Groq, Cohere, Ollama)"
     )
     stop: str | list[str] | None = Field(default=None, description="Default stop seq")
     vendor_params: dict[str, Any] | None = Field(

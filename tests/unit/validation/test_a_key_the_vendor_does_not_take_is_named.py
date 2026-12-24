@@ -28,6 +28,7 @@ SETTINGS: dict[str, Any] = {
     "stop": "END",
     "frequency_penalty": 0.5,
     "presence_penalty": 0.25,
+    "seed": 7,
     "enable_prompt_caching": True,
 }
 PENALTIES = {"frequency_penalty", "presence_penalty"}
@@ -87,7 +88,7 @@ def test_each_key_a_vendor_does_not_take_is_named(vendor, key):
     ("vendor", "not_taken"),
     [
         ("openai", {"enable_prompt_caching"}),
-        ("anthropic", PENALTIES),
+        ("anthropic", PENALTIES | {"seed"}),
         ("gemini", PENALTIES | {"enable_prompt_caching"}),
         ("groq", PENALTIES | {"enable_prompt_caching"}),
         ("cohere", {"enable_prompt_caching"}),
@@ -104,8 +105,9 @@ def test_the_keys_of_each_vendor(vendor, not_taken):
     assert hints == {f"Write {key}: null on this action." for key in not_taken}
 
 
-def test_a_penalty_of_0_is_a_value_that_the_user_set():
-    assert len(_warnings("anthropic", frequency_penalty=0)) == 1
+@pytest.mark.parametrize("key", ["frequency_penalty", "seed"])
+def test_a_0_is_a_value_that_the_user_set(key):
+    assert len(_warnings("anthropic", **{key: 0})) == 1
 
 
 @pytest.mark.parametrize("key", ["temperature", "top_p"])

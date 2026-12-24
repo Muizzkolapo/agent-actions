@@ -210,10 +210,12 @@ def rewrite_by_rules(
 
 def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> dict[str, Any]:
     """The action's config as the tuner call is sent under: its vendor, the rewrite schema."""
+    from agent_actions.llm.side_calls import without_seed
     from agent_actions.prompt.cache_scope import REQUEST_VARIES_PER_RECORD_KEY
 
     config = {
-        **action_config,
+        # A round with no gain asks the same prompt again, for another rewrite.
+        **without_seed(action_config),
         "json_mode": True,
         "schema": REWRITE_SCHEMA,
         "output_schema": REWRITE_SCHEMA,

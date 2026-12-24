@@ -31,6 +31,7 @@ OPENAI: dict[str, Any] = {
         "stop": "stop",
         "frequency_penalty": "frequency_penalty",
         "presence_penalty": "presence_penalty",
+        "seed": "seed",
     },
 }
 ANTHROPIC: dict[str, Any] = {
@@ -59,6 +60,7 @@ GEMINI: dict[str, Any] = {
         "max_tokens": "max_output_tokens",
         "top_p": "top_p",
         "stop": "stop_sequences",
+        "seed": "seed",
     },
     "ignored_keys_since_3_6": ("temperature", "top_p"),
 }
@@ -76,6 +78,7 @@ GROQ: dict[str, Any] = {
         "stop": "stop",
         "frequency_penalty": "frequency_penalty",
         "presence_penalty": "presence_penalty",
+        "seed": "seed",
     },
     "ignored_keys": ("frequency_penalty", "presence_penalty"),
 }
@@ -93,6 +96,7 @@ COHERE: dict[str, Any] = {
         "stop": "stop_sequences",
         "frequency_penalty": "frequency_penalty",
         "presence_penalty": "presence_penalty",
+        "seed": "seed",
     },
     # The config accepts a penalty from -2.0 to 2.0.
     "request_ranges": {"frequency_penalty": (0, 1), "presence_penalty": (0, 1)},
@@ -105,6 +109,7 @@ _OLLAMA_REQUEST_KEYS = {
     "stop": "stop",
     "frequency_penalty": "frequency_penalty",
     "presence_penalty": "presence_penalty",
+    "seed": "seed",
 }
 OLLAMA_LOCAL: dict[str, Any] = {
     "supports_json_mode": True,

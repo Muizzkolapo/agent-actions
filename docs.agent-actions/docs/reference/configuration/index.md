@@ -210,12 +210,13 @@ actions:
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `frequency_penalty` | float | A penalty for repeated tokens (-2.0 to 2.0). OpenAI, Groq, Cohere, Ollama, `llamafile` and a declared endpoint get it. Cohere takes 0 to 1 |
 | `presence_penalty` | float | A penalty for tokens that are already present (-2.0 to 2.0). The same vendors get it. Cohere takes 0 to 1 |
+| `seed` | integer | A number that makes the sampling of the model repeatable. Every vendor except Anthropic gets it. It is not `context_scope.seed`. See [Seed](#seed) |
 | `vendor_params` | object | Other request parameters of the vendor SDK, passed through as written. See [Vendor parameters](#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs of the action: metrics to leave out, a direction, margin or kind for each metric, the default margin, the gate, `alpha`, `min_pairs` and the correction. An edit runs nothing again. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after this action when too many of its checked records are bad: `max_share` (default 0.2), `min_records` (default 20) and `count` (default `[failed, exhausted]`). An edit runs nothing again. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
 
 :::note[Vendor-Specific Parameter Mapping]
-Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`) to the API keys of each vendor:
+Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`, `seed`) to the API keys of each vendor:
 - **OpenAI / Groq**: The parameters go to the API unchanged. They also get `frequency_penalty` and `presence_penalty`, but no Groq model uses them. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
 - **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
@@ -230,14 +231,37 @@ Each vendor takes some of these settings only. A setting that the vendor does no
 | Vendor or model | Settings with no effect |
 |-----------------|-------------------------|
 | `anthropic`, `gemini`, `groq` | `frequency_penalty` and `presence_penalty` |
+| `anthropic` | `seed` |
 | Gemini 3.6 and later | `temperature` and `top_p` |
 | Every vendor except `anthropic` | `enable_prompt_caching` |
 
 Preflight does not refuse such a setting, but warns: `Action '<a>': vendor 'anthropic' takes no frequency_penalty, so it has no effect.` To drop a value that an action inherits from `defaults:` or from the `default_agent_config:` of the project, write the key with `null` on the action, for example `frequency_penalty: null`. `enable_prompt_caching: false` gives no warning. An `agac-provider`, tool or hitl action gives none, because it sends no request.
 
+### Seed
+
+`seed` is a whole number that the vendor uses for its random choices. With the same seed, the same prompt and the same settings, the vendor tries to give the same answer again. The answer can still be different.
+
+```yaml
+actions:
+  - name: write_summary
+    seed: 7
+```
+
+Two other settings have the same name. None of the three changes another:
+
+- **`context_scope.seed`** loads reference data for the prompt. See [Seed Data](../context/seed-data.md).
+- **The `seed` of `sandbox.yml`** selects what the mock does in a sandbox run. See [Sandbox](../../guides/sandbox.md#scenario).
+
+Do not set a seed where you want a different answer to the same prompt. In these two cases, one seed can give the same answer again:
+
+- **Versions with one prompt.** Give each version its own seed, for example `seed: "{{ i }}"` when the values of `versions:` are numbers.
+- **An `expect:` block that sends the same prompt again.** `repair: retry` does this for a rule failure. `structural: retry`, which is the default, does this for a schema failure. The new answer can have the same fault. Set that key to `auto`, which adds feedback to the prompt. See [Re-roll or steer](../validation/expectations.md#re-roll-or-steer).
+
+An `llm_judge` rule sends the same prompt one time for each of its `votes`. Thus Agent Actions never sends a seed to a judge, online or in batch. This includes a seed in `vendor_params`. The tuner model of [`agac tune`](../cli/tune.md) gets no seed for the same reason.
+
 ### Vendor parameters
 
-`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as thinking budgets, reasoning effort, `seed` or `top_k`.
+`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as thinking budgets, reasoning effort or `top_k`.
 
 ```yaml
 defaults:
@@ -259,7 +283,7 @@ The rules:
 - **Preflight checks each key.** `agac inspect` and `agac run` refuse a key that the request does not take. The error names the action, the key and the valid keys. An unknown key never passes silently.
 - **agac sets some keys itself.** Preflight refuses `model`, `messages`, `tools`, `system`, `stream` and `timeout` on every vendor. It also refuses `stream_options` on OpenAI, `request_options` on Cohere and `http_options` on Gemini. Set the timeout with [`request_timeout`](#request-timeout).
 - **Preflight checks Anthropic thinking.** With `vendor_params.thinking` on (`enabled` or `adaptive`), the Anthropic API takes `temperature` 1 only, `top_p` of 0.95 or more, no `top_k` and no forced `tool_choice`. Preflight refuses an action that sets one of these otherwise, in its own settings or in `vendor_params`. With `type: enabled`, `budget_tokens` must be below `max_tokens`, which is 4096 when the action sets none; preflight refuses a larger budget unless `extra_headers` sends the interleaved-thinking beta.
-- **A vendor parameter wins.** A key that agac also sets, for example `temperature` or the default `tool_choice`, takes the value from `vendor_params`.
+- **A vendor parameter wins.** A key that agac also sets, for example `temperature` or the default `tool_choice`, takes the value from `vendor_params`. For Ollama, a setting is under `options`, for example `options: {seed: 7}`.
 - **Blocks merge key by key.** An action's `vendor_params` merge over the `vendor_params` in `defaults:`. Those merge over the `vendor_params` in the `default_agent_config:` of the project. A key at a lower level replaces the same key above it. The other keys above it stay.
 - **Some dicts merge too.** Ollama `options` merge into the options that agac sets, so `num_ctx` keeps the `num_predict` that comes from `max_tokens`. `extra_headers`, `extra_query` and `extra_body` merge the same way.
 - **A newer parameter goes in `extra_body`.** If the installed SDK does not know a parameter yet, put it under `extra_body` (Anthropic, OpenAI, Groq). The SDK sends `extra_body` as part of the request body.
@@ -273,12 +297,12 @@ One example for each vendor:
 | Vendor | Example |
 |--------|---------|
 | `anthropic` | `vendor_params: {thinking: {type: enabled, budget_tokens: 2048}, service_tier: auto}` |
-| `openai` | `vendor_params: {reasoning_effort: low, seed: 7}` |
+| `openai` | `vendor_params: {reasoning_effort: low}` |
 | `groq` | `vendor_params: {reasoning_effort: default, reasoning_format: parsed}` |
 | `gemini` | `vendor_params: {thinking_config: {thinking_budget: 0}, top_k: 40}` |
-| `cohere` | `vendor_params: {k: 40, seed: 7, safety_mode: CONTEXTUAL}` |
+| `cohere` | `vendor_params: {k: 40, safety_mode: CONTEXTUAL}` |
 | `ollama_local`, `ollama_cloud` | `vendor_params: {think: false, keep_alive: 10m, options: {num_ctx: 8192, repeat_penalty: 1.1}}` |
-| `llamafile` and other OpenAI-compatible servers | `vendor_params: {seed: 7}` |
+| `llamafile` and other OpenAI-compatible servers | `vendor_params: {extra_body: {top_k: 40}}` |
 
 :::note[Anthropic: the schema tool, and long answers]
 In JSON mode, an online Anthropic request offers the schema tool but does not force it. When the tool is forced, some models (for example `claude-haiku-5-5`) return a nested array as one JSON string, and the repair loop cannot fix that. The model can sometimes answer in text instead of the tool, often in a ```` ```json ```` block. agac reads JSON from a finished text answer, as it does for the other vendors. Text that is not JSON fails the schema check, and `expect: {repair: auto}` regenerates it. To force the tool, set `vendor_params: {tool_choice: {type: tool, name: <schema>}}`. A batch request sends the same tool in the same way: offered, not forced, unless `vendor_params.tool_choice` forces it. A request with a `max_tokens` above 21,333 streams, because the SDK refuses a request that it expects to take longer than 10 minutes.
