@@ -8,13 +8,28 @@ setting with no name there is not sent to that vendor. ``request_ranges`` is the
 the highest value the vendor takes, where the config accepts more: a value outside is not
 sent, and preflight warns. ``ignored_keys`` are settings that are sent, but that no model of
 the vendor uses.
+
+``reasoning`` is what each word of an action's ``reasoning`` adds to a request, the lowest
+word first. The first row whose pattern matches the start of the model's name holds its words.
+Preflight refuses a word that the row does not have, and every word of a vendor with no rows.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES, RuntimeProfile
+from agent_actions.llm.config.vendor import openai_model_reasons
+
+
+def _efforts(**efforts: str) -> dict[str, dict[str, Any]]:
+    return {word: {"reasoning_effort": effort} for word, effort in efforts.items()}
+
+
+# A server that speaks the OpenAI API, whatever its model, and an OpenAI model with no other row.
+_OPENAI_FORM = _efforts(off="none", low="low", medium="medium", high="high", max="high")
 
 OPENAI: dict[str, Any] = {
     "supports_json_mode": True,
@@ -33,6 +48,14 @@ OPENAI: dict[str, Any] = {
         "presence_penalty": "presence_penalty",
         "seed": "seed",
     },
+    # `reasoning_words` leaves "off" out for each model that always reasons.
+    "reasoning": (
+        (r"gpt-[34]|chatgpt-|gpt-5[^:]*-chat", {"off": {}}),
+        (r"gpt-5\.2-pro", _efforts(medium="medium", high="high", max="xhigh")),
+        (r"gpt-5\.([2-9]|\d\d)", {**_OPENAI_FORM, **_efforts(max="xhigh")}),
+        (r"gpt-6", {**_OPENAI_FORM, **_efforts(max="max")}),
+        (r"", _OPENAI_FORM),
+    ),
 }
 ANTHROPIC: dict[str, Any] = {
     "supports_json_mode": True,
@@ -135,6 +158,7 @@ ENDPOINT: dict[str, Any] = {
     "supports_tools": False,
     "supports_vision": False,
     "optional_fields": ["temperature", "max_tokens"],
+    "reasoning": ((r"", _OPENAI_FORM),),
 }
 
 
@@ -145,6 +169,7 @@ def of_profile(profile: RuntimeProfile) -> dict[str, Any]:
         "supports_batch": profile.supports_batch,
         "supports_tools": profile.supports_tools,
         "supports_vision": False,
+        "reasoning": ENDPOINT["reasoning"],
     }
 
 
@@ -172,3 +197,37 @@ SHARED_KEYS: tuple[str, ...] = tuple(
 
 # Not in Anthropic's row: the clients send each key of a row, and the generation hash counts it.
 CLAUDE_ONLY_KEYS: tuple[str, ...] = ("enable_prompt_caching",)
+
+
+# A pattern for the start of a model's name, and what each word adds to a request to it.
+_ReasoningRows = tuple[tuple[str, dict[str, dict[str, Any]]], ...]
+
+
+def _reasoning_rows(vendor: str, agent_config: Mapping[str, Any]) -> _ReasoningRows:
+    table = SDK_VENDORS[vendor][0] if vendor in SDK_VENDORS else ENDPOINT
+    if vendor == "openai" and agent_config.get("base_url"):
+        table = ENDPOINT
+    rows: _ReasoningRows = table.get("reasoning", ())
+    return rows
+
+
+def reasoning_words(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each word of ``reasoning`` that the action's model can do, with what it adds to a request.
+
+    Empty when agac cannot set it on the vendor yet.
+    """
+    rows = _reasoning_rows(vendor, agent_config)
+    model = str(agent_config.get("model_name") or "").lower().removeprefix("ft:")
+    words = next((words for models, words in rows if re.match(models, model)), {})
+    # The rule that refuses the temperature of a model that reasons also says which always do.
+    if rows is OPENAI["reasoning"] and openai_model_reasons(model, "none"):
+        return {word: sent for word, sent in words.items() if word != "off"}
+    return words
+
+
+def reasoning_names(vendor: str, agent_config: Mapping[str, Any]) -> list[str]:
+    """Every name that a word of ``reasoning`` can add to a request to the action's vendor."""
+    rows = _reasoning_rows(vendor, agent_config)
+    return list(
+        dict.fromkeys(name for _, words in rows for sent in words.values() for name in sent)
+    )

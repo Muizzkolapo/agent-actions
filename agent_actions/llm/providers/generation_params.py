@@ -15,12 +15,13 @@ from typing import Any
 import httpx
 
 from agent_actions.config.defaults import LLMDefaults
-from agent_actions.llm.providers.capabilities import SHARED_KEYS
+from agent_actions.llm.providers.capabilities import SHARED_KEYS, reasoning_words
 
 VENDOR_PARAMS_KEY = "vendor_params"
+REASONING_KEY = "reasoning"
 
 # Every generation setting a client sends, under its canonical name.
-GENERATION_PARAMS = (*SHARED_KEYS, VENDOR_PARAMS_KEY)
+GENERATION_PARAMS = (*SHARED_KEYS, REASONING_KEY, VENDOR_PARAMS_KEY)
 
 # Set by agac on every vendor: the model, the prompt, the schema, streaming and the timeout.
 ALWAYS_RESERVED = frozenset({"model", "messages", "tools", "system", "stream", "timeout"})
@@ -136,6 +137,13 @@ def extract_generation_params(
             value = [value]
         result[name] = value
     return result
+
+
+def reasoning_params(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, Any]:
+    """What the action's ``reasoning`` adds to a request to *vendor*, under the vendor's names."""
+    word = agent_config.get(REASONING_KEY)
+    # Preflight has refused a word that the model cannot do.
+    return {} if word is None else dict(reasoning_words(vendor, agent_config)[word])
 
 
 def in_range(value: Any, bounds: tuple[float, float]) -> bool:

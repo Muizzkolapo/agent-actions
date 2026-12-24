@@ -1,0 +1,453 @@
+"""An action's ``reasoning`` that its model cannot do is refused before the run.
+
+A word that means the opposite on some models costs money without a word, so ``off`` on a
+model that always reasons is an error that names the lowest level. So is a level on a vendor
+that agac cannot set it on yet, and one beside the vendor's own name in ``vendor_params``.
+
+YAML reads a bare ``off`` as false, wherever the key is written.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from agent_actions.config.manager import ConfigManager
+from agent_actions.config.schema import ActionConfig, DefaultsConfig
+from agent_actions.errors import ConfigurationError
+from agent_actions.llm.config.endpoints import load_project_endpoints
+from agent_actions.llm.providers.capabilities import SDK_VENDORS
+from agent_actions.output.response.config_schema import AgentConfig, DefaultAgentConfig
+from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
+from agent_actions.workflow.executor import _compute_generation_hash
+from tests.unit.llm.providers.test_a_reasoning_level_reaches_each_vendor import (
+    MAP,
+    REFUSED,
+    SENT,
+    WORDS,
+)
+from tests.unit.llm.providers.test_the_key_table_changes_no_request import BASE_URL, ENDPOINT
+
+URL = "http://lab.invalid/v1"
+NOT_YET = sorted(set(SDK_VENDORS) - {vendor for vendor, _ in MAP})
+
+
+@pytest.fixture(autouse=True)
+def _no_key_checks_and_one_endpoint(monkeypatch):
+    monkeypatch.setenv("AA_SKIP_ENV_VALIDATION", "1")
+    load_project_endpoints({"endpoints": {ENDPOINT: {"url": URL, "auth": "none"}}})
+
+
+def _result(**config: Any):
+    schema = {"label": "string"}
+    action = {"model_vendor": "openai", "model_name": "gpt-6-luna", "schema": schema, **config}
+    if action["model_vendor"] == BASE_URL:
+        action |= {"model_vendor": "openai", "base_url": URL}
+    return WorkflowResolutionService(action_configs={"classify": action}).resolve_all()
+
+
+def _errors(**config: Any) -> list[tuple[str, str, str | None]]:
+    return [(e.location.config_field, e.message, e.hint) for e in _result(**config).errors]
+
+
+# ── What the model can do ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("vendor", "model", "word"), REFUSED)
+def test_a_word_the_model_cannot_do_is_refused_and_the_lowest_level_is_named(vendor, model, word):
+    taken = [name for name in WORDS if MAP[vendor, model][name] is not None]
+
+    ((field, message, hint),) = _errors(model_vendor=vendor, model_name=model, reasoning=word)
+
+    assert field == "reasoning"
+    assert f"model '{model}' takes no reasoning: {word}" in message
+    assert all(name in message for name in taken)
+    levels = [name for name in taken if name != "off"]
+    assert (f"Write reasoning: {levels[0]}" if levels else "Write reasoning: null") in hint
+
+
+@pytest.mark.parametrize(("vendor", "model", "word", "sent"), SENT)
+def test_a_word_the_model_can_do_passes(vendor, model, word, sent):
+    assert _errors(model_vendor=vendor, model_name=model, reasoning=word) == []
+
+
+def test_off_on_gpt_5_names_low():
+    assert _errors(model_name="gpt-5", reasoning="off") == [
+        (
+            "reasoning",
+            "Action 'classify': model 'gpt-5' takes no reasoning: off, only low, medium, high or "
+            "max.",
+            "Write reasoning: low on this action, the lowest level of this model, or use another "
+            "model.",
+        )
+    ]
+
+
+def test_a_level_on_a_model_that_does_not_reason_names_the_ways_out():
+    assert _errors(model_name="gpt-4o", reasoning="low") == [
+        (
+            "reasoning",
+            "Action 'classify': model 'gpt-4o' takes no reasoning: low, only off.",
+            "Write reasoning: null on this action, or use a model that takes a level. If this "
+            "model takes reasoning_effort, set it in vendor_params.",
+        )
+    ]
+
+
+@pytest.mark.parametrize("word", WORDS)
+@pytest.mark.parametrize("vendor", NOT_YET)
+def test_a_vendor_that_agac_cannot_set_it_on_yet_is_refused(vendor, word):
+    assert _errors(model_vendor=vendor, model_name="m", reasoning=word) == [
+        (
+            "reasoning",
+            f"Action 'classify': agac cannot set reasoning on vendor '{vendor}' yet.",
+            "Set it in vendor_params, under the vendor's own name. Write reasoning: null on this "
+            "action to drop a level that it inherits.",
+        )
+    ]
+
+
+@pytest.mark.parametrize("vendor", ["tool", "hitl", "agac-provider"])
+def test_an_action_that_sends_no_request_passes(vendor):
+    for word in WORDS:
+        config = {"reasoning": word, "vendor_params": {"reasoning_effort": "low"}}
+        assert _errors(model_vendor=vendor, model_name="gpt-5", **config) == []
+
+
+@pytest.mark.parametrize("vendor", [*SDK_VENDORS, ENDPOINT, BASE_URL])
+def test_no_level_is_never_refused(vendor):
+    assert _errors(model_vendor=vendor, model_name="m", reasoning=None) == []
+
+
+def test_the_check_loads_no_sdk():
+    """`agac inspect` of a workflow must not pay for an SDK, or need one."""
+    script = """
+        import os, sys
+        os.environ["AA_SKIP_ENV_VALIDATION"] = "1"
+        from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
+        actions = {
+            "a": {"model_vendor": "openai", "model_name": "gpt-5", "reasoning": "off"},
+            "b": {"model_vendor": "anthropic", "model_name": "m", "reasoning": "low"},
+            "c": {"model_vendor": "openai", "model_name": "gpt-5.1", "reasoning": "low",
+                  "temperature": 0.3},
+        }
+        result = WorkflowResolutionService(action_configs=actions).resolve_all()
+        print(len(result.errors), sorted({"openai", "anthropic"} & set(sys.modules)))
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(script)], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.split("\n")[-2] == "3 []"
+
+
+# ── Beside another setting ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("vendor", ["openai", BASE_URL, ENDPOINT, "llamafile"])
+@pytest.mark.parametrize(
+    ("vendor_params", "place"),
+    [
+        ({"reasoning_effort": "high"}, "vendor_params"),
+        ({"reasoning_effort": None}, "vendor_params"),
+        ({"extra_body": {"reasoning_effort": "high"}}, "vendor_params.extra_body"),
+    ],
+)
+def test_a_level_beside_the_vendors_own_name_is_refused(vendor, vendor_params, place):
+    config = {"model_vendor": vendor, "vendor_params": vendor_params}
+
+    assert _errors(**config, reasoning="low") == [
+        (
+            f"{place}.reasoning_effort",
+            f"Action 'classify': reasoning: low and {place}.reasoning_effort set the same thing.",
+            "Remove one of the two, or write reasoning: null on this action.",
+        )
+    ]
+    assert _errors(**config, reasoning=None) == []
+
+
+def test_other_vendor_params_stay():
+    params = {"service_tier": "flex", "extra_body": {"verbosity": "low"}}
+
+    assert _errors(reasoning="low", vendor_params=params) == []
+
+
+@pytest.mark.parametrize(
+    ("model", "word", "refused"),
+    [
+        ("gpt-5.1", None, False),
+        ("gpt-5.1", "off", False),
+        ("gpt-5.1", "low", True),
+        ("gpt-5.4", "max", True),
+        ("gpt-6-luna", None, True),
+        ("gpt-6-luna", "off", False),
+        ("gpt-6-luna", "low", True),
+        ("gpt-6-sol", "off", False),
+        ("gpt-6.1-terra", "off", False),
+        ("gpt-4o", "off", False),
+        ("gpt-6-cyber", "low", False),
+    ],
+)
+def test_a_temperature_is_refused_while_the_level_makes_the_model_reason(model, word, refused):
+    errors = _errors(model_name=model, reasoning=word, temperature=0.3)
+
+    assert [field for field, _, _ in errors] == ["temperature"] * refused
+    if refused:
+        ((_, message, hint),) = errors
+        assert "takes only the default temperature (1), not 0.3." in message
+        assert hint == (
+            "Set temperature: 1 on this action, set reasoning: off, "
+            "or use a model that does not reason."
+        )
+
+
+def test_a_temperature_on_a_model_that_cannot_stop_reasoning_is_not_told_to():
+    ((field, _, hint),) = _errors(model_name="gpt-5", reasoning="low", temperature=0.3)
+
+    assert field == "temperature"
+    assert "reasoning: off" not in hint
+
+
+def test_a_temperature_in_vendor_params_beside_a_level_is_refused():
+    errors = _errors(reasoning="low", vendor_params={"temperature": 0.3})
+
+    assert [field for field, _, _ in errors] == ["vendor_params.temperature"]
+
+
+def test_a_top_p_is_warned_of_only_while_the_level_makes_the_model_reason():
+    def fields(word: str) -> list[str]:
+        return [w.location.config_field for w in _result(reasoning=word, top_p=0.9).warnings]
+
+    assert fields("low") == ["top_p"]
+    assert fields("off") == []
+
+
+# ── Where the key is written ──────────────────────────────────────────
+
+PROJECT = "project_name: p\ndefault_agent_config:\n  api_key: OPENAI_API_KEY\n{0}"
+WORKFLOW = """\
+name: w
+description: "Levels"
+defaults:
+  model_vendor: openai
+  model_name: gpt-6-luna
+{defaults}actions:
+{actions}"""
+BRANCH = """\
+branch: pair
+description: "One action"
+actions:
+  - name: inner
+    intent: "Label it"
+    prompt: $pair.Label
+    schema: { label: string }
+    context_scope: { observe: [source.text] }
+"""
+
+
+def _action(name: str, *lines: str) -> str:
+    own = "".join(f"    {line}\n" for line in lines)
+    return f"""\
+  - name: {name}
+    intent: "Label it"
+    prompt: "Label it."
+    schema: {{ label: string }}
+    context_scope: {{ observe: [source.text] }}
+{own}"""
+
+
+def _load(root: Path, actions: str, defaults: str = "", project: str = "") -> dict[str, dict]:
+    """Every action as the run gets it, from YAML text."""
+    config = root / "agent_workflow" / "w" / "agent_config"
+    config.mkdir(parents=True)
+    for folder in ("templates", "prompt_store", "branches"):
+        (root / folder).mkdir()
+    (root / "branches" / "pair.yml").write_text(BRANCH)
+    (root / "prompt_store" / "pair.md").write_text("{prompt Label}\nLabel it.\n{end_prompt}\n")
+    (root / "agent_actions.yml").write_text(PROJECT.format(project))
+    (config / "w.yml").write_text(WORKFLOW.format(defaults=defaults, actions=actions))
+    manager = ConfigManager(
+        str(config / "w.yml"), str(root / "agent_actions.yml"), project_root=root
+    )
+    manager.load_configs()
+    manager.merge_agent_configs(manager.get_user_agents())
+    return manager.get_all_agent_configs_as_dicts()
+
+
+INCLUDE = "  - include: pair\n"
+# Each place that takes the key: how a value is written there, and the action that gets it.
+PLACES: dict[str, tuple[str, dict[str, str]]] = {
+    "action": ("a", {"actions": _action("a", "reasoning: {}")}),
+    "defaults": ("a", {"actions": _action("a"), "defaults": "  reasoning: {}\n"}),
+    "default_agent_config": ("a", {"actions": _action("a"), "project": "  reasoning: {}\n"}),
+    "include defaults": (
+        "inner",
+        {"actions": f"{INCLUDE}    defaults:\n      reasoning: {{}}\n"},
+    ),
+    "include override": (
+        "inner",
+        {"actions": f"{INCLUDE}    override:\n      inner:\n        reasoning: {{}}\n"},
+    ),
+}
+
+
+def _load_with(root: Path, place: str, value: str) -> dict[str, Any]:
+    name, parts = PLACES[place]
+    # Not str.format: the text of an action holds braces.
+    return _load(root, **{k: v.replace("{}", value) for k, v in parts.items()})[name]
+
+
+@pytest.mark.parametrize(
+    ("written", "word"), [("off", "off"), ("false", "off"), ('"off"', "off"), ("low", "low")]
+)
+@pytest.mark.parametrize("place", PLACES)
+def test_a_bare_off_loads_as_off(tmp_path, place, written, word):
+    action = _load_with(tmp_path, place, written)
+
+    assert action["reasoning"] == word
+    assert _compute_generation_hash(action) == _compute_generation_hash(
+        {**action, "reasoning": word}
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        ("on", "true is not a level; YAML reads a bare on, yes or true as true"),
+        ("true", "true is not a level; YAML reads a bare on, yes or true as true"),
+        ("minimal", "Input should be 'off', 'low', 'medium', 'high' or 'max'"),
+        ("none", "Input should be 'off', 'low', 'medium', 'high' or 'max'"),
+        ("3", "Input should be 'off', 'low', 'medium', 'high' or 'max'"),
+    ],
+)
+@pytest.mark.parametrize("place", PLACES)
+def test_a_wrong_word_is_refused(tmp_path, place, written, said):
+    with pytest.raises((ConfigurationError, ValidationError)) as caught:
+        _load_with(tmp_path, place, written)
+
+    error: BaseException | None = caught.value
+    texts = []
+    while error is not None:
+        texts.append(f"{error} {getattr(error, 'context', '')}")
+        error = error.__cause__
+    assert "reasoning" in " ".join(texts)
+    assert said in " ".join(texts)
+
+
+@pytest.mark.parametrize("model", [ActionConfig, DefaultsConfig, DefaultAgentConfig, AgentConfig])
+def test_each_model_that_takes_the_key_reads_and_refuses_the_same_words(model):
+    needed = {ActionConfig: {"name": "a", "intent": "i"}, AgentConfig: {"agent_type": "a"}}
+    base = needed.get(model, {})
+
+    for value, word in [(False, "off"), (None, None), *((w, w) for w in WORDS)]:
+        assert model.model_validate({**base, "reasoning": value}).reasoning == word
+    for value in (True, "on", "OFF", "none", "", 1, ["low"]):
+        with pytest.raises(ValidationError, match="reasoning"):
+            model.model_validate({**base, "reasoning": value})
+
+
+def test_null_on_an_action_drops_the_level_that_it_inherits(tmp_path):
+    actions = _action("inherits") + _action("drops", "reasoning: null")
+    levels = {"project": "  reasoning: low\n", "defaults": "  reasoning: high\n"}
+
+    for level in ({"project": levels["project"]}, {"defaults": levels["defaults"]}, levels):
+        loaded = _load(tmp_path / "-".join(level), actions, **level)
+        plain = _load(tmp_path / "-".join(level) / "plain", _action("drops"))
+
+        assert loaded["inherits"]["reasoning"] == ("high" if "defaults" in level else "low")
+        assert loaded["drops"]["reasoning"] is None
+        assert _compute_generation_hash(loaded["drops"]) == _compute_generation_hash(
+            plain["drops"]
+        )
+
+
+@pytest.mark.parametrize("value", ['"{{ i }}"', "{{ i }}", "${i}"])
+def test_each_version_takes_its_own_word(tmp_path, value):
+    versions = 'versions: { param: i, range: ["off", low, max] }'
+
+    loaded = _load(tmp_path, _action("a", f"reasoning: {value}", versions))
+
+    assert {name: action["reasoning"] for name, action in loaded.items()} == {
+        "a_off": "off",
+        "a_low": "low",
+        "a_max": "max",
+    }
+
+
+@pytest.mark.parametrize("value", ['"{{ i }}"', "{{ i }}", "${i}"])
+def test_a_bare_off_among_the_versions_is_refused_with_its_fix(tmp_path, value):
+    """The range of `versions:` holds text and numbers, so false is 0 there."""
+    versions = "versions: { param: i, range: [off, low, max] }"
+
+    with pytest.raises(ConfigurationError) as caught:
+        _load(tmp_path, _action("a", f"reasoning: {value}", versions))
+
+    assert 'Write "off" in quotes there' in str(caught.value.context)
+
+
+def test_a_level_and_an_effort_from_two_places_are_refused(tmp_path):
+    effort = "vendor_params: { reasoning_effort: high }"
+    pairs = [
+        {"actions": _action("a", effort), "defaults": "  reasoning: low\n"},
+        {"actions": _action("a", "reasoning: low"), "defaults": f"  {effort}\n"},
+        {"actions": _action("a", "reasoning: low"), "project": f"  {effort}\n"},
+        {"actions": _action("a"), "project": f"  {effort}\n", "defaults": "  reasoning: low\n"},
+    ]
+    for number, parts in enumerate(pairs):
+        loaded = _load(tmp_path / str(number), **parts)
+        result = WorkflowResolutionService(action_configs=loaded).resolve_all()
+
+        assert ["vendor_params.reasoning_effort"] == [
+            error.location.config_field for error in result.errors
+        ]
+
+
+def test_a_tool_a_review_and_a_built_in_step_may_have_a_level(tmp_path):
+    """They send no request to a model, and they inherit the level of the others."""
+    project = "mcp_servers:\n  dbt: { command: uvx }\n"
+    search = _action("search", "dependencies: [label]").replace(
+        "observe: [source.text]",
+        "observe: [label.label], "
+        "retrieve: { near: { from: label, text: label, query: label.label } }",
+    )
+    own = "    context_scope: { observe: [source.text] }\n    reasoning: off\n"
+    others = f"""\
+  - name: clean
+    kind: tool
+    impl: clean
+    intent: "Clean it"
+    schema: {{ text: string }}
+{own}  - name: review
+    kind: hitl
+    intent: "Review it"
+    hitl: {{ instructions: "Look at it" }}
+{own}  - name: ask
+    kind: mcp
+    server: dbt
+    tool: get_lineage
+    intent: "Ask the server"
+    schema: {{ text: string }}
+{own}"""
+
+    loaded = _load(tmp_path, _action("label") + search + others, "  reasoning: off\n", project)
+
+    kinds = {name: action["kind"] for name, action in loaded.items()}
+    assert kinds == {
+        "label": "llm",
+        "search__near": "tool",
+        "search": "llm",
+        "clean": "tool",
+        "review": "hitl",
+        "ask": "tool",
+    }
+    assert {action["reasoning"] for action in loaded.values()} == {"off"}
+    # A model that cannot switch it off is refused on the actions that call one, and no other.
+    for action in loaded.values():
+        action["model_name"] = "gpt-5"
+    errors = WorkflowResolutionService(action_configs=loaded).resolve_all().errors
+    assert {error.referenced_agent for error in errors} == {"label", "search"}

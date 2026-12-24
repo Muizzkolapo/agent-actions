@@ -61,6 +61,7 @@ The examples on this page omit the lines that are not the subject of the example
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `seed` | integer | A number that makes the sampling of the model repeatable (every vendor except Anthropic). It is not the `seed` of `context_scope`. See [Seed](./index.md#seed) |
+| `reasoning` | string | How much the model reasons before it answers: `off`, `low`, `medium`, `high` or `max`. See [Reasoning](./index.md#reasoning) |
 | `vendor_params` | object | Other request parameters of the vendor SDK. An action's `vendor_params` merge over these key by key. See [Vendor parameters](./index.md#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs. An action's `compare:` merges over this key by key, and its `metrics` by name. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after an action when too many of its checked records are bad: `max_share`, `min_records` and `count`. An action's `failure_limit:` merges over this key by key. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
@@ -316,8 +317,7 @@ defaults:
   # Generation parameters
   max_tokens: 2000
   temperature: 0.7
-  vendor_params:
-    reasoning_effort: none  # gpt-6-luna takes a temperature only with its reasoning off
+  reasoning: off  # gpt-6-luna takes a temperature only with its reasoning off
 
   # Processing configuration
   json_mode: true

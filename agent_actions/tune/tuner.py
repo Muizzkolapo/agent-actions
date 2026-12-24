@@ -230,7 +230,8 @@ def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> d
     if isinstance(vendor_params, dict):
         config["vendor_params"] = _without_output_limits(vendor_params)
     if tuner_model:
-        config["model_name"] = tuner_model
+        # The level was checked for the action's model.
+        config |= {"model_name": tuner_model, "reasoning": None}
     return config
 
 

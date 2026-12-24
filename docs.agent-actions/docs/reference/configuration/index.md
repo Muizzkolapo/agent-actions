@@ -211,6 +211,7 @@ actions:
 | `frequency_penalty` | float | A penalty for repeated tokens (-2.0 to 2.0). OpenAI, Groq, Cohere, Ollama, `llamafile` and a declared endpoint get it. Cohere takes 0 to 1 |
 | `presence_penalty` | float | A penalty for tokens that are already present (-2.0 to 2.0). The same vendors get it. Cohere takes 0 to 1 |
 | `seed` | integer | A number that makes the sampling of the model repeatable. Every vendor except Anthropic gets it. It is not `context_scope.seed`. See [Seed](#seed) |
+| `reasoning` | string | How much the model reasons before it answers: `off`, `low`, `medium`, `high` or `max`. See [Reasoning](#reasoning) |
 | `vendor_params` | object | Other request parameters of the vendor SDK, passed through as written. See [Vendor parameters](#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs of the action: metrics to leave out, a direction, margin or kind for each metric, the default margin, the gate, `alpha`, `min_pairs` and the correction. An edit runs nothing again. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after this action when too many of its checked records are bad: `max_share` (default 0.2), `min_records` (default 20) and `count` (default `[failed, exhausted]`). An edit runs nothing again. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
@@ -259,9 +260,61 @@ Do not set a seed where you want a different answer to the same prompt. In these
 
 An `llm_judge` rule sends the same prompt one time for each of its `votes`. Thus Agent Actions never sends a seed to a judge, online or in batch. This includes a seed in `vendor_params`. The tuner model of [`agac tune`](../cli/tune.md) gets no seed for the same reason.
 
+### Reasoning
+
+`reasoning` sets how much the model reasons before it answers. Some vendors call this thinking. A higher level can give a better answer, but it costs more tokens and more time.
+
+```yaml
+defaults:
+  model_vendor: openai
+  model_name: gpt-6-luna
+  reasoning: off
+
+actions:
+  - name: find_the_cause
+    reasoning: high
+  - name: write_summary
+    reasoning: null
+```
+
+| Value | Result |
+|-------|--------|
+| `off` | The model does not reason |
+| `low`, `medium`, `high` | The level that has the same name at the vendor |
+| `max` | The highest level that the model has |
+| `null`, or no key | Agent Actions sends no level. The model uses its own default. On an action, `null` drops the level that the action inherits |
+
+Each model has its own levels. This table shows the `reasoning_effort` that Agent Actions sends, online and in batch. "Refused" means that preflight stops the run:
+
+| Model | `off` | `low` | `medium` | `high` | `max` |
+|-------|-------|-------|----------|--------|-------|
+| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | `none` | `low` | `medium` | `high` | `max` |
+| gpt-6-astra and each later Astra, gpt-6.1-sol, gpt-6.2-sol | Refused | `low` | `medium` | `high` | `max` |
+| Each other GPT-6 model, such as gpt-6-cyber | `none` | `low` | `medium` | `high` | `max` |
+| gpt-5.2 and later gpt-5 models | `none` | `low` | `medium` | `high` | `xhigh` |
+| gpt-5.2-pro | Refused | Refused | `medium` | `high` | `xhigh` |
+| gpt-5.1 | `none` | `low` | `medium` | `high` | `high` |
+| gpt-5, gpt-5-mini, gpt-5-nano and the o-series | Refused | `low` | `medium` | `high` | `high` |
+| gpt-4 and older, and the `gpt-5-chat` models | Sends nothing | Refused | Refused | Refused | Refused |
+| Each other name on `openai` | `none` | `low` | `medium` | `high` | `high` |
+| Each model on an `openai` action with `base_url`, on `llamafile` and on a declared endpoint | `none` | `low` | `medium` | `high` | `high` |
+| Each model on `anthropic`, `gemini`, `groq`, `cohere`, `ollama_local` and `ollama_cloud` | Refused | Refused | Refused | Refused | Refused |
+
+A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from.
+
+- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens.
+- **Some vendors have no levels yet.** Agent Actions cannot set `reasoning` on them, and preflight refuses it. Use the vendor's own setting in [`vendor_params`](#vendor-parameters). To drop a level that the action inherits, write `reasoning: null` on the action.
+- **Do not set the same thing two times.** Preflight refuses `reasoning` together with a `reasoning_effort` in `vendor_params` or in its `extra_body`. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
+- **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
+- **A model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
+- **A judge or a tuner with its own model gets no level.** The level is for the model of the action. An `llm_judge` rule with a `model`, and `agac tune` with a tuner model, use the default of their model. They keep the other settings of the action, such as `temperature`. With the model of the action, they get its level.
+- **Quotes are not necessary.** YAML reads a bare `off` as `false`, and Agent Actions reads that as `off`. Only in the `range` of `versions:`, write `"off"` in quotes.
+
+An `agac-provider`, tool or hitl action sends no request to a model, so it can inherit any level. The same applies to each action in a [sandbox run](../../guides/sandbox.md).
+
 ### Vendor parameters
 
-`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as thinking budgets, reasoning effort or `top_k`.
+`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as thinking budgets or `top_k`.
 
 ```yaml
 defaults:
@@ -297,7 +350,7 @@ One example for each vendor:
 | Vendor | Example |
 |--------|---------|
 | `anthropic` | `vendor_params: {thinking: {type: enabled, budget_tokens: 2048}, service_tier: auto}` |
-| `openai` | `vendor_params: {reasoning_effort: low}` |
+| `openai` | `vendor_params: {service_tier: flex}` |
 | `groq` | `vendor_params: {reasoning_effort: default, reasoning_format: parsed}` |
 | `gemini` | `vendor_params: {thinking_config: {thinking_budget: 0}, top_k: 40}` |
 | `cohere` | `vendor_params: {k: 40, safety_mode: CONTEXTUAL}` |
@@ -326,15 +379,15 @@ An Anthropic or Gemini answer that the model ended itself with no text in it is 
 
 ### OpenAI models that reason
 
-An OpenAI model that reasons on a request takes only the default `temperature` and `top_p`, which are 1. The model and its `reasoning_effort` decide:
+An OpenAI model that reasons on a request takes only the default `temperature` and `top_p`, which are 1. The model and its [`reasoning`](#reasoning) level decide:
 
 | Model | When it reasons |
 |-------|-----------------|
 | The o-series, gpt-5, gpt-5.2-pro, gpt-6-astra and each later Astra, gpt-6.1-sol, gpt-6.2-sol | Always |
-| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | Always, unless `reasoning_effort` is `none`. With no effort set, they reason |
-| gpt-5.1 and later gpt-5 models | Only when `reasoning_effort` is set to a value other than `none` |
+| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | Always, unless `reasoning` is `off`. With no level set, they reason |
+| gpt-5.1 and later gpt-5 models | Only when `reasoning` is set to a level other than `off` |
 
-A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from. The `gpt-5-chat` models do not reason.
+A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from. The `gpt-5-chat` models do not reason. A `reasoning_effort` in `vendor_params` decides in the same way: `none` is `off`.
 
 To set a temperature on gpt-6-luna, turn its reasoning off:
 
@@ -343,8 +396,7 @@ defaults:
   model_vendor: openai
   model_name: gpt-6-luna
   temperature: 0.3
-  vendor_params:
-    reasoning_effort: none
+  reasoning: off
 ```
 
 - **Preflight refuses a `temperature` other than 1 on a model that reasons.** It reads `vendor_params` and its `extra_body` first, because a value there wins in the request. The message names the place: `not 0.3 from vendor_params`.

@@ -38,7 +38,13 @@ from agent_actions.llm.config.vendor import (
     runs_in_batch,
     vendor_needs_api_key,
 )
-from agent_actions.llm.providers.capabilities import CLAUDE_ONLY_KEYS, SHARED_KEYS
+from agent_actions.llm.providers.capabilities import (
+    CLAUDE_ONLY_KEYS,
+    SDK_VENDORS,
+    SHARED_KEYS,
+    reasoning_names,
+    reasoning_words,
+)
 from agent_actions.llm.providers.client_base import api_key_env_name
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
@@ -210,6 +216,61 @@ _VENDOR_PARAMS_CONFLICT_HINT = (
 )
 
 
+def _vendor_params_places(config: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """The two places of an action that hold request parameters, each with what it sets."""
+    from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+
+    vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+    extra_body = vendor_params.get("extra_body")
+    return [
+        (VENDOR_PARAMS_KEY, vendor_params),
+        (f"{VENDOR_PARAMS_KEY}.extra_body", extra_body if isinstance(extra_body, dict) else {}),
+    ]
+
+
+def _reasoning_problems(
+    vendor: str, config: dict[str, Any], word: str
+) -> list[tuple[str, str, str]]:
+    """What keeps agac from sending ``reasoning: word`` of an action: (field, problem, fix)."""
+    words = reasoning_words(vendor, config)
+    names = reasoning_names(vendor, config)
+    if not names:
+        return [
+            (
+                "reasoning",
+                f"agac cannot set reasoning on vendor '{vendor}' yet",
+                "Set it in vendor_params, under the vendor's own name. Write reasoning: null on "
+                "this action to drop a level that it inherits.",
+            )
+        ]
+    problems = [
+        (
+            f"{place}.{name}",
+            f"reasoning: {word} and {place}.{name} set the same thing",
+            "Remove one of the two, or write reasoning: null on this action.",
+        )
+        for place, settings in _vendor_params_places(config)
+        for name in names
+        if name in settings
+    ]
+    if word not in words:
+        *others, last = words
+        taken = f"{', '.join(others)} or {last}" if others else last
+        lowest = next((name for name in words if name != "off"), None)
+        problems.append(
+            (
+                "reasoning",
+                f"model '{config.get('model_name')}' takes no reasoning: {word}, only {taken}",
+                f"Write reasoning: {lowest} on this action, the lowest level of this model, or "
+                "use another model."
+                if lowest
+                else "Write reasoning: null on this action, or use a model that takes a level. If "
+                f"this model takes {names[0]}, set it in vendor_params.",
+            )
+        )
+    return problems
+
+
 class WorkflowResolutionService:
     """Performs unified pre-flight resolution checks."""
 
@@ -247,6 +308,8 @@ class WorkflowResolutionService:
         for warning in self._check_openai_model_settings():
             result.add_warning(warning)
         for error in self._check_vendor_params():
+            result.add_error(error)
+        for error in self._check_reasoning():
             result.add_error(error)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
@@ -929,6 +992,35 @@ class WorkflowResolutionService:
                 errors.extend(self._unsent_in_batch(action_name, vendor_params, spec.allowed()))
         return errors
 
+    # ── Reasoning level ────────────────────────────────────────────────
+
+    def _check_reasoning(self) -> list[StaticTypeError]:
+        """Refuse a ``reasoning`` that agac cannot set on the action's vendor or model, and
+        one beside a ``vendor_params`` key that sets the same thing."""
+        errors: list[StaticTypeError] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            # A tool, hitl or agac-provider action sends no request; it may inherit the level.
+            if word is None or (vendor not in SDK_VENDORS and project_endpoint(vendor) is None):
+                continue
+            for field, problem, fix in _reasoning_problems(vendor, config, word):
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"reasoning={word}, vendor={vendor}, "
+                            f"model_name={config.get('model_name')}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return errors
+
     # ── OpenAI reasoning models ────────────────────────────────────────
 
     def _openai_actions(self) -> Iterator[tuple[str, str, dict[str, tuple[str, Any]]]]:
@@ -937,26 +1029,17 @@ class WorkflowResolutionService:
         Each of ``_OPENAI_SETTINGS`` comes with the place that sets it, "" for the action.
         A server at a ``base_url`` is not OpenAI.
         """
-        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
-
         for action_name, config in self.action_configs.items():
             vendor = (config.get("model_vendor") or "").lower()
             model_name = config.get("model_name")
             if vendor != "openai" or config.get("base_url") or not isinstance(model_name, str):
                 continue
-            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
-            extra_body = vendor_params.get("extra_body")
-            places = [
-                (VENDOR_PARAMS_KEY, vendor_params),
-                (
-                    f"{VENDOR_PARAMS_KEY}.extra_body",
-                    extra_body if isinstance(extra_body, dict) else {},
-                ),
-            ]
+            places = _vendor_params_places(config)
             # The SDK lays extra_body over the request; a batch line lays it under.
             if runs_in_batch(config):
                 places.reverse()
-            sent = {key: ("", config.get(key)) for key in _OPENAI_SETTINGS}
+            level = reasoning_words(vendor, config).get(config.get("reasoning") or "", {})
+            sent = {key: ("", {**config, **level}.get(key)) for key in _OPENAI_SETTINGS}
             for place, settings in places:
                 sent.update({key: (place, settings[key]) for key in sent if key in settings})
             yield action_name, model_name, sent
@@ -1018,7 +1101,10 @@ class WorkflowResolutionService:
                 field, source = f"{place}.temperature", f" from {place}"
                 fix = f"Remove temperature from {place}"
             if not openai_model_reasons(model_name, "none"):
-                fix += f", set {effort_place or 'vendor_params'}.reasoning_effort: none"
+                off = (
+                    f"{effort_place}.reasoning_effort: none" if effort_place else "reasoning: off"
+                )
+                fix += f", set {off}"
             errors.append(
                 StaticTypeError(
                     message=(

@@ -1,4 +1,5 @@
-"""A client names each shared key as its vendor's row in ``capabilities.py`` does.
+"""A client names each shared key as its vendor's row in ``capabilities.py`` does, and the
+reasoning level as the vendor's map there does.
 
 ``request_bodies.json`` holds the body of every request: online, as the vendor's real SDK
 sends it, and in batch, as the line holds it. After a change that is meant to change a
@@ -45,6 +46,7 @@ SETTINGS: dict[str, Any] = {
     "frequency_penalty": 0.5,
     "presence_penalty": 0.25,
     "seed": 7,
+    "reasoning": "low",
 }
 CONFIGS: dict[str, dict[str, Any]] = {"every setting": SETTINGS, "no setting": {}}
 ANSWER = '{"label": "a"}'
@@ -236,7 +238,8 @@ def test_the_generation_hash_of_an_action_is_the_same():
 
     assert _compute_generation_hash(action) == "befd4763d118cffb"
     # The load writes a null for each setting that an action leaves unset.
-    assert _compute_generation_hash({**action, "seed": None}) == "befd4763d118cffb"
+    unset = {"seed": None, "reasoning": None}
+    assert _compute_generation_hash({**action, **unset}) == "befd4763d118cffb"
     assert _compute_generation_hash({**action, "seed": 0}) != "befd4763d118cffb"
 
 
@@ -260,7 +263,8 @@ def _row(vendor: str) -> dict[str, str]:
 @pytest.mark.parametrize(("path", "vendor", "mode"), CASES)
 def test_a_request_holds_the_names_of_its_vendors_row(path, vendor, mode):
     row = _row(vendor)
-    names = set(row.values())
+    words = capabilities.reasoning_words("openai" if vendor == BASE_URL else vendor, {})
+    names = {*row.values(), *_names_set(words.get(SETTINGS["reasoning"], {}), {})}
     if vendor in (BASE_URL, ENDPOINT, "llamafile"):
         # Another server at a base_url may know only the older name.
         names = names - {row["max_tokens"]} | {"max_tokens"}
@@ -278,7 +282,7 @@ def test_a_request_holds_the_names_of_its_vendors_row(path, vendor, mode):
 
 
 def test_each_shared_key_has_a_value_in_this_test():
-    assert set(SETTINGS) == set(capabilities.SHARED_KEYS)
+    assert set(SETTINGS) == {*capabilities.SHARED_KEYS, "reasoning"}
 
 
 if __name__ == "__main__":

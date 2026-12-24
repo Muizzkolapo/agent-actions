@@ -10,7 +10,10 @@ import openai
 from openai import OpenAI
 
 from agent_actions.llm.providers import capabilities
-from agent_actions.llm.providers.generation_params import extract_generation_params
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.llm.providers.openai.client import without_quota_retries
 from agent_actions.prompt.message_builder import MessageBuilder
 
@@ -91,6 +94,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         body.update(
             extract_generation_params(batch_task.model_config, capabilities.OPENAI["request_keys"])
         )
+        body.update(reasoning_params("openai", batch_task.model_config))
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
         elif batch_task.model_config.get("json_mode"):

@@ -99,7 +99,7 @@ def test_a_gpt_6_model_that_takes_effort_none_reasons_until_it_is_set(model):
     (error,) = _temperature_errors(model_name=model)
 
     assert error.hint == (
-        "Set temperature: 1 on this action, set vendor_params.reasoning_effort: none, "
+        "Set temperature: 1 on this action, set reasoning: off, "
         "or use a model that does not reason."
     )
     assert _temperature_errors(model_name=model, vendor_params={"reasoning_effort": "low"})

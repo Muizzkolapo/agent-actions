@@ -60,7 +60,8 @@ class SideCall:
             REQUEST_VARIES_PER_RECORD_KEY: True,
         }
         if self.model is not None:
-            config["model_name"] = self.model
+            # The level was checked for the action's model.
+            config |= {"model_name": self.model, "reasoning": None}
         return config
 
 
