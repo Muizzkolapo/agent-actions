@@ -83,8 +83,8 @@ def test_off_on_gpt_5_names_low():
             "reasoning",
             "Action 'classify': model 'gpt-5' takes no reasoning: off, only low, medium, high or "
             "max.",
-            "Write reasoning: low on this action, the lowest level of this model, or use another "
-            "model.",
+            "Write reasoning: low on this action, the lowest that agac can set on this model, or "
+            "use another model.",
         )
     ]
 
@@ -340,12 +340,14 @@ def test_a_fix_that_does_not_help_the_claude_model_is_not_named(model):
         ("claude-mythos-5", False),
     ],
 )
-def test_a_forced_tool_beside_a_level_is_refused_only_where_the_api_refuses_it(model, refused):
-    config = _claude(model, vendor_params={"tool_choice": {"type": "tool", "name": "classify"}})
+def test_a_forced_tool_beside_thinking_is_refused_only_where_the_api_refuses_it(model, refused):
+    forced = {"tool_choice": {"type": "tool", "name": "classify"}}
 
-    fields = [field for field, _, _ in _errors(**config, reasoning="low")]
+    level = _errors(**_claude(model, vendor_params=forced), reasoning="low")
+    by_hand = _errors(**_claude(model, vendor_params={**forced, "thinking": {"type": "adaptive"}}))
 
-    assert fields == ["vendor_params.tool_choice"] * refused
+    assert [field for field, _, _ in level] == ["vendor_params.tool_choice"] * refused
+    assert [field for field, _, _ in by_hand] == ["vendor_params"] * refused
 
 
 @pytest.mark.parametrize("word", WORDS)
@@ -573,8 +575,8 @@ def test_one_level_in_defaults_is_read_by_each_vendor(tmp_path):
     assert refused("off") == {
         "asks_claude": (
             "reasoning",
-            "Write reasoning: low on this action, the lowest level of this model, or use another "
-            "model.",
+            "Write reasoning: low on this action, the lowest that agac can set on this model, or "
+            "use another model.",
         )
     }
 

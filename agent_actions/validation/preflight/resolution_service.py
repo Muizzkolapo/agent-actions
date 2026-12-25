@@ -260,9 +260,9 @@ def _claude_thinking_conflicts(
     """What the API refuses beside a *thinking* that is on: (place, setting, problem).
 
     With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
-    top_k and no forced tool; an enabled thinking's ``budget_tokens`` must be below
-    ``max_tokens``, unless the interleaved-thinking beta lets it run past. *thinking_on*
-    says in the messages what turned it on.
+    top_k and, on most models, no forced tool; an enabled thinking's ``budget_tokens`` must
+    be below ``max_tokens``, unless the interleaved-thinking beta lets it run past.
+    *thinking_on* says in the messages what turned it on.
     """
     if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
         return []
@@ -284,7 +284,8 @@ def _claude_thinking_conflicts(
         refuse(place, "top_k", f"must be unset, not {top_k}")
     place, tool_choice = _first_set("tool_choice", places)
     forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
-    if forced in ("any", "tool"):
+    model = str(config.get("model_name") or "")
+    if forced in ("any", "tool") and not claude_takes_a_forced_tool(model):
         refuse(place, "tool_choice", f"cannot force a tool (type {forced!r}); use auto or none")
 
     vendor_place, vendor_params = places[0]
@@ -1131,8 +1132,6 @@ class WorkflowResolutionService:
             for place, key, problem in _claude_thinking_conflicts(
                 config, words[word]["thinking"], f"with reasoning: {word}"
             ):
-                if key == "tool_choice" and claude_takes_a_forced_tool(model_name):
-                    continue
                 field, fix = key, f"Write {key}: null on this action"
                 if place:
                     field, fix = f"{place}.{key}", f"Remove {key} from {place}"

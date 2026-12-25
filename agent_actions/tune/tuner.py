@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from agent_actions.llm.providers.anthropic import DEFAULT_MAX_TOKENS
 from agent_actions.tune.evaluate import Evaluation
 from agent_actions.tune.guard import rewrite_problems, template_variables
 from agent_actions.tune.scoring import NO_ANSWER_RULE, RecordScore
@@ -223,7 +224,7 @@ def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> d
         "schema_name": "",
         REQUEST_VARIES_PER_RECORD_KEY: True,
         # The action's own limits fit its answer, not a whole prompt: the provider default.
-        "max_tokens": None,
+        "max_tokens": _claude_limit(action_config),
         "stop": None,
     }
     vendor_params = config.get("vendor_params")
@@ -233,6 +234,19 @@ def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> d
         # The level was checked for the action's model.
         config |= {"model_name": tuner_model, "reasoning": None}
     return config
+
+
+def _claude_limit(action_config: Mapping[str, Any]) -> int | None:
+    """The action's own ``max_tokens`` where a Claude action has more room than with none.
+
+    Claude has no default: agac sends one, and the thinking of the tuner counts against it.
+    """
+    vendor_params = action_config.get("vendor_params")
+    settings = {**action_config, **(vendor_params if isinstance(vendor_params, dict) else {})}
+    limit = settings.get("max_tokens")
+    if str(action_config.get("model_vendor") or "").lower() != "anthropic":
+        return None
+    return limit if isinstance(limit, int) and limit > DEFAULT_MAX_TOKENS else None
 
 
 def _without_output_limits(vendor_params: Mapping[str, Any]) -> dict[str, Any]:

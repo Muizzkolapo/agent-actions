@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from agent_actions.tune.evaluate import Evaluation
 from agent_actions.tune.scoring import score_records
 from agent_actions.tune.tuner import (
@@ -180,6 +182,24 @@ def test_the_tuner_call_drops_the_actions_answer_limits():
     assert config["max_tokens"] is None and config["stop"] is None
     assert config["vendor_params"] == {"options": {}, "top_p": 1}
     assert action["max_tokens"] == 40
+
+
+@pytest.mark.parametrize(
+    ("settings", "limit"),
+    [
+        ({"max_tokens": 32000}, 32000),
+        ({"max_tokens": 200, "vendor_params": {"max_tokens": 16000}}, 16000),
+        ({"max_tokens": 200}, None),
+        ({}, None),
+        ({"model_vendor": "openai", "max_tokens": 32000}, None),
+    ],
+)
+def test_a_claude_tuner_keeps_the_room_that_the_action_has(settings, limit):
+    """With no max_tokens, a Claude request gets 4096 for its thinking and the new prompt."""
+    config = tuner_config({"model_vendor": "anthropic", "model_name": "small", **settings}, None)
+
+    assert config["max_tokens"] == limit
+    assert "max_tokens" not in (config.get("vendor_params") or {})
 
 
 def test_the_tuner_call_drops_the_actions_seed():
