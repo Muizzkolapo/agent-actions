@@ -1,0 +1,6 @@
+name: answer
+fields:
+  - id: answer
+    type: string
+    required: true
+    description: "The answer to the employee, 15 to 80 words"

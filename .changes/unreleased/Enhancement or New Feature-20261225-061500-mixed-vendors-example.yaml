@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: 'A new example, `agac init example mixed_vendors`, checks expense claims with one model for each kind of work: OpenAI reads the facts, Claude decides by a policy, and a local model writes the answer. It shows where each setting goes: `defaults:`, the `vendors:` block, or the action. It runs with `--sandbox` and no key. The examples with a local model keep the settings of Ollama under `vendors:` too, so a change to OpenAI is a change of two lines.'
+time: 2026-12-25T06:15:00.000000+00:00

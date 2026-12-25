@@ -41,7 +41,7 @@ The assistant loads this skill when a request is about:
 - branches, routes, joins and loops
 - tool `args:`, `terminal: true` for a sink, and the shipped check tools (`agac.check_*`)
 
-**Keys and generation settings.** The key of each vendor and the `vendors:` block, the settings with one name for every vendor (`temperature`, `max_tokens`, `top_k`, `seed` and others), and `agac inspect action`, which shows where each value comes from.
+**Keys and generation settings.** The key of each vendor and the `vendors:` block, the settings with one name for every vendor (`temperature`, `max_tokens`, `top_k`, `seed` and others), and `agac inspect action`, which shows where each value comes from. The skill points to the example `mixed_vendors`.
 
 **Prompts, context scope and schemas.** The prompt store format, the three context directives and the two schema forms.
 

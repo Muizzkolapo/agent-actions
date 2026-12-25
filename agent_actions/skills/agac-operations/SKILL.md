@@ -141,7 +141,7 @@ While a batch is out:
 - Do not change `model_vendor`, `model_name` or `base_url` without a reason. After a change of the vendor, `agac run` still collects the open batch from the old vendor. The retry, repair and judge batches that follow go to the new one.
 - `agac batch status` and `agac batch retrieve` send the key of the action. Keep that variable set until the batch is collected.
 
-An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`).
+An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`). The example `mixed_vendors` (`agac init example mixed_vendors`) has three vendors in one workflow, with each setting in its place. It runs with `--sandbox` and no key.
 
 ## Resume and recovery
 
