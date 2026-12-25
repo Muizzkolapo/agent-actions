@@ -8,7 +8,10 @@ seed_data_path: seed_data
 # of its vendor: OPENAI_API_KEY and ANTHROPIC_API_KEY. Ollama takes no key.
 vendors:
   openai:
-    # api_key: TEAM_OPENAI_KEY     # the name of another variable, when you have one
+    # For a gateway with OpenAI's API, take the # from these two lines. A base_url needs its
+    # api_key beside it: the name of the variable that holds the key of that server.
+    # api_key: GATEWAY_KEY
+    # base_url: https://gateway.example.com/v1
     vendor_params:
       store: false                 # OpenAI does not keep the claims
   ollama_local:

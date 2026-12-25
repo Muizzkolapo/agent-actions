@@ -79,6 +79,8 @@ actions:
     max_tokens: 1024           # Ollama gets it as num_predict
     temperature: 0.7
     top_k: 40                  # one of the 40 most likely words, for a natural text
+    frequency_penalty: 0.3     # a small model repeats words: this makes a repeat less likely
+    presence_penalty: 0.2      # and this makes a new word more likely
     prompt: $mixed_vendors.Write_Answer
     schema: answer
     context_scope:
