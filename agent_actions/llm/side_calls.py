@@ -25,11 +25,26 @@ def without_seed(agent_config: Mapping[str, Any]) -> dict[str, Any]:
     vendor_params = config.get("vendor_params")
     if isinstance(vendor_params, dict):
         vendor_params = {key: value for key, value in vendor_params.items() if key != "seed"}
-        # Ollama takes the seed as an option.
-        options = vendor_params.get("options")
-        if isinstance(options, dict):
-            vendor_params["options"] = {k: v for k, v in options.items() if k != "seed"}
+        # Ollama takes the seed as an option. What extra_body holds joins the request body.
+        for place in ("options", "extra_body"):
+            inner = vendor_params.get(place)
+            if isinstance(inner, dict):
+                vendor_params[place] = {k: v for k, v in inner.items() if k != "seed"}
         config["vendor_params"] = vendor_params
+    return config
+
+
+def for_model(agent_config: Mapping[str, Any], model: str) -> dict[str, Any]:
+    """*agent_config* for another *model* of its vendor.
+
+    The level stays only when that model has it: preflight checked it for the action's model.
+    """
+    from agent_actions.llm.providers.capabilities import reasoning_words
+
+    config = {**agent_config, "model_name": model}
+    vendor = str(config.get("model_vendor") or "").lower()
+    if config.get("reasoning") not in reasoning_words(vendor, config):
+        config["reasoning"] = None
     return config
 
 
@@ -59,10 +74,7 @@ class SideCall:
             "json_mode": False,
             REQUEST_VARIES_PER_RECORD_KEY: True,
         }
-        if self.model is not None:
-            # The level was checked for the action's model.
-            config |= {"model_name": self.model, "reasoning": None}
-        return config
+        return config if self.model is None else for_model(config, self.model)
 
 
 @dataclass(frozen=True)
