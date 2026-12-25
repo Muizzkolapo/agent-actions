@@ -18,6 +18,7 @@ from google.genai import types as genai_types
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.generation_params import sdk_keyword_params
+from agent_actions.llm.providers.openai.client import OpenAIClient
 
 TABLE = "agent_actions/llm/providers/capabilities.py"
 THIS_FILE = "tests/unit/llm/providers/test_the_key_table_matches_the_newest_sdk.py"
@@ -67,3 +68,13 @@ def test_a_name_the_sdk_lacks_is_reported_with_its_vendor_and_the_file_to_change
 
     assert problem.startswith("groq: the installed groq SDK takes no 'stop_words'.")
     assert TABLE in problem
+
+
+def test_the_openai_sdk_takes_the_limit_as_another_server_reads_it():
+    """The table has OpenAI's name of ``max_tokens``; the client gives another server its own."""
+    name = OpenAIClient._max_tokens_key({"base_url": "http://gateway.invalid/v1"})
+
+    assert name in SDK_NAMES["openai"], (
+        f"the installed openai SDK takes no '{name}': send it in extra_body from "
+        "OpenAIClient._generation_params"
+    )
