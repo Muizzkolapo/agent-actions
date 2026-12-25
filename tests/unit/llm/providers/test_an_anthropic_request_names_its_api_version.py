@@ -17,6 +17,7 @@ import pytest
 from agent_actions.llm.providers import client_base
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
 from agent_actions.llm.providers.anthropic.client import AnthropicClient
+from agent_actions.validation.preflight.key_verifier import ProbeTarget, _probe_anthropic
 
 _MESSAGE = {
     "id": "msg_1",
@@ -57,11 +58,16 @@ class _AnthropicServer:
         requests = self.requests
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self._answer({}, {"data": [], "has_more": False})
+
             def do_POST(self) -> None:
                 sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
-                path = self.path.partition("?")[0]
-                requests.append((path, self.headers, sent))
-                body = json.dumps(_BATCH if path.endswith("/batches") else _MESSAGE).encode()
+                self._answer(sent, _BATCH if self.path.endswith("/batches") else _MESSAGE)
+
+            def _answer(self, sent: dict[str, Any], answer: dict[str, Any]) -> None:
+                requests.append((self.path.partition("?")[0], self.headers, sent))
+                body = json.dumps(answer).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -134,4 +140,12 @@ def test_a_batch_request_with_a_temperature_names_the_version_that_takes_it(
     ((path, _headers, body),) = anthropic_server.requests
     assert path == "/v1/messages/batches"
     assert body["requests"][0]["params"]["temperature"] == 0.3
+    assert _versions(anthropic_server) == ["2023-06-01"]
+
+
+def test_the_key_check_names_the_same_version(anthropic_server):
+    assert _probe_anthropic(ProbeTarget(vendor="anthropic", api_key="k", base_url=None)).ok
+
+    ((path, _headers, _body),) = anthropic_server.requests
+    assert path == "/v1/models"
     assert _versions(anthropic_server) == ["2023-06-01"]

@@ -90,7 +90,13 @@ def _probe_anthropic(target: ProbeTarget) -> ProbeResult:
     try:
         import anthropic
 
-        client = anthropic.Anthropic(api_key=target.api_key, timeout=_PROBE_TIMEOUT_SECONDS)
+        from agent_actions.llm.providers.anthropic import API_VERSION_HEADER
+
+        client = anthropic.Anthropic(
+            api_key=target.api_key,
+            timeout=_PROBE_TIMEOUT_SECONDS,
+            default_headers=API_VERSION_HEADER,
+        )
         client.models.list(limit=1)
         return ProbeResult(vendor="anthropic", ok=True)
     except ImportError:
