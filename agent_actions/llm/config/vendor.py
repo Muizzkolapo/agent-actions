@@ -66,11 +66,11 @@ def gemini_is_3_6_or_later(model_name: str) -> bool:
 # Dated snapshots, fine-tunes ("ft:o4-mini-...") and variants ("gpt-6.3-astra-law") included;
 # gpt-5-chat-* does not reason. A GPT-6 name with no documented rule is in none of these.
 _ALWAYS_REASONING = re.compile(
-    r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?!.*-chat)|gpt-5\.2-pro|gpt-6(?:\.\d+)?-astra|gpt-6\.[12]-sol)"
+    r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?![^:]*-chat)|gpt-5\.2-pro|gpt-6(?:\.\d+)?-astra|gpt-6\.[12]-sol)"
     r"(?:[-:]|$)"
 )
 _REASONING_UNLESS_NONE = re.compile(r"^(?:ft:)?(?:gpt-6-(?:luna|sol)|gpt-6\.1-terra)(?:[-:]|$)")
-_REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?!.*-chat)(?:[-:]|$)")
+_REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?![^:]*-chat)(?:[-:]|$)")
 _TAKES_NO_STOP = re.compile(r"^(?:ft:)?(?:gpt-6-luna|gpt-6\.3-astra)(?:[-:]|$)")
 
 
