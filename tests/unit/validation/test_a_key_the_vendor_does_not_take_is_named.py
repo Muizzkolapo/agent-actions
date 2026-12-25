@@ -25,6 +25,7 @@ SETTINGS: dict[str, Any] = {
     "temperature": 0.4,
     "max_tokens": 64,
     "top_p": 0.9,
+    "top_k": 40,
     "stop": "END",
     "frequency_penalty": 0.5,
     "presence_penalty": 0.25,
@@ -59,7 +60,9 @@ def _warnings(vendor: str, model_name: str = "m", **settings: Any) -> list[tuple
 def _table(vendor: str) -> dict[str, Any]:
     if vendor == ENDPOINT:
         return capabilities.ENDPOINT
-    return capabilities.SDK_VENDORS["openai" if vendor == OWN_SERVER else vendor][0]
+    if vendor == OWN_SERVER:
+        return capabilities.OPENAI_COMPATIBLE
+    return capabilities.SDK_VENDORS[vendor][0]
 
 
 @pytest.mark.parametrize("vendor", [*capabilities.SDK_VENDORS, ENDPOINT, OWN_SERVER])
@@ -87,10 +90,10 @@ def test_each_key_a_vendor_does_not_take_is_named(vendor, key):
 @pytest.mark.parametrize(
     ("vendor", "not_taken"),
     [
-        ("openai", {"enable_prompt_caching"}),
+        ("openai", {"top_k", "enable_prompt_caching"}),
         ("anthropic", PENALTIES | {"seed"}),
         ("gemini", PENALTIES | {"enable_prompt_caching"}),
-        ("groq", PENALTIES | {"enable_prompt_caching"}),
+        ("groq", PENALTIES | {"top_k", "enable_prompt_caching"}),
         ("cohere", {"enable_prompt_caching"}),
         ("ollama_local", {"enable_prompt_caching"}),
         ("ollama_cloud", {"enable_prompt_caching"}),
@@ -110,7 +113,7 @@ def test_a_0_is_a_value_that_the_user_set(key):
     assert len(_warnings("anthropic", **{key: 0})) == 1
 
 
-@pytest.mark.parametrize("key", ["temperature", "top_p"])
+@pytest.mark.parametrize("key", ["temperature", "top_p", "top_k"])
 def test_a_newer_gemini_model_ignores_the_sampling_settings(key):
     assert _warnings("gemini", "gemini-3.8-flash", **{key: 0}) == [
         (
@@ -133,6 +136,24 @@ def test_a_newer_gemini_model_ignores_them_in_vendor_params_too():
         )
     ]
     assert _warnings("gemini", "gemini-3.5-flash", **params) == []
+
+
+def test_a_newer_claude_model_warns_once_of_a_top_k():
+    ((message, _),) = _warnings("anthropic", "claude-opus-5-5", top_k=40)
+
+    assert "Claude 4.7 and later refuse top_k: 40 on every record." in message
+    assert _warnings("anthropic", "claude-haiku-4-5", top_k=40) == []
+
+
+def test_a_top_k_above_500_is_not_sent_to_cohere():
+    assert _warnings("cohere", top_k=500) == []
+    assert _warnings("cohere", top_k=501) == [
+        (
+            "Action 'classify': vendor 'cohere' takes a top_k from 1 to 500, so agac does not "
+            "send top_k: 501.",
+            "Write a top_k from 1 to 500 on this action, or top_k: null.",
+        )
+    ]
 
 
 @pytest.mark.parametrize(

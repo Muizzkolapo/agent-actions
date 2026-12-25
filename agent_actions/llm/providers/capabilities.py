@@ -62,6 +62,11 @@ OPENAI: dict[str, Any] = {
         (r"", _OPENAI_FORM),
     ),
 }
+# The OpenAI client at another server. The SDK takes no top_k, so it goes in extra_body.
+OPENAI_COMPATIBLE: dict[str, Any] = {
+    **OPENAI,
+    "request_keys": {**OPENAI["request_keys"], "top_k": "top_k"},
+}
 ANTHROPIC: dict[str, Any] = {
     "supports_json_mode": True,
     "supports_batch": True,
@@ -73,6 +78,7 @@ ANTHROPIC: dict[str, Any] = {
         "temperature": "temperature",
         "max_tokens": "max_tokens",
         "top_p": "top_p",
+        "top_k": "top_k",
         "stop": "stop_sequences",
     },
     # "off" sends no effort: some models refuse it beside xhigh or max, and every default is lower.
@@ -107,10 +113,11 @@ GEMINI: dict[str, Any] = {
         "temperature": "temperature",
         "max_tokens": "max_output_tokens",
         "top_p": "top_p",
+        "top_k": "top_k",
         "stop": "stop_sequences",
         "seed": "seed",
     },
-    "ignored_keys_since_3_6": ("temperature", "top_p"),
+    "ignored_keys_since_3_6": ("temperature", "top_p", "top_k"),
     "reasoning": (
         (r"(models/)?gemini-(1\.|2\.0)", {"off": {}}),
         # Gemini 2.5 takes a budget and no level, and 2.5 Pro takes no budget of 0.
@@ -172,13 +179,18 @@ COHERE: dict[str, Any] = {
         "temperature": "temperature",
         "max_tokens": "max_tokens",
         "top_p": "p",
+        "top_k": "k",
         "stop": "stop_sequences",
         "frequency_penalty": "frequency_penalty",
         "presence_penalty": "presence_penalty",
         "seed": "seed",
     },
-    # The config accepts a penalty from -2.0 to 2.0.
-    "request_ranges": {"frequency_penalty": (0, 1), "presence_penalty": (0, 1)},
+    # The config accepts a penalty from -2.0 to 2.0, and any top_k of 1 or more.
+    "request_ranges": {
+        "frequency_penalty": (0, 1),
+        "presence_penalty": (0, 1),
+        "top_k": (1, 500),
+    },
     "reasoning": (
         (r"command-r(-|7b|$)|command-a-(03|translate|vision)|c4ai-", {"off": {}}),
         (
@@ -198,6 +210,7 @@ _OLLAMA_REQUEST_KEYS = {
     "temperature": "temperature",
     "max_tokens": "num_predict",
     "top_p": "top_p",
+    "top_k": "top_k",
     "stop": "stop",
     "frequency_penalty": "frequency_penalty",
     "presence_penalty": "presence_penalty",
@@ -240,7 +253,7 @@ OLLAMA_CLOUD: dict[str, Any] = {
     "reasoning": _OLLAMA_REASONING,
 }
 ENDPOINT: dict[str, Any] = {
-    **OPENAI,
+    **OPENAI_COMPATIBLE,
     "supports_batch": False,
     "supports_tools": False,
     "supports_vision": False,
@@ -252,7 +265,7 @@ ENDPOINT: dict[str, Any] = {
 def of_profile(profile: RuntimeProfile) -> dict[str, Any]:
     """An OpenAI-compatible runtime: the OpenAI client, with what the runtime measured."""
     return {
-        **OPENAI,
+        **OPENAI_COMPATIBLE,
         "supports_batch": profile.supports_batch,
         "supports_tools": profile.supports_tools,
         "supports_vision": False,
@@ -276,6 +289,13 @@ SDK_VENDORS: dict[str, tuple[dict[str, Any], str]] = {
     "ollama_cloud": (OLLAMA_CLOUD, "ollama"),
     **{vendor: (table, "openai") for vendor, table in PROFILES.items()},
 }
+
+
+def sends_to_base_url(vendor: str) -> bool:
+    """Whether the vendor's client sends its requests to a configured ``base_url``."""
+    capabilities, _module = SDK_VENDORS.get(vendor, ({}, ""))
+    return "base_url" in capabilities.get("optional_fields", [])
+
 
 # Every setting a row names, under agac's own name.
 SHARED_KEYS: tuple[str, ...] = tuple(

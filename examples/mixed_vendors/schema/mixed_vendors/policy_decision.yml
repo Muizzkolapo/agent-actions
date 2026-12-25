@@ -1,0 +1,14 @@
+name: policy_decision
+fields:
+  - id: decision
+    type: string
+    required: true
+    description: "approve, ask or reject"
+  - id: rule
+    type: string
+    required: true
+    description: "The id of the rule that decides, such as R2"
+  - id: reason
+    type: string
+    required: true
+    description: "One sentence with the numbers that decide"

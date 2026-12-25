@@ -42,6 +42,7 @@ SETTINGS: dict[str, Any] = {
     "temperature": 0.4,
     "max_tokens": 64,
     "top_p": 0.9,
+    "top_k": 40,
     "stop": "END",
     "frequency_penalty": 0.5,
     "presence_penalty": 0.25,
@@ -240,9 +241,10 @@ def test_the_generation_hash_of_an_action_is_the_same():
 
     assert _compute_generation_hash(action) == "befd4763d118cffb"
     # The load writes a null for each setting that an action leaves unset.
-    unset = {"seed": None, "reasoning": None}
+    unset = {"seed": None, "top_k": None, "reasoning": None}
     assert _compute_generation_hash({**action, **unset}) == "befd4763d118cffb"
     assert _compute_generation_hash({**action, "seed": 0}) != "befd4763d118cffb"
+    assert _compute_generation_hash({**action, "top_k": 1}) != "befd4763d118cffb"
 
 
 def _names_set(body: dict[str, Any], unset: dict[str, Any]) -> set[str]:
@@ -259,7 +261,9 @@ def _names_set(body: dict[str, Any], unset: dict[str, Any]) -> set[str]:
 def _row(vendor: str) -> dict[str, str]:
     if vendor == ENDPOINT:
         return capabilities.ENDPOINT["request_keys"]
-    return capabilities.SDK_VENDORS["openai" if vendor == BASE_URL else vendor][0]["request_keys"]
+    if vendor == BASE_URL:
+        return capabilities.OPENAI_COMPATIBLE["request_keys"]
+    return capabilities.SDK_VENDORS[vendor][0]["request_keys"]
 
 
 @pytest.mark.parametrize(("path", "vendor", "mode"), CASES)

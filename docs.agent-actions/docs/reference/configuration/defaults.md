@@ -59,6 +59,7 @@ The examples on this page omit the lines that are not the subject of the example
 | `temperature` | float | The LLM temperature (0.0-2.0) |
 | `max_tokens` | integer | The maximum number of response tokens |
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
+| `top_k` | integer | The number of most likely tokens that the model selects each token from, 1 or more (every vendor except OpenAI and Groq). It is not the `top_k` of a `context_scope.retrieve` entry. See [Top-k](./index.md#top-k) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
 | `seed` | integer | A number that makes the sampling of the model repeatable (every vendor except Anthropic). It is not the `seed` of `context_scope`. See [Seed](./index.md#seed) |
 | `reasoning` | string | How much the model reasons before it answers: `off`, `low`, `medium`, `high` or `max`. See [Reasoning](./index.md#reasoning) |
@@ -130,9 +131,10 @@ Thus one action can use Claude while the other actions use GPT-4. All of the act
 Agent Actions resolves a value in this order:
 
 1. The value in the action (if defined)
-2. The value in the workflow `defaults:` (if defined)
-3. The project `default_agent_config` value in `agent_actions.yml` (if defined)
-4. The system default (the built-in fallback)
+2. The value for the vendor of the action under `vendors:` in `agent_actions.yml` (if defined). Only `api_key`, `base_url` and `vendor_params` can be there. See [Vendor Settings](./vendors.md)
+3. The value in the workflow `defaults:` (if defined)
+4. The project `default_agent_config` value in `agent_actions.yml` (if defined)
+5. The system default (the built-in fallback)
 
 ```yaml
 defaults:
@@ -276,7 +278,6 @@ This section gives patterns to configure the defaults.
 defaults:
   model_vendor: openai
   model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
 
 # Avoid: Repeating in every action
 actions:

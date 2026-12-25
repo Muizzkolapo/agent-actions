@@ -72,11 +72,13 @@ This is the full path from a YAML file on disk to a running workflow. `ConfigMan
 │  ┌────────────────────────────────────────────────────────┐     │
 │  │  Load project defaults (agent_actions.yml)              │     │
 │  │  Validate endpoints: → project endpoint registry       │     │
+│  │  Validate vendors: → settings per vendor               │     │
 │  │  WorkflowConfig.model_validate() ← Pydantic stage 1    │     │
 │  │  model_dump(exclude_unset=True) per action              │     │
 │  │  Merge: project_defaults ← workflow_defaults            │     │
 │  │  An included action: instance defaults (its             │     │
 │  │  _include) over those, by layered_defaults              │     │
+│  │  Warn of a defaults: value that vendors: overrules      │     │
 │  │  ActionExpander.expand_actions_to_agents()              │     │
 │  │    → chunks etc.; versions already expanded at Step 1   │     │
 │  └──────────────────────────┬─────────────────────────────┘     │
@@ -139,7 +141,7 @@ Stage 2: AgentConfig (post-expansion)
 
 ## Defaults Cascade
 
-Values flow through five layers. Later layers override earlier ones. The first non-None value wins at each merge step.
+Values flow through six layers. Later layers override earlier ones. The first non-None value wins at each merge step.
 
 ```
 Layer 1: Pydantic field defaults
@@ -149,7 +151,6 @@ Layer 1: Pydantic field defaults
 
 Layer 2: Project defaults (agent_actions.yml → default_agent_config)
   default_agent_config:
-    api_key: OPENAI_API_KEY
     model_name: gpt-6-luna
     chunk_config: {chunk_size: 300, chunk_overlap: 10}
 
@@ -159,12 +160,18 @@ Layer 3: Workflow defaults (agent_config/{name}.yml → defaults section)
     model_name: gpt-6.2-sol
     max_tokens: 2000
 
-Layer 4: Per-action overrides (each action in the actions list)
+Layer 4: Vendor settings (agent_actions.yml → vendors:), for the actions of that vendor only
+  vendors:
+    openai:
+      api_key: TEAM_OPENAI_KEY   ← only for the server that vendors: names, or the vendor's own
+      vendor_params: {seed: 7}
+
+Layer 5: Per-action overrides (each action in the actions list)
   actions:
     - name: extract
       max_tokens: 500     ← overrides workflow default
 
-Layer 5: Runtime injection (by ConfigManager and ActionExpander)
+Layer 6: Runtime injection (by ConfigManager and ActionExpander)
   model_vendor → forced to "tool" when kind=="tool"
   model_vendor → forced to "hitl" when kind=="hitl"
   tool_path → injected from resolved tool_path chain
@@ -173,7 +180,7 @@ Layer 5: Runtime injection (by ConfigManager and ActionExpander)
 
 The merge in `merge_agent_configs()` is a flat dict merge (`{**defaults, **agent}`) with one exception: `chunk_config` gets a shallow deep-merge (`{**default_chunk, **agent_chunk}`).
 
-Layers 2 to 4 resolve in the expander, which copies onto the agent only what it is told to: the fields of `SIMPLE_CONFIG_FIELDS`, and the ones it handles by name. An action key it does not copy never reaches the agent config its readers take it from, and a project default for that key arrives through this merge, over the action's own.
+Layers 2 to 5 resolve in the expander, which copies onto the agent only what it is told to: the fields of `SIMPLE_CONFIG_FIELDS`, and the ones it handles by name. An action key it does not copy never reaches the agent config its readers take it from, and a project default for that key arrives through this merge, over the action's own.
 
 ---
 
@@ -336,11 +343,12 @@ something different for a file with no model and several independent readers, an
 because the merge at `manager.py` mixes it with a block that is already strict. It is
 the last remaining instance of this class inside `config/`.
 
-One block is modelled without modelling the file: `endpoints:` is refused by
-`llm.config.endpoints.load_project_endpoints`, called from `get_user_agents` beside the
-`default_agent_config` checks. The loader itself stays a dict read, so the helpers that
+Two blocks are modelled without modelling the file: a mistake in `endpoints:` is refused
+by `llm.config.endpoints.load_project_endpoints` and one in `vendors:` by
+`llm.config.vendor_settings.parse_vendor_settings`, both called from `get_user_agents`
+beside the `default_agent_config` checks. The loader itself stays a dict read, so the helpers that
 take one key each (`get_tool_dirs`, `get_required_by_default`) keep reading theirs beside
-a bad `endpoints:` block, and a command that never reads the project is not told about it.
+a bad block, and a command that never reads the project is not told about it.
 
 ### 5. AgentConfig uses `extra="allow"`
 

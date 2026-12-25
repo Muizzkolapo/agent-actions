@@ -394,6 +394,7 @@ SUMMARY_INTENT = '    intent: "Say what the item is"\n'
         "stop: END",
         "presence_penalty: 1.0",
         "seed: 7",
+        "top_k: 40",
         "reasoning: off",
     ],
 )

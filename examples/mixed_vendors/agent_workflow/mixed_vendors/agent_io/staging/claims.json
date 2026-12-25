@@ -1,0 +1,8 @@
+[
+  {"id": "C-01", "employee": "Ana", "text": "Lunch with two people from the print shop, 31.40 euros. The receipt is attached."},
+  {"id": "C-02", "employee": "Ben", "text": "Hotel in Lyon for the fair, two nights, 298 euros in total. The invoice is attached."},
+  {"id": "C-03", "employee": "Chloe", "text": "Dinner with a supplier, 96 euros for two people. I have the receipt."},
+  {"id": "C-04", "employee": "Dev", "text": "Train to Ghent and back for the store visit, 44 euros. I lost the ticket."},
+  {"id": "C-05", "employee": "Elif", "text": "A second screen for my desk at home, 219 euros. The invoice is attached. Nobody approved it before, but the old one broke during the stock count."},
+  {"id": "C-06", "employee": "Finn", "text": "Ticket for a concert on the free evening of the trip, 62 euros, receipt attached."}
+]

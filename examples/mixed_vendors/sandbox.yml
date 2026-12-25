@@ -1,0 +1,27 @@
+# The scenario of `agac run --sandbox` and `agac sandbox check`. A real run does not read
+# this file.
+#
+# 1. A fault that heals on the second attempt: the first check_policy call of each claim
+#    gets a rate limit, and retry sends it again.
+# 2. Pins: the mock writes random values. The pins give each claim the labels of a good
+#    model. A `match` reads a field that the action observes.
+
+seed: 1
+
+actions:
+  check_policy:
+    errors: {rate: 1.0, kinds: [rate_limit], heal_on_attempt: 2}
+
+records:
+  - {match: {source.id: C-01}, actions: {read_claim: {pin: {category: meal, amount: 31.4, has_receipt: true}}}}
+  - {match: {source.id: C-02}, actions: {read_claim: {pin: {category: hotel, amount: 298, has_receipt: true}}}}
+  - {match: {source.id: C-03}, actions: {read_claim: {pin: {category: meal, amount: 96, has_receipt: true}}}}
+  - {match: {source.id: C-04}, actions: {read_claim: {pin: {category: travel, amount: 44, has_receipt: false}}}}
+  - {match: {source.id: C-05}, actions: {read_claim: {pin: {category: equipment, amount: 219, has_receipt: true}}}}
+  - {match: {source.id: C-06}, actions: {read_claim: {pin: {category: other, amount: 62, has_receipt: true}}}}
+  - {match: {read_claim.amount: 31.4}, actions: {check_policy: {pin: {decision: approve, rule: R2}}}}
+  - {match: {read_claim.amount: 298}, actions: {check_policy: {pin: {decision: approve, rule: R3}}}}
+  - {match: {read_claim.amount: 96}, actions: {check_policy: {pin: {decision: reject, rule: R2}}}}
+  - {match: {read_claim.amount: 44}, actions: {check_policy: {pin: {decision: ask, rule: R1}}}}
+  - {match: {read_claim.amount: 219}, actions: {check_policy: {pin: {decision: ask, rule: R5}}}}
+  - {match: {read_claim.amount: 62}, actions: {check_policy: {pin: {decision: reject, rule: R6}}}}

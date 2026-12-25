@@ -1,6 +1,14 @@
 default_agent_config:
   model_name: gemma4:e2b
   model_vendor: ollama_local
+# These settings reach an action only while its model_vendor is ollama_local.
+vendors:
+  ollama_local:
+    vendor_params:
+      think: false          # Gemma answers at once: it does not write its thoughts first
+      options:
+        num_ctx: 8192
+        num_predict: 1024   # a small model sometimes repeats itself; repair sends it again
 schema_path: schema
 tool_path: ["tools"]
 seed_data_path: seed_data

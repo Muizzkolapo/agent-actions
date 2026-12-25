@@ -757,6 +757,9 @@ class ActionConfig(_RetryValidators):
     top_p: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Top-p sampling parameter"
     )
+    top_k: int | None = Field(
+        default=None, ge=1, description="Top-k sampling (every vendor except OpenAI and Groq)"
+    )
     frequency_penalty: float | None = Field(
         default=None,
         ge=-2.0,
@@ -987,6 +990,9 @@ class DefaultsConfig(_RetryValidators):
         description="Default tokens of prompt the model reads; outranks agac's table of models",
     )
     top_p: float | None = Field(default=None, ge=0.0, le=1.0, description="Default top-p")
+    top_k: int | None = Field(
+        default=None, ge=1, description="Default top-k (every vendor except OpenAI and Groq)"
+    )
     frequency_penalty: float | None = Field(
         default=None,
         ge=-2.0,

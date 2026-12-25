@@ -1,6 +1,6 @@
 ---
 name: agac-operations
-description: Run large agent-actions workflows safely and find a run that ends with no error but with bad output. Triggers on batch or online mode, run_mode, resume after a crash, --rerun, retry --all, --wait, exit codes, agac usage, agac dispositions --json, cost, memory, context window limits, oversized inputs, a sandbox rehearsal, or "the run succeeded but the output is wrong or too small".
+description: Run large agent-actions workflows safely and find a run that ends with no error but with bad output. Triggers on batch or online mode, run_mode, resume after a crash, --rerun, retry --all, --wait, exit codes, agac usage, agac dispositions --json, API keys, vendor settings, which key or setting an action sends, seed, cost, memory, context window limits, oversized inputs, a sandbox rehearsal, or "the run succeeded but the output is wrong or too small".
 ---
 
 # Agent Actions Operations
@@ -27,7 +27,8 @@ Use this skill when a workflow runs over many records (hundreds to many thousand
 3. **Edit the staging input of a workflow that can resume only on purpose.** A changed, new or removed staging file is answered or forgotten at every action, and the records the change left alone keep their answers. A change made while a batch is open is answered after that batch is collected. `--fresh` throws away all output, and while a batch is open it needs `--abandon-in-flight`, which throws away the paid batch too. A `database` data source reads its query once into a snapshot; to pick up new rows, use `--refresh-input`, which answers only the rows that are new or changed.
 4. **Never change the agent-actions code that a live run imports.** A run started from an editable install reads the code at each import.
 5. **Keep paid output.** To change one action, use `agac run -w <workflow> --rerun <action>`. It runs that action and every action that reads it again on every record. The other actions keep their output. To change only some records, add `--where '<guard expression>'` or `--records ids.txt`: the records that do not match keep their answers at every action, and `--dry-run` shows the count first. `--fresh` throws away all output.
-6. **Rehearse a large run offline first.** Run `agac run -w <workflow> -u tools --sandbox --scenario chaos --wait` before you pay. It tests retry, repair and recovery with no model call (see [Rehearse offline](#rehearse-offline)).
+6. **Read each preflight warning before you pay.** A warning about a key or a setting is true for every record of the run. The vendor may refuse each request, or ignore the setting (see [Keys and vendor settings](#keys-and-vendor-settings)).
+7. **Rehearse a large run offline first.** Run `agac run -w <workflow> -u tools --sandbox --scenario chaos --wait` before you pay. It tests retry, repair and recovery with no model call (see [Rehearse offline](#rehearse-offline)).
 
 ## Commands
 
@@ -47,6 +48,7 @@ agac knowledge build --refresh                     # re-read the database source
 agac export -w <workflow>                          # write the workflow's `outputs:` tables again, no model calls
 agac dispositions -w <workflow> --json             # counts per action, for scripts
 agac status -w <workflow> --json                   # status of each action and of the run
+agac inspect -w <workflow> action <action>         # its key, server and request settings, and where each comes from
 agac usage -w <workflow>                           # model calls and tokens per action
 agac tune -w <workflow> -A <action> --dry-run      # the records and the most calls a prompt tuning makes
 agac tune -w <workflow> -A <action>                # rewrite the prompt from the last run's failures; held-back records decide
@@ -85,6 +87,61 @@ A workflow with `context_scope.retrieve` entries searches knowledge bases or the
 You can set `run_mode` in `defaults:` and override it on one action. `llm_judge` calls follow the action's mode, or `expect: {judge_mode: batch | online}`. See Run modes (docs: `reference/execution/run-modes`) and Batch recovery (docs: `reference/execution/batch-recovery`).
 
 The batch and online paths read an answer, call the judge and check the context window in the same way. Before a large batch run, run your sample in batch mode once, and compare it with an online run of the same records.
+
+## Keys and vendor settings
+
+A key or a request setting can be in four places. The first one that has it wins:
+
+1. The action
+2. `vendors:` in `agent_actions.yml`, for the actions of one vendor: `api_key`, `base_url` and `vendor_params`
+3. `defaults:` of the workflow
+4. `default_agent_config:` in `agent_actions.yml`
+
+`vendor_params` join key by key in this order. Before a paid run, look at what each LLM action sends:
+
+```bash
+agac inspect -w <workflow> action <action>                             # section Settings: each value and its source
+agac inspect -w <workflow> action <action> --json | jq '.settings'     # the same, for scripts
+agac run -w <workflow> -u tools --verify-keys                          # ask each vendor if its key works, before the first record
+```
+
+The output shows the name of the key variable, never the key.
+
+Rules for the keys:
+
+- With no `api_key` anywhere, an action reads the usual variable of its vendor: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `COHERE_API_KEY` or `OLLAMA_API_KEY` (Ollama Cloud).
+- An `api_key` in `defaults:` goes to every vendor. In a workflow with two vendors, remove it, or preflight warns: `Action '<a>' sends the key in OPENAI_API_KEY to vendor 'anthropic'`.
+- For a key with a name of your own, a gateway, or a parameter of one vendor, use `vendors:`:
+
+```yaml
+# agent_actions.yml
+vendors:
+  anthropic:
+    api_key: TEAM_CLAUDE_KEY       # the name of the variable, not the key
+  openai:
+    api_key: GATEWAY_KEY           # a base_url needs its api_key beside it
+    base_url: https://gateway.example.com/v1
+    vendor_params: {service_tier: flex}
+```
+
+What a preflight warning about a setting means:
+
+| The warning says | What happens on each record | What to do |
+|---|---|---|
+| `vendor '<v>' takes no <setting>, so it has no effect` | The request does not have the setting | Write `<setting>: null` on the action |
+| `takes only the default temperature` (Claude 4.7 and later; also `top_p` and `top_k`) | The vendor refuses the request | Write `<setting>: null`, or use another model |
+| `Gemini 3.6 and later ignore it` | The vendor ignores the setting | Write `<setting>: null` |
+| `takes a frequency_penalty from 0 to 1` (Cohere) | agac does not send the value | Write a value in the range |
+| `sends the key in <variable> to vendor '<v>'` | The vendor refuses the key | Remove the shared `api_key`, or name the right variable |
+
+`seed` makes a comparison of two runs more exact. Write the same `seed`, and a `temperature` that the model takes, in both runs, before you compare them with `agac traces --diff`. The vendor tries to give the same answer, but does not promise it. Claude takes no seed. Give the versions of one action different seeds (`seed: "{{ i }}"`), or they can give one answer. A judge never gets a seed.
+
+While a batch is out:
+
+- Do not change `model_vendor`, `model_name` or `base_url` without a reason. After a change of the vendor, `agac run` still collects the open batch from the old vendor. The retry, repair and judge batches that follow go to the new one.
+- `agac batch status` and `agac batch retrieve` send the key of the action. Keep that variable set until the batch is collected.
+
+An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`). The example `mixed_vendors` (`agac init example mixed_vendors`) has three vendors in one workflow, with each setting in its place. It runs with `--sandbox` and no key.
 
 ## Resume and recovery
 
@@ -166,6 +223,7 @@ For a record that `field` cannot split (the long text is nested, or spread over 
 | Which records failed, and why? | `agac dispositions -w <workflow> --quarantined` |
 | Why is one record missing from an action's output? | `agac dispositions -w <workflow> --record <source_guid>` |
 | How does the run see one action (guard, reads, writes, prompt)? | `agac inspect -w <workflow> action <action>` |
+| Which key, server and settings does an action send, and where does each come from? | `agac inspect -w <workflow> action <action>`, section Settings (`--json`: `.settings`) |
 | What did one action output? | `agac records -w <workflow> -A <action>` |
 | What prompt did the model get? | `agac traces -w <workflow> -A <action>` |
 | Which records got an empty answer, in any action? | `agac traces -w <workflow> --empty --list` |
@@ -225,6 +283,7 @@ Differences:
 4. **`--fresh` while a batch is open needs `--abandon-in-flight`,** and that throws away the paid batch. Collect the batch first with `--wait`.
 5. **A `database` source reads its query once.** New rows reach the run only with `--refresh-input`.
 6. **A sandbox run says nothing about cost, quota, real latency or the quality of the answers.** Test those on a small real sample.
+7. **A sandbox run sends no key and no request setting.** Only `agac inspect` and a real run on 2 or 3 records show a wrong key, or a setting that the vendor refuses.
 
 ## References
 
@@ -240,6 +299,7 @@ Differences:
 - agac dispositions (docs: `reference/cli/dispositions`)
 - agac usage (docs: `reference/cli/usage`)
 - agac tune (docs: `reference/cli/tune`)
+- Vendor settings (docs: `reference/configuration/vendors`) and agac inspect (docs: `reference/cli/inspect`)
 - Run modes (docs: `reference/execution/run-modes`)
 - Batch recovery (docs: `reference/execution/batch-recovery`)
 - Context handling (docs: `reference/execution/context-handling`)

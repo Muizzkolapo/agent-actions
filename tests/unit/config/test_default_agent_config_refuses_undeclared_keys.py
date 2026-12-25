@@ -110,12 +110,17 @@ class TestEveryDocumentedKeyStillLoads:
 
         assert manager.agent_configs["a1"].model_dump()["temperature"] == 0.42
 
-    def test_a_quoted_project_seed_reaches_every_agent_as_a_number(self, tmp_path):
-        manager = _project(tmp_path, {**BASE, "model_vendor": "openai", "seed": "7"})
+    @pytest.mark.parametrize("key", ["seed", "top_k"])
+    def test_a_quoted_project_setting_reaches_every_agent_as_a_number(self, tmp_path, key):
+        manager = _project(tmp_path, {**BASE, "model_vendor": "openai", key: "7"})
 
         manager.merge_agent_configs(manager.get_user_agents())
 
-        assert manager.agent_configs["a1"].model_dump()["seed"] == 7
+        assert manager.agent_configs["a1"].model_dump()[key] == 7
+
+    def test_a_project_top_k_below_1_is_refused(self):
+        with pytest.raises(ValueError, match="greater than or equal to 1"):
+            project_agent_config({"default_agent_config": {**BASE, "top_k": 0}})
 
 
 class TestEveryShippedProjectStillLoads:

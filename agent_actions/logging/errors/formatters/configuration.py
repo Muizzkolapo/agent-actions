@@ -105,7 +105,7 @@ class ConfigurationErrorFormatter(ErrorFormatter):
         missing_fields = context.get("missing_fields", [])
         missing_display = context.get("missing_display", missing_fields)
 
-        api_key_line = f"api_key: ${{{context.get('api_key_env_var') or 'YOUR_PROVIDER_API_KEY'}}}"
+        api_key_line = "api_key: ${YOUR_PROVIDER_API_KEY}"
         fields_str = ", ".join([f"'{f}'" for f in missing_display])
         if missing_display:
             details = (

@@ -1,0 +1,114 @@
+# mixed_vendors: check expense claims with three models, one for each kind of work.
+#
+#   read_claim    OpenAI, a small model: the facts of the claim
+#   check_policy  Claude: approve, ask or reject, with the rule of the policy
+#   write_answer  Gemma on your own Ollama: a short answer to the employee
+#   write_table   tool, one file: writes output/claims.csv
+#
+# Offline, no key: agac run -w mixed_vendors -u tools --sandbox --wait
+# Which key and settings does an action send, and where does each come from?
+#                  agac inspect -w mixed_vendors action check_policy
+# Real run: put OPENAI_API_KEY and ANTHROPIC_API_KEY in .env, run
+# `ollama pull gemma4:e2b`, then `agac run -w mixed_vendors -u tools --wait`.
+
+name: mixed_vendors
+description: "Check expense claims with three models, one for each kind of work"
+
+# What every action shares. A setting of one vendor is under `vendors:` in
+# agent_actions.yml, and a setting of one action is on that action.
+defaults:
+  json_mode: true
+  granularity: Record
+  run_mode: online
+  request_timeout: 120
+  retry:                       # a rate limit or a timeout is sent again
+    enabled: true
+    max_attempts: 2
+  data_source:
+    type: local
+    folder: ./staging
+    file_type: [json]
+  context_scope:
+    seed:
+      policy: $file:expense_policy.json     # seed_data/expense_policy.json
+
+actions:
+  - name: read_claim
+    intent: "Read the category, the amount and the receipt from the text of a claim"
+    model_vendor: openai
+    model_name: gpt-6-luna
+    seed: 7                    # the same claim gives the same facts more often (not the
+                               # seed data of `context_scope`)
+    prompt: $mixed_vendors.Read_Claim
+    schema: claim_facts
+    context_scope:
+      observe: [source.id, source.text]     # sandbox.yml matches claims by id
+    expect:
+      repair: auto
+      expectations:
+        - id: known_category
+          type: accepted_values
+          field: category
+          params: {values: [meal, hotel, travel, equipment, other]}
+          hint: "category is exactly one of: meal, hotel, travel, equipment, other."
+
+  - name: check_policy
+    dependencies: [read_claim]
+    intent: "Decide a claim by the expense policy, and name the rule"
+    model_vendor: anthropic
+    model_name: claude-haiku-5-5
+    max_tokens: 4000           # agac sends Claude 4096 when no action or default sets it
+    prompt: $mixed_vendors.Check_Policy
+    schema: policy_decision
+    context_scope:
+      observe: [source.text, read_claim.*]     # the prompt reads seed.policy itself
+    expect:
+      repair: auto
+      expectations:
+        - id: known_decision
+          type: accepted_values
+          field: decision
+          params: {values: [approve, ask, reject]}
+          hint: "decision is exactly one of: approve, ask, reject."
+
+  - name: write_answer
+    dependencies: [check_policy]
+    intent: "Write a short answer to the employee"
+    model_vendor: ollama_local
+    model_name: gemma4:e2b
+    max_tokens: 1024           # Ollama gets it as num_predict
+    temperature: 0.7
+    top_k: 40                  # one of the 40 most likely words, for a natural text
+    prompt: $mixed_vendors.Write_Answer
+    schema: answer
+    context_scope:
+      observe: [source.employee, read_claim.category, read_claim.amount, check_policy.decision, check_policy.reason]
+    expect:
+      repair: auto
+      on_exhausted: return_last
+      expectations:
+        - id: answer_length
+          type: word_count_between
+          field: answer
+          params: {min: 15, max: 80}
+          hint: "Write 15 to 80 words."
+
+  # A file tool: agac calls it once with every claim of the file, and it writes the table.
+  - name: write_table
+    dependencies: [write_answer]
+    kind: tool
+    impl: write_claims_table
+    granularity: file
+    terminal: true
+    intent: "Write one CSV row per claim"
+    args: {output_dir: output}
+    context_scope:
+      observe:
+        - source.id
+        - source.employee
+        - read_claim.category
+        - read_claim.amount
+        - check_policy.decision
+        - check_policy.rule
+        - check_policy.reason
+        - write_answer.answer

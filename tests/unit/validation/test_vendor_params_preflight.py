@@ -168,6 +168,15 @@ class TestAnthropicThinkingConflicts:
 
         assert "top_k must be unset, not 40" in message
 
+    def test_the_actions_own_top_k_is_refused_and_a_null_passes(self):
+        (message,) = _anthropic_errors(THINKING, top_k=40)
+
+        assert message == (
+            "Action 'write_quiz': vendor_params for 'anthropic': with thinking on, "
+            "top_k must be unset, not 40."
+        )
+        assert _anthropic_errors(THINKING, top_k=None) == []
+
     def test_a_forced_tool_is_refused(self):
         (message,) = _anthropic_errors({**THINKING, "tool_choice": {"type": "tool", "name": "q"}})
 

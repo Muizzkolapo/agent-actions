@@ -535,7 +535,7 @@ ConfigManager.load_configs()
     │
     ├── merge_agent_configs()
     │     └── Each action merged onto DefaultAgentConfig
-    │         Priority: action > workflow defaults > project defaults
+    │         Priority: action > vendors: > workflow defaults > project defaults
     │
     └── determine_execution_order()
           ├── Normalize context_scope field references
@@ -548,12 +548,14 @@ ConfigManager.load_configs()
 
 ```
 1. Action-level config (from YAML actions: section)
-2. Workflow-level defaults (from YAML defaults: section)
-3. Project-level defaults (from agent_actions.yml default_agent_config)
-4. Framework defaults (from DefaultAgentConfig / SIMPLE_CONFIG_FIELDS)
+2. Settings of the action's vendor: api_key, base_url, vendor_params
+   (from agent_actions.yml vendors:)
+3. Workflow-level defaults (from YAML defaults: section)
+4. Project-level defaults (from agent_actions.yml default_agent_config)
+5. Framework defaults (from DefaultAgentConfig / SIMPLE_CONFIG_FIELDS)
 ```
 
-Simple fields: direct override. `chunk_config`: deep merge. `context_scope`: deep merge with defaults.
+Simple fields: direct override. The `api_key` of `vendors:` applies only when the action's `base_url` is the one of `vendors:`, or when neither has one. `vendor_params`: key by key. `chunk_config`: deep merge. `context_scope`: deep merge with defaults.
 
 ---
 

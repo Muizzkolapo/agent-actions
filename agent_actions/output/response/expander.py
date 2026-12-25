@@ -13,10 +13,16 @@ Implementation details are split across focused submodules:
 
 import copy
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.config.schema import DefaultsConfig, dump_defaults, validate_version_block
 from agent_actions.llm.config.vendor import canonical_vendor
+from agent_actions.llm.config.vendor_settings import (
+    NO_SETTINGS,
+    VendorSettings,
+    apply_vendor_settings,
+)
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY
 from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
 
@@ -27,6 +33,7 @@ from .expander_action_types import (
     process_tool_action,
 )
 from .expander_merge import (
+    action_vendor_params,
     adapt_inherited_expect,
     collect_judge_context_refs,
     inherited_context_scope,
@@ -35,7 +42,6 @@ from .expander_merge import (
     merge_compare,
     merge_expect,
     merge_failure_limit,
-    merge_vendor_params,
     observe_judge_context_refs,
     process_chunk_config,
 )
@@ -44,6 +50,7 @@ from .expander_schema import (
     process_schema_config,
 )
 from .expander_validation import (
+    fill_usual_api_key,
     inherited_routing_kind,
     resolved_granularity,
     validate_action_name,
@@ -105,6 +112,7 @@ class ActionExpander:
         action: dict[str, Any],
         version_config: dict[str, Any],
         defaults: dict[str, Any],
+        vendors: Mapping[str, VendorSettings] | None = None,
     ) -> list[dict[str, Any]]:
         """
         Expand a versioned action into multiple agent configurations.
@@ -113,6 +121,7 @@ class ActionExpander:
             action: Action configuration with versions
             version_config: Version configuration
             defaults: Default settings
+            vendors: The project's `vendors:` settings, by vendor
 
         Returns:
             List of expanded agent configurations
@@ -163,7 +172,7 @@ class ActionExpander:
 
             # Create agent
             created_agent = ActionExpander._create_agent_from_action(
-                action, defaults, agent, template_replacer
+                action, defaults, agent, template_replacer, vendors
             )
 
             agents.append(created_agent)
@@ -176,6 +185,7 @@ class ActionExpander:
         defaults: dict[str, Any],
         agent: dict[str, Any],
         template_replacer,
+        vendors: Mapping[str, VendorSettings] | None = None,
     ) -> dict[str, Any]:
         """
         Create an agent configuration from an action.
@@ -185,6 +195,7 @@ class ActionExpander:
             defaults: Default settings
             agent: Pre-initialized agent dict with agent_type and name already set
             template_replacer: Function to replace template variables
+            vendors: The project's `vendors:` settings, by vendor
 
         Returns:
             Completed agent configuration
@@ -213,7 +224,10 @@ class ActionExpander:
         validate_vendor_exists(agent["model_vendor"], action.get("name", "unknown"))
         validate_endpoint_action(action, agent, action.get("name", "unknown"))
         validate_record_concurrency(action, agent, action_kind, action.get("name", "unknown"))
+        settings = (vendors or {}).get(agent["model_vendor"], NO_SETTINGS)
         if action_kind not in {"tool", "hitl"}:
+            apply_vendor_settings(agent, action, settings)
+            fill_usual_api_key(agent, action.get("name", "unknown"))
             validate_required_fields(agent, action.get("name", "unknown"))
 
         # Process schema configuration
@@ -312,9 +326,7 @@ class ActionExpander:
             agent["failure_limit"] = failure_limit
 
         # Left out when unset, so a project's default_agent_config value still applies.
-        vendor_params = merge_vendor_params(
-            defaults.get("vendor_params"), action.get("vendor_params")
-        )
+        vendor_params = action_vendor_params(action, defaults, settings.vendor_params)
         if vendor_params is not None:
             agent["vendor_params"] = vendor_params
 
@@ -329,11 +341,15 @@ class ActionExpander:
     @staticmethod
     def defaults_for(action: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         """*defaults* with the instance defaults of an included action over them."""
+        instance = ActionExpander.include_defaults(action)
+        return layered_defaults(defaults, instance) if instance else defaults
+
+    @staticmethod
+    def include_defaults(action: dict[str, Any]) -> dict[str, Any]:
+        """The ``defaults:`` of the include that *action* comes from; empty when it has none."""
         origin = action.get("_include")
         instance = origin.get("defaults") if isinstance(origin, dict) else None
-        if not instance:
-            return defaults
-        return layered_defaults(defaults, dump_defaults(DefaultsConfig.model_validate(instance)))
+        return dump_defaults(DefaultsConfig.model_validate(instance)) if instance else {}
 
     @staticmethod
     def expand_actions_to_agents(action_config: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -352,6 +368,7 @@ class ActionExpander:
         workflow_name = action_config.get("name", "workflow")
         actions = action_config.get("actions", [])
         defaults = action_config.get("defaults", {})
+        vendors = action_config.get("vendors")
 
         # We no longer process 'plan' for dependencies.
         # Dependencies must be explicitly defined in the action config.
@@ -369,7 +386,7 @@ class ActionExpander:
             if version_config and not is_pre_expanded:
                 # Expand versioned action into multiple agents (legacy path)
                 version_agents = ActionExpander._expand_versioned_action(
-                    action, version_config, action_defaults
+                    action, version_config, action_defaults, vendors
                 )
                 agents.extend(version_agents)
             else:
@@ -386,7 +403,7 @@ class ActionExpander:
                     agent["_version_context"] = version_ctx
 
                 created_agent = ActionExpander._create_agent_from_action(
-                    action, action_defaults, agent, lambda x: x
+                    action, action_defaults, agent, lambda x: x, vendors
                 )
                 agents.append(created_agent)
 
