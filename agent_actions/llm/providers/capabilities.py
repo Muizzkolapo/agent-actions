@@ -188,6 +188,7 @@ def sends_to_base_url(vendor: str) -> bool:
     capabilities, _module = SDK_VENDORS.get(vendor, ({}, ""))
     return "base_url" in capabilities.get("optional_fields", [])
 
+
 # Every setting a row names, under agac's own name.
 SHARED_KEYS: tuple[str, ...] = tuple(
     dict.fromkeys(key for table, _ in SDK_VENDORS.values() for key in table["request_keys"])

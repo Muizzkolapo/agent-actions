@@ -64,7 +64,9 @@ defaults:
       reference_data: $file:reference_data.json
 ```
 
-With more than one vendor, write no `api_key` in `defaults:`, because it goes to every vendor. An action with no `api_key` reads the usual variable of its vendor, such as `ANTHROPIC_API_KEY`. To give one vendor another key, a `base_url` or `vendor_params`, write `vendors: {anthropic: {api_key: TEAM_CLAUDE_KEY}}` in `agent_actions.yml`: the value on an action wins, then `vendors:`, then `defaults:` (docs: `reference/configuration/vendors`).
+With more than one vendor, write no `api_key` in `defaults:`, because it goes to every vendor. An action with no `api_key` reads the usual variable of its vendor, such as `ANTHROPIC_API_KEY`. To give one vendor another key, a `base_url` or `vendor_params`, write `vendors: {anthropic: {api_key: TEAM_CLAUDE_KEY}}` in `agent_actions.yml`: the value on an action wins, then `vendors:`, then `defaults:` (docs: `reference/configuration/vendors`). `agac inspect -w {workflow} action {action}` shows each setting and where it comes from.
+
+The generation settings `temperature`, `max_tokens`, `top_p`, `top_k`, `stop`, `seed`, `frequency_penalty` and `presence_penalty` go in `defaults:` or on an action, under these names for every vendor. agac gives each one the name that the vendor uses, and preflight warns of one that the vendor or the model does not take. Use `seed: 7` for answers that change less between two runs, and `seed: "{{ i }}"` for `versions:` that must differ. `context_scope.seed` is another key: it loads reference data. A parameter that only one vendor has goes in `vendor_params`, under the name that its SDK uses.
 
 To read input rows from a database instead of `staging/`, set `data_source: {type: database, connection: <name>, sql: <query>}`; to write an action's results to a table, add a top-level `outputs:` block. Connections are named in `agent_actions.yml`, with credentials as `${NAME}`. See [references/database-io.md](references/database-io.md).
 
