@@ -490,7 +490,7 @@ Set run_mode: online.
 An `openai` action with `base_url` must also have an `api_key`, on the action, in the defaults or beside the `base_url` under `vendors:`. Agent Actions does not use `OPENAI_API_KEY` there, because your OpenAI key would go to the other server. If the action has no `api_key`, the load refuses it:
 
 ```
-Action 'classify_local': vendor 'openai' sends its requests to base_url http://localhost:8080/v1, and no api_key is written for that server
+Action 'classify_local': vendor 'openai' sends its requests to the server at base_url, and no api_key is written for that server
 ```
 
 The same rule applies to an `ollama_cloud` action with `base_url`.
