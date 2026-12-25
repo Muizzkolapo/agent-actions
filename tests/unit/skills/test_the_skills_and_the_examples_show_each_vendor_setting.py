@@ -11,7 +11,7 @@ from agent_actions.llm.config.vendor_settings import VendorSettings
 ROOT = Path(__file__).resolve().parents[3]
 SKILLS = ROOT / "agent_actions" / "skills"
 EXAMPLE = ROOT / "examples" / "mixed_vendors"
-ACTION_SETTINGS = ["seed", "top_k", "frequency_penalty", "presence_penalty"]
+ACTION_SETTINGS = ["seed", "top_k", "frequency_penalty", "presence_penalty", "reasoning"]
 
 
 @pytest.mark.parametrize("skill", ["agac-operations", "agac-agent-skills"])
