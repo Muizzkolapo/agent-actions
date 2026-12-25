@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'Agent Actions no longer prints a key that is written in `api_key`. The setting takes the name of an environment variable. When it held the key itself, `agac inspect` and `agac run` showed the key in the message about an unset variable, so it was in the terminal, in CI logs and in the log of the run. The message now says that `api_key` does not hold the name of a variable, and gives the fix. The name of a variable that is not set is shown as before.'
+time: 2026-12-25T05:00:00.000000+00:00

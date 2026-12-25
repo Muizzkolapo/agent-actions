@@ -35,7 +35,12 @@ from agent_actions.llm.config.vendor import (
     runs_in_batch,
     vendor_needs_api_key,
 )
-from agent_actions.llm.providers.client_base import api_key_env_name
+from agent_actions.llm.providers.client_base import (
+    PASTED_KEY_FIX,
+    PASTED_KEY_PROBLEM,
+    api_key_env_name,
+    can_be_a_pasted_key,
+)
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
 from agent_actions.utils.constants import SCHEMA_KEY
@@ -142,17 +147,18 @@ def _unset_key_issue(
     required_by: str,
     suffix: str = "",
 ) -> _Issue:
+    problem = f"API key environment variable '{env_var_name}' is not set"
+    shown, hint = env_var_name, f"Set the environment variable: export {env_var_name}=..."
+    if can_be_a_pasted_key(env_var_name):
+        problem, shown, hint = PASTED_KEY_PROBLEM, "(not shown)", PASTED_KEY_FIX
     return issue_type(
-        message=(
-            f"API key environment variable '{env_var_name}' is not set "
-            f"(required by {required_by}){suffix}"
-        ),
+        message=f"{problem} (required by {required_by}){suffix}",
         location=FieldLocation(
-            agent_name=action_name, config_field="api_key", raw_reference=env_var_name
+            agent_name=action_name, config_field="api_key", raw_reference=shown
         ),
         referenced_agent=action_name,
         referenced_field="api_key",
-        hint=f"Set the environment variable: export {env_var_name}=...",
+        hint=hint,
     )
 
 
