@@ -76,9 +76,14 @@ def test_each_action_has_the_key_and_the_parameters_of_its_vendor(project):
     assert read["api_key"] == ("OPENAI_API_KEY", "usual variable of 'openai'")
     assert read["vendor_params.store"] == (False, "vendors.openai")
     assert check["api_key"] == ("ANTHROPIC_API_KEY", "usual variable of 'anthropic'")
+    assert [s["reasoning"] for s in (read, check, write)] == [
+        ("off", "action"),
+        ("high", "action"),
+        ("off", "action"),
+    ]
     assert not any(name.startswith("vendor_params") for name in check)
     assert "api_key" not in write
-    assert write["vendor_params.think"] == (False, "vendors.ollama_local")
+    assert write["vendor_params.options"] == ({"num_ctx": 8192}, "vendors.ollama_local")
 
 
 def test_the_readme_shows_the_settings_that_inspect_prints(project):

@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: 'The bundled skills teach `reasoning`. `agac-operations` tells what a level costs, which actions need one, and how to choose a level: answer the same few records with each one, then compare the tokens and the answers. The example `mixed_vendors` has a level for each action: `off` where the model copies or writes, `high` where it decides by the policy.'
+time: 2026-12-25T06:30:00.000000+00:00

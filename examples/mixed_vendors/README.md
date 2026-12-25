@@ -25,9 +25,9 @@ The sandbox run writes `output/sandbox/claims.csv`. The real run writes `output/
 
 | Action | Model | What it does |
 |---|---|---|
-| `read_claim` | `gpt-6-luna` on OpenAI | Category, amount, receipt and details from the text of the claim. An `accepted_values` rule checks the category |
-| `check_policy` | `claude-haiku-5-5` on Anthropic | `approve`, `ask` or `reject`, with the rule of `seed_data/expense_policy.json` that decides |
-| `write_answer` | `gemma4:e2b` on Ollama | A short answer to the employee, 15 to 80 words |
+| `read_claim` | `gpt-6-luna` on OpenAI, `reasoning: off` | Category, amount, receipt and details from the text of the claim. An `accepted_values` rule checks the category |
+| `check_policy` | `claude-haiku-5-5` on Anthropic, `reasoning: high` | `approve`, `ask` or `reject`, with the rule of `seed_data/expense_policy.json` that decides |
+| `write_answer` | `gemma4:e2b` on Ollama, `reasoning: off` | A short answer to the employee, 15 to 80 words |
 | `write_table` | tool, one file | Writes one CSV row for each claim |
 
 ## Where each setting is
@@ -35,8 +35,8 @@ The sandbox run writes `output/sandbox/claims.csv`. The real run writes `output/
 | Setting | Where | Why there |
 |---|---|---|
 | `retry`, `request_timeout`, `data_source` | `defaults:` of the workflow | Every action shares them |
-| `store: false` of OpenAI; `think` and `num_ctx` of Ollama | `vendors:` in `agent_actions.yml` | Only that vendor takes them, so no action of another vendor gets them |
-| `model_name`, `seed`, `max_tokens`, `temperature`, `top_k` | The action | They fit one task. The names are the same for every vendor: Ollama gets `max_tokens` as `num_predict` |
+| `store: false` of OpenAI; `num_ctx` of Ollama | `vendors:` in `agent_actions.yml` | Only that vendor takes them, so no action of another vendor gets them |
+| `model_name`, `reasoning`, `seed`, `max_tokens`, `temperature`, `top_k` | The action | They fit one task. The names and the words are the same for every vendor: Ollama gets `max_tokens` as `num_predict` and `reasoning: off` as `think: false` |
 | The keys | Nowhere | An action with no `api_key` reads the usual variable of its vendor |
 
 An `api_key` in `defaults:` would go to every vendor, so do not write one there. To use a
@@ -54,7 +54,7 @@ agac inspect -w mixed_vendors action write_answer
     temperature            0.7                action
     max_tokens             1024               action
     top_k                  40                 action
-    vendor_params.think    false              vendors.ollama_local
+    reasoning              off                action
     vendor_params.options  {"num_ctx": 8192}  vendors.ollama_local
 ```
 

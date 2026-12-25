@@ -13,6 +13,5 @@ vendors:
       store: false                 # OpenAI does not keep the claims
   ollama_local:
     vendor_params:
-      think: false                 # Gemma answers at once: it does not write its thoughts first
       options:
         num_ctx: 8192

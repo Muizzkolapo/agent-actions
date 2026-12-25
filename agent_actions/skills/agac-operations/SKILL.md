@@ -1,6 +1,6 @@
 ---
 name: agac-operations
-description: Run large agent-actions workflows safely and find a run that ends with no error but with bad output. Triggers on batch or online mode, run_mode, resume after a crash, --rerun, retry --all, --wait, exit codes, agac usage, agac dispositions --json, API keys, vendor settings, which key or setting an action sends, seed, cost, memory, context window limits, oversized inputs, a sandbox rehearsal, or "the run succeeded but the output is wrong or too small".
+description: Run large agent-actions workflows safely and find a run that ends with no error but with bad output. Triggers on batch or online mode, run_mode, resume after a crash, --rerun, retry --all, --wait, exit codes, agac usage, agac dispositions --json, API keys, vendor settings, which key or setting an action sends, seed, reasoning or thinking level, cost, memory, context window limits, oversized inputs, a sandbox rehearsal, or "the run succeeded but the output is wrong or too small".
 ---
 
 # Agent Actions Operations
@@ -133,15 +133,32 @@ What a preflight warning about a setting means:
 | `Gemini 3.6 and later ignore it` | The vendor ignores the setting | Write `<setting>: null` |
 | `takes a frequency_penalty from 0 to 1` (Cohere) | agac does not send the value | Write a value in the range |
 | `sends the key in <variable> to vendor '<v>'` | The vendor refuses the key | Remove the shared `api_key`, or name the right variable |
+| `reasoning: <level> with no max_tokens` (Claude), or `leaves too few for the answer` (Cohere) | The thinking can take the whole limit, and the answer is cut off | Write a higher `max_tokens` on the action |
 
 `seed` makes a comparison of two runs more exact. Write the same `seed`, and a `temperature` that the model takes, in both runs, before you compare them with `agac traces --diff`. The vendor tries to give the same answer, but does not promise it. Claude takes no seed. Give the versions of one action different seeds (`seed: "{{ i }}"`), or they can give one answer. A judge never gets a seed.
+
+`reasoning` sets how much a model thinks before it answers: `off`, `low`, `medium`, `high` or `max`, the same words for every vendor. The vendor bills the thinking as output tokens, so in a large run the level is a cost setting:
+
+- Write `reasoning: off` on an action that copies, labels or rewrites, where the model can switch it off. Write a level only on an action that must weigh or calculate.
+- With no `reasoning`, the model uses its own default, and many models think then.
+- Preflight refuses a level that the model does not have, and names the lowest one that it has.
+- The thinking counts against `max_tokens` on Claude, OpenAI, Gemini and Cohere. An answer that names `stop_reason=max_tokens` (or `length`) needs a higher `max_tokens` or a lower level.
+- To choose a level, answer the same few records with each one, and compare the tokens and the answers:
+
+```bash
+agac run -w <workflow> -u tools --rerun <action> --records ids.txt --label high   # with reasoning: high in the YAML
+agac run -w <workflow> -u tools --rerun <action> --records ids.txt --label low    # after a change to reasoning: low
+agac traces -w <workflow> --runs                       # the id of each run, beside its label
+agac usage -w <workflow> --run <run id>                # the tokens of one run; it takes the id, not the label
+agac traces -w <workflow> -A <action> --diff high low
+```
 
 While a batch is out:
 
 - Do not change `model_vendor`, `model_name` or `base_url` without a reason. After a change of the vendor, `agac run` still collects the open batch from the old vendor. The retry, repair and judge batches that follow go to the new one.
 - `agac batch status` and `agac batch retrieve` send the key of the action. Keep that variable set until the batch is collected.
 
-An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`). The example `mixed_vendors` (`agac init example mixed_vendors`) has three vendors in one workflow, with each setting in its place. It runs with `--sandbox` and no key.
+An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`). The example `mixed_vendors` (`agac init example mixed_vendors`) has three vendors in one workflow, with a level for each task and each setting in its place. It runs with `--sandbox` and no key.
 
 ## Resume and recovery
 

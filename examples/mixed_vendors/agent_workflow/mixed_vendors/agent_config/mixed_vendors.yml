@@ -37,6 +37,8 @@ actions:
     intent: "Read the category, the amount and the receipt from the text of a claim"
     model_vendor: openai
     model_name: gpt-6-luna
+    reasoning: off             # it only copies facts: no thinking, so it is fast and cheap
+    temperature: 0             # gpt-6-luna takes a temperature only with reasoning: off
     seed: 7                    # the same claim gives the same facts more often (not the
                                # seed data of `context_scope`)
     prompt: $mixed_vendors.Read_Claim
@@ -57,7 +59,8 @@ actions:
     intent: "Decide a claim by the expense policy, and name the rule"
     model_vendor: anthropic
     model_name: claude-haiku-5-5
-    max_tokens: 4000           # agac sends Claude 4096 when no action or default sets it
+    reasoning: high            # it weighs the rules and calculates
+    max_tokens: 8000           # room for the thinking and the answer
     prompt: $mixed_vendors.Check_Policy
     schema: policy_decision
     context_scope:
@@ -76,6 +79,7 @@ actions:
     intent: "Write a short answer to the employee"
     model_vendor: ollama_local
     model_name: gemma4:e2b
+    reasoning: off             # Gemma answers at once: it does not write its thoughts first
     max_tokens: 1024           # Ollama gets it as num_predict
     temperature: 0.7
     top_k: 40                  # one of the 40 most likely words, for a natural text

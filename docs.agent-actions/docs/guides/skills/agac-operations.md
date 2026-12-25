@@ -37,7 +37,7 @@ The assistant loads this skill when a request is about:
 
 **Batch or online.** When to choose each mode, and how `llm_judge` calls follow the mode of the action.
 
-**Keys and vendor settings.** Where a key or a setting can be written and which one wins, how `agac inspect action` shows it, what each preflight warning means, how `seed` helps to compare two runs, and what not to change while a batch is out.
+**Keys and vendor settings.** Where a key or a setting can be written and which one wins, how `agac inspect action` shows it, what each preflight warning means, how `seed` helps to compare two runs, how to choose a `reasoning` level by its cost and its answers, and what not to change while a batch is out.
 
 **Resume and recovery.** How a run resumes after a crash, and how to recover a bad action without paying again for the actions before it.
 
