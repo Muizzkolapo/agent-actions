@@ -76,6 +76,7 @@ The command asks the provider with the [`api_key`](../configuration/index.md#mod
 - The configuration does not load, or it has no action of that name. Then the command also shows a warning.
 - The variable that `api_key` names is not set.
 - The action has another `model_vendor` now. The key of the new vendor is not sent to the provider of the batch.
+- The action is on `openai` and has a `base_url` now. OpenAI batches exist only at OpenAI, and the key can be for the other server.
 
 ## batch retrieve
 

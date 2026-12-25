@@ -114,6 +114,21 @@ def test_a_new_vendor_s_key_is_not_sent_to_the_vendor_of_the_batch(workflow, cli
     assert "Warning" not in result.stderr
 
 
+@pytest.mark.parametrize("command", ["status", "retrieve"])
+def test_the_key_of_a_new_base_url_is_not_sent_to_openai(workflow, clients, command):
+    config = _CONFIG.format(vendor="openai", model="gpt-5.5-nano", api_key="TEAM_KEY")
+    workflow.write_text(
+        config.replace("run_mode: batch", "run_mode: online").replace(
+            "    api_key:", "    base_url: http://gateway.invalid/v1\n    api_key:"
+        )
+    )
+
+    result = CliRunner().invoke(cli, ["batch", command, "--batch-id", "b1"])
+
+    assert result.exit_code == 0, result.output
+    assert clients == [("openai", "usual-openai-key")]
+
+
 @pytest.mark.parametrize(
     ("command", "says"),
     [

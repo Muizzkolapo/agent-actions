@@ -78,6 +78,7 @@ def _context(provider, backend, agent_config):
     service._action_indices = {ACTION: 0}
     service._dependency_configs = {}
     service._resolve_action_name.return_value = ACTION
+    service._client_resolver.get_for_config.return_value = provider
     return RecoveryContext(
         service=service,
         manager=MagicMock(),
