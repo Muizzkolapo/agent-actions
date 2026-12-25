@@ -124,6 +124,14 @@ vendors:
     vendor_params: {service_tier: flex}
 ```
 
+The generation settings have one name for every vendor, but not every vendor takes each one. Check this before you change the vendor of an action:
+
+| Setting | What it does | Which vendors take it |
+|---|---|---|
+| `top_k` | The model selects each token from that number of most likely tokens only | Claude before 4.7, Gemini before 3.6, Cohere (1 to 500), Ollama, and servers with the API of OpenAI (`base_url`, `llamafile`, an endpoint) |
+| `seed` | The vendor tries to give the same answer to the same prompt again | All except Anthropic |
+| `frequency_penalty`, `presence_penalty` | Make a repeated word less likely; make a new word more likely | OpenAI, Cohere (0 to 1), Ollama, and servers with the API of OpenAI. No Groq model uses them |
+
 What a preflight warning about a setting means:
 
 | The warning says | What happens on each record | What to do |
