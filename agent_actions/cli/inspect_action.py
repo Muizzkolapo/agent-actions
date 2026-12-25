@@ -23,6 +23,7 @@ from agent_actions.llm.providers.capabilities import sends_to_base_url
 from agent_actions.llm.providers.client_base import api_key_env_name
 from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
 from agent_actions.llm.providers.tools.builtin import MCP, builtin_tool
+from agent_actions.logging.filters import redact_text
 from agent_actions.output.response.config_fields import get_default
 from agent_actions.services.workflow_inspector import WorkflowInspector
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
@@ -60,6 +61,9 @@ def _describe_names(branch: dict[str, Any]) -> str:
 _HIDDEN = "(hidden)"
 _URL_USER = re.compile(r"://[^/?#\s]*@")
 _URL_QUERY = re.compile(r"(://[^?\s]*\?)\S+")
+_SECRET_NAME = re.compile(r"auth|credential|bearer|passw|pwd")
+# A longer value does not push the source of each row off the screen.
+_MAX_VALUE_WIDTH = 48
 
 
 def _shown(name: str, value: Any) -> Any:
@@ -74,11 +78,12 @@ def _shown(name: str, value: Any) -> Any:
         return [_shown(name, item) for item in value]
     if "header" in lowered or "query" in lowered:
         return {str(key): _HIDDEN for key in value} if isinstance(value, dict) else _HIDDEN
-    if looks_like_credential(lowered) or "password" in lowered:
+    if looks_like_credential(lowered) or _SECRET_NAME.search(lowered):
         return _HIDDEN
     if isinstance(value, dict):
         return {str(key): _shown(str(key), item) for key, item in value.items()}
-    return _URL_QUERY.sub(rf"\1{_HIDDEN}", _URL_USER.sub(f"://{_HIDDEN}@", str(value)))
+    text = _URL_QUERY.sub(rf"\1{_HIDDEN}", _URL_USER.sub(f"://{_HIDDEN}@", str(value)))
+    return redact_text(text)
 
 
 def _variable_shown(api_key: SecretStr | str) -> str:
@@ -294,14 +299,14 @@ class ActionCommand(BaseInspectCommand):
             for setting, fact in settings.items()
         ]
         name_width, value_width = (max(len(row[column]) for row in rows) for column in (0, 1))
+        value_width = min(value_width, _MAX_VALUE_WIDTH)
         for name, value, source in rows:
             line = f"    {name:<{name_width}}  {value:<{value_width}}  {source}"
             self.console.print(Text(line), soft_wrap=True, highlight=False)
 
     @staticmethod
     def _setting_text(value: object) -> str:
-        if value is None:
-            return "none"
+        # A null prints as null: "none" is a value of some settings.
         if isinstance(value, str) and value.isprintable():
             return value
         return json_lib.dumps(value, ensure_ascii=False)

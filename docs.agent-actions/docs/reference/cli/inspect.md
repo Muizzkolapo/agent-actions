@@ -143,12 +143,13 @@ and each key of `vendor_params`. A setting that no place writes has no row.
 | `--sandbox` | The sandbox. It sends each LLM action to the mock provider `agac-provider` |
 
 - The `api_key` row shows the name of the environment variable, not its value.
-- A `null` on the action shows as `none`. Its source is `action`.
+- A `null` on the action shows as `null`. Its source is `action`.
 - The section leaves out a key or a `base_url` that the vendor does not read. For example, an action on an endpoint
   does not use the `api_key` that it inherits. The mock provider uses no key and no `base_url`.
 - `(hidden)` replaces a value that can be a credential. The section hides the value of each header, of each query
-  parameter, and of each text setting with a name such as `token` or `password`. It also hides an `api_key` that
-  does not look like the name of a variable, because it can be a key that you pasted there.
+  parameter, and of each text setting with a name such as `token`, `auth` or `password`. It also hides a text that
+  has the form of an Anthropic, OpenAI or Google key, and an `api_key` that does not look like the name of a
+  variable, because it can be a key that you pasted there.
 - When no place writes a `base_url`, the client uses the server of the vendor. It can also read a variable
   of its own, such as `OPENAI_BASE_URL` or `OLLAMA_HOST`. The section does not show such a variable.
 

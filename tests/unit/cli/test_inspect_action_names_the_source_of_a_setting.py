@@ -312,7 +312,7 @@ class TestANullOnTheAction:
         assert facts["base_url"] == (None, "action")
         assert facts["temperature"] == (None, "action")
         assert facts["api_key"] == ("INHERITED", WORKFLOW_DEFAULTS)
-        assert rows["base_url"] == ("none", "action")
+        assert rows["base_url"] == ("null", "action")
 
     def test_null_vendor_params_still_inherit(self, tmp_path):
         root = _project(
@@ -432,6 +432,23 @@ class TestNoCredentialIsShown:
         assert (shown["top_k"], shown["thinking"]) == (5, {"budget_tokens": 2048})
         assert shown["tools"][0]["headers"] == {"X": "(hidden)"}
         assert shown["tools"][0]["url"] == "https://(hidden)@mcp.example.com/sse?(hidden)"
+
+    @pytest.mark.parametrize(
+        "name", ["auth", "vertex_credentials", "bearer", "passwd", "db_pwd", "api_token", "SECRET"]
+    )
+    def test_a_name_that_tells_of_a_credential(self, tmp_path, name):
+        params = {"extra_body": {name: "s3cret"}}
+        root = _project(tmp_path, [{**OPENAI, "vendor_params": params}], {})
+
+        assert "s3cret" not in self._both(root, "ask_openai")
+
+    def test_a_text_with_the_form_of_a_key(self, tmp_path):
+        params = {"extra_body": {"route": f"sk-ant-{'x' * 24}", "note": "no key"}}
+        root = _project(tmp_path, [{**OPENAI, "vendor_params": params}], {})
+
+        shown = _facts(root, "ask_openai")["vendor_params.extra_body"][0]
+
+        assert shown == {"route": "sk-ant-***", "note": "no key"}
 
     def test_a_password_in_the_url_of_a_server(self, tmp_path):
         url = "https://me:secret@gateway.example.com/v1"
@@ -562,3 +579,13 @@ def test_the_loaded_config_of_an_action_holds_no_source(tmp_path):
 
     assert manager.setting_sources["ask_openai"]["api_key"] == "vendors.openai"
     assert "vendors.openai" not in str(agent)
+
+
+def test_a_long_value_keeps_the_other_sources_near_their_values(tmp_path):
+    params = {"extra_body": {"safety": [{"category": "C", "threshold": "T"}] * 6}}
+    root = _project(tmp_path, [{**OPENAI, "vendor_params": params}], {})
+
+    (row,) = [line for line in _output(root, "ask_openai").splitlines() if "model_vendor " in line]
+
+    assert row.endswith("  action")
+    assert len(row) < 120
