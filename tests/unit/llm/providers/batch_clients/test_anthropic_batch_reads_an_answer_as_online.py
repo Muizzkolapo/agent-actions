@@ -143,6 +143,11 @@ class TestACutOffToolAnswer:
             ("max_tokens", "cut off at the output limit (stop_reason=max_tokens)"),
             (WINDOW_FULL, WINDOW_FULL_ADVICE),
             ("refusal", "The provider stopped the answer before its end (stop_reason=refusal)"),
+            (
+                "schema_enforcement_failed",
+                "The provider stopped the answer before its end "
+                "(stop_reason=schema_enforcement_failed)",
+            ),
         ],
     )
     def test_it_is_a_parse_error_that_holds_the_part_as_written(self, stop_reason, says):

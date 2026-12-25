@@ -395,8 +395,10 @@ def window_full_advice(reason: Any) -> str | None:
 
 
 # Stops the provider made, not the model: a content filter, a safety or recitation block, a
-# refusal.
-_PROVIDER_STOP_REASONS = frozenset({"content_filter", "safety", "recitation", "refusal"})
+# refusal, and Claude's text that did not fit the output format of the request.
+_PROVIDER_STOP_REASONS = frozenset(
+    {"content_filter", "safety", "recitation", "refusal", "schema_enforcement_failed"}
+)
 
 
 def is_stopped_by_provider(reason: Any) -> bool:

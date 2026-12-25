@@ -208,6 +208,11 @@ def _tool_answer(content: list[Any], stop_reason: str) -> list[dict[str, Any]]:
         ("max_tokens", "cut off at the output limit (stop_reason=max_tokens)"),
         (WINDOW_FULL, WINDOW_FULL_ADVICE),
         ("refusal", "The provider stopped the answer before its end (stop_reason=refusal)"),
+        (
+            "schema_enforcement_failed",
+            "The provider stopped the answer before its end "
+            "(stop_reason=schema_enforcement_failed)",
+        ),
     ],
 )
 def test_a_tool_answer_that_was_cut_off_is_a_parse_error_for_repair(stop_reason, says):
