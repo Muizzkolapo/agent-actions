@@ -260,9 +260,9 @@ def _claude_thinking_conflicts(
     """What the API refuses beside a *thinking* that is on: (place, setting, problem).
 
     With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
-    top_k and no forced tool; an enabled thinking's ``budget_tokens`` must be below
-    ``max_tokens``, unless the interleaved-thinking beta lets it run past. *thinking_on*
-    says in the messages what turned it on.
+    top_k and, on most models, no forced tool; an enabled thinking's ``budget_tokens`` must
+    be below ``max_tokens``, unless the interleaved-thinking beta lets it run past.
+    *thinking_on* says in the messages what turned it on.
     """
     if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
         return []
@@ -284,7 +284,8 @@ def _claude_thinking_conflicts(
         refuse(place, "top_k", f"must be unset, not {top_k}")
     place, tool_choice = _first_set("tool_choice", places)
     forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
-    if forced in ("any", "tool"):
+    model = str(config.get("model_name") or "")
+    if forced in ("any", "tool") and not claude_takes_a_forced_tool(model):
         refuse(place, "tool_choice", f"cannot force a tool (type {forced!r}); use auto or none")
 
     vendor_place, vendor_params = places[0]
@@ -334,8 +335,8 @@ def _reasoning_problems(
             (
                 "reasoning",
                 problem,
-                f"Write reasoning: {lowest} on this action, the lowest level of this model, or "
-                "use another model."
+                f"Write reasoning: {lowest} on this action, the lowest that agac can set on this "
+                "model, or use another model."
                 if lowest
                 else "Write reasoning: null on this action, or use a model that takes a level. If "
                 f"this model takes {names[0]}, set it in vendor_params.",
@@ -1124,8 +1125,6 @@ class WorkflowResolutionService:
             for place, key, problem in _claude_thinking_conflicts(
                 config, words[word]["thinking"], f"with reasoning: {word}"
             ):
-                if key == "tool_choice" and claude_takes_a_forced_tool(model_name):
-                    continue
                 field, fix = key, f"Write {key}: null on this action"
                 if place:
                     field, fix = f"{place}.{key}", f"Remove {key} from {place}"
@@ -1463,7 +1462,7 @@ class WorkflowResolutionService:
 
         The versions of one action share a setting, so they warn once, under its name.
         """
-        from agent_actions.llm.providers.generation_params import in_range
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY, in_range
         from agent_actions.validation.preflight.vendor_compatibility_validator import (
             _resolve_capabilities,
         )
@@ -1479,7 +1478,7 @@ class WorkflowResolutionService:
             not_taken += table.get("ignored_keys", ())
             if vendor != "anthropic":
                 not_taken += CLAUDE_ONLY_KEYS
-            # (key, what is wrong, the fix)
+            # (field, what is wrong, the fix)
             problems: list[tuple[str, str, str]] = [
                 (
                     key,
@@ -1489,15 +1488,20 @@ class WorkflowResolutionService:
                 for key in not_taken
             ]
             model_name = str(config.get("model_name") or "")
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
             if vendor == "gemini" and gemini_is_3_6_or_later(model_name):
-                problems += [
-                    (
-                        key,
-                        f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
-                        f"Write {key}: null on this action.",
+                for key in table["ignored_keys_since_3_6"]:
+                    # A value in vendor_params wins over the action's own.
+                    in_params = key in vendor_params
+                    problems.append(
+                        (
+                            f"{VENDOR_PARAMS_KEY}.{key}" if in_params else key,
+                            f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
+                            f"Remove {key} from {VENDOR_PARAMS_KEY}."
+                            if in_params
+                            else f"Write {key}: null on this action.",
+                        )
                     )
-                    for key in table["ignored_keys_since_3_6"]
-                ]
             for key, bounds in table.get("request_ranges", {}).items():
                 value = config.get(key)
                 if in_range(value, bounds):
@@ -1511,20 +1515,22 @@ class WorkflowResolutionService:
                     )
                 )
             name = config.get("version_base_name") or action_name
-            for key, problem, fix in problems:
+            for field, problem, fix in problems:
+                place, _, key = field.rpartition(".")
+                value = (vendor_params if place else config).get(key)
                 # Unset, or turned off as enable_prompt_caching can be; 0 is a value.
-                if config.get(key) is None or config[key] is False:
+                if value is None or (value is False and key in CLAUDE_ONLY_KEYS):
                     continue
                 message = f"Action '{name}': {problem}."
                 warnings[message] = StaticTypeWarning(
                     message=message,
                     location=FieldLocation(
                         agent_name=name,
-                        config_field=key,
-                        raw_reference=f"{key}={config[key]!r}, vendor={vendor}",
+                        config_field=field,
+                        raw_reference=f"{field}={value!r}, vendor={vendor}",
                     ),
                     referenced_agent=name,
-                    referenced_field=key,
+                    referenced_field=field,
                     hint=fix,
                 )
         return list(warnings.values())

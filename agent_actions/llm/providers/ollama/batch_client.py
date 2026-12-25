@@ -37,6 +37,7 @@ from agent_actions.llm.providers.ollama.client import (
     _ERROR_MAPPING_CLOUD,
     _ERROR_MAPPING_LOCAL,
     _REQUEST_KEYS,
+    _REQUEST_RANGES,
     _VENDOR_PARAMS,
     _extract_ollama_schema,
     read_json_reply,
@@ -133,7 +134,10 @@ class OllamaBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         # The line keeps agac's own names; _process_single_task gives them Ollama's.
         body.update(
             extract_generation_params(
-                batch_task.model_config, {key: key for key in _REQUEST_KEYS}, stop_as_list=True
+                batch_task.model_config,
+                {key: key for key in _REQUEST_KEYS},
+                stop_as_list=True,
+                ranges=_REQUEST_RANGES,
             )
         )
 

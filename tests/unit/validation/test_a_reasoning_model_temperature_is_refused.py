@@ -78,6 +78,7 @@ def test_a_reasoning_model_refuses_a_temperature_other_than_1(model):
         "gpt-6.1-sol",
         "gpt-6.2-sol-healthcare",
         "ft:gpt-6.2-sol:acme::a1b2",
+        "ft:gpt-5-mini-2025-08-07:acme:support-chat:a1b2",
     ],
 )
 def test_a_model_without_effort_none_always_reasons(model, effort):
@@ -107,7 +108,7 @@ def test_a_gpt_6_model_that_takes_effort_none_reasons_until_it_is_set(model):
         assert _temperature_errors(model_name=model, vendor_params=off) == []
 
 
-@pytest.mark.parametrize("model", ["gpt-5.1", "gpt-5.4"])
+@pytest.mark.parametrize("model", ["gpt-5.1", "gpt-5.4", "ft:gpt-5.4:acme:support-chat:a1b2"])
 def test_a_later_gpt_5_model_is_refused_once_it_is_told_to_reason(model):
     assert _temperature_errors(model_name=model, vendor_params={"reasoning_effort": "low"})
     (error,) = _temperature_errors(

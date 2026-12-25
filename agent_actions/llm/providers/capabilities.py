@@ -201,6 +201,8 @@ _OLLAMA_REQUEST_KEYS = {
     "presence_penalty": "presence_penalty",
     "seed": "seed",
 }
+# The range of the config. The server refuses a value that is no number, such as a quoted one.
+_OLLAMA_RANGES = {"frequency_penalty": (-2, 2), "presence_penalty": (-2, 2)}
 # An argument of chat(), not one of the ``options``. The ollama SDK 0.6.1 refuses "max".
 _OLLAMA_LEVELS = {
     "low": {"think": "low"},
@@ -221,6 +223,7 @@ OLLAMA_LOCAL: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "request_ranges": _OLLAMA_RANGES,
     "reasoning": _OLLAMA_REASONING,
 }
 OLLAMA_CLOUD: dict[str, Any] = {
@@ -231,6 +234,7 @@ OLLAMA_CLOUD: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens", "api_key"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "request_ranges": _OLLAMA_RANGES,
     "reasoning": _OLLAMA_REASONING,
 }
 ENDPOINT: dict[str, Any] = {

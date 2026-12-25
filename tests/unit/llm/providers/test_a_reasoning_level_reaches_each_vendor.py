@@ -1,8 +1,8 @@
 """Each word of an action's ``reasoning`` is in its request as the vendor names it.
 
 The online request and the batch line hold the same value, and a word that the model cannot
-do is in ``MAP`` as refused. The level was checked for the model of the action, so a judge or
-a tuner with a model of its own gets none.
+do is in ``MAP`` as refused. A level is for the model of the action, so a judge or a tuner with
+a model of its own gets none. It gets ``off``, when its model has it.
 """
 
 from __future__ import annotations
@@ -107,6 +107,9 @@ MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
     ("openai", "chatgpt-4o-latest"): _NO_REASONING,
     ("openai", "gpt-5-chat-latest"): _NO_REASONING,
     ("openai", "gpt-5.2-chat-latest"): _NO_REASONING,
+    ("openai", "ft:gpt-5-mini-2025-08-07:acme:support-chat:a1b2"): _efforts(
+        None, "low", "medium", "high", "high"
+    ),
     ("openai", "o1"): _efforts(None, "low", "medium", "high", "high"),
     ("openai", "o3-mini"): _efforts(None, "low", "medium", "high", "high"),
     ("openai", "o4-mini-2025-04-16"): _efforts(None, "low", "medium", "high", "high"),
@@ -328,18 +331,27 @@ def _action(**settings: Any) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize(("model", "effort"), [(None, "none"), ("gpt-5", None)])
-def test_an_online_judge_reasons_as_the_action_only_with_the_actions_model(model, effort):
+JUDGES = [
+    ("off", None, "none"),
+    ("off", "gpt-6-sol", "none"),
+    ("off", "gpt-5", None),
+    ("low", None, "low"),
+    ("low", "gpt-6-sol", None),
+]
+
+
+@pytest.mark.parametrize(("word", "model", "effort"), JUDGES)
+def test_an_online_judge_with_its_own_model_gets_only_off(word, model, effort):
     with _wire("openai") as sent:
-        invoke_judge(_action(), "It is short.", "text", model=model)
+        invoke_judge(_action(reasoning=word), "It is short.", "text", model=model)
 
     (body,) = sent
     assert body.get("reasoning_effort") == effort
     assert body["temperature"] == 0.4
 
 
-@pytest.mark.parametrize(("model", "effort"), [(None, "none"), ("gpt-5", None)])
-def test_a_judge_batch_reasons_as_the_action_only_with_the_actions_model(model, effort):
+@pytest.mark.parametrize(("word", "model", "effort"), JUDGES)
+def test_a_judge_batch_with_its_own_model_gets_only_off(word, model, effort):
     call = judge_call("It is short.", "text", key="k", model=model)
     with patch(
         "agent_actions.llm.batch.services.shared.submit_recovery_batch",
@@ -349,7 +361,7 @@ def test_a_judge_batch_reasons_as_the_action_only_with_the_actions_model(model, 
             BATCH["openai"](),
             "judge",
             {"k": call},
-            _action(),
+            _action(reasoning=word),
             file_name="f.json",
             attempt=1,
             output_directory="out",
@@ -449,21 +461,25 @@ def test_the_thinking_of_a_reply_is_not_part_of_the_answer(vendor, json_mode):
     assert answer == [{"label": "a"} if json_mode else {"raw_response": ANSWER}]
 
 
-@pytest.mark.parametrize("model", [None, "claude-opus-5-5"])
-def test_a_claude_judge_reasons_as_the_action_only_with_the_actions_model(model):
+@pytest.mark.parametrize("model", [None, "claude-haiku-5-5", "claude-opus-5-5"])
+def test_a_claude_judge_with_its_own_model_gets_off_when_it_has_it(model):
     action = _action(model_vendor="anthropic", model_name="claude-opus-4-6", temperature=None)
     with _wire("anthropic") as sent:
         invoke_judge(action, "It is short.", "text", model=model)
 
     (body,) = sent
-    assert body.get("thinking") == (None if model else {"type": "disabled"})
+    always_thinks = model == "claude-opus-5-5"
+    assert body.get("thinking") == (None if always_thinks else {"type": "disabled"})
 
 
-def test_the_tuner_reasons_as_the_action_only_with_the_actions_model():
+def test_a_tuner_with_its_own_model_gets_only_off():
     action = _action()
 
     assert tuner_config(action, None)["reasoning"] == "off"
+    assert tuner_config(action, "gpt-6-sol")["reasoning"] == "off"
     assert tuner_config(action, "gpt-5")["reasoning"] is None
+    assert tuner_config(_action(reasoning="low"), None)["reasoning"] == "low"
+    assert tuner_config(_action(reasoning="low"), "gpt-6-sol")["reasoning"] is None
     assert action["reasoning"] == "off"
 
 
