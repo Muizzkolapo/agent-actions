@@ -37,13 +37,14 @@ def without_seed(agent_config: Mapping[str, Any]) -> dict[str, Any]:
 def for_model(agent_config: Mapping[str, Any], model: str) -> dict[str, Any]:
     """*agent_config* for another *model* of its vendor.
 
-    The level stays only when that model has it: preflight checked it for the action's model.
+    A level of ``reasoning`` is for the action's model, and the other one may refuse it. ``off``
+    stays where that model has it: the action's temperature may need it.
     """
     from agent_actions.llm.providers.capabilities import reasoning_words
 
     config = {**agent_config, "model_name": model}
     vendor = str(config.get("model_vendor") or "").lower()
-    if config.get("reasoning") not in reasoning_words(vendor, config):
+    if config.get("reasoning") != "off" or "off" not in reasoning_words(vendor, config):
         config["reasoning"] = None
     return config
 
