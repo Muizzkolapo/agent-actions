@@ -14,7 +14,10 @@ from click.testing import CliRunner
 from agent_actions.cli.main import cli
 from agent_actions.llm.config import runtime_profiles, vendor
 from agent_actions.llm.config.endpoints import load_project_endpoints
-from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
+from agent_actions.validation.preflight.resolution_service import (
+    _SERVER_ENV_VARS,
+    WorkflowResolutionService,
+)
 
 CLAUDE = {"model_vendor": "anthropic", "api_key": "OPENAI_API_KEY"}
 
@@ -22,6 +25,8 @@ CLAUDE = {"model_vendor": "anthropic", "api_key": "OPENAI_API_KEY"}
 @pytest.fixture(autouse=True)
 def _set_keys(monkeypatch):
     monkeypatch.delenv("AA_SKIP_ENV_VALIDATION", raising=False)
+    for name in _SERVER_ENV_VARS.values():
+        monkeypatch.delenv(name, raising=False)
     for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "TEAM_KEY"):
         monkeypatch.setenv(name, "set-for-this-test")
 
@@ -105,6 +110,16 @@ def test_no_other_action_is_warned(config):
     )
 
     assert _warnings(review=config) == []
+
+
+@pytest.mark.parametrize("name", filter(vendor.vendor_needs_api_key, vendor.vendor_names()))
+def test_a_server_named_in_the_environment_may_take_any_key(monkeypatch, name):
+    other = "GROQ_API_KEY" if name == "openai" else "OPENAI_API_KEY"
+    assert _warnings(a={"model_vendor": name, "api_key": other})
+
+    monkeypatch.setenv(_SERVER_ENV_VARS[name], "http://gateway.invalid/v1")
+
+    assert _warnings(a={"model_vendor": name, "api_key": other}) == []
 
 
 def _inspect(root: Path, monkeypatch, *options: str) -> str:

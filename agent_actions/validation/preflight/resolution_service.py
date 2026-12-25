@@ -133,6 +133,16 @@ def _endpoint_environment_errors(
     return absent, invalid
 
 
+# The variable that sends a vendor's client to another server.
+_SERVER_ENV_VARS = {
+    "openai": "OPENAI_BASE_URL",
+    "anthropic": "ANTHROPIC_BASE_URL",
+    "gemini": "GOOGLE_GEMINI_BASE_URL",
+    "groq": "GROQ_BASE_URL",
+    "cohere": "CO_API_URL",
+    "ollama_cloud": "OLLAMA_CLOUD_HOST",
+}
+
 _Issue = TypeVar("_Issue", StaticTypeError, StaticTypeWarning)
 
 
@@ -493,8 +503,8 @@ class WorkflowResolutionService:
     def _check_key_of_another_vendor(self) -> list[StaticTypeWarning]:
         """Warn of an api_key that names the usual variable of a vendor the action is not on.
 
-        One warning per variable and vendor. An action with a ``base_url`` sends to a server
-        of its own, whose key may be any vendor's.
+        One warning per variable and vendor. A server of the user's own, from ``base_url`` or
+        from the environment, may take any vendor's key.
         """
         owners = {api_key_env_var(name): name for name in vendor_names()}
         users: dict[tuple[str, str], list[str]] = {}
@@ -503,6 +513,8 @@ class WorkflowResolutionService:
             if not vendor or not config.get("api_key") or config.get("base_url"):
                 continue
             if not vendor_needs_api_key(vendor):
+                continue
+            if os.environ.get(_SERVER_ENV_VARS.get(vendor, "")):
                 continue
             variable = api_key_env_name(config["api_key"])
             if variable in owners and variable != api_key_env_var(vendor):
