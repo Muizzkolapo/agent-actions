@@ -261,8 +261,8 @@ def _reasoning_problems(
             (
                 "reasoning",
                 f"model '{config.get('model_name')}' takes no reasoning: {word}, only {taken}",
-                f"Write reasoning: {lowest} on this action, the lowest level of this model, or "
-                "use another model."
+                f"Write reasoning: {lowest} on this action, the lowest that agac can set on this "
+                "model, or use another model."
                 if lowest
                 else "Write reasoning: null on this action, or use a model that takes a level. If "
                 f"this model takes {names[0]}, set it in vendor_params.",

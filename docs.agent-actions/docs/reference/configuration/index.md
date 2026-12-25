@@ -302,12 +302,12 @@ Each model has its own levels. This table shows the `reasoning_effort` that Agen
 
 A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from.
 
-- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens.
+- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens. Some models have a lower level of their own, such as `minimal` on gpt-5. Set it in `vendor_params`, for example `reasoning_effort: minimal`.
 - **Some vendors have no levels yet.** Agent Actions cannot set `reasoning` on them, and preflight refuses it. Use the vendor's own setting in [`vendor_params`](#vendor-parameters). To drop a level that the action inherits, write `reasoning: null` on the action.
 - **Do not set the same thing two times.** Preflight refuses `reasoning` together with a `reasoning_effort` in `vendor_params` or in its `extra_body`. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
 - **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
 - **A model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
-- **A judge or a tuner with its own model gets no level.** The level is for the model of the action. An `llm_judge` rule with a `model`, and `agac tune` with a tuner model, use the default of their model. They keep the other settings of the action, such as `temperature`. With the model of the action, they get its level.
+- **A judge or a tuner with its own model gets the level only when that model has it.** This is for an `llm_judge` rule with a `model`, and for `agac tune` with a tuner model. If the model does not have the level, it uses its own default. The judge and the tuner also get the other settings of the action, such as `temperature`. Preflight checks these settings for the model of the action only.
 - **Quotes are not necessary.** YAML reads a bare `off` as `false`, and Agent Actions reads that as `off`. Only in the `range` of `versions:`, write `"off"` in quotes.
 
 An `agac-provider`, tool or hitl action sends no request to a model, so it can inherit any level. The same applies to each action in a [sandbox run](../../guides/sandbox.md).

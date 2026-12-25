@@ -210,7 +210,7 @@ def rewrite_by_rules(
 
 def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> dict[str, Any]:
     """The action's config as the tuner call is sent under: its vendor, the rewrite schema."""
-    from agent_actions.llm.side_calls import without_seed
+    from agent_actions.llm.side_calls import for_model, without_seed
     from agent_actions.prompt.cache_scope import REQUEST_VARIES_PER_RECORD_KEY
 
     config = {
@@ -229,10 +229,7 @@ def tuner_config(action_config: Mapping[str, Any], tuner_model: str | None) -> d
     vendor_params = config.get("vendor_params")
     if isinstance(vendor_params, dict):
         config["vendor_params"] = _without_output_limits(vendor_params)
-    if tuner_model:
-        # The level was checked for the action's model.
-        config |= {"model_name": tuner_model, "reasoning": None}
-    return config
+    return for_model(config, tuner_model) if tuner_model else config
 
 
 def _without_output_limits(vendor_params: Mapping[str, Any]) -> dict[str, Any]:

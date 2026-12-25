@@ -83,8 +83,8 @@ def test_off_on_gpt_5_names_low():
             "reasoning",
             "Action 'classify': model 'gpt-5' takes no reasoning: off, only low, medium, high or "
             "max.",
-            "Write reasoning: low on this action, the lowest level of this model, or use another "
-            "model.",
+            "Write reasoning: low on this action, the lowest that agac can set on this model, or "
+            "use another model.",
         )
     ]
 
