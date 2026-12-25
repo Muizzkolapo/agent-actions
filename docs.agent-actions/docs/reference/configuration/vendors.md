@@ -102,12 +102,12 @@ The request of `sort` has `reasoning_effort: high` from the action, `seed: 7` fr
 
 ## Limits
 
-**`vendor_params` win over a key of agac.** One such key is `temperature`. The action below writes `0.9`. If `vendors:` has `vendor_params: {temperature: 0}` for `openai`, the request has `0`:
+**`vendor_params` win over a key of agac.** One such key is `temperature`. The action below writes `0.9`. If `vendors:` has `vendor_params: {temperature: 0}` for `groq`, the request has `0`:
 
 ```yaml
 actions:
   - name: write_title
-    model_vendor: openai
+    model_vendor: groq
     temperature: 0.9              # loses to vendor_params
 ```
 
@@ -148,7 +148,7 @@ A `base_url` in the defaults also keeps the key away, unless `vendors:` has its 
 | Setting | Meaning |
 |---------|---------|
 | `api_key` | The name of the environment variable that holds the key: `NAME` or `${NAME}` |
-| `base_url` | The URL of another server. Write the URL itself, because agac reads no `${NAME}` here. If the vendor takes a key, write `api_key` beside it. Thus no other key goes to that server |
+| `base_url` | The URL of another server. Write the URL itself, because agac reads no `${NAME}` here. If the vendor takes a key, write `api_key` beside it. Thus no key from the defaults goes to that server. An `api_key` that you write on an action still goes there, unless the action writes its own `base_url` |
 | `vendor_params` | Request parameters of the vendor. See [Vendor parameters](./index.md#vendor-parameters) |
 
 Write all other settings, for example `model_name`, in `defaults:` or on the action.
