@@ -68,6 +68,7 @@ Every building block of an agent-actions workflow, in one place: what it does, w
 | `record_limit` | Stops each file after N records, at any action | Testing a design on a few records | — | docs: `reference/configuration/index` |
 | Prompt caching | `enable_prompt_caching: true` (Anthropic) and `{% cache_point %}` mark the shared start of a prompt | Many records send the same long text | Each prompt is different from the start | docs: `reference/prompts/prompt-caching` |
 | `on_empty` | What an empty answer does: `warn`, `error` or `skip` | An empty answer must stop the run, or must be skipped quietly | — | docs: `reference/configuration/defaults` |
+| Vendor settings | `vendors:` in `agent_actions.yml` gives the actions of one vendor their `api_key`, `base_url` and `vendor_params`; it wins over `defaults:` | One vendor needs a key with another name, its own server or its own request parameters | The usual variable of the vendor holds the key: write nothing. Only one action differs: write it on the action | docs: `reference/configuration/vendors` |
 | Endpoints | A model behind your own URL that answers OpenAI chat completions with structured output, declared once in `agent_actions.yml` | You run your own model server | A built-in vendor fits | docs: `reference/configuration/endpoints` |
 
 ## Test and compare

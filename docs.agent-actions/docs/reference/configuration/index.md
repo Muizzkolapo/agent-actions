@@ -5,16 +5,17 @@ sidebar_position: 1
 
 # Configuration
 
-Agent Actions uses a configuration hierarchy with three levels. You set defaults one time and override them where necessary. Thus you do not repeat the same settings in dozens of actions. The more specific level wins. Action settings override workflow defaults, and workflow defaults override project defaults.
+Agent Actions uses a configuration hierarchy with three levels. You set defaults one time and override them where necessary. Thus you do not repeat the same settings in dozens of actions. The more specific level wins. Action settings override workflow defaults, and workflow defaults override project defaults. There is one exception: the settings of a vendor under `vendors:` in the project file override the workflow defaults. See [Vendor Settings](./vendors.md).
 
-The hierarchy works like CSS specificity. Project settings are the base styles. Workflow defaults are class-level overrides. Action settings are inline styles that have priority.
+The hierarchy works like CSS specificity. Project defaults are the base styles. Workflow defaults are class-level overrides. Action settings are inline styles that have priority.
 
 The diagram shows how the configuration goes from the project level to each action:
 
 ```mermaid
 flowchart TB
-    P[Project: agent_actions.yml] --> W[Workflow: defaults block]
-    W --> A[Action: inline fields]
+    P[Project: default_agent_config] --> W[Workflow: defaults block]
+    W --> V[Project: vendors block]
+    V --> A[Action: inline fields]
 
     style A fill:#e1f5fe
 ```
@@ -76,6 +77,7 @@ logging:
 | `seed_data_path` | The directory for static reference data (default: `seed_data`) |
 | `seed_data_paths` | Shared seed folders, relative to the project root. Agent Actions searches them after the folder of the workflow and the folder of the project. See [Seed Data](../context/seed-data#shared-folders) |
 | `connections` | Named databases that a workflow reads its input from or writes its results to. Each entry has a `type` (`sqlite`, `duckdb`, `postgres`, `mysql`, `redshift`, `snowflake`, `bigquery` or `databricks`) and the settings of that type. Write each credential as `${NAME}`: the load refuses a credential that is written in the file. See [Databases](../data-io/databases.md#connections) |
+| `vendors` | The settings of each vendor: `api_key`, `base_url` and `vendor_params`. Only the actions of that vendor get them. They override the defaults of the workflow and of the project. See [Vendor Settings](./vendors.md) |
 | `endpoints` | OpenAI-compatible servers with structured output. Each server has a `url`, an `auth` source and optional `headers`. An action selects one with `model_vendor: <name>`. See [Endpoints](./endpoints) |
 | `mcp_servers` | Named MCP servers that a `kind: mcp` action calls. Each server has a `command` and optional `args`, `env` and `cwd`. Write each credential as `${NAME}`. See [MCP Servers](./mcp-servers.md) |
 | `knowledge` | Named knowledge bases that an action searches with [`context_scope.retrieve`](../context/context-scope.md#retrieve). Each base has `sources` (file globs, structured files with `path:`, or database queries with `connection:` and `sql:`), an optional `index` (`keyword`, `fuzzy` or both, default `[keyword]`) and an optional `chunk_config` (default `split_method: markdown`, `chunk_size: 200`, `chunk_overlap: 0`). A base does not inherit the `chunk_config` of `default_agent_config`. The indexes are built under `.agac/knowledge/`. See [Knowledge Bases and Retrieval](../../guides/knowledge.md) |
@@ -84,7 +86,7 @@ logging:
 | `required_by_default` | When `true`, flat schema fields (`fields:` list) are required, unless they are marked `optional: true`. When `false` (default), they are optional, unless they are marked `required: true`. This applies to the full project. A schema that declares its own `required_by_default` overrides it. |
 | `logging` | Logging for each command that runs in the project. `level` is the console level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, default `INFO`). `module_levels` maps Python logger names to levels. It is the only way to re-open a logger that the framework clamps (`httpx`, `openai`, ...), or to make another logger quiet. `file.max_bytes` and `file.backup_count` set the size and the rotation of the run log. The CLI loads this block when it boots, before any command runs. If an `AGENT_ACTIONS_*` variable is set, it overrides the matching key. `--debug` / `--verbose` / `--quiet` override both. A key under `logging:` that nothing reads (`file.path`, `file.enabled`, `file.level`, `file.format` and any other) configures nothing. The CLI reports such a key on stderr at boot. The run log always writes to `agent_io/logs/events.json` of the workflow. See [Logging](../architecture/logging). |
 
-The load does not check the other top-level keys of `agent_actions.yml`. A key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `schema_pth`, has no effect. Compare each key with this table.
+The load checks the keys inside `default_agent_config:`, `vendors:` and `endpoints:`. It does not check the names of the top-level keys. A top-level key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `vendor` or `schema_pth`, has no effect. Compare each top-level key with this table.
 
 ## Workflow Configuration {/* #agentic-workflow-configuration */}
 
@@ -301,7 +303,7 @@ The rules:
 - **agac sets some keys itself.** Preflight refuses `model`, `messages`, `tools`, `system`, `stream` and `timeout` on every vendor. It also refuses `stream_options` on OpenAI, `request_options` on Cohere and `http_options` on Gemini. Set the timeout with [`request_timeout`](#request-timeout).
 - **Preflight checks Anthropic thinking.** With `vendor_params.thinking` on (`enabled` or `adaptive`), the Anthropic API takes `temperature` 1 only, `top_p` of 0.95 or more, no `top_k` and no forced `tool_choice`. Preflight refuses an action that sets one of these otherwise, in its own settings or in `vendor_params`. With `type: enabled`, `budget_tokens` must be below `max_tokens`, which is 4096 when the action sets none; preflight refuses a larger budget unless `extra_headers` sends the interleaved-thinking beta.
 - **A vendor parameter wins.** A key that agac also sets, for example `temperature` or the default `tool_choice`, takes the value from `vendor_params`. Write it under the name that the vendor uses. For Ollama, a setting is under `options`, for example `options: {seed: 7}`. For Cohere, `top_k` is `k`. For an OpenAI-compatible server, `top_k` goes in `extra_body`.
-- **Blocks merge key by key.** An action's `vendor_params` merge over the `vendor_params` in `defaults:`. Those merge over the `vendor_params` in the `default_agent_config:` of the project. A key at a lower level replaces the same key above it. The other keys above it stay.
+- **Blocks merge key by key.** An action's `vendor_params` merge over the `vendor_params` of its vendor under [`vendors:`](./vendors.md). Those merge over the `vendor_params` in `defaults:`, and those merge over the `vendor_params` in the `default_agent_config:` of the project. A key at a lower level replaces the same key above it. The other keys above it stay.
 - **Some dicts merge too.** Ollama `options` merge into the options that agac sets, so `num_ctx` keeps the `num_predict` that comes from `max_tokens`. `extra_headers`, `extra_query` and `extra_body` merge the same way.
 - **A newer parameter goes in `extra_body`.** If the installed SDK does not know a parameter yet, put it under `extra_body` (Anthropic, OpenAI, Groq). The SDK sends `extra_body` as part of the request body.
 - **The installed SDK decides the keys.** The valid keys are the ones the installed SDK's request takes. Anthropic SDK 1.0 and later take no `temperature`, `top_p` or `top_k`. agac then sends the `temperature`, `top_p` and `top_k` that you set in `extra_body`, and the API accepts or refuses them.
@@ -518,7 +520,7 @@ The llamafile values were measured on llamafile 0.10.6.
 
 ### OpenAI-compatible servers
 
-To send an `openai` action to a server that speaks the OpenAI chat API, set `base_url` on the action. Examples of such servers are llamafile, LM Studio and vLLM. Each action uses its own `base_url`. An action with no `base_url` of its own inherits the value in the workflow `defaults:` block, if there is one, like each other model field. An action with neither continues to use the OpenAI endpoint. Thus one run can mix a local server and OpenAI:
+To send an `openai` action to a server that speaks the OpenAI chat API, set `base_url` on the action. Examples of such servers are llamafile, LM Studio and vLLM. Each action uses its own `base_url`. An action with no `base_url` of its own uses the `base_url` of `openai` under [`vendors:`](./vendors.md). If there is none, it inherits the value in the workflow `defaults:` block, like each other model field. An action with none of these continues to use the OpenAI endpoint. Thus one run can mix a local server and OpenAI:
 
 ```yaml
 actions:
@@ -541,7 +543,7 @@ Set run_mode: online.
 ```
 :::
 
-An `openai` action with `base_url` must also have an `api_key`, on the action or in the defaults. Agent Actions does not use `OPENAI_API_KEY` there, because your OpenAI key would go to the other server. If the action has no `api_key`, the load refuses it:
+An `openai` action with `base_url` must also have an `api_key`, on the action, in the defaults or beside the `base_url` under `vendors:`. Agent Actions does not use `OPENAI_API_KEY` there, because your OpenAI key would go to the other server. If the action has no `api_key`, the load refuses it:
 
 ```
 Action 'classify_local': vendor 'openai' sends its requests to the server at base_url, and no api_key is written for that server
@@ -590,7 +592,7 @@ To use another variable, set `api_key` to its name, not to the key:
 api_key: TEAM_OPENAI_KEY  # Uses $TEAM_OPENAI_KEY from environment
 ```
 
-An `api_key` in the project file or in `defaults:` goes to every action below it, also to an action on another vendor. If a workflow uses two vendors, do not set it there.
+An `api_key` in `default_agent_config:` or in `defaults:` goes to every action below it, also to an action on another vendor. If a workflow uses two vendors, do not set it there. Set it under [`vendors:`](./vendors.md), which gives each vendor its own key.
 
 `agac-provider`, `ollama_local` and `llamafile` take no key. If the variable of an action is not set, `agac run` stops before the first request. The error names the variable, the action and the vendor.
 
@@ -656,6 +658,7 @@ This structure keeps your workflows organized and permits reuse. Shared schemas 
 ## See Also
 
 - [Defaults](./defaults.md) — Configuration inheritance system
+- [Vendor Settings](./vendors.md) — One place for the key, the server and the request parameters of each vendor
 - [Templates](./templates.md) — Template-based configuration
 - [Run Modes](../execution/run-modes.md) — Batch vs online execution
 - [Granularity](../execution/granularity.md) — Record vs file processing
