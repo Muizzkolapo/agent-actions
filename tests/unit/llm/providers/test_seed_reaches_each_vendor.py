@@ -128,12 +128,21 @@ def test_no_line_of_a_judge_batch_carries_a_seed(vendor):
 
 
 def test_a_judge_call_keeps_the_other_settings_and_the_actions_own_config():
-    vendor_params = {"seed": 7, "user": "u", "options": {"seed": 7, "num_ctx": 8192}}
+    vendor_params = {
+        "seed": 7,
+        "user": "u",
+        "options": {"seed": 7, "num_ctx": 8192},
+        "extra_body": {"seed": 7, "min_p": 0.05},
+    }
     action = _action("openai", vendor_params=vendor_params)
     before = copy.deepcopy(action)
 
     config = judge_call("It is short.", "text", key="k").request_config(action)
 
     assert config["temperature"] == 0.4
-    assert config["vendor_params"] == {"user": "u", "options": {"num_ctx": 8192}}
+    assert config["vendor_params"] == {
+        "user": "u",
+        "options": {"num_ctx": 8192},
+        "extra_body": {"min_p": 0.05},
+    }
     assert action == before
