@@ -25,10 +25,11 @@ def without_seed(agent_config: Mapping[str, Any]) -> dict[str, Any]:
     vendor_params = config.get("vendor_params")
     if isinstance(vendor_params, dict):
         vendor_params = {key: value for key, value in vendor_params.items() if key != "seed"}
-        # Ollama takes the seed as an option.
-        options = vendor_params.get("options")
-        if isinstance(options, dict):
-            vendor_params["options"] = {k: v for k, v in options.items() if k != "seed"}
+        # Ollama takes the seed as an option. What extra_body holds joins the request body.
+        for place in ("options", "extra_body"):
+            inner = vendor_params.get(place)
+            if isinstance(inner, dict):
+                vendor_params[place] = {k: v for k, v in inner.items() if k != "seed"}
         config["vendor_params"] = vendor_params
     return config
 

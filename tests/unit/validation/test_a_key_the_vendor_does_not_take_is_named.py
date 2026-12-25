@@ -125,6 +125,19 @@ def test_a_newer_gemini_model_ignores_the_sampling_settings(key):
     assert _warnings("gemini", "gemini-3.5-flash", **{key: 0}) == []
 
 
+def test_a_newer_gemini_model_ignores_them_in_vendor_params_too():
+    params = {"vendor_params": {"temperature": 0.2, "seed": 7}}
+
+    assert _warnings("gemini", "gemini-3.8-flash", temperature=0.4, **params) == [
+        (
+            "Action 'classify': model 'gemini-3.8-flash' takes no temperature: Gemini 3.6 and "
+            "later ignore it.",
+            "Remove temperature from vendor_params.",
+        )
+    ]
+    assert _warnings("gemini", "gemini-3.5-flash", **params) == []
+
+
 def test_a_newer_claude_model_warns_once_of_a_top_k():
     ((message, _),) = _warnings("anthropic", "claude-opus-5-5", top_k=40)
 

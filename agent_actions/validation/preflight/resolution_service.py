@@ -1174,7 +1174,7 @@ class WorkflowResolutionService:
 
         The versions of one action share a setting, so they warn once, under its name.
         """
-        from agent_actions.llm.providers.generation_params import in_range
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY, in_range
         from agent_actions.validation.preflight.vendor_compatibility_validator import (
             _resolve_capabilities,
         )
@@ -1192,7 +1192,7 @@ class WorkflowResolutionService:
             not_taken += table.get("ignored_keys", ())
             if vendor != "anthropic":
                 not_taken += CLAUDE_ONLY_KEYS
-            # (key, what is wrong, the fix)
+            # (field, what is wrong, the fix)
             problems: list[tuple[str, str, str]] = [
                 (
                     key,
@@ -1202,15 +1202,20 @@ class WorkflowResolutionService:
                 for key in not_taken
             ]
             model_name = str(config.get("model_name") or "")
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
             if vendor == "gemini" and gemini_is_3_6_or_later(model_name):
-                problems += [
-                    (
-                        key,
-                        f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
-                        f"Write {key}: null on this action.",
+                for key in table["ignored_keys_since_3_6"]:
+                    # A value in vendor_params wins over the action's own.
+                    in_params = key in vendor_params
+                    problems.append(
+                        (
+                            f"{VENDOR_PARAMS_KEY}.{key}" if in_params else key,
+                            f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
+                            f"Remove {key} from {VENDOR_PARAMS_KEY}."
+                            if in_params
+                            else f"Write {key}: null on this action.",
+                        )
                     )
-                    for key in table["ignored_keys_since_3_6"]
-                ]
             for key, bounds in table.get("request_ranges", {}).items():
                 value = config.get(key)
                 if in_range(value, bounds):
@@ -1224,20 +1229,22 @@ class WorkflowResolutionService:
                     )
                 )
             name = config.get("version_base_name") or action_name
-            for key, problem, fix in problems:
+            for field, problem, fix in problems:
+                place, _, key = field.rpartition(".")
+                value = (vendor_params if place else config).get(key)
                 # Unset, or turned off as enable_prompt_caching can be; 0 is a value.
-                if config.get(key) is None or config[key] is False:
+                if value is None or (value is False and key in CLAUDE_ONLY_KEYS):
                     continue
                 message = f"Action '{name}': {problem}."
                 warnings[message] = StaticTypeWarning(
                     message=message,
                     location=FieldLocation(
                         agent_name=name,
-                        config_field=key,
-                        raw_reference=f"{key}={config[key]!r}, vendor={vendor}",
+                        config_field=field,
+                        raw_reference=f"{field}={value!r}, vendor={vendor}",
                     ),
                     referenced_agent=name,
-                    referenced_field=key,
+                    referenced_field=field,
                     hint=fix,
                 )
         return list(warnings.values())
