@@ -760,3 +760,32 @@ def test_a_tool_a_review_and_a_built_in_step_may_have_a_level(tmp_path):
         action["model_name"] = "gpt-5"
     errors = WorkflowResolutionService(action_configs=loaded).resolve_all().errors
     assert {error.referenced_agent for error in errors} == {"label", "search"}
+
+
+COHERE = {"model_vendor": "cohere", "model_name": "command-a-plus-05-2026"}
+
+
+@pytest.mark.parametrize(
+    ("word", "settings", "warned"),
+    [
+        ("high", {"max_tokens": 1000}, "max_tokens: 1000"),
+        ("low", {"max_tokens": 2023}, "max_tokens: 2023"),
+        ("low", {"max_tokens": 9, "vendor_params": {"max_tokens": 9000}}, None),
+        ("low", {"vendor_params": {"max_tokens": 500}}, "vendor_params.max_tokens: 500"),
+        ("low", {"max_tokens": 2024}, None),
+        ("high", {}, None),
+        ("max", {"max_tokens": 1000}, None),
+        ("off", {"max_tokens": 1000}, None),
+        (None, {"max_tokens": 1000}, None),
+    ],
+)
+def test_a_cohere_level_that_leaves_no_room_for_the_answer_warns(word, settings, warned):
+    result = _result(**COHERE, **settings, reasoning=word)
+
+    assert result.errors == []
+    if warned is None:
+        assert result.warnings == []
+    else:
+        (warning,) = result.warnings
+        assert f"and {warned} leaves too few for the answer" in warning.message
+        assert "or write a lower level" in warning.hint

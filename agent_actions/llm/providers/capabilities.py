@@ -121,6 +121,8 @@ GEMINI: dict[str, Any] = {
             r"(models/)?gemini-4-(neon|hydrogen)",
             {**_GEMINI_FORM, **_gemini_levels(max="XHIGH")},
         ),
+        # On the Gemini API, minimal switches the thinking of Gemma 4 off and high switches it on.
+        (r"(models/)?gemma-4", _gemini_levels(off="MINIMAL", high="HIGH", max="HIGH")),
         (r"", _GEMINI_FORM),
     ),
 }

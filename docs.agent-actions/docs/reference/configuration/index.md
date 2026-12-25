@@ -303,6 +303,7 @@ Each model has its own levels. This table shows what Agent Actions sends, online
 | Each other Claude model from 4.6 on, such as claude-haiku-5-5, and each other name on `anthropic` | `thinking: {type: disabled}` | `low` | `medium` | `high` | `max` |
 | Claude 4.5 and older | Sends nothing | Refused | Refused | Refused | Refused |
 | `gemini`: gemini-4-neon and gemini-4-hydrogen | Refused | `LOW` | `MEDIUM` | `HIGH` | `XHIGH` |
+| `gemini`: Gemma 4 | `MINIMAL` | Refused | Refused | `HIGH` | `HIGH` |
 | `gemini`: gemini-3-pro | Refused | `LOW` | Refused | `HIGH` | `HIGH` |
 | `gemini`: each other model of Gemini 3 and later, and each other name, such as gemini-flash-latest | Refused | `LOW` | `MEDIUM` | `HIGH` | `HIGH` |
 | `gemini`: gemini-2.5-flash and gemini-2.5-flash-lite | A budget of 0 | Refused | Refused | Refused | Refused |
@@ -323,8 +324,12 @@ A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`,
 - **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens on a model that this table names. Some models have a lower level of their own, such as `minimal` on gpt-5 and on gemini-3.5-flash-lite. Set it in `vendor_params`, for example `reasoning_effort: minimal`.
 - **Gemini 2.5 takes a budget of tokens and no level.** Set the budget with `vendor_params: {thinking_config: {thinking_budget: 2048}}`.
 - **Groq models that are not in this table count as models that do not reason.** If such a model reasons, `off` does not stop it. Set its `reasoning_effort` in `vendor_params`.
-- **Cohere takes a number of tokens and no level.** Agent Actions chose the three numbers. For another number, set `vendor_params: {thinking: {type: enabled, token_budget: 8192}}`.
-- **The Ollama server decides for each model other than gpt-oss.** A model that does not have the level uses its own default. A model that cannot switch its thinking off uses its lowest level for `off`, which costs tokens.
+- **Cohere takes a number of tokens and no level.** Agent Actions chose the three numbers. For another number, set `vendor_params: {thinking: {type: enabled, token_budget: 8192}}`. The thinking counts against `max_tokens`. Preflight warns when `max_tokens` leaves less than 1,000 tokens for the answer.
+- **The Ollama server decides for each model other than gpt-oss.** Preflight does not know what these models can do:
+  - A model that does not think, such as llama3.2, takes only `off`. The server refuses each other level, and each record fails.
+  - A model that thinks, but does not have the level, uses its own default.
+  - A model that cannot switch its thinking off uses its lowest level for `off`, which costs tokens.
+  - An Ollama server older than 0.17.7 takes a level on gpt-oss only.
 - **Do not set the same thing two times.** Preflight refuses `reasoning` together with the vendor's own name for it in `vendor_params` or in its `extra_body`: `reasoning_effort`, `thinking` or `output_config` (Claude), `thinking_config` (Gemini), `thinking` (Cohere) or `think` (Ollama). A part of `thinking_config`, `thinking` or `output_config` is refused too, because it replaces the level. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
 - **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
 - **An OpenAI model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).

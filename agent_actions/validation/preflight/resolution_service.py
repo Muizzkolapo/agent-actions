@@ -390,6 +390,8 @@ class WorkflowResolutionService:
             result.add_error(error)
         for warning in level_warnings:
             result.add_warning(warning)
+        for warning in self._check_cohere_thinking_budget():
+            result.add_warning(warning)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
         for warning in self._check_claude_model_settings():
@@ -1102,6 +1104,37 @@ class WorkflowResolutionService:
                     )
                 )
         return errors
+
+    def _check_cohere_thinking_budget(self) -> list[StaticTypeWarning]:
+        """Warn when the thinking that agac sets on a Cohere action leaves no room to answer."""
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            level = reasoning_words(vendor, config).get(config.get("reasoning") or "", {})
+            budget = level.get("thinking", {}).get("token_budget") if vendor == "cohere" else None
+            place, limit = _first_set("max_tokens", [*_vendor_params_places(config), ("", config)])
+            # Cohere's docs: leave at least 1K tokens for the answer.
+            if budget is None or not _is_number(limit) or limit >= budget + 1000:
+                continue
+            field = f"{place}.max_tokens" if place else "max_tokens"
+            warnings.append(
+                StaticTypeWarning(
+                    message=(
+                        f"Action '{action_name}': reasoning: {config['reasoning']} lets the model "
+                        f"think for {budget} tokens, and {field}: {limit} leaves too few for the "
+                        "answer."
+                    ),
+                    location=FieldLocation(
+                        agent_name=action_name,
+                        config_field=field,
+                        raw_reference=f"reasoning={config['reasoning']}, max_tokens={limit}",
+                    ),
+                    referenced_agent=action_name,
+                    referenced_field=field,
+                    hint=f"Set {field} to {budget + 1000} or more, or write a lower level.",
+                )
+            )
+        return warnings
 
     def _check_claude_level_settings(
         self,

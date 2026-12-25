@@ -152,6 +152,10 @@ MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
     ("gemini", "gemini-4-argon"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
     ("gemini", "gemini-4-neon"): _levels("LOW", "MEDIUM", "HIGH", "XHIGH"),
     ("gemini", "models/Gemini-4-Hydrogen-001"): _levels("LOW", "MEDIUM", "HIGH", "XHIGH"),
+    ("gemini", "models/gemma-4-31b-it"): {
+        **_levels(None, None, "HIGH", "HIGH"),
+        "off": {"thinking_config": {"thinking_level": "MINIMAL"}},
+    },
     ("gemini", "gemini-flash-latest"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
     ("gemini", "gemini-2.5-flash"): _NO_THINKING_BUDGET,
     ("gemini", "models/gemini-2.5-flash-lite"): _NO_THINKING_BUDGET,
