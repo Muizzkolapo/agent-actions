@@ -143,12 +143,12 @@ def fill_usual_api_key(agent: dict[str, Any], action_name: str) -> None:
     vendor = str(agent.get("model_vendor") or "")
     if agent.get("api_key") or not vendor or not vendor_needs_api_key(vendor):
         return
-    base_url = agent.get("base_url")
-    if base_url and sends_to_base_url(vendor):
+    if agent.get("base_url") and sends_to_base_url(vendor):
         raise ConfigValidationError(
             "api_key",
-            f"Action '{action_name}': vendor '{vendor}' sends its requests to base_url "
-            f"{base_url}, and no api_key is written for that server",
+            # The URL is not named: it can hold a password.
+            f"Action '{action_name}': vendor '{vendor}' sends its requests to the server at "
+            "base_url, and no api_key is written for that server",
             context={
                 "action": action_name,
                 "vendor": vendor,

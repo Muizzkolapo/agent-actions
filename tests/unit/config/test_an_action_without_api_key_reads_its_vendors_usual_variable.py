@@ -237,18 +237,19 @@ class TestAnActionThatSendsToItsOwnServer:
     @pytest.mark.parametrize("vendor", ["openai", "ollama_cloud"])
     @pytest.mark.parametrize("level", ["action", "workflow", "project"])
     def test_it_is_refused_and_told_to_write_the_key_of_that_server(self, tmp_path, vendor, level):
+        url = "http://team:the-password@gateway.invalid/v1"
         action = {"model_vendor": vendor}
-        own = {**action, "base_url": LOCAL} if level == "action" else action
+        own = {**action, "base_url": url} if level == "action" else action
         root = _fresh_project(
-            tmp_path, [own], **({"base_url": LOCAL} if level == "workflow" else {})
+            tmp_path, [own], **({"base_url": url} if level == "workflow" else {})
         )
         if level == "project":
-            _edit_project_defaults(root, base_url=LOCAL)
+            _edit_project_defaults(root, base_url=url)
 
         text = _refusal(root)
 
         assert f"Action 'ask_{vendor}': vendor '{vendor}' sends its requests to" in text
-        assert LOCAL in text
+        assert "the-password" not in text
         assert f"Write api_key on action 'ask_{vendor}'" in text
         assert USUAL[vendor] not in text
         assert "agent_actions.yml" not in text
