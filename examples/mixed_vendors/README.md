@@ -36,11 +36,13 @@ The sandbox run writes `output/sandbox/claims.csv`. The real run writes `output/
 |---|---|---|
 | `retry`, `request_timeout`, `data_source` | `defaults:` of the workflow | Every action shares them |
 | `store: false` of OpenAI; `num_ctx` of Ollama | `vendors:` in `agent_actions.yml` | Only that vendor takes them, so no action of another vendor gets them |
-| `model_name`, `reasoning`, `seed`, `max_tokens`, `temperature`, `top_k` | The action | They fit one task. The names and the words are the same for every vendor: Ollama gets `max_tokens` as `num_predict` and `reasoning: off` as `think: false` |
+| `model_name`, `reasoning`, `seed`, `max_tokens`, `temperature`, `top_k`, `frequency_penalty`, `presence_penalty` | The action | They fit one task. The names and the words are the same for every vendor: Ollama gets `max_tokens` as `num_predict` and `reasoning: off` as `think: false` |
 | The keys | Nowhere | An action with no `api_key` reads the usual variable of its vendor |
 
 An `api_key` in `defaults:` would go to every vendor, so do not write one there. To use a
-variable with another name, write `api_key: TEAM_OPENAI_KEY` under `vendors: openai:`.
+variable with another name, write `api_key: <its name>` under `vendors: openai:`. To send the
+OpenAI actions to a gateway, write `base_url` there too: `agent_actions.yml` has both lines as
+comments.
 
 To see what an action sends, and where each value comes from:
 
@@ -54,6 +56,8 @@ agac inspect -w mixed_vendors action write_answer
     temperature            0.7                action
     max_tokens             1024               action
     top_k                  40                 action
+    frequency_penalty      0.3                action
+    presence_penalty       0.2                action
     reasoning              off                action
     vendor_params.options  {"num_ctx": 8192}  vendors.ollama_local
 ```

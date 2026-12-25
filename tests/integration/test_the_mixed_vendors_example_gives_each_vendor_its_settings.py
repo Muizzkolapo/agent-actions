@@ -96,6 +96,22 @@ def test_the_readme_shows_the_settings_that_inspect_prints(project):
     assert [line.strip() for line in shown if line.strip() not in printed] == []
 
 
+def test_the_two_commented_lines_send_the_openai_actions_to_a_gateway(project):
+    path = project / "agent_actions.yml"
+    text = path.read_text()
+    for line in ("api_key: GATEWAY_KEY", "base_url: https://gateway.example.com/v1"):
+        assert text.count(f"    # {line}\n") == 1
+        text = text.replace(f"    # {line}\n", f"    {line}\n")
+    path.write_text(text)
+
+    read, check = _settings(project, "read_claim"), _settings(project, "check_policy")
+
+    assert read["api_key"] == ("GATEWAY_KEY", "vendors.openai")
+    assert read["base_url"] == ("https://gateway.example.com/v1", "vendors.openai")
+    assert check["api_key"] == ("ANTHROPIC_API_KEY", "usual variable of 'anthropic'")
+    assert "base_url" not in check
+
+
 def test_a_change_of_the_model_brings_the_new_vendors_settings_and_the_warnings(project):
     _on_claude(project)
 
