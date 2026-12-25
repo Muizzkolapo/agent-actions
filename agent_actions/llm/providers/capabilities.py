@@ -103,6 +103,8 @@ _OLLAMA_REQUEST_KEYS = {
     "frequency_penalty": "frequency_penalty",
     "presence_penalty": "presence_penalty",
 }
+# The range of the config. The server refuses a value that is no number, such as a quoted one.
+_OLLAMA_RANGES = {"frequency_penalty": (-2, 2), "presence_penalty": (-2, 2)}
 OLLAMA_LOCAL: dict[str, Any] = {
     "supports_json_mode": True,
     "supports_batch": True,
@@ -111,6 +113,7 @@ OLLAMA_LOCAL: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "request_ranges": _OLLAMA_RANGES,
 }
 OLLAMA_CLOUD: dict[str, Any] = {
     "supports_json_mode": True,
@@ -120,6 +123,7 @@ OLLAMA_CLOUD: dict[str, Any] = {
     "required_fields": ["model_name"],
     "optional_fields": ["base_url", "temperature", "max_tokens", "api_key"],
     "request_keys": _OLLAMA_REQUEST_KEYS,
+    "request_ranges": _OLLAMA_RANGES,
 }
 ENDPOINT: dict[str, Any] = {
     **OPENAI,

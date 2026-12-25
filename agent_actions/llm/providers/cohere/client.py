@@ -30,7 +30,6 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
-    in_range,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -69,13 +68,12 @@ def _answer_text(response: Any) -> str | None:
 
 def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
     """The action's generation settings, without one whose value Cohere does not take."""
-    params = extract_generation_params(
-        agent_config, capabilities.COHERE["request_keys"], stop_as_list=True
+    return extract_generation_params(
+        agent_config,
+        capabilities.COHERE["request_keys"],
+        stop_as_list=True,
+        ranges=capabilities.COHERE["request_ranges"],
     )
-    for key, bounds in capabilities.COHERE["request_ranges"].items():
-        if key in params and not in_range(params[key], bounds):
-            del params[key]
-    return params
 
 
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):

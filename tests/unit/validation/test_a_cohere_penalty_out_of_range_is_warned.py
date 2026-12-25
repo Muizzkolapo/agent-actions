@@ -96,11 +96,13 @@ def test_only_the_value_out_of_range_is_left_out():
     assert _sent(**settings) == {"presence_penalty": 0.5}
 
 
-def test_a_quoted_number_warns_and_is_not_sent():
-    ((message, _),) = _warnings(frequency_penalty="0.5")
+@pytest.mark.parametrize("value", ["0.5", False, True, "${PENALTY}"])
+def test_a_value_that_is_no_number_warns_and_is_not_sent(value):
+    """The default_agent_config of a project may hold one."""
+    ((message, _),) = _warnings(frequency_penalty=value)
 
-    assert message.endswith("so agac does not send frequency_penalty: '0.5'.")
-    assert _sent(frequency_penalty="0.5") == {}
+    assert message.endswith(f"so agac does not send frequency_penalty: {value!r}.")
+    assert _sent(frequency_penalty=value) == {}
 
 
 def test_the_versions_of_an_action_warn_once():

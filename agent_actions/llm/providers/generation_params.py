@@ -121,16 +121,20 @@ def extract_generation_params(
     request_keys: Mapping[str, str],
     *,
     stop_as_list: bool = False,
+    ranges: Mapping[str, tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """The settings of *agent_config* that *request_keys* names, under the vendor's names.
 
-    An unset or null setting is left out. *stop_as_list* wraps a lone ``stop`` string, for a
-    vendor that takes only a list.
+    An unset or null setting is left out, and one outside its range in *ranges*. *stop_as_list*
+    wraps a lone ``stop`` string, for a vendor that takes only a list.
     """
     result: dict[str, Any] = {}
     for key, name in request_keys.items():
         value = agent_config.get(key)
         if value is None:
+            continue
+        bounds = (ranges or {}).get(key)
+        if bounds and not in_range(value, bounds):
             continue
         if stop_as_list and key == "stop" and isinstance(value, str):
             value = [value]
@@ -141,8 +145,10 @@ def extract_generation_params(
 def in_range(value: Any, bounds: tuple[float, float]) -> bool:
     """Whether *value* is a number within *bounds*."""
     lowest, highest = bounds
-    # A quoted number in default_agent_config is still text here.
-    return isinstance(value, int | float) and lowest <= value <= highest
+    # In default_agent_config, a quoted number is still text here, and false is no number.
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return bool(lowest <= value <= highest)
 
 
 def request_timeout_seconds(agent_config: dict[str, Any]) -> float:
