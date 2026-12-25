@@ -28,7 +28,6 @@ The `agent_actions.yml` file in the root of your project defines the global sett
 ```yaml
 # agent_actions.yml
 default_agent_config:
-  api_key: OPENAI_API_KEY
   model_name: gpt-6-luna
   model_vendor: openai
   chunk_config:
@@ -202,7 +201,7 @@ actions:
 |-------|------|-------------|
 | `model_vendor` | string | Provider: openai, anthropic, gemini, groq, cohere, ollama_local, ollama_cloud, llamafile, agac-provider |
 | `model_name` | string | The model identifier (for example, gpt-6-luna) |
-| `api_key` | string | The name of the environment variable for the API key. Not necessary for `agac-provider`, `ollama_local`, `llamafile` or a declared endpoint. An action on one of them expands and inspects with no `api_key` at any level |
+| `api_key` | string | The name of the environment variable for the API key. If no level sets it, the action reads the usual variable of its vendor (see [API Keys](#api-keys)). Set it to use another variable. An `openai` or `ollama_cloud` action with `base_url` must have one. `agac-provider`, `ollama_local`, `llamafile` and a declared endpoint do not use it |
 | `base_url` | string | The server URL for `openai`, `llamafile`, `ollama_local` and `ollama_cloud`. For `openai`, it can be any server that speaks the OpenAI chat API, for example `http://localhost:8080/v1`. Preflight refuses it on `anthropic`, `gemini`, `groq` and `cohere` actions |
 | `temperature` | float | The LLM temperature (0.0-2.0) |
 | `max_tokens` | integer | The maximum number of response tokens |
@@ -542,6 +541,14 @@ Set run_mode: online.
 ```
 :::
 
+An `openai` action with `base_url` must also have an `api_key`, on the action or in the defaults. Agent Actions does not use `OPENAI_API_KEY` there, because your OpenAI key would go to the other server. If the action has no `api_key`, the load refuses it:
+
+```
+Action 'classify_local': vendor 'openai' sends its requests to the server at base_url, and no api_key is written for that server
+```
+
+The same rule applies to an `ollama_cloud` action with `base_url`.
+
 :::warning[CAUTION]
 The `anthropic`, `gemini`, `groq` and `cohere` clients always call the endpoint of their own vendor. Preflight refuses `base_url` on those actions:
 
@@ -561,13 +568,11 @@ For an action on such a server, give the action a schema.
 
 ## Environment Variables
 
-You give an API key as the name of a variable, not as the value. Agent Actions references environment variables by name. This keeps secrets out of your configuration files:
-
-```yaml
-api_key: OPENAI_API_KEY  # Uses $OPENAI_API_KEY from environment
-```
+Agent Actions references environment variables by name. This keeps secrets out of your configuration files.
 
 ### API Keys
+
+Each action reads the usual variable of its own vendor. You do not write `api_key` for it:
 
 | Variable | Provider |
 |----------|----------|
@@ -579,7 +584,15 @@ api_key: OPENAI_API_KEY  # Uses $OPENAI_API_KEY from environment
 | `GROQ_API_KEY` | Groq |
 | `OLLAMA_HOST` | Ollama local server (default: `http://localhost:11434`) |
 
-`agac-provider`, `ollama_local` and `llamafile` take no key. If an action on another vendor has no `api_key`, the error names the variable of that vendor in the table.
+To use another variable, set `api_key` to its name, not to the key:
+
+```yaml
+api_key: TEAM_OPENAI_KEY  # Uses $TEAM_OPENAI_KEY from environment
+```
+
+An `api_key` in the project file or in `defaults:` goes to every action below it, also to an action on another vendor. If a workflow uses two vendors, do not set it there.
+
+`agac-provider`, `ollama_local` and `llamafile` take no key. If the variable of an action is not set, `agac run` stops before the first request. The error names the variable, the action and the vendor.
 
 ### Runtime Variables
 

@@ -244,10 +244,17 @@ Both delegate to `PromptUtils.process_dispatch_in_text()` with `preserve_type_on
 │                                                              │
 │   5.  validate_endpoint_action()                             │
 │       → no api_key/base_url written on an endpoint action    │
-│       validate_required_fields()                             │
-│       → model_vendor + model_name + api_key (LLM only;      │
-│         none when vendor_needs_api_key() is False:           │
-│         agac-provider, ollama_local, llamafile, endpoints)   │
+│       apply_vendor_settings() (LLM only)                     │
+│       → base_url and api_key of vendors: over the inherited  │
+│         ones; the key only with its own server               │
+│       fill_usual_api_key() (LLM only)                        │
+│       → no api_key at any level: the vendor's usual variable │
+│       → refused when the action sends to a base_url          │
+│       validate_required_fields() (LLM only)                  │
+│       → model_vendor + model_name + api_key (no api_key      │
+│         when the vendor is missing or                        │
+│         vendor_needs_api_key() is False: agac-provider,      │
+│         ollama_local, llamafile, endpoints)                  │
 │                                                              │
 │   6.  process_schema_config()                                │
 │       → compiled schema passthrough OR template replacement  │

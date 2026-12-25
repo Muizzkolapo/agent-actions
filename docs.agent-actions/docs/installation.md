@@ -57,7 +57,7 @@ Agent Actions CLI v3.0.0
 
 ## Provider Configuration
 
-Set the API keys as environment variables or in a `.env` file.
+Set the API keys as environment variables or in a `.env` file. Each action reads the variable of its own provider. You do not name it in the configuration.
 
 ### Environment Variables
 
@@ -130,7 +130,7 @@ A local server can also use the OpenAI API. llamafile, LM Studio and vLLM all se
 # Start llamafile as a server (measured with llamafile 0.10.6)
 ./llamafile -m model.gguf --server --port 8080 --api-key local-key
 
-# The openai vendor still needs an API key env var; the local server may ignore its value
+# With base_url, api_key must name a variable; the local server may ignore its value
 export LOCAL_KEY=local-key
 ```
 

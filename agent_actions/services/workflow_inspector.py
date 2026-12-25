@@ -59,6 +59,7 @@ class WorkflowInspector:
         )
         self.action_configs: dict[str, dict[str, Any]] = {}
         self.execution_order: list[str] = []
+        self.setting_sources: dict[str, dict[str, str]] = {}
         self.schema_service: WorkflowSchemaService | None = None
         self._loaded = False
 
@@ -67,7 +68,7 @@ class WorkflowInspector:
         return self._config_path
 
     def load(self) -> dict[str, dict[str, Any]]:
-        """Populate ``action_configs`` and ``execution_order``. Idempotent."""
+        """Populate ``action_configs``, ``execution_order`` and ``setting_sources``. Idempotent."""
         if self._loaded:
             return self.action_configs
 
@@ -89,6 +90,7 @@ class WorkflowInspector:
 
         self.action_configs = metadata.action_configs
         self.execution_order = list(metadata.execution_order)
+        self.setting_sources = runtime_config.manager.setting_sources
         self._loaded = True
         return self.action_configs
 
