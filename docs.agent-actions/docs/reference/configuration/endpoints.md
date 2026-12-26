@@ -28,11 +28,11 @@ endpoints:
     auth:
       env: AZURE_OPENAI_KEY          # the secret is read from this variable
       header: api-key                # default Authorization
-    headers:
-      api-version: "2024-10-21"
   openrouter:
     url: ${OPENROUTER_URL}           # a url can be one ${ENV_VAR}
     auth: { env: OPENROUTER_API_KEY }
+    headers:
+      X-Title: my-project            # sent with each request
 ```
 
 | Key | Required | Meaning |
