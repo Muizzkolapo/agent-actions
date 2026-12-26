@@ -8,6 +8,7 @@ SDK errors are wrapped into unified agent-actions error types to enable
 consistent retry handling across all providers.
 """
 
+import json
 import logging
 import time
 import uuid
@@ -33,6 +34,8 @@ from agent_actions.llm.providers.error_wrapper import (
     is_stopped_by_provider,
     is_truncated,
     stopped_parse_error,
+    unfinished_parse_error,
+    window_full_advice,
     wrap_vendor_error,
 )
 from agent_actions.llm.providers.generation_params import (
@@ -74,7 +77,9 @@ _OWN_STOP_REASONS = frozenset({None, "end_turn", "stop_sequence"})
 
 def no_tool_answer_message(stop_reason: Any, text: str) -> str:
     """The parse error for a JSON-mode message that holds no tool answer and no readable text."""
-    return f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    message = f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    advice = window_full_advice(stop_reason)
+    return f"{message}; {advice}" if advice else message
 
 
 def no_answer(stop_reason: Any, *, only_text: bool, model_name: str, operation: str) -> NoAnswer:
@@ -266,14 +271,20 @@ class AnthropicClient(BaseClient):
         response, model_name, request_id = AnthropicClient._call_api(
             api_key, agent_config, prompt_config, context_data, schema
         )
-        tool_input = next(
-            (block.input for block in response.content if hasattr(block, "input")), None
-        )
-        if tool_input is not None:
-            return tool_input if isinstance(tool_input, list) else [tool_input]
+        stop_reason = getattr(response, "stop_reason", None)
+        tool = next((block for block in response.content if hasattr(block, "input")), None)
+        if tool is not None and tool.input is not None:
+            # Only a message's last block can be cut off. A part of its input reads as a whole one.
+            unfinished = (
+                unfinished_parse_error(stop_reason) if tool is response.content[-1] else None
+            )
+            if unfinished is None:
+                return tool.input if isinstance(tool.input, list) else [tool.input]
+            logger.warning("Anthropic model=%s: %s", model_name, unfinished)
+            raw = json.dumps(tool.input, ensure_ascii=False)
+            return [{"raw_response": raw, "_parse_error": unfinished}]
 
         text = next((block.text for block in response.content if hasattr(block, "text")), "")
-        stop_reason = getattr(response, "stop_reason", None)
         # Offered the tool, a model can answer in text instead, often in a ```json fence.
         # A finished answer is read like every other client's; a cut-off one could only be
         # read by guessing its end.

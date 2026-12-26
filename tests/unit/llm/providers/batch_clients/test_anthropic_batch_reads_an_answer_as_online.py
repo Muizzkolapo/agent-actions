@@ -6,12 +6,17 @@ with the stop reason; the thinking block is never the record's content.
 
 from __future__ import annotations
 
+import json
 from typing import Any
+
+import pytest
 
 from agent_actions.llm.batch.processing.reconciler import BatchResultReconciler
 from agent_actions.llm.batch.services.shared import settle_unanswered
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
 
+WINDOW_FULL = "model_context_window_exceeded"
+WINDOW_FULL_ADVICE = "send less text, or use a model with a larger context window"
 THINKING = {"type": "thinking", "thinking": "Let me work out the quiz", "signature": "sig"}
 
 
@@ -48,6 +53,15 @@ class TestAnAnswerWithNoTextOrTool:
         assert BatchResultReconciler.is_answered(result) is False
         assert result.content is None
         assert "stop_reason=max_tokens" in (result.error or "")
+
+    def test_thinking_that_filled_the_context_window_is_sent_again_with_its_own_advice(self):
+        result = _client().parse_provider_response(_result([THINKING], WINDOW_FULL))
+
+        assert (result.content, result.retriable) == (None, True)
+        for message in (result.error or "", result.parse_error or ""):
+            assert f"stop_reason={WINDOW_FULL}" in message
+            assert WINDOW_FULL_ADVICE in message
+            assert "max_tokens" not in message
 
     def test_a_redacted_thinking_block_alone_fails_it_too(self):
         redacted = {"type": "redacted_thinking", "data": "opaque"}
@@ -97,6 +111,19 @@ class TestACutOffTextAnswer:
 
         assert (result.success, result.content) == (True, text)
 
+    def test_an_answer_that_filled_the_context_window_is_a_parse_error(self):
+        text = '{"items": ["a", "b"'
+        result = _client().parse_provider_response(
+            _result([{"type": "text", "text": text}], WINDOW_FULL)
+        )
+
+        settle_unanswered([result], json_mode=True)
+
+        assert result.content["raw_response"] == text
+        assert f"stop_reason={WINDOW_FULL}" in result.content["_parse_error"]
+        assert WINDOW_FULL_ADVICE in result.content["_parse_error"]
+        assert "max_tokens" not in result.content["_parse_error"]
+
     def test_a_finished_text_answer_is_still_read(self):
         text = '```json\n{"concepts": [{"concept": "tides"}]}\n```'
 
@@ -104,9 +131,37 @@ class TestACutOffTextAnswer:
 
         assert result.content == {"concepts": [{"concept": "tides"}]}
 
-    def test_a_tool_answer_is_returned_as_online_returns_it(self):
-        tool = {"type": "tool_use", "id": "t1", "name": "quiz", "input": {"a": 1}}
 
-        result = _client().parse_provider_response(_result([tool], "max_tokens"))
+class TestACutOffToolAnswer:
+    """A part of a tool's input reads as a whole one, so only the stop reason tells."""
 
-        assert result.content == {"a": 1}
+    LIST = {"type": "tool_use", "id": "t1", "name": "quiz", "input": {"items": ["a", "b"]}}
+
+    @pytest.mark.parametrize(
+        ("stop_reason", "says"),
+        [
+            ("max_tokens", "cut off at the output limit (stop_reason=max_tokens)"),
+            (WINDOW_FULL, WINDOW_FULL_ADVICE),
+            ("refusal", "The provider stopped the answer before its end (stop_reason=refusal)"),
+            (
+                "schema_enforcement_failed",
+                "The provider stopped the answer before its end "
+                "(stop_reason=schema_enforcement_failed)",
+            ),
+        ],
+    )
+    def test_it_is_a_parse_error_that_holds_the_part_as_written(self, stop_reason, says):
+        result = _client().parse_provider_response(_result([THINKING, self.LIST], stop_reason))
+
+        settle_unanswered([result], json_mode=True)
+
+        assert json.loads(result.content["raw_response"]) == {"items": ["a", "b"]}
+        assert says in result.content["_parse_error"]
+
+    def test_a_tool_answer_before_the_cut_is_whole(self):
+        """The limit cut the block that follows it."""
+        text = {"type": "text", "text": "That is"}
+
+        result = _client().parse_provider_response(_result([self.LIST, text], "max_tokens"))
+
+        assert (result.content, result.parse_error) == ({"items": ["a", "b"]}, None)

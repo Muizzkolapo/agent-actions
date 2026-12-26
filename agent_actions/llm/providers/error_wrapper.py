@@ -362,8 +362,12 @@ def error_for_status(status_code: int, message: str) -> VendorAPIError | Network
     return VendorAPIError(message)
 
 
-# Each vendor's word for "the output budget ran out" (Gemini and Cohere write it in capitals).
-_TRUNCATED_STOP_REASONS = frozenset({"max_tokens", "length"})
+# Claude's word (4.5 and later) for an answer that filled the model's context window.
+_WINDOW_FULL_STOP_REASON = "model_context_window_exceeded"
+
+# Each vendor's word for "the output budget ran out" (Gemini and Cohere write it in capitals),
+# and the full window, which cuts an answer off as well.
+_TRUNCATED_STOP_REASONS = frozenset({"max_tokens", "length", _WINDOW_FULL_STOP_REASON})
 
 
 def stop_reason_name(reason: Any) -> str | None:
@@ -376,14 +380,25 @@ def stop_reason_name(reason: Any) -> str | None:
 
 
 def is_truncated(reason: Any) -> bool:
-    """Whether the model stopped because the output budget ran out."""
+    """Whether the model stopped because the output budget or the context window ran out."""
     name = stop_reason_name(reason)
     return name is not None and name.lower() in _TRUNCATED_STOP_REASONS
 
 
+def window_full_advice(reason: Any) -> str | None:
+    """What to change after a stop at the context window, which a higher max_tokens does not
+    move; None for any other stop."""
+    name = stop_reason_name(reason)
+    if name is None or name.lower() != _WINDOW_FULL_STOP_REASON:
+        return None
+    return "send less text, or use a model with a larger context window"
+
+
 # Stops the provider made, not the model: a content filter, a safety or recitation block, a
-# refusal.
-_PROVIDER_STOP_REASONS = frozenset({"content_filter", "safety", "recitation", "refusal"})
+# refusal, and Claude's text that did not fit the output format of the request.
+_PROVIDER_STOP_REASONS = frozenset(
+    {"content_filter", "safety", "recitation", "refusal", "schema_enforcement_failed"}
+)
 
 
 def is_stopped_by_provider(reason: Any) -> bool:
@@ -421,7 +436,7 @@ def cut_off_parse_error(stop_reason: Any) -> str:
     """
     return (
         f"The answer was cut off at the output limit (stop_reason={stop_reason_name(stop_reason)})"
-        "; raise max_tokens"
+        f"; {window_full_advice(stop_reason) or 'raise max_tokens'}"
     )
 
 
@@ -468,7 +483,8 @@ def empty_response_error(
 ) -> VendorAPIError:
     """The error for a response that holds no answer, naming why the model stopped.
 
-    A stop at the output limit is a ``ResponseTruncatedError``, which the retry policy retries.
+    A stop at the output limit or at the context window is a ``ResponseTruncatedError``, which
+    the retry policy retries.
     """
     reason = stop_reason_name(stop_reason)
     message = f"Empty response content from {vendor_label} API (stop_reason={reason})"
@@ -478,6 +494,12 @@ def empty_response_error(
         "api_operation": operation,
         "stop_reason": reason,
     }
+    advice = window_full_advice(reason)
+    if advice is not None:
+        return ResponseTruncatedError(
+            f"{message}: the context window was full before any answer; {advice}",
+            context=context,
+        )
     if is_truncated(reason):
         return ResponseTruncatedError(
             f"{message}: the output budget ran out before any answer; raise max_tokens, "
