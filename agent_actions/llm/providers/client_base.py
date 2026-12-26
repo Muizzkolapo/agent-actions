@@ -91,6 +91,21 @@ def api_key_env_name(api_key: SecretStr | str) -> str:
     return name
 
 
+PASTED_KEY_PROBLEM = (
+    "api_key does not hold the name of an environment variable. Its value can be a key, so it "
+    "is not shown"
+)
+PASTED_KEY_FIX = (
+    "Write the name of a variable in api_key, for example OPENAI_API_KEY, and set that variable "
+    "to the key. If the key is in a file that you share, replace the key at the vendor."
+)
+
+
+def can_be_a_pasted_key(name: str) -> bool:
+    """Whether *name*, read from ``api_key``, may be a key, which no message may print."""
+    return name not in os.environ and not re.fullmatch(r"[A-Z_][A-Z0-9_]*|[a-z_]+", name)
+
+
 class BaseClient(ABC):
     """Common functionality shared by LLM clients."""
 
@@ -177,6 +192,16 @@ class BaseClient(ABC):
                 },
             )
         env_var_name = api_key_env_name(key_name)
+        if can_be_a_pasted_key(env_var_name):
+            raise ConfigurationError(
+                PASTED_KEY_PROBLEM,
+                context={
+                    "action_name": agent_config["agent_type"],
+                    "field": API_KEY_KEY,
+                    "operation": "get_api_key",
+                    "hint": PASTED_KEY_FIX,
+                },
+            )
         if env_var_name not in os.environ:
             raise ConfigurationError(
                 f"Environment variable '{env_var_name}' is not set",
