@@ -9,6 +9,7 @@ from typing import Any
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    API_VERSION_HEADER,
     DEFAULT_MAX_TOKENS,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
@@ -94,9 +95,11 @@ class AnthropicBatchClient(BaseBatchClient):
                 *server_busy_errors(anthropic),
             )
             if api_key:
-                self.client = anthropic.Anthropic(api_key=api_key)
+                self.client = anthropic.Anthropic(
+                    api_key=api_key, default_headers=API_VERSION_HEADER
+                )
             else:
-                self.client = anthropic.Anthropic()
+                self.client = anthropic.Anthropic(default_headers=API_VERSION_HEADER)
         except ImportError as e:
             from agent_actions.errors import (
                 ConfigurationError,
