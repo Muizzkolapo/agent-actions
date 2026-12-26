@@ -9,6 +9,11 @@ from typing import Any
 import openai
 from openai import OpenAI
 
+from agent_actions.llm.providers import capabilities
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.llm.providers.openai.client import without_quota_retries
 from agent_actions.prompt.message_builder import MessageBuilder
 
@@ -86,12 +91,10 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         }
         # Unset stays out of the body: the API refuses a null. A reasoning model's
         # temperature other than 1 is refused at preflight.
-        if batch_task.model_config.get("temperature") is not None:
-            body["temperature"] = batch_task.model_config["temperature"]
-        # Only OpenAI serves this API, and it refuses max_tokens on its reasoning models.
-        if batch_task.model_config.get("max_tokens") is not None:
-            body["max_completion_tokens"] = batch_task.model_config["max_tokens"]
-        body.update(self._sampling_params(batch_task.model_config, penalties=True))
+        body.update(
+            extract_generation_params(batch_task.model_config, capabilities.OPENAI["request_keys"])
+        )
+        body.update(reasoning_params("openai", batch_task.model_config))
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
         elif batch_task.model_config.get("json_mode"):

@@ -22,10 +22,7 @@ from agent_actions.llm.providers.error_wrapper import (
     cut_off_parse_error,
     unfinished_parse_error,
 )
-from agent_actions.llm.providers.generation_params import (
-    VENDOR_PARAMS_KEY,
-    extract_generation_params,
-)
+from agent_actions.llm.providers.generation_params import GENERATION_PARAMS
 from agent_actions.output.response.config_fields import get_default
 from agent_actions.prompt.cache_scope import (
     CACHE_POINTS_KEY,
@@ -54,10 +51,6 @@ BATCH_MAX_REQUESTS_ENV = "AGENT_ACTIONS_BATCH_MAX_REQUESTS"
 UNIDENTIFIED_RECORD = "__agac_unidentified__"
 
 _KNOWN_STATUSES = frozenset(status.value for status in BatchStatus)
-
-# The generation settings past temperature and max_tokens, by their canonical names.
-_SAMPLING_PARAMS = ("top_p", "stop")
-_PENALTY_PARAMS = ("frequency_penalty", "presence_penalty")
 
 
 def retry(
@@ -229,15 +222,12 @@ class BaseBatchClient(ABC):
                 ),
                 model_config={
                     "model_name": agent_config.get("model_name", self._get_default_model()),
-                    # None when the action sets none: each client then sends none, as online.
-                    "temperature": agent_config.get("temperature"),
-                    "max_tokens": agent_config.get("max_tokens"),
                     "context_window": agent_config.get("context_window"),
                     "json_mode": json_mode,
-                    VENDOR_PARAMS_KEY: agent_config.get(VENDOR_PARAMS_KEY),
+                    # An unset setting is left out: each client then sends none, as online.
                     **{
                         key: agent_config[key]
-                        for key in (*_SAMPLING_PARAMS, *_PENALTY_PARAMS)
+                        for key in GENERATION_PARAMS
                         if agent_config.get(key) is not None
                     },
                 },
@@ -257,27 +247,6 @@ class BaseBatchClient(ABC):
             tasks.append(provider_task)
 
         return tasks
-
-    @staticmethod
-    def _sampling_params(
-        model_config: dict[str, Any],
-        *,
-        key_map: dict[str, str] | None = None,
-        stop_as_list: bool = False,
-        penalties: bool = False,
-    ) -> dict[str, Any]:
-        """The task's top_p and stop (and penalties) under the names the vendor's online client
-        sends.
-
-        Takes that client's ``extract_generation_params`` arguments; unset settings are left out.
-        """
-        names = (*_SAMPLING_PARAMS, *(_PENALTY_PARAMS if penalties else ()))
-        return extract_generation_params(
-            {key: model_config.get(key) for key in names},
-            key_map=key_map,
-            stop_as_list=stop_as_list,
-            extra_params=_PENALTY_PARAMS if penalties else (),
-        )
 
     def _caches_prompt(self, agent_config: dict[str, Any]) -> bool:
         """Whether this call's tasks mark their prompt for prompt caching."""
@@ -582,15 +551,6 @@ class BaseBatchClient(ABC):
                             )
                         )
         return batch_results
-
-    def _add_optional_param(
-        self, target: dict[str, Any], key: str, value: Any, default: Any = None
-    ) -> None:
-        """Add parameter to target dict only if value is not None."""
-        if value is not None:
-            target[key] = value
-        elif default is not None:
-            target[key] = default
 
     def _answer_was_cut_off(self, _raw_response: Any) -> bool:
         """Whether the output limit or the provider stopped the answer; its text is kept unparsed.

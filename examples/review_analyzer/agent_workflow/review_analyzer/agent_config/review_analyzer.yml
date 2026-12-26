@@ -29,13 +29,11 @@ defaults:
   json_mode: true
   granularity: Record
   run_mode: online
-  # The model. ./use_model.sh changes each line marked "use_model". think: false makes
-  # Gemma answer at once: it does not write its thoughts first. num_predict stops an answer
-  # at 1,024 tokens: a small model sometimes repeats itself, and repair sends it again.
+  # The model. ./use_model.sh changes the two lines marked "use_model". The settings that
+  # only Ollama takes are under `vendors:` in agent_actions.yml. On OpenAI, each action
+  # reads OPENAI_API_KEY: no line names it.
   model_vendor: ollama_local                                                    # use_model
   model_name: gemma4:e2b                                                        # use_model
-  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}    # use_model
-  # api_key: OPENAI_API_KEY                                                     # use_model
   request_timeout: 120
   data_source:
     type: local

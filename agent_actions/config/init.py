@@ -6,7 +6,6 @@ from pathlib import Path
 import yaml
 
 from agent_actions.utils.constants import (
-    API_KEY_KEY,
     CHUNK_CONFIG_KEY,
     MODEL_NAME_KEY,
     PROJECT_NAME_KEY,
@@ -118,7 +117,6 @@ class ProjectInitializer:
         config_data = {
             PROJECT_NAME_KEY: self.project_name,
             "default_agent_config": {
-                API_KEY_KEY: "OPENAI_API_KEY",
                 MODEL_NAME_KEY: "gpt-6-luna",
                 CHUNK_CONFIG_KEY: {"chunk_size": 300, "chunk_overlap": 10},
             },

@@ -92,6 +92,8 @@ Events and errors name the endpoint.
 
 **The credential comes from the endpoint.** An endpoint action that sets `api_key` or `base_url` is refused. If an endpoint action inherits a value from `defaults:` or `default_agent_config:`, agac ignores that value. Thus a project that mixes endpoints and built-in vendors keeps its project-wide `api_key`. An endpoint with `auth: none` needs no `api_key` anywhere.
 
+**`vendors:` takes only `vendor_params` for an endpoint.** The load refuses an `api_key` or a `base_url` there. See [Vendor Settings](./vendors.md).
+
 **Online only.** agac refuses `run_mode: batch` on an endpoint action, with this error: `vendor '<name>' does not support run_mode: batch`.
 
 **Secrets are masked by value.** agac masks the credential that it reads for an endpoint as `[REDACTED]`. The credential is:

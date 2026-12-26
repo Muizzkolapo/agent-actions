@@ -16,11 +16,11 @@ defaults:
   json_mode: true
   granularity: Record
   run_mode: online
-  # The model. For OpenAI: model_vendor: openai, model_name: gpt-6-luna,
-  # api_key: OPENAI_API_KEY (put the key in .env), and remove vendor_params.
+  # The model. For OpenAI: model_vendor: openai, model_name: gpt-6-luna, and
+  # OPENAI_API_KEY in .env. The settings that only Ollama takes are under `vendors:` in
+  # agent_actions.yml, so they stay.
   model_vendor: ollama_local
   model_name: gemma4:e2b
-  vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}
   request_timeout: 120
   retry:                       # a rate limit or a timeout is sent again
     enabled: true

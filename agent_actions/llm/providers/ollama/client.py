@@ -35,6 +35,7 @@ from agent_actions.llm.providers.error_wrapper import (
 from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     extract_generation_params,
+    reasoning_params,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -81,6 +82,9 @@ _OLLAMA_ERRORS: tuple[type[Exception], ...] = (
 _VENDOR_PARAMS = VendorParamSpec(
     accepted=sdk_keyword_params(Client.chat), merged=frozenset({"options"})
 )
+# The daemon and the cloud take the same names, so their tables share one row.
+_REQUEST_KEYS: dict[str, str] = capabilities.OLLAMA_LOCAL["request_keys"]
+_REQUEST_RANGES: dict[str, tuple[float, float]] = capabilities.OLLAMA_LOCAL["request_ranges"]
 
 
 def _build_ollama_client(
@@ -186,7 +190,7 @@ def _call_ollama_json(
     logger.debug("Calling Ollama with JSON mode, schema=%s, cloud=%s", bool(ollama_schema), cloud)
 
     options = extract_generation_params(
-        agent_config, key_map={"max_tokens": "num_predict"}, stop_as_list=True
+        agent_config, _REQUEST_KEYS, stop_as_list=True, ranges=_REQUEST_RANGES
     )
 
     start_time = time.perf_counter()
@@ -195,6 +199,7 @@ def _call_ollama_json(
             "model": model,
             "messages": messages,
             "stream": False,
+            **reasoning_params(vendor_slug, agent_config),
         }
         # Local: API-enforced structured output via format param.
         # Cloud: schema already injected into prompt by MessageBuilder
@@ -260,9 +265,14 @@ def _call_ollama_non_json(
     start_time = time.perf_counter()
     try:
         non_json_options = extract_generation_params(
-            agent_config, key_map={"max_tokens": "num_predict"}, stop_as_list=True
+            agent_config, _REQUEST_KEYS, stop_as_list=True, ranges=_REQUEST_RANGES
         )
-        chat_kwargs: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+        chat_kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            **reasoning_params(vendor_slug, agent_config),
+        }
         if non_json_options:
             chat_kwargs["options"] = non_json_options
         client = _build_ollama_client(agent_config, api_key, cloud=cloud)

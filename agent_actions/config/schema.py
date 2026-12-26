@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     SecretStr,
@@ -119,6 +120,28 @@ def refuse_undeclared_keys(data: Any, model: type[BaseModel], surface: str) -> A
         )
     problems.append(f"valid {surface} keys are " + ", ".join(accepted))
     raise ValueError("; ".join(problems))
+
+
+def _reasoning_word(value: Any) -> Any:
+    """*value* as the word it was written as: YAML reads a bare ``off`` as false."""
+    if value is False:
+        return "off"
+    if value is True:
+        raise ValueError(
+            "true is not a level; YAML reads a bare on, yes or true as true. Use off, low, "
+            "medium, high or max"
+        )
+    if value in (0, "0"):
+        raise ValueError(
+            '0 is not a level; a bare off in the range of versions is read as 0. Write "off" '
+            "in quotes there"
+        )
+    return value
+
+
+ReasoningLevel = Annotated[
+    Literal["off", "low", "medium", "high", "max"], BeforeValidator(_reasoning_word)
+]
 
 
 def _validate_bool_or_mapping(v: Any, field_name: str, usage_hint: str) -> Any:
@@ -734,11 +757,26 @@ class ActionConfig(_RetryValidators):
     top_p: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Top-p sampling parameter"
     )
+    top_k: int | None = Field(
+        default=None, ge=1, description="Top-k sampling (every vendor except OpenAI and Groq)"
+    )
     frequency_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Frequency penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Frequency penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     presence_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Presence penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Presence penalty (OpenAI, Groq, Cohere, Ollama)",
+    )
+    seed: int | None = Field(
+        default=None, description="Sampling seed (OpenAI, Gemini, Groq, Cohere, Ollama)"
+    )
+    reasoning: ReasoningLevel | None = Field(
+        default=None, description="How much the model reasons before it answers"
     )
     stop: str | list[str] | None = Field(default=None, description="Stop sequences")
     vendor_params: dict[str, Any] | None = Field(
@@ -952,11 +990,26 @@ class DefaultsConfig(_RetryValidators):
         description="Default tokens of prompt the model reads; outranks agac's table of models",
     )
     top_p: float | None = Field(default=None, ge=0.0, le=1.0, description="Default top-p")
+    top_k: int | None = Field(
+        default=None, ge=1, description="Default top-k (every vendor except OpenAI and Groq)"
+    )
     frequency_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Default frequency penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Default frequency penalty (OpenAI, Groq, Cohere, Ollama)",
     )
     presence_penalty: float | None = Field(
-        default=None, ge=-2.0, le=2.0, description="Default presence penalty (OpenAI, Groq)"
+        default=None,
+        ge=-2.0,
+        le=2.0,
+        description="Default presence penalty (OpenAI, Groq, Cohere, Ollama)",
+    )
+    seed: int | None = Field(
+        default=None, description="Default sampling seed (OpenAI, Gemini, Groq, Cohere, Ollama)"
+    )
+    reasoning: ReasoningLevel | None = Field(
+        default=None, description="Default reasoning level of the model"
     )
     stop: str | list[str] | None = Field(default=None, description="Default stop seq")
     vendor_params: dict[str, Any] | None = Field(
@@ -1295,6 +1348,7 @@ __all__ = [
     "HitlConfig",
     "VersionConfig",
     "RetryConfig",
+    "ReasoningLevel",
     "FailureLimitConfig",
     "ActionConfig",
     "StorageConfig",

@@ -87,7 +87,7 @@ actions:
 | **run_mode** | `online` or `batch` processing (inherited from defaults if not specified) |
 | **granularity** | `record` (one record at a time) or `file` (all records at once) processing (inherited from defaults if not specified). `file` is for tool and HITL actions. Thus an LLM action stays at `record` |
 
-**Configuration inheritance:** Agent Actions uses a hierarchical configuration system. Settings cascade from `agent_actions.yml` → workflow `defaults` → individual actions. Set a field at the action level only if you want to override the inherited value.
+**Configuration inheritance:** Agent Actions uses a hierarchical configuration system. Settings cascade from `agent_actions.yml` → workflow `defaults` → individual actions. Set a field at the action level only if you want to override the inherited value. The settings of one vendor are an exception: `vendors:` in `agent_actions.yml` overrides the workflow `defaults`. See [Vendor Settings](../reference/configuration/vendors.md).
 
 Actions are stateless. An action receives input, processes the input and produces validated output. Thus actions are easy to test, to retry and to understand.
 

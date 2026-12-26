@@ -6,7 +6,7 @@ sidebar_position: 3
 
 # Prompt Caching
 
-Prompt caching lowers the price of a prompt that starts with text that other requests also send. Agent Actions places cache marks for Anthropic actions that set `enable_prompt_caching: true`, online and in `run_mode: batch`. The model reads the same text with caching on or off. Caching changes the price and the latency only.
+Prompt caching lowers the price of a prompt that starts with text that other requests also send. Agent Actions places cache marks for Anthropic actions that set `enable_prompt_caching: true`, online and in `run_mode: batch`. The model reads the same text with caching on or off. Caching changes the price and the latency only. On another vendor, `enable_prompt_caching: true` has no effect, and pre-flight warns.
 
 ```yaml
 defaults:

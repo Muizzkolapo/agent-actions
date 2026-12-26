@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: 'The bundled skills teach the settings of a vendor. `agac-operations` has a section on keys and vendor settings: where a key or a setting can be written and which place wins, how `agac inspect action` shows it, what each preflight warning means, how `seed` helps to compare two runs, and what not to change while a batch is out. `agac-agent-skills` and `agac-workflow-design` name the generation settings that every vendor shares. Run `agac skills install --claude --force` (or `--codex`) to get the new text in a project.'
+time: 2026-12-25T06:00:00.000000+00:00

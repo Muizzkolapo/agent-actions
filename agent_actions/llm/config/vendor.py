@@ -53,21 +53,66 @@ def effective_run_mode(action_config: Mapping[str, Any]) -> RunMode:
     return RunMode.BATCH if runs_in_batch(action_config) else RunMode.ONLINE
 
 
-# Dated snapshots and fine-tunes ("ft:o4-mini-...") included; gpt-5-chat-* does not reason.
-_ALWAYS_REASONING = re.compile(r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?!.*-chat))(?:[-:]|$)")
-_REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?!.*-chat)(?:[-:]|$)")
+# An alias such as gemini-flash-latest names no version, so it is not read as a newer model.
+_GEMINI_VERSION = re.compile(r"^(?:models/)?gemini-(\d{1,2})(?:\.(\d{1,2}))?(?!\d)")
+
+
+def gemini_is_3_6_or_later(model_name: str) -> bool:
+    """Whether a Gemini model ignores the temperature and top_p of a request."""
+    version = _GEMINI_VERSION.match(model_name.lower())
+    return version is not None and (int(version[1]), int(version[2] or 0)) >= (3, 6)
+
+
+# Dated snapshots, fine-tunes ("ft:o4-mini-...") and variants ("gpt-6.3-astra-law") included;
+# gpt-5-chat-* does not reason. A GPT-6 name with no documented rule is in none of these.
+_ALWAYS_REASONING = re.compile(
+    r"^(?:ft:)?(?:o\d+|gpt-5(?!\.)(?![^:]*-chat)|gpt-5\.2-pro|gpt-6(?:\.\d+)?-astra|gpt-6\.[12]-sol)"
+    r"(?:[-:]|$)"
+)
+_REASONING_UNLESS_NONE = re.compile(r"^(?:ft:)?(?:gpt-6-(?:luna|sol)|gpt-6\.1-terra)(?:[-:]|$)")
+_REASONING_OPTIONAL = re.compile(r"^(?:ft:)?gpt-5\.\d+(?![^:]*-chat)(?:[-:]|$)")
+_TAKES_NO_STOP = re.compile(r"^(?:ft:)?(?:gpt-6-luna|gpt-6\.3-astra)(?:[-:]|$)")
+
+
+def openai_model_takes_no_stop(model_name: str) -> bool:
+    """Whether OpenAI names the model as one that supports no stop sequences."""
+    return _TAKES_NO_STOP.match(model_name.lower()) is not None
 
 
 def openai_model_reasons(model_name: str, reasoning_effort: Any = None) -> bool:
     """Whether an OpenAI model reasons on a request, so it takes only the default temperature.
 
-    The o-series and gpt-5 always reason. gpt-5.1 and later default to reasoning_effort
-    ``none``, which does not reason, so they count only when another effort is set.
+    The o-series, gpt-5, GPT-6 Astra, gpt-6.1-sol and gpt-6.2-sol always reason. gpt-6-luna,
+    gpt-6-sol and gpt-6.1-terra reason unless reasoning_effort is ``none``. gpt-5.1 and later
+    5.x default to ``none``, so they count only when another effort is set.
     """
     name = model_name.lower()
     if _ALWAYS_REASONING.match(name):
         return True
+    if _REASONING_UNLESS_NONE.match(name):
+        return bool(reasoning_effort != "none")
     return bool(_REASONING_OPTIONAL.match(name)) and reasoning_effort not in (None, "none")
+
+
+# claude-sonnet-4-20250514 has a date where a minor version stands; claude-3-7-sonnet puts
+# the version before the family, as only older models do.
+_CLAUDE_VERSION = re.compile(r"^claude-[a-z]+-(\d{1,2})(?:-(\d{1,2}))?(?!\d)")
+
+
+def claude_is_4_7_or_later(model_name: str) -> bool:
+    """Whether a Claude model takes only the default sampling values and no thinking budget."""
+    version = _CLAUDE_VERSION.match(model_name.lower())
+    return version is not None and (int(version[1]), int(version[2] or 0)) >= (4, 7)
+
+
+_TAKES_A_FORCED_TOOL = re.compile(
+    r"^claude-(?:haiku-5-5|(?:opus|sonnet|fable|mythos)-5(?!-\d{1,2}(?!\d)))(?!\d)"
+)
+
+
+def claude_takes_a_forced_tool(model_name: str) -> bool:
+    """Whether Anthropic documents that the model takes a forced tool with thinking on."""
+    return _TAKES_A_FORCED_TOOL.match(model_name.lower()) is not None
 
 
 def vendor_names() -> list[str]:

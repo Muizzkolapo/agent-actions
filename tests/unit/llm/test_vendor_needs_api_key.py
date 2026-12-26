@@ -1,9 +1,9 @@
-"""A vendor that takes no key is not asked for one; a vendor that takes one is told its own.
+"""A vendor that takes no key is not asked for one; a vendor that takes one reads its own.
 
 Expansion and preflight decide "this action needs an api_key" from one rule. The mock
 (`agac-provider`), a local Ollama daemon and a llamafile server send no key, so an action
-on one of them expands and inspects with no `api_key` at any level. A vendor that sends a
-key is still refused without one, and the fix text names that vendor's variable.
+on one of them expands and inspects with no `api_key` at any level. An action on a vendor
+that sends a key reads that vendor's usual variable when no `api_key` is written.
 """
 
 from __future__ import annotations
@@ -15,66 +15,51 @@ import pytest
 
 from agent_actions.errors import ConfigValidationError
 from agent_actions.logging.errors import format_user_error
-from agent_actions.output.response.expander_validation import validate_required_fields
+from agent_actions.output.response.expander_validation import (
+    fill_usual_api_key,
+    validate_required_fields,
+)
 from agent_actions.validation.preflight.resolution_service import WorkflowResolutionService
 from tests._support.agac_cli import run_agac
 
 FIXTURE = Path(__file__).resolve().parents[2] / "integration" / "fixtures" / "expectation_authors"
 
 KEYLESS = ["agac-provider", "ollama_local", "llamafile"]
-KEYED = ["openai", "anthropic", "ollama_cloud"]
+KEYED = [
+    ("openai", "OPENAI_API_KEY"),
+    ("anthropic", "ANTHROPIC_API_KEY"),
+    ("ollama_cloud", "OLLAMA_API_KEY"),
+]
 
 
-def _refusal(vendor: str) -> ConfigValidationError:
-    with pytest.raises(ConfigValidationError) as info:
-        validate_required_fields({"model_vendor": vendor, "model_name": "m"}, "classify")
-    return info.value
+def _expanded(**agent: str) -> dict:
+    fill_usual_api_key(agent, "classify")
+    validate_required_fields(agent, "classify")
+    return agent
 
 
 class TestExpansion:
     @pytest.mark.parametrize("vendor", KEYLESS)
     def test_a_vendor_that_takes_no_key_expands_without_one(self, vendor):
-        validate_required_fields({"model_vendor": vendor, "model_name": "m"}, "classify")
+        assert "api_key" not in _expanded(model_vendor=vendor, model_name="m")
 
-    @pytest.mark.parametrize("vendor", KEYED)
-    def test_a_vendor_that_takes_a_key_is_refused_without_one(self, vendor):
-        assert _refusal(vendor).context["missing_fields"] == ["api_key"]
+    @pytest.mark.parametrize(("vendor", "variable"), KEYED)
+    def test_a_vendor_that_takes_a_key_reads_its_own_variable(self, vendor, variable):
+        assert _expanded(model_vendor=vendor, model_name="m")["api_key"] == variable
 
-    def test_a_keyless_vendor_still_needs_a_model_name(self):
+    @pytest.mark.parametrize("vendor", ["agac-provider", "openai"])
+    def test_a_vendor_still_needs_a_model_name(self, vendor):
         with pytest.raises(ConfigValidationError) as info:
-            validate_required_fields({"model_vendor": "agac-provider"}, "classify")
+            _expanded(model_vendor=vendor)
 
         assert info.value.context["missing_fields"] == ["model_name"]
 
-
-class TestTheFixText:
-    @pytest.mark.parametrize(
-        ("vendor", "variable"),
-        [
-            ("openai", "OPENAI_API_KEY"),
-            ("anthropic", "ANTHROPIC_API_KEY"),
-            ("ollama_cloud", "OLLAMA_API_KEY"),
-        ],
-    )
-    def test_it_names_the_vendors_own_variable_at_every_level(self, vendor, variable):
-        text = format_user_error(_refusal(vendor))
-
-        assert text.count(f"api_key: ${{{variable}}}") == 3
-        assert text.count("api_key:") == 3
-
-    def test_an_openai_action_is_not_told_to_set_the_anthropic_variable(self):
-        text = format_user_error(_refusal("openai"))
-
-        assert "ANTHROPIC_API_KEY" not in text
-
-    def test_with_no_vendor_it_names_no_vendors_variable(self):
+    def test_with_no_vendor_no_key_is_asked_for(self):
         with pytest.raises(ConfigValidationError) as info:
-            validate_required_fields({"model_name": "m"}, "classify")
+            _expanded()
 
-        text = format_user_error(info.value)
-
-        assert text.count("api_key: ${YOUR_PROVIDER_API_KEY}") == 3
-        assert "ANTHROPIC_API_KEY" not in text
+        assert info.value.context["missing_fields"] == ["model_vendor", "model_name"]
+        assert "api_key" not in format_user_error(info.value)
 
 
 class TestPreflight:
@@ -125,13 +110,12 @@ class TestInspect:
         assert "missing required configuration" not in result.stdout + result.stderr
         assert result.returncode == 0, result.stdout + result.stderr
 
-    def test_a_workflow_on_openai_is_refused_and_told_its_own_variable(self, tmp_path):
+    def test_a_workflow_on_openai_inspects_and_is_told_its_own_variable(self, tmp_path):
         result = run_agac(
             _project(tmp_path, "openai"), "inspect", "-w", "repair_auto", env=NO_KEYS
         )
         output = result.stdout + result.stderr
 
-        assert result.returncode != 0
-        assert "is missing required configuration: 'api_key'" in output
-        assert "api_key: ${OPENAI_API_KEY}" in output
+        assert result.returncode == 0, output
+        assert "API key environment variable 'OPENAI_API_KEY' is not set" in output
         assert "ANTHROPIC_API_KEY" not in output

@@ -7,6 +7,9 @@ if TYPE_CHECKING:
 
 PROMPT_CACHING_BETA_HEADER = {"anthropic-beta": "prompt-caching-2024-07-31"}
 
+# The API requires max_tokens; agac sends this when the action sets none.
+DEFAULT_MAX_TOKENS = 4096
+
 # The most `cache_control` marks the Messages API takes in one request.
 MAX_CACHE_BREAKPOINTS = 4
 

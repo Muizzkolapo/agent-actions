@@ -69,15 +69,11 @@ case "${1:-}" in
     prepare_ollama
     set_line model_vendor "$(pad 'model_vendor: ollama_local')"
     set_line model_name "$(pad "model_name: $MODEL")"
-    set_line vendor_params "$(pad 'vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}')"
-    set_line api_key "$(pad '# api_key: OPENAI_API_KEY')"
     echo "contract_reviewer now uses $MODEL on Ollama. Run: agac run -w contract_reviewer --wait"
     ;;
   openai)
     set_line model_vendor "$(pad 'model_vendor: openai')"
     set_line model_name "$(pad 'model_name: gpt-6-luna')"
-    set_line vendor_params "$(pad '# vendor_params: {think: false, options: {num_ctx: 8192, num_predict: 1024}}')"
-    set_line api_key "$(pad 'api_key: OPENAI_API_KEY')"
     echo "contract_reviewer now uses gpt-6-luna. Put OPENAI_API_KEY in .env, then run: agac run -w contract_reviewer --wait"
     ;;
   status)

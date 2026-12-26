@@ -39,6 +39,7 @@ from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.sdk_models import build_sdk_models
@@ -132,15 +133,20 @@ class OpenAIClient(BaseClient):
         ``max_completion_tokens`` on every model; another server at a ``base_url`` may
         know only ``max_tokens``.
         """
-        return "max_tokens" if agent_config.get("base_url") else "max_completion_tokens"
+        if agent_config.get("base_url"):
+            return "max_tokens"
+        return cls.CAPABILITIES["request_keys"]["max_tokens"]  # type: ignore[no-any-return]
 
     @classmethod
     def _generation_params(cls, agent_config: dict[str, Any]) -> dict[str, Any]:
-        return extract_generation_params(
+        table = cls.CAPABILITIES
+        if agent_config.get("base_url"):
+            table = capabilities.OPENAI_COMPATIBLE
+        params = extract_generation_params(
             agent_config,
-            key_map={"max_tokens": cls._max_tokens_key(agent_config)},
-            extra_params=("frequency_penalty", "presence_penalty"),
+            {**table["request_keys"], "max_tokens": cls._max_tokens_key(agent_config)},
         )
+        return cls.VENDOR_PARAMS.fit({**params, **reasoning_params(cls.VENDOR, agent_config)})
 
     @classmethod
     def _no_answer(cls, message: Any, finish_reason: Any, model_name: str) -> NoAnswer | None:

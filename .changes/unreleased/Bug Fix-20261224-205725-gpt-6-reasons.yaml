@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '`agac inspect` and `agac run` refuse a `temperature` other than 1 on a GPT-6 model that reasons, as they do on gpt-5 and the o-series. OpenAI refuses it on every record, and preflight said nothing. gpt-6-luna, gpt-6-sol and gpt-6.1-terra take a temperature with `vendor_params: {reasoning_effort: none}`. The check now also covers gpt-5.2-pro, and reads `vendor_params` and its `extra_body`. A `top_p` other than 1 on a model that reasons, and a `stop` on gpt-6-luna or gpt-6.3-astra, get a warning.'
+time: 2026-12-24T20:57:25.000000+00:00

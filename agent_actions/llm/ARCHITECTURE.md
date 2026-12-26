@@ -878,7 +878,8 @@ action may observe it — `drop` is bias control, not redaction. See
 ```
 Config (YAML):                     Runtime:
   model_vendor: openai              agent_config["api_key"] = "OPENAI_API_KEY"
-  api_key: OPENAI_API_KEY                    │
+  (no api_key: the expander                  │
+   names api_key_env_var(vendor))            │
                                              ▼
                                     BaseClient.get_api_key()
                                       1. Strip ${} wrapper if present

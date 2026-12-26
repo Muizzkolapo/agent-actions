@@ -3,11 +3,11 @@ Shared helper for extracting generation parameters from agent config.
 
 Eliminates repetitive `if agent_config.get("param") is not None` blocks
 across all LLM provider clients by centralising the extraction logic
-with vendor-specific key mapping and stop-sequence normalisation.
+with each vendor's own names and stop-sequence normalisation.
 """
 
 import inspect
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
@@ -15,14 +15,13 @@ from typing import Any
 import httpx
 
 from agent_actions.config.defaults import LLMDefaults
-
-# Core generation parameters checked by all providers
-_CORE_PARAMS = ("temperature", "max_tokens", "top_p", "stop")
+from agent_actions.llm.providers.capabilities import SHARED_KEYS, reasoning_words
 
 VENDOR_PARAMS_KEY = "vendor_params"
+REASONING_KEY = "reasoning"
 
 # Every generation setting a client sends, under its canonical name.
-GENERATION_PARAMS = (*_CORE_PARAMS, "frequency_penalty", "presence_penalty", VENDOR_PARAMS_KEY)
+GENERATION_PARAMS = (*SHARED_KEYS, REASONING_KEY, VENDOR_PARAMS_KEY)
 
 # Set by agac on every vendor: the model, the prompt, the schema, streaming and the timeout.
 ALWAYS_RESERVED = frozenset({"model", "messages", "tools", "system", "stream", "timeout"})
@@ -119,41 +118,45 @@ class VendorParamSpec:
 
 
 def extract_generation_params(
-    agent_config: dict[str, Any],
+    agent_config: Mapping[str, Any],
+    request_keys: Mapping[str, str],
     *,
-    key_map: dict[str, str] | None = None,
     stop_as_list: bool = False,
-    extra_params: Sequence[str] = (),
+    ranges: Mapping[str, tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
-    """Extract generation parameters from agent config with vendor-specific key mapping.
+    """The settings of *agent_config* that *request_keys* names, under the vendor's names.
 
-    Args:
-        agent_config: Agent configuration dict.
-        key_map: Mapping from canonical param name to vendor-specific API key.
-            e.g. ``{"max_tokens": "max_output_tokens", "stop": "stop_sequences"}``
-            Unmapped params use their canonical name.
-        stop_as_list: If True, wrap a scalar ``stop`` string in a list.
-            Required by Anthropic, Gemini, Cohere, and Ollama.
-        extra_params: Additional param names to extract beyond the core four
-            (temperature, max_tokens, top_p, stop).
-            e.g. ``("frequency_penalty", "presence_penalty")`` for OpenAI.
-
-    Returns:
-        Dict of vendor-specific parameter names to values.
-        Only includes params whose value in *agent_config* is not ``None``.
+    An unset or null setting is left out, and one outside its range in *ranges*. *stop_as_list*
+    wraps a lone ``stop`` string, for a vendor that takes only a list.
     """
-    mapping = key_map or {}
     result: dict[str, Any] = {}
-
-    for param in (*_CORE_PARAMS, *extra_params):
-        value = agent_config.get(param)
+    for key, name in request_keys.items():
+        value = agent_config.get(key)
         if value is None:
             continue
-        if stop_as_list and param == "stop" and isinstance(value, str):
+        bounds = (ranges or {}).get(key)
+        if bounds and not in_range(value, bounds):
+            continue
+        if stop_as_list and key == "stop" and isinstance(value, str):
             value = [value]
-        result[mapping.get(param, param)] = value
-
+        result[name] = value
     return result
+
+
+def reasoning_params(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, Any]:
+    """What the action's ``reasoning`` adds to a request to *vendor*, under the vendor's names."""
+    word = agent_config.get(REASONING_KEY)
+    # Preflight has refused a word that the model cannot do.
+    return {} if word is None else dict(reasoning_words(vendor, agent_config)[word])
+
+
+def in_range(value: Any, bounds: tuple[float, float]) -> bool:
+    """Whether *value* is a number within *bounds*."""
+    lowest, highest = bounds
+    # In default_agent_config, a quoted number is still text here, and false is no number.
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return bool(lowest <= value <= highest)
 
 
 def request_timeout_seconds(agent_config: dict[str, Any]) -> float:

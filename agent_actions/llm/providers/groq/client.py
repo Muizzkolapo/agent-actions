@@ -37,6 +37,7 @@ from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.mixins import JSONResponseMixin
@@ -65,6 +66,13 @@ _ERROR_MAPPING = VendorErrorMapping(
     base_api_error_type=groq.APIError,
     supports_retry_after=True,
 )
+
+# Text mode sends no penalties; JSON mode and batch do.
+_TEXT_MODE_REQUEST_KEYS = {
+    key: name
+    for key, name in capabilities.GROQ["request_keys"].items()
+    if key not in ("frequency_penalty", "presence_penalty")
+}
 
 
 def _no_answer(content: Any, finish_reason: Any, model_name: str) -> NoAnswer | None:
@@ -119,9 +127,8 @@ class GroqClient(BaseClient, JSONResponseMixin):
                 if schema
                 else {"type": "json_object"}
             ),
-            **extract_generation_params(
-                agent_config, extra_params=("frequency_penalty", "presence_penalty")
-            ),
+            **extract_generation_params(agent_config, capabilities.GROQ["request_keys"]),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 
@@ -190,7 +197,8 @@ class GroqClient(BaseClient, JSONResponseMixin):
         completion_kwargs = {
             "messages": envelope.to_dicts(),
             "model": model_name,
-            **extract_generation_params(agent_config),
+            **extract_generation_params(agent_config, _TEXT_MODE_REQUEST_KEYS),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 

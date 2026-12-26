@@ -29,4 +29,4 @@ class TestInitWritesProjectName:
             config = yaml.safe_load(f)
 
         assert "default_agent_config" in config
-        assert config["default_agent_config"]["api_key"] == "OPENAI_API_KEY"
+        assert "api_key" not in config["default_agent_config"]

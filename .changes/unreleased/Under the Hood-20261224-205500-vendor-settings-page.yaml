@@ -1,0 +1,3 @@
+kind: Under the Hood
+body: "A new docs page, Vendor Settings, says where to write the key, the server and the request parameters of one vendor, and which value wins. These facts were on several pages. It starts with an example of two vendors, then gives the limits: `vendor_params` win over `temperature`, a key in `defaults:` still goes to a vendor with no key of its own, and a key goes only to its own server. The configuration reference no longer says that the defaults of a workflow always win over the project file."
+time: 2026-12-24T20:55:00Z
