@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from agent_actions.llm.batch.services.processing import BatchProcessingService
     from agent_actions.processing.evaluation.strategies import ExpectationStrategy
 
+from agent_actions.errors import ConfigurationError
 from agent_actions.llm.batch.services.repair_ops import RepairSubmission, pool_records
 from agent_actions.llm.batch.services.retry_ops import RetrySubmissionImpossible
 
@@ -255,10 +256,10 @@ def handle_retry_recovery(
     left = retries_left(state.retry_attempt, state.retry_max_attempts)
     if still_missing and left > 0:
         next_attempt = state.retry_attempt + 1
-        sender, vendor = recovery_sender(
-            context.service, context.provider, identity.entry, context.agent_config
-        )
         try:
+            sender, vendor = recovery_sender(
+                context.service, context.provider, identity.entry, context.agent_config
+            )
             submission = context.service._retry_service.submit_retry_batch(
                 provider=sender,
                 missing_ids=still_missing,
@@ -508,7 +509,9 @@ def _repair_round_in_flight(
         and entry.batch_id
     ]
     for entry in rounds:
-        if context.provider.check_status(entry.batch_id) in _ROUND_ENDED_WITHOUT_RESULTS:
+        if _holder(context, identity, entry).check_status(entry.batch_id) in (
+            _ROUND_ENDED_WITHOUT_RESULTS
+        ):
             logger.warning(
                 "[%s] %s round %s ended at the provider without results (%s); "
                 "its records are back in play",
@@ -520,6 +523,21 @@ def _repair_round_in_flight(
             continue
         return True
     return False
+
+
+def _holder(context: RecoveryContext, identity: BatchIdentity, entry: BatchJobEntry) -> Any:
+    """The client of the vendor that holds the batch of *entry*.
+
+    A round sent after an edit of ``model_vendor`` is not at the vendor of the file's batch.
+    """
+    if entry.provider == identity.entry.provider:
+        return context.provider
+    return context.service._client_resolver.get_for_batch_id(
+        entry.batch_id,
+        context.manager,
+        context.output_directory,
+        agent_config=context.agent_config,
+    )
 
 
 def _not_sent(repairable: list[BatchResult], submission: RepairSubmission) -> list[BatchResult]:
@@ -703,9 +721,13 @@ def check_and_submit_repair(
         return _give_up(still_failing)
 
     next_attempt = current_attempt + 1
-    sender, vendor = recovery_sender(
-        context.service, context.provider, identity.entry, context.agent_config
-    )
+    try:
+        sender, vendor = recovery_sender(
+            context.service, context.provider, identity.entry, context.agent_config
+        )
+    except RetrySubmissionImpossible as exc:
+        logger.warning("Repair for %s cannot be submitted: %s", identity.file_name, exc)
+        return _give_up(still_failing)
     submission = submit_repair_batch(
         action_indices=context.service._action_indices,
         dependency_configs=context.service._dependency_configs,
@@ -851,23 +873,28 @@ def handle_repair_recovery(
     carried = [r for r in still_failing if r.content is None]
     if repairable and state.repair_attempt < state.repair_max_attempts:
         next_attempt = state.repair_attempt + 1
-        sender, vendor = recovery_sender(
-            context.service, context.provider, identity.entry, context.agent_config
-        )
-        submission = submit_repair_batch(
-            action_indices=context.service._action_indices,
-            dependency_configs=context.service._dependency_configs,
-            storage_backend=context.service._storage_backend,
-            provider=sender,
-            failed_results=repairable,
-            strategy=strategy,
-            context_map=context_map,
-            output_directory=context.output_directory,
-            file_name=identity.file_name,
-            agent_config=context.agent_config,
-            attempt=next_attempt,
-            workflow_metadata=context.workflow_metadata,
-        )
+        submission = None
+        try:
+            sender, vendor = recovery_sender(
+                context.service, context.provider, identity.entry, context.agent_config
+            )
+        except RetrySubmissionImpossible as exc:
+            logger.warning("Repair for %s cannot be submitted: %s", identity.file_name, exc)
+        else:
+            submission = submit_repair_batch(
+                action_indices=context.service._action_indices,
+                dependency_configs=context.service._dependency_configs,
+                storage_backend=context.service._storage_backend,
+                provider=sender,
+                failed_results=repairable,
+                strategy=strategy,
+                context_map=context_map,
+                output_directory=context.output_directory,
+                file_name=identity.file_name,
+                agent_config=context.agent_config,
+                attempt=next_attempt,
+                workflow_metadata=context.workflow_metadata,
+            )
         if submission:
             not_sent = _not_sent(repairable, submission)
             _exhaust(context, strategy, not_sent, next_attempt)
@@ -977,9 +1004,13 @@ def _send_side_batch(
                 return False
 
             attempt = step.state.side_attempts.get(kind, 0) + 1
-            sender, vendor = recovery_sender(
-                context.service, context.provider, identity.entry, context.agent_config
-            )
+            try:
+                sender, vendor = recovery_sender(
+                    context.service, context.provider, identity.entry, context.agent_config
+                )
+            except RetrySubmissionImpossible as exc:
+                logger.info("%s; the %s calls go out online", exc, kind)
+                return False
             submission = submit_side_batch(
                 sender,
                 kind,
@@ -1146,12 +1177,22 @@ def recovery_sender(
     """The client that sends a further batch for *entry*, and the vendor it is registered under.
 
     *provider* collected the batch. After an edit of ``model_vendor`` it is the old vendor's
-    client, and a further batch names the new vendor's model.
+    client, and a further batch names the new vendor's model. Raises
+    ``RetrySubmissionImpossible`` when the action's server now takes no batch.
     """
-    vendor = str((agent_config or {}).get("model_vendor") or "").lower()
+    config = agent_config or {}
+    vendor = str(config.get("model_vendor") or "").lower()
+    if vendor == "openai" and config.get("base_url"):
+        raise RetrySubmissionImpossible(
+            f"the action now sends to {config['base_url']}, and a batch goes to OpenAI only"
+        )
     if not vendor or vendor == entry.provider:
         return provider, entry.provider
-    return service._client_resolver.get_for_config(agent_config), vendor
+    try:
+        return service._client_resolver.get_for_config(config), vendor
+    except ConfigurationError as exc:
+        # Raised further, it would fail the records that the collected batch did answer.
+        raise RetrySubmissionImpossible(f"no batch can be sent to '{vendor}': {exc}") from exc
 
 
 def register_recovery_batch(

@@ -802,8 +802,8 @@ class BatchProcessingService:
                 submission = None
                 exhausted_now = retries_left(0, max_attempts) <= 0
                 if not exhausted_now:
-                    sender, vendor = recovery_sender(self, provider, entry, agent_config)
                     try:
+                        sender, vendor = recovery_sender(self, provider, entry, agent_config)
                         submission = self._retry_service.submit_retry_batch(
                             provider=sender,
                             missing_ids=missing_ids,

@@ -30,8 +30,9 @@ from agent_actions.llm.config.vendor_settings import (
     NO_SETTINGS,
     VendorSettings,
     apply_vendor_settings,
+    clear_project_vendor_settings,
+    load_project_vendor_settings,
     overruled_settings,
-    parse_vendor_settings,
 )
 from agent_actions.llm.providers.generation_params import GENERATION_PARAMS, VENDOR_PARAMS_KEY
 from agent_actions.logging.core.manager import fire_event
@@ -469,8 +470,9 @@ class ConfigManager:
             raise RuntimeError(
                 "user_config is None: load_configs() must be called before get_user_agents()"
             )
-        # A raise below must not leave the endpoints of a project loaded earlier.
+        # A raise below must not leave the endpoints and vendor settings of an earlier project.
         clear_project_endpoints()
+        clear_project_vendor_settings()
         project_root: Path | None = None
         try:
             path_manager = PathManager(project_root=self.project_root)
@@ -492,7 +494,7 @@ class ConfigManager:
         # Beside its reader, like default_agent_config above: the plain loader
         # stays a dict read, and a refusal names the endpoint and the key itself.
         load_project_endpoints(project_config)
-        vendors = parse_vendor_settings(project_config.get("vendors"))
+        vendors = load_project_vendor_settings(project_config)
         # Validate entire workflow config (actions, defaults, duplicates,
         # dangling deps, circular deps) in one pass via Pydantic.
         try:

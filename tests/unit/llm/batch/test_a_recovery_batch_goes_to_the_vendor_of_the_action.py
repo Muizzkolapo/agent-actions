@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from agent_actions.errors import ConfigurationError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus
 
 from . import test_retry_provider_errored_record as retry_world
@@ -85,3 +86,108 @@ def test_a_repair_round_goes_to_the_new_vendor(edited_before_round):
 
     assert (len(old.batches), len(new.batches)) == (edited_before_round - 1, 1)
     assert run.live_entry().provider == "anthropic"
+
+
+# ── The action's server now takes no batch ────────────────────────────
+
+NO_BATCH = [
+    pytest.param({"model_vendor": "cohere", "model_name": "command-a-03-2025"}, id="cohere"),
+    pytest.param({"base_url": "http://localhost:8080/v1", "model_name": "local"}, id="own-server"),
+]
+
+
+def _refuse(config):
+    raise ConfigurationError("Unknown client type")
+
+
+@pytest.mark.parametrize("edit", NO_BATCH)
+def test_no_retry_goes_out_and_the_answered_record_is_written(monkeypatch, edit):
+    config = {**retry_world.AGENT_CONFIG, "model_vendor": "openai", **edit}
+    monkeypatch.setattr(retry_world, "AGENT_CONFIG", config)
+    harness = retry_world._Harness()
+    harness.service._client_resolver.get_for_config.side_effect = _refuse
+
+    harness.run_pass()
+
+    assert harness.submitted == []
+    (written,) = harness.finalized
+    answered = [r.custom_id for r in written["batch_results"] if r.success]
+    assert answered == [retry_world.OK_ID]
+    assert set(written["exhausted_recovery"]) == {retry_world.ERR_ID}
+
+
+def _no_batch_run(rules, edit) -> tuple[Run, JudgingProvider]:
+    run, old, new = _run(rules)
+    run.config = {**run.config, **edit}
+    service = run._service
+
+    def with_no_batch():
+        made = service()
+        made._client_resolver.get_for_config.side_effect = _refuse
+        return made
+
+    run._service = with_no_batch
+    return run, old
+
+
+@pytest.mark.parametrize("edit", NO_BATCH)
+def test_no_repair_round_goes_out(edit):
+    rule = {"type": "item_count", "field": "options", "params": {"equals": 2}}
+    run, old = _no_batch_run([rule], edit)
+
+    assert run.main_batch_returns(answers({"r1": ["one"]})) is True
+
+    assert old.batches == []
+
+
+@pytest.mark.parametrize("edit", NO_BATCH)
+def test_a_second_repair_round_that_cannot_go_out_ends_the_loop(edit):
+    rule = {"type": "item_count", "field": "options", "params": {"equals": 2}}
+    run, old, _ = _run([rule])
+    assert run.main_batch_returns(answers({"r1": ["one"], "r2": ["a", "b"]})) is False
+    run.config = {**run.config, **edit}
+    run._new = None
+    service = run._service
+
+    def with_no_batch():
+        made = service()
+        made._client_resolver.get_for_config.side_effect = _refuse
+        return made
+
+    run._service = with_no_batch
+
+    assert run.recovery_batch_returns() == "/out.json"
+
+    assert len(old.batches) == 1
+    assert sorted(r.custom_id for r in run.finalized) == ["r1", "r2"]
+
+
+@pytest.mark.parametrize("edit", NO_BATCH)
+def test_the_judge_calls_go_out_online(edit):
+    run, old = _no_batch_run([judge_rule()], edit)
+
+    assert run.main_batch_returns(answers({"r1": ["a", "b"]})) is True
+
+    assert old.batches == []
+    assert len(run.online) == 1
+
+
+def test_a_round_at_the_new_vendor_is_asked_there():
+    """The old vendor does not know the round, and its error would fail the whole file."""
+    run, old, new = _run([{"type": "item_count", "field": "options", "params": {"equals": 2}}])
+    run.config = _edited(run.config)
+    assert run.main_batch_returns(answers({"r1": ["one"]})) is False
+    old.check_status = lambda batch_id: pytest.fail("the old vendor was asked")
+    new.check_status = lambda batch_id: BatchStatus.FAILED
+    service = run._service
+
+    def by_batch():
+        made = service()
+        made._client_resolver.get_for_batch_id.side_effect = lambda *_a, **_k: new
+        return made
+
+    run._service = by_batch
+
+    assert run.main_batch_returns(answers({"r1": ["one"]})) is False
+
+    assert len(new.batches) == 2

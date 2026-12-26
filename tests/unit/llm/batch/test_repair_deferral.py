@@ -1373,7 +1373,7 @@ class TestAResumeDoesNotSubmitASecondRoundForTheSameRecords:
             batch_id="b-repair-1",
             status="submitted",  # what register_recovery_batch writes, always
             timestamp="t",
-            provider="p",
+            provider="ollama_cloud",
             file_name="f.json_repair_1",
             parent_file_name="f.json",
             recovery_type=RecoveryType.REPAIR,

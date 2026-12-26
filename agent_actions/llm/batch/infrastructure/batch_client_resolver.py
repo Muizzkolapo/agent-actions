@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from agent_actions.errors import ConfigurationError
 from agent_actions.llm.config.vendor import NON_LLM_VENDORS
+from agent_actions.llm.config.vendor_settings import project_vendor_settings
 from agent_actions.llm.providers.batch_base import BaseBatchClient
 from agent_actions.llm.providers.batch_client_factory import BatchClientFactory
 from agent_actions.llm.providers.client_base import BaseClient
@@ -27,6 +28,15 @@ def _is_for_the_batch(agent_config: dict[str, Any], client_type: str) -> bool:
     if (agent_config.get("model_vendor") or "").lower() != client_type:
         return False
     return not (client_type == "openai" and agent_config.get("base_url"))
+
+
+def _vendor_block_config(client_type: str) -> dict[str, Any] | None:
+    """What `vendors:` gives the vendor of a batch whose action has moved away, as a config."""
+    block = project_vendor_settings(client_type)
+    config = {"model_vendor": client_type, API_KEY_KEY: block.api_key, "base_url": block.base_url}
+    if not (block.api_key or block.base_url) or not _is_for_the_batch(config, client_type):
+        return None
+    return config
 
 
 def _client_settings(agent_config: dict[str, Any] | None) -> dict[str, Any]:
@@ -190,7 +200,8 @@ class BatchClientResolver:
                 registry_manager is None)
             agent_config: Optional agent config for API key resolution on
                 cache miss (avoids falling back to hardcoded env var names).
-                Ignored when it is no longer for the server that holds the batch
+                When it is no longer for the server that holds the batch, the
+                `vendors:` block of that server's vendor is read in its place
 
         Returns:
             BaseBatchClient instance
@@ -202,7 +213,7 @@ class BatchClientResolver:
 
         if client_type:
             if agent_config and not _is_for_the_batch(agent_config, client_type):
-                agent_config = None
+                agent_config = _vendor_block_config(client_type)
             # With the action's config, only the client built for exactly that config will
             # do: a sibling's may send to another host or wait another timeout.
             cached = (

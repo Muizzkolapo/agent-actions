@@ -43,6 +43,28 @@ class VendorSettings(BaseModel):
 
 NO_SETTINGS = VendorSettings()
 
+# The block of the project that was loaded last, by vendor.
+_PROJECT_SETTINGS: dict[str, VendorSettings] = {}
+
+
+def load_project_vendor_settings(project_config: Mapping[str, Any]) -> dict[str, VendorSettings]:
+    """Validate the project's `vendors:` block and make it what `project_vendor_settings` reads.
+
+    A refused block leaves no settings, nor those of a project loaded earlier.
+    """
+    clear_project_vendor_settings()
+    settings = parse_vendor_settings(project_config.get("vendors"))
+    _PROJECT_SETTINGS.update(settings)
+    return settings
+
+
+def project_vendor_settings(vendor: str) -> VendorSettings:
+    return _PROJECT_SETTINGS.get(vendor, NO_SETTINGS)
+
+
+def clear_project_vendor_settings() -> None:
+    _PROJECT_SETTINGS.clear()
+
 
 def parse_vendor_settings(raw: Any) -> dict[str, VendorSettings]:
     """Validate the `vendors:` block, refusing the first mistake with its name and key.

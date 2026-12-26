@@ -14,6 +14,7 @@ from agent_actions.llm.batch.infrastructure import batch_client_resolver
 from agent_actions.llm.batch.infrastructure.batch_client_resolver import BatchClientResolver
 from agent_actions.llm.batch.infrastructure.context import BatchContextManager
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+from agent_actions.llm.config.vendor_settings import load_project_vendor_settings
 from agent_actions.storage import get_storage_backend
 
 _CONFIG = """\
@@ -188,3 +189,51 @@ def test_a_run_asks_the_vendor_of_the_batch_with_no_setting_of_a_new_vendor(monk
     )
 
     assert built == [("openai", {"api_key": "usual-openai-key"})]
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        ({"openai": {"api_key": "TEAM_KEY"}}, "team-openai-key"),
+        # The key of a gateway is not for OpenAI, which holds the batch.
+        (
+            {"openai": {"api_key": "TEAM_KEY", "base_url": "https://gateway.invalid/v1"}},
+            "usual-openai-key",
+        ),
+        ({"anthropic": {"api_key": "TEAM_CLAUDE_KEY"}}, "usual-openai-key"),
+    ],
+    ids=["its-own-key", "a-gateway", "another-vendor"],
+)
+def test_after_a_change_of_vendor_the_vendors_block_gives_the_key(monkeypatch, block, expected):
+    monkeypatch.setenv("OPENAI_API_KEY", "usual-openai-key")
+    monkeypatch.setenv("TEAM_KEY", "team-openai-key")
+    monkeypatch.setenv("TEAM_CLAUDE_KEY", "team-claude-key")
+    load_project_vendor_settings({"vendors": block})
+    built = []
+    monkeypatch.setattr(
+        batch_client_resolver.BatchClientFactory,
+        "create_client",
+        staticmethod(lambda client_type, config: built.append((client_type, config))),
+    )
+    registry = MagicMock()
+    registry.get_batch_job_by_id.return_value = MagicMock(provider="openai")
+
+    BatchClientResolver().get_for_batch_id(
+        "b1", registry, agent_config={"model_vendor": "anthropic", "api_key": "TEAM_CLAUDE_KEY"}
+    )
+
+    assert built == [("openai", {"api_key": expected})]
+
+
+def test_the_command_reads_the_block_of_the_project(workflow, clients):
+    """The whole path: the config of the project, then the client."""
+    project = next(p for p in workflow.parents if (p / "agent_actions.yml").exists())
+    (project / "agent_actions.yml").write_text("vendors: {openai: {api_key: TEAM_KEY}}\n")
+    workflow.write_text(
+        _CONFIG.format(vendor="anthropic", model="claude-haiku-5-5", api_key="TEAM_CLAUDE_KEY")
+    )
+
+    result = CliRunner().invoke(cli, ["batch", "status", "--batch-id", "b1"])
+
+    assert result.exit_code == 0, result.output
+    assert clients == [("openai", "team-openai-key")]
