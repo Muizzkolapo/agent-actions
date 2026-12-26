@@ -158,6 +158,7 @@ class BatchSubmissionService:
         batch_id: str,
         output_directory: str | None = None,
         action_name: str | None = None,
+        agent_config: dict[str, Any] | None = None,
     ) -> BatchStatus:
         """Check the status of a batch job.
 
@@ -165,6 +166,7 @@ class BatchSubmissionService:
             batch_id: ID of the batch job
             output_directory: Output directory for provider resolution
             action_name: Action name for registry lookup
+            agent_config: The action's config, so the provider is asked with its API key
 
         Returns:
             Current batch status
@@ -181,7 +183,9 @@ class BatchSubmissionService:
         provider = None
         try:
             manager = self._registry_manager_factory(action_name)
-            provider = self._client_resolver.get_for_batch_id(batch_id, manager, output_directory)
+            provider = self._client_resolver.get_for_batch_id(
+                batch_id, manager, output_directory, agent_config=agent_config
+            )
             return provider.check_status(batch_id)  # type: ignore[return-value]
         except ConfigurationError:
             raise

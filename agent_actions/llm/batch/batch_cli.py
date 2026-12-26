@@ -189,17 +189,22 @@ def _prepare_batch_context(
     )
 
 
-def _action_config(ctx: _BatchContext) -> dict[str, Any] | None:
+_RAW_ANSWERS = "The results file holds the raw answers of the provider, not the stored records."
+_USUAL_KEY = (
+    "The command asks the provider with its usual API key variable, not the api_key of the action."
+)
+
+
+def _action_config(ctx: _BatchContext, consequence: str = _RAW_ANSWERS) -> dict[str, Any] | None:
     """The action's config as `agac run` builds it, or None when it cannot be had.
 
     The batch is already paid for, so a workflow that does not load, or that has no such
-    action, does not stop the command: it warns that the file holds the raw answers.
+    action, does not stop the command: it warns, and *consequence* says what changes.
     """
     from agent_actions.cli.workflow_loader import load_workflow
     from agent_actions.config.project_paths import ProjectPathsFactory
     from agent_actions.errors.base import AgentActionsError
 
-    raw = "The results file holds the raw answers of the provider, not the stored records."
     try:
         paths = ProjectPathsFactory.create_project_paths(
             ctx.workflow_name, ctx.workflow_name, auto_create=False, project_root=ctx.project_root
@@ -209,12 +214,15 @@ def _action_config(ctx: _BatchContext) -> dict[str, Any] | None:
         )
     # ValueError: a limit variable, such as AGAC_RECORD_LIMIT, that is not an integer.
     except (AgentActionsError, OSError, ValueError) as e:
-        click.echo(f"Warning: workflow '{ctx.workflow_name}' did not load ({e}). {raw}", err=True)
+        click.echo(
+            f"Warning: workflow '{ctx.workflow_name}' did not load ({e}). {consequence}", err=True
+        )
         return None
     config = workflow.action_configs.get(ctx.action_name)
     if config is None:
         click.echo(
-            f"Warning: workflow '{ctx.workflow_name}' has no action '{ctx.action_name}'. {raw}",
+            f"Warning: workflow '{ctx.workflow_name}' has no action '{ctx.action_name}'. "
+            f"{consequence}",
             err=True,
         )
     return config
@@ -280,6 +288,7 @@ def status(
         args.batch_id,
         output_directory=str(ctx.workflow_root),
         action_name=ctx.action_name,
+        agent_config=_action_config(ctx, _USUAL_KEY),
     )
     click.echo(f"Batch job status: {batch_status}")
 

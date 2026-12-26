@@ -18,6 +18,17 @@ from agent_actions.utils.constants import API_KEY_KEY
 logger = logging.getLogger(__name__)
 
 
+def _is_for_the_batch(agent_config: dict[str, Any], client_type: str) -> bool:
+    """Whether the key and the settings of *agent_config* are for the server of its batch.
+
+    An action can be edited while a batch is out: to another vendor, or to a ``base_url``. An
+    OpenAI batch is at OpenAI only, so the key beside a ``base_url`` is for another server.
+    """
+    if (agent_config.get("model_vendor") or "").lower() != client_type:
+        return False
+    return not (client_type == "openai" and agent_config.get("base_url"))
+
+
 def _client_settings(agent_config: dict[str, Any] | None) -> dict[str, Any]:
     """The action's settings a batch client is built with, apart from its API key.
 
@@ -178,7 +189,8 @@ class BatchClientResolver:
             output_directory: Output directory (used as fallback when
                 registry_manager is None)
             agent_config: Optional agent config for API key resolution on
-                cache miss (avoids falling back to hardcoded env var names)
+                cache miss (avoids falling back to hardcoded env var names).
+                Ignored when it is no longer for the server that holds the batch
 
         Returns:
             BaseBatchClient instance
@@ -189,6 +201,8 @@ class BatchClientResolver:
         client_type = self._resolve_client_type(batch_id, registry_manager, output_directory)
 
         if client_type:
+            if agent_config and not _is_for_the_batch(agent_config, client_type):
+                agent_config = None
             # With the action's config, only the client built for exactly that config will
             # do: a sibling's may send to another host or wait another timeout.
             cached = (

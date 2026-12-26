@@ -255,9 +255,12 @@ def handle_retry_recovery(
     left = retries_left(state.retry_attempt, state.retry_max_attempts)
     if still_missing and left > 0:
         next_attempt = state.retry_attempt + 1
+        sender, vendor = recovery_sender(
+            context.service, context.provider, identity.entry, context.agent_config
+        )
         try:
             submission = context.service._retry_service.submit_retry_batch(
-                provider=context.provider,
+                provider=sender,
                 missing_ids=still_missing,
                 context_map=context_map,
                 output_directory=context.output_directory,
@@ -275,7 +278,7 @@ def handle_retry_recovery(
                 context.manager,
                 submission,
                 identity.file_name,
-                identity.entry.provider,
+                vendor,
                 RecoveryType.RETRY,
                 next_attempt,
             )
@@ -700,11 +703,14 @@ def check_and_submit_repair(
         return _give_up(still_failing)
 
     next_attempt = current_attempt + 1
+    sender, vendor = recovery_sender(
+        context.service, context.provider, identity.entry, context.agent_config
+    )
     submission = submit_repair_batch(
         action_indices=context.service._action_indices,
         dependency_configs=context.service._dependency_configs,
         storage_backend=context.service._storage_backend,
-        provider=context.provider,
+        provider=sender,
         failed_results=repairable,
         strategy=strategy,
         context_map=context_map,
@@ -723,7 +729,7 @@ def check_and_submit_repair(
         context.manager,
         submission,
         identity.file_name,
-        identity.entry.provider,
+        vendor,
         RecoveryType.REPAIR,
         next_attempt,
     )
@@ -845,11 +851,14 @@ def handle_repair_recovery(
     carried = [r for r in still_failing if r.content is None]
     if repairable and state.repair_attempt < state.repair_max_attempts:
         next_attempt = state.repair_attempt + 1
+        sender, vendor = recovery_sender(
+            context.service, context.provider, identity.entry, context.agent_config
+        )
         submission = submit_repair_batch(
             action_indices=context.service._action_indices,
             dependency_configs=context.service._dependency_configs,
             storage_backend=context.service._storage_backend,
-            provider=context.provider,
+            provider=sender,
             failed_results=repairable,
             strategy=strategy,
             context_map=context_map,
@@ -867,7 +876,7 @@ def handle_repair_recovery(
                 context.manager,
                 submission,
                 identity.file_name,
-                identity.entry.provider,
+                vendor,
                 RecoveryType.REPAIR,
                 next_attempt,
             )
@@ -968,8 +977,11 @@ def _send_side_batch(
                 return False
 
             attempt = step.state.side_attempts.get(kind, 0) + 1
+            sender, vendor = recovery_sender(
+                context.service, context.provider, identity.entry, context.agent_config
+            )
             submission = submit_side_batch(
-                context.provider,
+                sender,
                 kind,
                 calls,
                 context.agent_config,
@@ -991,7 +1003,7 @@ def _send_side_batch(
                 context.manager,
                 (submission.batch_id, len(submission.requests)),
                 identity.file_name,
-                identity.entry.provider,
+                vendor,
                 RecoveryType.SIDE,
                 attempt,
                 side_kind=kind,
@@ -1126,6 +1138,20 @@ def _finalize_and_cleanup(
     cleanup_recovery(context, identity)
     raise_pending_exhaustion(context)
     return output_path
+
+
+def recovery_sender(
+    service: Any, provider: Any, entry: BatchJobEntry, agent_config: dict[str, Any] | None
+) -> tuple[Any, str]:
+    """The client that sends a further batch for *entry*, and the vendor it is registered under.
+
+    *provider* collected the batch. After an edit of ``model_vendor`` it is the old vendor's
+    client, and a further batch names the new vendor's model.
+    """
+    vendor = str((agent_config or {}).get("model_vendor") or "").lower()
+    if not vendor or vendor == entry.provider:
+        return provider, entry.provider
+    return service._client_resolver.get_for_config(agent_config), vendor
 
 
 def register_recovery_batch(

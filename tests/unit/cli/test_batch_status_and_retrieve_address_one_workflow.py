@@ -62,7 +62,7 @@ class _Submission:
     def __init__(self, **_):
         pass
 
-    def check_status(self, batch_id, output_directory, action_name):
+    def check_status(self, batch_id, output_directory, action_name, agent_config):
         _Submission.asked.append((batch_id, output_directory, action_name))
         return "in_progress"
 
