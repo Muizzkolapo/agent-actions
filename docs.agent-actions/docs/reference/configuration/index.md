@@ -712,6 +712,8 @@ An `api_key` in `default_agent_config:` or in `defaults:` goes to every action b
 
 An `api_key` in the project file or in `defaults:` reaches the actions of every vendor. Preflight warns when an action sends the variable of another vendor in the table: `Action 'review' sends the key in OPENAI_API_KEY to vendor 'anthropic', but OPENAI_API_KEY is the usual variable of vendor 'openai'.` To fix it, write the name of the right variable in `api_key` on the action. A variable name of your own gives no warning. An action with a `base_url` gives none, because preflight does not know which key that server takes. The same is true when a variable such as `OPENAI_BASE_URL` names another server.
 
+An `api_key` in the project file or in `defaults:` reaches the actions of every vendor. Preflight warns when an action sends the variable of another vendor in the table: `Action 'review' sends the key in OPENAI_API_KEY to vendor 'anthropic', but OPENAI_API_KEY is the usual variable of vendor 'openai'.` To fix it, write the name of the right variable in `api_key` on the action. A variable name of your own gives no warning. An action with a `base_url` gives none, because preflight does not know which key that server takes. The same is true when a variable such as `OPENAI_BASE_URL` names another server.
+
 ### Runtime Variables
 
 | Variable | Default | Description |

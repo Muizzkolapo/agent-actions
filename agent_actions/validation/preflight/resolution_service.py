@@ -38,6 +38,7 @@ from agent_actions.llm.config.vendor import (
     openai_model_reasons,
     openai_model_takes_no_stop,
     runs_in_batch,
+    vendor_names,
     vendor_needs_api_key,
 )
 from agent_actions.llm.providers.anthropic import DEFAULT_MAX_TOKENS as CLAUDE_DEFAULT_MAX_TOKENS
@@ -148,6 +149,16 @@ def _endpoint_environment_errors(
 
     return absent, invalid
 
+
+# The variable that sends a vendor's client to another server.
+_SERVER_ENV_VARS = {
+    "openai": "OPENAI_BASE_URL",
+    "anthropic": "ANTHROPIC_BASE_URL",
+    "gemini": "GOOGLE_GEMINI_BASE_URL",
+    "groq": "GROQ_BASE_URL",
+    "cohere": "CO_API_URL",
+    "ollama_cloud": "OLLAMA_CLOUD_HOST",
+}
 
 _Issue = TypeVar("_Issue", StaticTypeError, StaticTypeWarning)
 
@@ -411,6 +422,8 @@ class WorkflowResolutionService:
             # One structured-output request per declared endpoint, same flag, same guard.
             if self.verify_keys and self._endpoint_models and not result.errors:
                 self._verify_endpoints(result)
+        for warning in self._check_key_of_another_vendor():
+            result.add_warning(warning)
 
         seed_errors, seed_warnings = self._check_seed_file_references()
         for error in seed_errors:
@@ -644,6 +657,51 @@ class WorkflowResolutionService:
             warnings.append(_unset_key_warning(env_var_name, users))
 
         return errors, warnings, list(targets.values())
+
+    def _check_key_of_another_vendor(self) -> list[StaticTypeWarning]:
+        """Warn of an api_key that names the usual variable of a vendor the action is not on.
+
+        One warning per variable and vendor. A server of the user's own, from ``base_url`` or
+        from the environment, may take any vendor's key.
+        """
+        owners = {api_key_env_var(name): name for name in vendor_names()}
+        users: dict[tuple[str, str], list[str]] = {}
+        for action_name, config in self.action_configs.items():
+            vendor = canonical_vendor((config.get("model_vendor") or "").lower())
+            if not vendor or not config.get("api_key") or config.get("base_url"):
+                continue
+            if not vendor_needs_api_key(vendor):
+                continue
+            if os.environ.get(_SERVER_ENV_VARS.get(vendor, "")):
+                continue
+            variable = api_key_env_name(config["api_key"])
+            if variable in owners and variable != api_key_env_var(vendor):
+                users.setdefault((variable, vendor), []).append(action_name)
+
+        warnings: list[StaticTypeWarning] = []
+        for (variable, vendor), actions in users.items():
+            if len(actions) == 1:
+                senders = f"Action '{actions[0]}' sends"
+            else:
+                names = ", ".join(actions[:3]) + (", ..." if len(actions) > 3 else "")
+                senders = f"{len(actions)} actions ({names}) send"
+            usual = api_key_env_var(vendor) or f"the variable of '{vendor}'"
+            warnings.append(
+                StaticTypeWarning(
+                    message=(
+                        f"{senders} the key in {variable} to vendor '{vendor}', but {variable} "
+                        f"is the usual variable of vendor '{owners[variable]}'."
+                    ),
+                    location=FieldLocation(
+                        agent_name=actions[0], config_field="api_key", raw_reference=variable
+                    ),
+                    referenced_agent=actions[0],
+                    referenced_field="api_key",
+                    # Not "api_key: NAME", which the log redacts as a secret.
+                    hint=f"Name {usual} in api_key on each '{vendor}' action.",
+                )
+            )
+        return warnings
 
     # ── Seed file checks ───────────────────────────────────────────────
 

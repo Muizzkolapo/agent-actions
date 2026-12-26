@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '`agac inspect` and `agac run` warn when an action sends the key of another vendor: `api_key` names the usual variable of one vendor, such as `OPENAI_API_KEY`, and the action is on another. `agac init` wrote `api_key: OPENAI_API_KEY` in the project file, so a Claude action in that project sent the OpenAI key to Anthropic, and `agac inspect` said that the workflow was valid. The warning names the actions, the variable, both vendors and the variable to write, once for all versions of an action. It stops nothing. A variable name of your own, an action with a `base_url` and a vendor that takes no key give no warning.'
+time: 2026-12-24T19:59:47.000000+00:00
