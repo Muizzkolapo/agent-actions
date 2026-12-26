@@ -104,6 +104,7 @@ class OpenAIClient(BaseClient):
         accepted=sdk_keyword_params(openai.resources.chat.completions.Completions.create),
         reserved=ALWAYS_RESERVED | {"stream_options"},
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),
+        request_type=openai.types.chat.completion_create_params.CompletionCreateParamsNonStreaming,
     )
 
     @classmethod

@@ -85,6 +85,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(cohere.ClientV2.chat),
         reserved=ALWAYS_RESERVED | {"request_options"},
+        request_type=cohere.ClientV2.chat,
     )
 
     @staticmethod

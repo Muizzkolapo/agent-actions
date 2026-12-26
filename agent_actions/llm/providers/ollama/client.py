@@ -80,7 +80,9 @@ _OLLAMA_ERRORS: tuple[type[Exception], ...] = (
 
 # ``options`` merges into the generation options agac sets, so ``num_ctx`` keeps ``num_predict``.
 _VENDOR_PARAMS = VendorParamSpec(
-    accepted=sdk_keyword_params(Client.chat), merged=frozenset({"options"})
+    accepted=sdk_keyword_params(Client.chat),
+    merged=frozenset({"options"}),
+    request_type=Client.chat,
 )
 # The daemon and the cloud take the same names, so their tables share one row.
 _REQUEST_KEYS: dict[str, str] = capabilities.OLLAMA_LOCAL["request_keys"]
