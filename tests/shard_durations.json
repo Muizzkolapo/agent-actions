@@ -858,7 +858,6 @@
 "tests/unit/llm/test_runtime_profile_vendors.py": 0.06,
 "tests/unit/llm/test_the_schema_without_json_mode_warning_is_logged_once_per_action_in_a_run.py": 0.01,
 "tests/unit/llm/test_two_actions_printing_their_prompts_at_once_print_whole_blocks.py": 0.01,
-"tests/unit/llm/test_vendor_config_extra_forbid.py": 0.07,
 "tests/unit/llm/test_vendor_needs_api_key.py": 1.26,
 "tests/unit/llm_invocation/providers/test_non_json_standardization.py": 0.22,
 "tests/unit/llm_invocation/test_a_quota_answer_at_a_client_call_stops_the_run.py": 0.01,

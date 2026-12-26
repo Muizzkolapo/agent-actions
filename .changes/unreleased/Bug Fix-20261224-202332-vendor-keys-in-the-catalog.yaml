@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'agac docs lists in artefact/catalog.json, for each vendor, the shared generation keys that a request to it carries (temperature, max_tokens, top_p, stop and the penalties, where the vendor takes them). It listed settings that no request reads, such as top_k for OpenAI, and nothing for Gemini. An entry under vendors no longer has config_class, and its fields have only a name. The dashboard does not read this part of the file, so its pages do not change.'
+time: 2026-12-24T20:23:32Z
