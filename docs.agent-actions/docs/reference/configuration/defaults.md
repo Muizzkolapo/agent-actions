@@ -47,8 +47,8 @@ The examples on this page omit the lines that are not the subject of the example
 |-------|------|-------------|
 | `model_vendor` | string | The LLM provider (openai, anthropic and other providers) |
 | `model_name` | string | The model identifier |
-| `frequency_penalty` | float | A penalty for repeated tokens, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1 |
-| `presence_penalty` | float | A penalty for tokens that are already present, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1 |
+| `frequency_penalty` | float | A penalty for repeated tokens, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1, and only one of the two penalties |
+| `presence_penalty` | float | A penalty for tokens that are already present, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1, and only one of the two penalties |
 | `json_mode` | boolean | Enables JSON output mode (default: `true`). See [Non-JSON Mode](../../guides/non-json-mode.md) |
 | `output_field` | string | The field name for plain-text output when `json_mode: false` (default: `raw_response`) |
 | `granularity` | string | `record` (default) or `file` processing. Here, `file` applies to tool actions only. LLM actions stay at `record`, and HITL actions are always `file` |

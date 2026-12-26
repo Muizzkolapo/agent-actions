@@ -81,12 +81,42 @@ def test_a_value_out_of_range_warns_and_is_not_sent(key, value, json_mode):
     assert _sent(json_mode=json_mode, **{key: value}) == {}
 
 
+@pytest.mark.parametrize("key", PENALTIES)
 @pytest.mark.parametrize("value", [0, 0.5, 1])
-def test_a_value_in_range_is_sent_without_a_warning(value):
-    both = dict.fromkeys(PENALTIES, value)
+def test_a_value_in_range_is_sent_without_a_warning(key, value):
+    assert _warnings(**{key: value}) == []
+    assert _sent(**{key: value}) == {key: value}
+
+
+@pytest.mark.parametrize("json_mode", [True, False], ids=["json", "text"])
+def test_of_two_penalties_one_is_sent(json_mode):
+    """Cohere: "cannot specify both frequency_penalty and presence_penalty"."""
+    both = {"frequency_penalty": 0.2, "presence_penalty": 0.3}
+
+    assert _warnings(**both) == [
+        (
+            "Action 'classify': vendor 'cohere' takes frequency_penalty or presence_penalty, "
+            "not both, so agac does not send presence_penalty: 0.3.",
+            "Write presence_penalty: null on this action.",
+        )
+    ]
+    assert _sent(json_mode=json_mode, **both) == {"frequency_penalty": 0.2}
+
+
+def test_a_penalty_of_0_gives_way_and_does_not_warn():
+    both = {"frequency_penalty": 0, "presence_penalty": 0.3}
 
     assert _warnings(**both) == []
-    assert _sent(**both) == both
+    assert _sent(**both) == {"presence_penalty": 0.3}
+
+
+def test_the_penalty_in_vendor_params_is_the_one_that_is_sent():
+    settings = {"frequency_penalty": 0.2, "vendor_params": {"presence_penalty": 0.3}}
+
+    ((message, _),) = _warnings(**settings)
+
+    assert message.endswith("so agac does not send frequency_penalty: 0.2.")
+    assert _sent(**settings) == {"presence_penalty": 0.3}
 
 
 def test_only_the_value_out_of_range_is_left_out():

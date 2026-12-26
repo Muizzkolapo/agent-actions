@@ -7,7 +7,8 @@ too, so checking a workflow never pays for importing a vendor SDK it does not ca
 setting with no name there is not sent to that vendor. ``request_ranges`` is the lowest and
 the highest value the vendor takes, where the config accepts more: a value outside is not
 sent, and preflight warns. ``ignored_keys`` are settings that are sent, but that no model of
-the vendor uses.
+the vendor uses. ``one_of`` are settings of which a request takes one: agac sends the first
+that is not 0.
 
 ``reasoning`` is what each word of an action's ``reasoning`` adds to a request, the lowest
 word first. The first row whose pattern matches the start of the model's name holds its words.
@@ -128,6 +129,7 @@ GEMINI: dict[str, Any] = {
             r"(models/)?gemini-4-(neon|hydrogen)",
             {**_GEMINI_FORM, **_gemini_levels(max="XHIGH")},
         ),
+        (r"(models/)?gemma-[1-3]", {"off": {}}),
         # On the Gemini API, minimal switches the thinking of Gemma 4 off and high switches it on.
         (r"(models/)?gemma-4", _gemini_levels(off="MINIMAL", high="HIGH", max="HIGH")),
         (r"", _GEMINI_FORM),
@@ -191,6 +193,8 @@ COHERE: dict[str, Any] = {
         "presence_penalty": (0, 1),
         "top_k": (1, 500),
     },
+    # Newer models refuse a request that has both.
+    "one_of": ("frequency_penalty", "presence_penalty"),
     "reasoning": (
         (r"command-r(-|7b|$)|command-a-(03|translate|vision)|c4ai-", {"off": {}}),
         (

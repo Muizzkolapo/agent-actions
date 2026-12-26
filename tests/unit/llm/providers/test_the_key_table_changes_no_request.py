@@ -279,6 +279,8 @@ def test_a_request_holds_the_names_of_its_vendors_row(path, vendor, mode):
         names = names - {row["max_tokens"]} | {"max_tokens"}
     elif (path, vendor, mode) == ("online", "groq", "text"):
         names -= {"frequency_penalty", "presence_penalty"}
+    elif vendor == "cohere":
+        names -= {"presence_penalty"}  # Cohere takes one of the two.
     elif path == "batch" and vendor in ("ollama_local", "ollama_cloud"):
         # Its line holds agac's own names; the chat() call it makes holds Ollama's.
         names = {*row, "think"}

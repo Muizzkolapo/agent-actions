@@ -130,7 +130,7 @@ The generation settings have one name for every vendor, but not every vendor tak
 |---|---|---|
 | `top_k` | The model selects each token from that number of most likely tokens only | Claude before 4.7, Gemini before 3.6, Cohere (1 to 500), Ollama, and servers with the API of OpenAI (`base_url`, `llamafile`, an endpoint) |
 | `seed` | The vendor tries to give the same answer to the same prompt again | All except Anthropic |
-| `frequency_penalty`, `presence_penalty` | Make a repeated word less likely; make a new word more likely | OpenAI, Cohere (0 to 1), Ollama, and servers with the API of OpenAI. No Groq model uses them |
+| `frequency_penalty`, `presence_penalty` | Make a repeated word less likely; make a new word more likely | OpenAI, Cohere (0 to 1, and only one of the two), Ollama, and servers with the API of OpenAI. No Groq model uses them |
 
 What a preflight warning about a setting means:
 
@@ -140,6 +140,7 @@ What a preflight warning about a setting means:
 | `takes only the default temperature` (Claude 4.7 and later; also `top_p` and `top_k`) | The vendor refuses the request | Write `<setting>: null`, or use another model |
 | `Gemini 3.6 and later ignore it` | The vendor ignores the setting | Write `<setting>: null` |
 | `takes a frequency_penalty from 0 to 1` (Cohere) | agac does not send the value | Write a value in the range |
+| `takes frequency_penalty or presence_penalty, not both` (Cohere) | agac sends one, and not the one that the warning names | Write `null` for the one that you do not need |
 | `sends the key in <variable> to vendor '<v>'` | The vendor refuses the key | Remove the shared `api_key`, or name the right variable |
 | `reasoning: <level> with no max_tokens` (Claude), or `leaves too few for the answer` (Cohere) | The thinking can take the whole limit, and the answer is cut off | Write a higher `max_tokens` on the action |
 
@@ -163,7 +164,8 @@ agac traces -w <workflow> -A <action> --diff high low
 
 While a batch is out:
 
-- Do not change `model_vendor`, `model_name` or `base_url` without a reason. After a change of the vendor, `agac run` still collects the open batch from the old vendor. The retry, repair and judge batches that follow go to the new one.
+- Do not change `model_vendor`, `model_name` or `base_url` without a reason. After a change of the vendor, `agac run` still collects the open batch from the old vendor. The retry, repair and judge batches that follow go to the new one. If the new vendor or server takes no batch (Cohere, `llamafile`, an endpoint, an `openai` action with `base_url`), no retry or repair follows: the answered records stay, and the others follow `on_exhausted`. The judge calls then go out online.
+- After a change of the vendor, the old vendor gets the key that `vendors.<old vendor>.api_key` names, or its usual variable.
 - `agac batch status` and `agac batch retrieve` send the key of the action. Keep that variable set until the batch is collected.
 
 An edit of a request setting runs nothing again. The next run names it, and `--rerun <action>` answers the records with it. A new key is no edit. See Vendor settings (docs: `reference/configuration/vendors`). The example `mixed_vendors` (`agac init example mixed_vendors`) has three vendors in one workflow, with a level for each task and each setting in its place. It runs with `--sandbox` and no key.

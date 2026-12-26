@@ -30,6 +30,7 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
+    left_out_beside,
     reasoning_params,
     request_timeout_kwargs,
     sdk_keyword_params,
@@ -68,13 +69,16 @@ def _answer_text(response: Any) -> str | None:
 
 
 def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
-    """The action's generation settings, without one whose value Cohere does not take."""
+    """The action's generation settings, without those that Cohere would refuse."""
     params = extract_generation_params(
         agent_config,
         capabilities.COHERE["request_keys"],
         stop_as_list=True,
         ranges=capabilities.COHERE["request_ranges"],
     )
+    _kept, left_out = left_out_beside(agent_config, capabilities.COHERE) or ("", [])
+    for key in left_out:
+        del params[capabilities.COHERE["request_keys"][key]]
     return {**params, **reasoning_params("cohere", agent_config)}
 
 

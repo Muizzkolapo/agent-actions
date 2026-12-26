@@ -156,6 +156,8 @@ MAP: dict[tuple[str, str], dict[str, dict[str, Any] | None]] = {
         **_levels(None, None, "HIGH", "HIGH"),
         "off": {"thinking_config": {"thinking_level": "MINIMAL"}},
     },
+    ("gemini", "gemma-3-27b-it"): _NO_REASONING,
+    ("gemini", "models/gemma-3n-e4b-it"): _NO_REASONING,
     ("gemini", "gemini-flash-latest"): _levels("LOW", "MEDIUM", "HIGH", "HIGH"),
     ("gemini", "gemini-2.5-flash"): _NO_THINKING_BUDGET,
     ("gemini", "models/gemini-2.5-flash-lite"): _NO_THINKING_BUDGET,

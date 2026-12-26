@@ -93,6 +93,11 @@ class GroqClient(BaseClient, JSONResponseMixin):
         request_type=groq.types.chat.completion_create_params.CompletionCreateParams,
     )
 
+    @classmethod
+    def _fitted(cls, request: dict[str, Any], agent_config: dict[str, Any]) -> dict[str, Any]:
+        """*request* with the ``vendor_params``, as the installed SDK takes it."""
+        return cls.VENDOR_PARAMS.fit(cls.VENDOR_PARAMS.apply(request, agent_config))
+
     @staticmethod
     def call_json(api_key, agent_config, prompt_config, context_data, schema):
         from agent_actions.llm.providers.client_base import get_or_create_client
@@ -136,7 +141,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
         start_time = time.perf_counter()
         try:
             llm = client.chat.completions.create(
-                **GroqClient.VENDOR_PARAMS.apply(json_completion_kwargs, agent_config)
+                **GroqClient._fitted(json_completion_kwargs, agent_config)
             )
         except (RateLimitError, NetworkError, VendorAPIError):
             raise
@@ -218,7 +223,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
         start_time = time.perf_counter()
         try:
             response = client.chat.completions.create(
-                **GroqClient.VENDOR_PARAMS.apply(completion_kwargs, agent_config)
+                **GroqClient._fitted(completion_kwargs, agent_config)
             )
         except (RateLimitError, NetworkError, VendorAPIError):
             raise

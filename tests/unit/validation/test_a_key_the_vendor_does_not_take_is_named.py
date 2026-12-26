@@ -94,7 +94,7 @@ def test_each_key_a_vendor_does_not_take_is_named(vendor, key):
         ("anthropic", PENALTIES | {"seed"}),
         ("gemini", PENALTIES | {"enable_prompt_caching"}),
         ("groq", PENALTIES | {"top_k", "enable_prompt_caching"}),
-        ("cohere", {"enable_prompt_caching"}),
+        ("cohere", {"enable_prompt_caching", "presence_penalty"}),  # not beside the other one
         ("ollama_local", {"enable_prompt_caching"}),
         ("ollama_cloud", {"enable_prompt_caching"}),
         ("llamafile", {"enable_prompt_caching"}),

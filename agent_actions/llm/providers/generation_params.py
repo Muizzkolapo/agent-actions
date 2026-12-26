@@ -13,6 +13,7 @@ from types import ModuleType
 from typing import Any
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
 from agent_actions.config.defaults import LLMDefaults
 from agent_actions.llm.providers.capabilities import SHARED_KEYS, reasoning_words
@@ -120,6 +121,23 @@ class VendorParamSpec:
         return request
 
 
+def sdk_refusals(spec: VendorParamSpec, request: Mapping[str, Any]) -> list[str]:
+    """Why the installed SDK raises on *request* before it sends anything."""
+    from agent_actions.llm.providers.vendor_param_values import value_defects
+
+    unknown = [name for name in request if spec.accepted is not None and name not in spec.accepted]
+    if unknown:
+        return [f"its request takes no {name}" for name in unknown]
+    if isinstance(spec.request_type, type) and issubclass(spec.request_type, BaseModel):
+        try:
+            spec.request_type.model_validate(dict(request))
+        except ValidationError as exc:
+            return [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
+        return []
+    # Ollama's SDK validates each value; Cohere's sends any.
+    return value_defects(spec, request)
+
+
 def extract_generation_params(
     agent_config: Mapping[str, Any],
     request_keys: Mapping[str, str],
@@ -144,6 +162,26 @@ def extract_generation_params(
             value = [value]
         result[name] = value
     return result
+
+
+def left_out_beside(
+    agent_config: Mapping[str, Any], capabilities: Mapping[str, Any]
+) -> tuple[str, list[str]] | None:
+    """The ``one_of`` setting that a request keeps, and the others that stay out of it.
+
+    One in ``vendor_params`` is kept, then the first that is not 0. None when no setting stays out.
+    """
+    ranges = capabilities.get("request_ranges", {})
+    params = agent_config.get(VENDOR_PARAMS_KEY) or {}
+    names = capabilities.get("one_of", ())
+    written = [key for key in names if params.get(key) is not None]
+    taken = [
+        key for key in names if key not in params and in_range(agent_config.get(key), ranges[key])
+    ]
+    if not taken or len(written) + len(taken) < 2:
+        return None
+    kept = written[0] if written else next((k for k in taken if agent_config[k]), taken[0])
+    return kept, [key for key in taken if key != kept]
 
 
 def reasoning_params(vendor: str, agent_config: Mapping[str, Any]) -> dict[str, Any]:

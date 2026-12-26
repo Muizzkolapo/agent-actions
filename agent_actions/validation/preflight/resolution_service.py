@@ -407,6 +407,8 @@ class WorkflowResolutionService:
             result.add_error(error)
         for error in self._check_reasoning():
             result.add_error(error)
+        for error in self._check_sdk_takes_reasoning():
+            result.add_error(error)
         level_errors, level_warnings = self._check_claude_level_settings()
         for error in level_errors:
             result.add_error(error)
@@ -1176,6 +1178,47 @@ class WorkflowResolutionService:
                 )
         return errors
 
+    def _check_sdk_takes_reasoning(self) -> list[StaticTypeError]:
+        """Refuse a ``reasoning`` that the installed SDK is too old to send.
+
+        The other SDKs send a name they do not know, in ``extra_body``.
+        """
+        from agent_actions.errors import DependencyError
+        from agent_actions.llm.providers.generation_params import sdk_refusals
+        from agent_actions.llm.realtime.services.invocation import _resolve_client
+
+        errors: list[StaticTypeError] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            if word is None or vendor not in ("cohere", "gemini", "ollama_local", "ollama_cloud"):
+                continue
+            sent = reasoning_words(vendor, config).get(word)
+            if not sent:
+                continue  # Nothing to send, or refused on its own.
+            try:
+                client = _resolve_client(vendor)
+            except DependencyError:
+                continue  # A missing SDK is reported on its own.
+            package = SDK_VENDORS[vendor][1].replace(".", "-")
+            for problem in sdk_refusals(client.VENDOR_PARAMS, sent):
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': the installed {package} SDK cannot send "
+                        f"reasoning: {word}: {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field="reasoning",
+                            raw_reference=f"reasoning={word}, vendor={vendor}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field="reasoning",
+                        hint=f"Update the SDK (pip install -U {package}), or write "
+                        "reasoning: null on this action.",
+                    )
+                )
+        return errors
+
     def _check_cohere_thinking_budget(self) -> list[StaticTypeWarning]:
         """Warn when the thinking that agac sets on a Cohere action leaves no room to answer."""
         warnings: list[StaticTypeWarning] = []
@@ -1608,7 +1651,11 @@ class WorkflowResolutionService:
 
         The versions of one action share a setting, so they warn once, under its name.
         """
-        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY, in_range
+        from agent_actions.llm.providers.generation_params import (
+            VENDOR_PARAMS_KEY,
+            in_range,
+            left_out_beside,
+        )
         from agent_actions.validation.preflight.vendor_compatibility_validator import (
             _resolve_capabilities,
         )
@@ -1662,6 +1709,17 @@ class WorkflowResolutionService:
                         f"Write {taken} on this action, or {key}: null.",
                     )
                 )
+            kept, left_out = left_out_beside(config, table) or ("", [])
+            problems += [
+                (
+                    key,
+                    f"vendor '{vendor}' takes {kept} or {key}, not both, so agac does not send "
+                    f"{key}: {config[key]!r}",
+                    f"Write {key}: null on this action.",
+                )
+                for key in left_out
+                if config[key]
+            ]
             name = config.get("version_base_name") or action_name
             for field, problem, fix in problems:
                 place, _, key = field.rpartition(".")
