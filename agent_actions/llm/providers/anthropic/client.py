@@ -8,11 +8,11 @@ SDK errors are wrapped into unified agent-actions error types to enable
 consistent retry handling across all providers.
 """
 
+import json
 import logging
 import time
 import uuid
-from collections.abc import Mapping
-from typing import Any, ClassVar, TypeGuard
+from typing import Any, ClassVar
 
 import anthropic
 from anthropic.lib import streaming
@@ -20,6 +20,8 @@ from anthropic.types import Message, RawMessageStreamEvent
 
 from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    API_VERSION_HEADER,
+    DEFAULT_MAX_TOKENS,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
     server_busy_errors,
@@ -32,13 +34,15 @@ from agent_actions.llm.providers.error_wrapper import (
     is_stopped_by_provider,
     is_truncated,
     stopped_parse_error,
+    unfinished_parse_error,
+    window_full_advice,
     wrap_vendor_error,
 )
 from agent_actions.llm.providers.generation_params import (
-    VENDOR_PARAMS_KEY,
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.sdk_models import build_sdk_models
@@ -67,16 +71,15 @@ build_sdk_models(
     getattr(streaming, "ParsedMessageStreamEvent", None),
 )
 
-# The API requires max_tokens; agac sends this when the action sets none.
-_DEFAULT_MAX_TOKENS = 4096
-
 # The stop reasons of a message the model ended itself.
 _OWN_STOP_REASONS = frozenset({None, "end_turn", "stop_sequence"})
 
 
 def no_tool_answer_message(stop_reason: Any, text: str) -> str:
     """The parse error for a JSON-mode message that holds no tool answer and no readable text."""
-    return f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    message = f"No tool_use block in response (stop_reason={stop_reason}): {text[:200]!r}"
+    advice = window_full_advice(stop_reason)
+    return f"{message}; {advice}" if advice else message
 
 
 def no_answer(stop_reason: Any, *, only_text: bool, model_name: str, operation: str) -> NoAnswer:
@@ -139,13 +142,6 @@ def json_answer_in(text: str) -> dict[str, Any] | list[dict[str, Any]] | None:
     return None
 
 
-def _sends_interleaved_thinking(vendor_params: Mapping[str, Any]) -> bool:
-    """Whether the request carries the beta that lets a thinking budget exceed max_tokens."""
-    headers = vendor_params.get("extra_headers")
-    beta = headers.get("anthropic-beta") if isinstance(headers, dict) else None
-    return isinstance(beta, str) and "interleaved-thinking" in beta
-
-
 class AnthropicClient(BaseClient):
     """Anthropic Claude API client for JSON and non-JSON LLM invocations."""
 
@@ -153,6 +149,7 @@ class AnthropicClient(BaseClient):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(anthropic.resources.messages.Messages.create),
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),
+        request_type=anthropic.types.message_create_params.MessageCreateParamsNonStreaming,
     )
 
     @staticmethod
@@ -168,15 +165,16 @@ class AnthropicClient(BaseClient):
         cfg = agent_config or {}
         params = extract_generation_params(
             cfg,
-            key_map={"stop": "stop_sequences"},
+            capabilities.ANTHROPIC["request_keys"],
             stop_as_list=True,
         )
-        params.setdefault("max_tokens", _DEFAULT_MAX_TOKENS)
+        params.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
 
         api_args: dict[str, Any] = {
             "model": model_name,
             "messages": messages,
             **params,
+            **reasoning_params("anthropic", cfg),
         }
         # The tool is offered, not forced: forced, claude-haiku-5-5 returns a nested array as
         # one JSON string, which no repair undoes. vendor_params.tool_choice can force it.
@@ -186,59 +184,6 @@ class AnthropicClient(BaseClient):
             api_args["extra_headers"] = PROMPT_CACHING_BETA_HEADER
         spec = AnthropicClient.VENDOR_PARAMS
         return spec.apply(spec.fit(api_args), cfg)
-
-    @staticmethod
-    def vendor_params_conflicts(agent_config: Mapping[str, Any]) -> list[str]:
-        """What the API refuses beside the action's ``vendor_params.thinking``, one line each.
-
-        With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
-        top_k and no forced tool; an enabled thinking's ``budget_tokens`` must be below
-        ``max_tokens``, unless the interleaved-thinking beta lets it run past.
-        """
-        vendor_params = agent_config.get(VENDOR_PARAMS_KEY) or {}
-        thinking = vendor_params.get("thinking")
-        if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
-            return []
-
-        extra_body = vendor_params.get("extra_body")
-        sources = (vendor_params, extra_body if isinstance(extra_body, dict) else {}, agent_config)
-
-        def sent(key: str) -> Any:
-            return next((src[key] for src in sources if src.get(key) is not None), None)
-
-        def number(value: Any) -> TypeGuard[int | float]:
-            return isinstance(value, int | float) and not isinstance(value, bool)
-
-        problems: list[str] = []
-        temperature, top_p, top_k = sent("temperature"), sent("top_p"), sent("top_k")
-        if number(temperature) and temperature != 1:
-            problems.append(f"with thinking on, temperature must be 1 or unset, not {temperature}")
-        if number(top_p) and top_p < 0.95:
-            problems.append(f"with thinking on, top_p must be 0.95 or more, or unset, not {top_p}")
-        if top_k is not None:
-            problems.append(f"with thinking on, top_k must be unset, not {top_k}")
-        tool_choice = sent("tool_choice")
-        forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
-        if forced in ("any", "tool"):
-            problems.append(
-                f"with thinking on, tool_choice cannot force a tool (type {forced!r}); "
-                "use auto or none"
-            )
-
-        budget = thinking.get("budget_tokens")
-        max_tokens = sent("max_tokens")
-        limit = max_tokens if number(max_tokens) else _DEFAULT_MAX_TOKENS
-        if (
-            thinking.get("type") == "enabled"
-            and number(budget)
-            and budget >= limit
-            and not _sends_interleaved_thinking(vendor_params)
-        ):
-            named = limit if number(max_tokens) else f"{limit}, the default"
-            problems.append(
-                f"thinking.budget_tokens ({budget}) must be below max_tokens ({named})"
-            )
-        return problems
 
     @staticmethod
     def _needs_streaming(api_args: dict[str, Any]) -> bool:
@@ -265,7 +210,9 @@ class AnthropicClient(BaseClient):
         model_name: str = agent_config[MODEL_NAME_KEY]
         from agent_actions.llm.providers.client_base import get_or_create_client
 
-        client = get_or_create_client(anthropic.Anthropic, api_key)
+        client = get_or_create_client(
+            anthropic.Anthropic, api_key, default_headers=API_VERSION_HEADER
+        )
         json_mode = schema is not None
         enable_caching = agent_config.get("enable_prompt_caching", False)
         envelope = MessageBuilder.build(
@@ -325,14 +272,20 @@ class AnthropicClient(BaseClient):
         response, model_name, request_id = AnthropicClient._call_api(
             api_key, agent_config, prompt_config, context_data, schema
         )
-        tool_input = next(
-            (block.input for block in response.content if hasattr(block, "input")), None
-        )
-        if tool_input is not None:
-            return tool_input if isinstance(tool_input, list) else [tool_input]
+        stop_reason = getattr(response, "stop_reason", None)
+        tool = next((block for block in response.content if hasattr(block, "input")), None)
+        if tool is not None and tool.input is not None:
+            # Only a message's last block can be cut off. A part of its input reads as a whole one.
+            unfinished = (
+                unfinished_parse_error(stop_reason) if tool is response.content[-1] else None
+            )
+            if unfinished is None:
+                return tool.input if isinstance(tool.input, list) else [tool.input]
+            logger.warning("Anthropic model=%s: %s", model_name, unfinished)
+            raw = json.dumps(tool.input, ensure_ascii=False)
+            return [{"raw_response": raw, "_parse_error": unfinished}]
 
         text = next((block.text for block in response.content if hasattr(block, "text")), "")
-        stop_reason = getattr(response, "stop_reason", None)
         # Offered the tool, a model can answer in text instead, often in a ```json fence.
         # A finished answer is read like every other client's; a cut-off one could only be
         # read by guessing its end.

@@ -13,9 +13,10 @@ import logging
 import os
 import re
 import shutil
+from collections.abc import Iterator
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypeGuard, TypeVar
 
 from agent_actions.config.path_config import (
     SeedFileError,
@@ -25,17 +26,36 @@ from agent_actions.config.path_config import (
 )
 from agent_actions.errors import ConfigurationError
 from agent_actions.llm.config.endpoints import Endpoint, project_endpoint
-from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES
+from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES, wire_vendor
 from agent_actions.llm.config.vendor import (
     NON_LLM_VENDORS,
     ONLINE_ONLY_VENDORS,
     api_key_env_var,
     canonical_vendor,
+    claude_is_4_7_or_later,
+    claude_takes_a_forced_tool,
+    gemini_is_3_6_or_later,
     openai_model_reasons,
+    openai_model_takes_no_stop,
     runs_in_batch,
+    vendor_names,
     vendor_needs_api_key,
 )
-from agent_actions.llm.providers.client_base import api_key_env_name
+from agent_actions.llm.providers.anthropic import DEFAULT_MAX_TOKENS as CLAUDE_DEFAULT_MAX_TOKENS
+from agent_actions.llm.providers.capabilities import (
+    CLAUDE_ONLY_KEYS,
+    OPENAI_COMPATIBLE,
+    SDK_VENDORS,
+    SHARED_KEYS,
+    reasoning_names,
+    reasoning_words,
+)
+from agent_actions.llm.providers.client_base import (
+    PASTED_KEY_FIX,
+    PASTED_KEY_PROBLEM,
+    api_key_env_name,
+    can_be_a_pasted_key,
+)
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
 from agent_actions.utils.constants import SCHEMA_KEY
@@ -54,6 +74,9 @@ _VENDORS_WITHOUT_ENDPOINT = NON_LLM_VENDORS
 # vendor_params keys an online request sends that a batch line has nowhere to put
 # (VendorParamSpec.apply_to_body drops them).
 _BATCH_UNSENT_VENDOR_PARAMS = ("extra_headers", "extra_query")
+
+# The settings of a request that an OpenAI model which reasons may refuse, and its effort.
+_OPENAI_SETTINGS = ("reasoning_effort", "temperature", "top_p", "stop")
 
 
 _HEADER_ENV_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -132,6 +155,16 @@ def _endpoint_environment_errors(
     return absent, invalid
 
 
+# The variable that sends a vendor's client to another server.
+_SERVER_ENV_VARS = {
+    "openai": "OPENAI_BASE_URL",
+    "anthropic": "ANTHROPIC_BASE_URL",
+    "gemini": "GOOGLE_GEMINI_BASE_URL",
+    "groq": "GROQ_BASE_URL",
+    "cohere": "CO_API_URL",
+    "ollama_cloud": "OLLAMA_CLOUD_HOST",
+}
+
 _Issue = TypeVar("_Issue", StaticTypeError, StaticTypeWarning)
 
 
@@ -142,17 +175,18 @@ def _unset_key_issue(
     required_by: str,
     suffix: str = "",
 ) -> _Issue:
+    problem = f"API key environment variable '{env_var_name}' is not set"
+    shown, hint = env_var_name, f"Set the environment variable: export {env_var_name}=..."
+    if can_be_a_pasted_key(env_var_name):
+        problem, shown, hint = PASTED_KEY_PROBLEM, "(not shown)", PASTED_KEY_FIX
     return issue_type(
-        message=(
-            f"API key environment variable '{env_var_name}' is not set "
-            f"(required by {required_by}){suffix}"
-        ),
+        message=f"{problem} (required by {required_by}){suffix}",
         location=FieldLocation(
-            agent_name=action_name, config_field="api_key", raw_reference=env_var_name
+            agent_name=action_name, config_field="api_key", raw_reference=shown
         ),
         referenced_agent=action_name,
         referenced_field="api_key",
-        hint=f"Set the environment variable: export {env_var_name}=...",
+        hint=hint,
     )
 
 
@@ -197,10 +231,140 @@ _VENDOR_PARAMS_KEY_HINT = (
     "vendor_params takes the keyword arguments of the vendor SDK's request; a parameter "
     "newer than the installed SDK goes under extra_body where the SDK has it."
 )
+_VENDOR_PARAMS_VALUE_HINT = (
+    "agac sends the value as written. An older SDK does not know the newest names and values: "
+    "when the vendor's docs list this one, update the SDK or ignore this warning."
+)
 _VENDOR_PARAMS_CONFLICT_HINT = (
     "The vendor's API refuses these settings together: change one, or turn the "
     "vendor_params setting off."
 )
+
+# The sampling values Claude 4.7 and later take: the vendor's defaults, and no top_k.
+_CLAUDE_SAMPLING_DEFAULTS: dict[str, tuple[float, ...]] = {
+    "temperature": (1,),
+    "top_p": (0.99, 1),
+    "top_k": (),
+}
+
+
+def _first_set(key: str, places: list[tuple[str, dict[str, Any]]]) -> tuple[str, Any]:
+    """The first of *places* that sets *key*, by its name, and the value there."""
+    return next(((name, at[key]) for name, at in places if at.get(key) is not None), ("", None))
+
+
+def _vendor_params_places(config: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """The two places of an action that hold request parameters, each with what it sets."""
+    from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+
+    vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+    extra_body = vendor_params.get("extra_body")
+    return [
+        (VENDOR_PARAMS_KEY, vendor_params),
+        (f"{VENDOR_PARAMS_KEY}.extra_body", extra_body if isinstance(extra_body, dict) else {}),
+    ]
+
+
+def _is_number(value: Any) -> TypeGuard[int | float]:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _sends_interleaved_thinking(vendor_params: dict[str, Any]) -> bool:
+    """Whether the request carries the beta that lets a thinking budget exceed max_tokens."""
+    headers = vendor_params.get("extra_headers")
+    beta = headers.get("anthropic-beta") if isinstance(headers, dict) else None
+    return isinstance(beta, str) and "interleaved-thinking" in beta
+
+
+def _claude_thinking_conflicts(
+    config: dict[str, Any], thinking: Any, thinking_on: str
+) -> list[tuple[str, str, str]]:
+    """What the API refuses beside a *thinking* that is on: (place, setting, problem).
+
+    With thinking on, Anthropic takes temperature 1 only, top_p of 0.95 or more, no
+    top_k and, on most models, no forced tool; an enabled thinking's ``budget_tokens`` must
+    be below ``max_tokens``, unless the interleaved-thinking beta lets it run past.
+    *thinking_on* says in the messages what turned it on.
+    """
+    if not isinstance(thinking, dict) or thinking.get("type") in (None, "disabled"):
+        return []
+
+    places = [*_vendor_params_places(config), ("", config)]
+    problems: list[tuple[str, str, str]] = []
+
+    def refuse(place: str, key: str, rule: str) -> None:
+        problems.append((place, key, f"{thinking_on}, {key} {rule}"))
+
+    place, temperature = _first_set("temperature", places)
+    if _is_number(temperature) and temperature != 1:
+        refuse(place, "temperature", f"must be 1 or unset, not {temperature}")
+    place, top_p = _first_set("top_p", places)
+    if _is_number(top_p) and top_p < 0.95:
+        refuse(place, "top_p", f"must be 0.95 or more, or unset, not {top_p}")
+    place, top_k = _first_set("top_k", places)
+    if top_k is not None:
+        refuse(place, "top_k", f"must be unset, not {top_k}")
+    place, tool_choice = _first_set("tool_choice", places)
+    forced = tool_choice.get("type") if isinstance(tool_choice, dict) else None
+    model = str(config.get("model_name") or "")
+    if forced in ("any", "tool") and not claude_takes_a_forced_tool(model):
+        refuse(place, "tool_choice", f"cannot force a tool (type {forced!r}); use auto or none")
+
+    vendor_place, vendor_params = places[0]
+    budget = thinking.get("budget_tokens")
+    _, max_tokens = _first_set("max_tokens", places)
+    limit = max_tokens if _is_number(max_tokens) else CLAUDE_DEFAULT_MAX_TOKENS
+    if (
+        thinking.get("type") == "enabled"
+        and _is_number(budget)
+        and budget >= limit
+        and not _sends_interleaved_thinking(vendor_params)
+    ):
+        named = limit if _is_number(max_tokens) else f"{limit}, the default"
+        problems.append(
+            (
+                vendor_place,
+                "thinking",
+                f"thinking.budget_tokens ({budget}) must be below max_tokens ({named})",
+            )
+        )
+    return problems
+
+
+def _reasoning_problems(
+    vendor: str, config: dict[str, Any], word: str
+) -> list[tuple[str, str, str]]:
+    """What keeps agac from sending ``reasoning: word`` of an action: (field, problem, fix)."""
+    words = reasoning_words(vendor, config)
+    names = reasoning_names(vendor, config)
+    problems = [
+        (
+            f"{place}.{name}",
+            f"reasoning: {word} and {place}.{name} set the same thing",
+            "Remove one of the two, or write reasoning: null on this action.",
+        )
+        for place, settings in _vendor_params_places(config)
+        for name in names
+        if name in settings
+    ]
+    if word not in words:
+        problem = f"model '{config.get('model_name')}' takes no reasoning: {word}"
+        if words:
+            *others, last = words
+            problem += f", only {', '.join(others)} or {last}" if others else f", only {last}"
+        lowest = next((name for name in words if name != "off"), None)
+        problems.append(
+            (
+                "reasoning",
+                problem,
+                f"Write reasoning: {lowest} on this action, the lowest that agac can set on this "
+                "model, or use another model."
+                if lowest
+                else "Write reasoning: null on this action, or use a model that takes a level. If "
+                f"this model takes {names[0]}, set it in vendor_params.",
+            )
+        )
+    return problems
 
 
 class WorkflowResolutionService:
@@ -237,10 +401,27 @@ class WorkflowResolutionService:
             result.add_error(error)
         for warning in endpoint_warnings:
             result.add_warning(warning)
+        for warning in self._check_openai_model_settings():
+            result.add_warning(warning)
         for error in self._check_vendor_params():
             result.add_error(error)
+        for error in self._check_reasoning():
+            result.add_error(error)
+        for error in self._check_sdk_takes_reasoning():
+            result.add_error(error)
+        level_errors, level_warnings = self._check_claude_level_settings()
+        for error in level_errors:
+            result.add_error(error)
+        for warning in level_warnings:
+            result.add_warning(warning)
+        for warning in self._check_cohere_thinking_budget():
+            result.add_warning(warning)
+        for warning in self._check_vendor_param_values():
+            result.add_warning(warning)
         for error in self._check_reasoning_model_temperature():
             result.add_error(error)
+        for warning in self._check_claude_model_settings():
+            result.add_warning(warning)
 
         if os.environ.get("AA_SKIP_ENV_VALIDATION") != "1":
             errors, warnings, targets = self._check_api_keys()
@@ -255,6 +436,8 @@ class WorkflowResolutionService:
             # One structured-output request per declared endpoint, same flag, same guard.
             if self.verify_keys and self._endpoint_models and not result.errors:
                 self._verify_endpoints(result)
+        for warning in self._check_key_of_another_vendor():
+            result.add_warning(warning)
 
         seed_errors, seed_warnings = self._check_seed_file_references()
         for error in seed_errors:
@@ -265,6 +448,8 @@ class WorkflowResolutionService:
         for error in self._check_vendor_run_mode_compatibility():
             result.add_error(error)
         for warning in self._check_runtime_json_object():
+            result.add_warning(warning)
+        for warning in self._check_settings_not_taken():
             result.add_warning(warning)
 
         return result
@@ -486,6 +671,51 @@ class WorkflowResolutionService:
             warnings.append(_unset_key_warning(env_var_name, users))
 
         return errors, warnings, list(targets.values())
+
+    def _check_key_of_another_vendor(self) -> list[StaticTypeWarning]:
+        """Warn of an api_key that names the usual variable of a vendor the action is not on.
+
+        One warning per variable and vendor. A server of the user's own, from ``base_url`` or
+        from the environment, may take any vendor's key.
+        """
+        owners = {api_key_env_var(name): name for name in vendor_names()}
+        users: dict[tuple[str, str], list[str]] = {}
+        for action_name, config in self.action_configs.items():
+            vendor = canonical_vendor((config.get("model_vendor") or "").lower())
+            if not vendor or not config.get("api_key") or config.get("base_url"):
+                continue
+            if not vendor_needs_api_key(vendor):
+                continue
+            if os.environ.get(_SERVER_ENV_VARS.get(vendor, "")):
+                continue
+            variable = api_key_env_name(config["api_key"])
+            if variable in owners and variable != api_key_env_var(vendor):
+                users.setdefault((variable, vendor), []).append(action_name)
+
+        warnings: list[StaticTypeWarning] = []
+        for (variable, vendor), actions in users.items():
+            if len(actions) == 1:
+                senders = f"Action '{actions[0]}' sends"
+            else:
+                names = ", ".join(actions[:3]) + (", ..." if len(actions) > 3 else "")
+                senders = f"{len(actions)} actions ({names}) send"
+            usual = api_key_env_var(vendor) or f"the variable of '{vendor}'"
+            warnings.append(
+                StaticTypeWarning(
+                    message=(
+                        f"{senders} the key in {variable} to vendor '{vendor}', but {variable} "
+                        f"is the usual variable of vendor '{owners[variable]}'."
+                    ),
+                    location=FieldLocation(
+                        agent_name=actions[0], config_field="api_key", raw_reference=variable
+                    ),
+                    referenced_agent=actions[0],
+                    referenced_field="api_key",
+                    # Not "api_key: NAME", which the log redacts as a secret.
+                    hint=f"Name {usual} in api_key on each '{vendor}' action.",
+                )
+            )
+        return warnings
 
     # ── Seed file checks ───────────────────────────────────────────────
 
@@ -870,8 +1100,7 @@ class WorkflowResolutionService:
     def _check_vendor_params(self) -> list[StaticTypeError]:
         """Refuse a ``vendor_params`` key the vendor's request does not take, or agac sets.
 
-        Also refuse settings the vendor's API refuses beside a ``vendor_params`` value, as
-        the client's ``vendor_params_conflicts`` names them (Anthropic's thinking).
+        Also refuse the settings that Anthropic refuses beside ``vendor_params.thinking``.
         """
         from agent_actions.errors import DependencyError
         from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
@@ -894,10 +1123,12 @@ class WorkflowResolutionService:
             problems = [
                 (problem, _VENDOR_PARAMS_KEY_HINT) for problem in spec.defects(vendor_params)
             ]
-            conflicts = getattr(client, "vendor_params_conflicts", None)
-            if conflicts is not None:
+            if vendor == "anthropic":
+                conflicts = _claude_thinking_conflicts(
+                    config, vendor_params.get("thinking"), "with thinking on"
+                )
                 problems += [
-                    (problem, _VENDOR_PARAMS_CONFLICT_HINT) for problem in conflicts(config)
+                    (problem, _VENDOR_PARAMS_CONFLICT_HINT) for _, _, problem in conflicts
                 ]
             for problem, hint in problems:
                 errors.append(
@@ -918,45 +1149,374 @@ class WorkflowResolutionService:
                 errors.extend(self._unsent_in_batch(action_name, vendor_params, spec.allowed()))
         return errors
 
+    # ── Reasoning level ────────────────────────────────────────────────
+
+    def _check_reasoning(self) -> list[StaticTypeError]:
+        """Refuse a ``reasoning`` that agac cannot set on the action's vendor or model, and
+        one beside a ``vendor_params`` key that sets the same thing."""
+        errors: list[StaticTypeError] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            # A tool, hitl or agac-provider action sends no request; it may inherit the level.
+            if word is None or (vendor not in SDK_VENDORS and project_endpoint(vendor) is None):
+                continue
+            for field, problem, fix in _reasoning_problems(vendor, config, word):
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"reasoning={word}, vendor={vendor}, "
+                            f"model_name={config.get('model_name')}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return errors
+
+    def _check_sdk_takes_reasoning(self) -> list[StaticTypeError]:
+        """Refuse a ``reasoning`` that the installed SDK is too old to send.
+
+        The other SDKs send a name they do not know, in ``extra_body``.
+        """
+        from agent_actions.errors import DependencyError
+        from agent_actions.llm.providers.generation_params import sdk_refusals
+        from agent_actions.llm.realtime.services.invocation import _resolve_client
+
+        errors: list[StaticTypeError] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            if word is None or vendor not in ("cohere", "gemini", "ollama_local", "ollama_cloud"):
+                continue
+            sent = reasoning_words(vendor, config).get(word)
+            if not sent:
+                continue  # Nothing to send, or refused on its own.
+            try:
+                client = _resolve_client(vendor)
+            except DependencyError:
+                continue  # A missing SDK is reported on its own.
+            package = SDK_VENDORS[vendor][1].replace(".", "-")
+            for problem in sdk_refusals(client.VENDOR_PARAMS, sent):
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': the installed {package} SDK cannot send "
+                        f"reasoning: {word}: {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field="reasoning",
+                            raw_reference=f"reasoning={word}, vendor={vendor}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field="reasoning",
+                        hint=f"Update the SDK (pip install -U {package}), or write "
+                        "reasoning: null on this action.",
+                    )
+                )
+        return errors
+
+    def _check_cohere_thinking_budget(self) -> list[StaticTypeWarning]:
+        """Warn when the thinking that agac sets on a Cohere action leaves no room to answer."""
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            level = reasoning_words(vendor, config).get(config.get("reasoning") or "", {})
+            budget = level.get("thinking", {}).get("token_budget") if vendor == "cohere" else None
+            place, limit = _first_set("max_tokens", [*_vendor_params_places(config), ("", config)])
+            # Cohere's docs: leave at least 1K tokens for the answer.
+            if budget is None or not _is_number(limit) or limit >= budget + 1000:
+                continue
+            field = f"{place}.max_tokens" if place else "max_tokens"
+            warnings.append(
+                StaticTypeWarning(
+                    message=(
+                        f"Action '{action_name}': reasoning: {config['reasoning']} lets the model "
+                        f"think for {budget} tokens, and {field}: {limit} leaves too few for the "
+                        "answer."
+                    ),
+                    location=FieldLocation(
+                        agent_name=action_name,
+                        config_field=field,
+                        raw_reference=f"reasoning={config['reasoning']}, max_tokens={limit}",
+                    ),
+                    referenced_agent=action_name,
+                    referenced_field=field,
+                    hint=f"Set {field} to {budget + 1000} or more, or write a lower level.",
+                )
+            )
+        return warnings
+
+    def _check_claude_level_settings(
+        self,
+    ) -> tuple[list[StaticTypeError], list[StaticTypeWarning]]:
+        """The settings beside a ``reasoning`` that makes a Claude model think.
+
+        Returns (errors, warnings): each setting that Anthropic refuses with thinking on,
+        and a ``max_tokens`` left unset, which the thinking then shares with the answer.
+        """
+        errors: list[StaticTypeError] = []
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            word = config.get("reasoning")
+            vendor = (config.get("model_vendor") or "").lower()
+            if vendor != "anthropic" or word in (None, "off"):
+                continue
+            words = reasoning_words(vendor, config)
+            if word not in words:
+                continue  # Refused on its own.
+            model_name = str(config.get("model_name") or "")
+            for place, key, problem in _claude_thinking_conflicts(
+                config, words[word]["thinking"], f"with reasoning: {word}"
+            ):
+                field, fix = key, f"Write {key}: null on this action"
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}"
+                if "off" in words and not claude_is_4_7_or_later(model_name):
+                    fix += ", or write reasoning: off"
+                errors.append(
+                    StaticTypeError(
+                        message=f"Action '{action_name}': {problem}.",
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"reasoning={word}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=f"{fix}.",
+                    )
+                )
+            _, max_tokens = _first_set(
+                "max_tokens", [*_vendor_params_places(config), ("", config)]
+            )
+            if max_tokens is None:
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': reasoning: {word} with no max_tokens: agac "
+                            f"sends max_tokens: {CLAUDE_DEFAULT_MAX_TOKENS}, and the thinking "
+                            "counts against it."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field="max_tokens",
+                            raw_reference=f"reasoning={word}, max_tokens=None",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field="max_tokens",
+                        hint="Set max_tokens on this action, with room for the thinking and the "
+                        "answer.",
+                    )
+                )
+        return errors, warnings
+
+    def _check_vendor_param_values(self) -> list[StaticTypeWarning]:
+        """Warn on a ``vendor_params`` value or nested name the vendor's SDK does not know.
+
+        A warning only: an SDK older than the value does not know it either. A server that
+        speaks OpenAI's API has values of its own and is not checked.
+        """
+        from agent_actions.errors import DependencyError
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+        from agent_actions.llm.providers.vendor_param_values import value_defects
+        from agent_actions.llm.realtime.services.invocation import _resolve_client
+
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor_params = config.get(VENDOR_PARAMS_KEY)
+            vendor = (config.get("model_vendor") or "").lower()
+            if not vendor_params or not vendor:
+                continue
+            if wire_vendor(vendor) != vendor or (vendor == "openai" and config.get("base_url")):
+                continue
+            try:
+                client = _resolve_client(vendor)
+            except DependencyError:
+                continue  # A missing SDK is reported on its own.
+            spec = getattr(client, "VENDOR_PARAMS", None)
+            if spec is None:
+                continue
+            warnings.extend(
+                StaticTypeWarning(
+                    message=f"Action '{action_name}': vendor_params for '{vendor}': {problem}.",
+                    location=FieldLocation(
+                        agent_name=action_name,
+                        config_field=VENDOR_PARAMS_KEY,
+                        raw_reference=f"{VENDOR_PARAMS_KEY}={sorted(vendor_params)}",
+                    ),
+                    referenced_agent=action_name,
+                    referenced_field=VENDOR_PARAMS_KEY,
+                    hint=_VENDOR_PARAMS_VALUE_HINT,
+                )
+                for problem in value_defects(spec, vendor_params)
+            )
+        return warnings
+
     # ── OpenAI reasoning models ────────────────────────────────────────
+
+    def _openai_actions(self) -> Iterator[tuple[str, str, dict[str, tuple[str, Any]]]]:
+        """Each action that calls OpenAI: its name, its model, and what its request sends.
+
+        Each of ``_OPENAI_SETTINGS`` comes with the place that sets it, "" for the action.
+        A server at a ``base_url`` is not OpenAI.
+        """
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            model_name = config.get("model_name")
+            if vendor != "openai" or config.get("base_url") or not isinstance(model_name, str):
+                continue
+            places = _vendor_params_places(config)
+            # The SDK lays extra_body over the request; a batch line lays it under.
+            if runs_in_batch(config):
+                places.reverse()
+            level = reasoning_words(vendor, config).get(config.get("reasoning") or "", {})
+            sent = {key: ("", {**config, **level}.get(key)) for key in _OPENAI_SETTINGS}
+            for place, settings in places:
+                sent.update({key: (place, settings[key]) for key in sent if key in settings})
+            yield action_name, model_name, sent
+
+    def _check_openai_model_settings(self) -> list[StaticTypeWarning]:
+        """Warn of a top_p or a stop that the action's OpenAI model does not take."""
+        warnings: list[StaticTypeWarning] = []
+        for action_name, model_name, sent in self._openai_actions():
+            _, effort = sent["reasoning_effort"]
+            # (setting, what the model takes, the default that passes)
+            refused: list[tuple[str, str, Any]] = []
+            if openai_model_reasons(model_name, effort):
+                refused.append(
+                    ("top_p", "is a reasoning model and takes only the default top_p (1)", 1)
+                )
+            if openai_model_takes_no_stop(model_name):
+                refused.append(("stop", "takes no stop", None))
+            for key, takes, default in refused:
+                place, value = sent[key]
+                if value in (None, default):
+                    continue
+                field, fix = key, f"Write {key}: null on this action."
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}."
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': model '{model_name}' {takes}: OpenAI "
+                            f"refuses {field}: {value} on every record."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"{field}={value}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return warnings
 
     def _check_reasoning_model_temperature(self) -> list[StaticTypeError]:
         """Refuse a temperature other than 1 on an OpenAI model that reasons.
 
         OpenAI refuses it on every record; dropping it would change what the author asked
-        for without a word. A server at a ``base_url`` is not OpenAI and is not checked.
+        for without a word.
         """
-        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
-
         errors: list[StaticTypeError] = []
-        for action_name, config in self.action_configs.items():
-            vendor = (config.get("model_vendor") or "").lower()
-            temperature = config.get("temperature")
-            model_name = config.get("model_name")
-            if vendor != "openai" or config.get("base_url") or not isinstance(model_name, str):
-                continue
+        for action_name, model_name, sent in self._openai_actions():
+            place, temperature = sent["temperature"]
             if temperature is None or temperature == 1:
                 continue
-            effort = (config.get(VENDOR_PARAMS_KEY) or {}).get("reasoning_effort")
+            effort_place, effort = sent["reasoning_effort"]
             if not openai_model_reasons(model_name, effort):
                 continue
+            field, source, fix = "temperature", "", "Set temperature: 1 on this action"
+            if place:
+                field, source = f"{place}.temperature", f" from {place}"
+                fix = f"Remove temperature from {place}"
+            if not openai_model_reasons(model_name, "none"):
+                off = (
+                    f"{effort_place}.reasoning_effort: none" if effort_place else "reasoning: off"
+                )
+                fix += f", set {off}"
             errors.append(
                 StaticTypeError(
                     message=(
                         f"Action '{action_name}': model '{model_name}' is a reasoning model "
-                        f"and takes only the default temperature (1), not {temperature}."
+                        f"and takes only the default temperature (1), not {temperature}{source}."
                     ),
                     location=FieldLocation(
                         agent_name=action_name,
-                        config_field="temperature",
-                        raw_reference=f"temperature={temperature}, model_name={model_name}",
+                        config_field=field,
+                        raw_reference=f"{field}={temperature}, model_name={model_name}",
                     ),
                     referenced_agent=action_name,
-                    referenced_field="temperature",
-                    hint="Set temperature: 1 on this action, or use a model that does not reason.",
+                    referenced_field=field,
+                    hint=f"{fix}, or use a model that does not reason.",
                 )
             )
         return errors
+
+    # ── Claude 4.7 and later ───────────────────────────────────────────
+
+    def _check_claude_model_settings(self) -> list[StaticTypeWarning]:
+        """Warn of a sampling value or a thinking budget the action's Claude model refuses."""
+        from agent_actions.llm.providers.generation_params import VENDOR_PARAMS_KEY
+
+        warnings: list[StaticTypeWarning] = []
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            model_name = config.get("model_name")
+            if vendor != "anthropic" or not isinstance(model_name, str):
+                continue
+            if not claude_is_4_7_or_later(model_name):
+                continue
+
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+            extra_body = vendor_params.get("extra_body")
+            passed_through = [
+                (VENDOR_PARAMS_KEY, vendor_params),
+                (
+                    f"{VENDOR_PARAMS_KEY}.extra_body",
+                    extra_body if isinstance(extra_body, dict) else {},
+                ),
+            ]
+            # (field, what the model takes, what it refuses, the fix)
+            problems: list[tuple[str, str, str, str]] = []
+            for key, defaults in _CLAUDE_SAMPLING_DEFAULTS.items():
+                if key == "top_p" and model_name.lower().startswith("claude-haiku-5-5"):
+                    defaults = (0.99,)  # its default; it refuses 1 too
+                place, value = _first_set(key, [*passed_through, ("", config)])
+                if value is None or value in defaults:
+                    continue
+                field, fix = key, f"Write {key}: null on this action."
+                if place:
+                    field, fix = f"{place}.{key}", f"Remove {key} from {place}."
+                problems.append((field, f"only the default {key}", f"{field}: {value}", fix))
+            place, thinking = _first_set("thinking", passed_through)
+            if isinstance(thinking, dict) and thinking.get("type") == "enabled":
+                field = f"{place}.thinking"
+                fix = f"Write thinking: {{type: adaptive}} in {place}."
+                problems.append((field, "no thinking budget", f"{field} with type: enabled", fix))
+            for field, takes, refused, fix in problems:
+                warnings.append(
+                    StaticTypeWarning(
+                        message=(
+                            f"Action '{action_name}': model '{model_name}' takes {takes}: "
+                            f"Claude 4.7 and later refuse {refused} on every record."
+                        ),
+                        location=FieldLocation(
+                            agent_name=action_name,
+                            config_field=field,
+                            raw_reference=f"{refused}, model_name={model_name}",
+                        ),
+                        referenced_agent=action_name,
+                        referenced_field=field,
+                        hint=fix,
+                    )
+                )
+        return warnings
 
     @staticmethod
     def _unsent_in_batch(
@@ -1083,6 +1643,103 @@ class WorkflowResolutionService:
                 )
             )
         return warnings
+
+    # ── Settings the vendor does not take ──────────────────────────────
+
+    def _check_settings_not_taken(self) -> list[StaticTypeWarning]:
+        """Warn of each setting, or value of one, that the action's vendor or model does not take.
+
+        The versions of one action share a setting, so they warn once, under its name.
+        """
+        from agent_actions.llm.providers.generation_params import (
+            VENDOR_PARAMS_KEY,
+            in_range,
+            left_out_beside,
+        )
+        from agent_actions.validation.preflight.vendor_compatibility_validator import (
+            _resolve_capabilities,
+        )
+
+        warnings: dict[str, StaticTypeWarning] = {}
+        for action_name, config in self.action_configs.items():
+            vendor = (config.get("model_vendor") or "").lower()
+            table = _resolve_capabilities(vendor) or {}
+            if vendor == "openai" and config.get("base_url"):
+                table = OPENAI_COMPATIBLE
+            # agac-provider, tool and hitl have no row: they send no request.
+            if "request_keys" not in table:
+                continue
+            not_taken = [key for key in SHARED_KEYS if key not in table["request_keys"]]
+            not_taken += table.get("ignored_keys", ())
+            if vendor != "anthropic":
+                not_taken += CLAUDE_ONLY_KEYS
+            # (field, what is wrong, the fix)
+            problems: list[tuple[str, str, str]] = [
+                (
+                    key,
+                    f"vendor '{vendor}' takes no {key}, so it has no effect",
+                    f"Write {key}: null on this action.",
+                )
+                for key in not_taken
+            ]
+            model_name = str(config.get("model_name") or "")
+            vendor_params = config.get(VENDOR_PARAMS_KEY) or {}
+            if vendor == "gemini" and gemini_is_3_6_or_later(model_name):
+                for key in table["ignored_keys_since_3_6"]:
+                    # A value in vendor_params wins over the action's own.
+                    in_params = key in vendor_params
+                    problems.append(
+                        (
+                            f"{VENDOR_PARAMS_KEY}.{key}" if in_params else key,
+                            f"model '{model_name}' takes no {key}: Gemini 3.6 and later ignore it",
+                            f"Remove {key} from {VENDOR_PARAMS_KEY}."
+                            if in_params
+                            else f"Write {key}: null on this action.",
+                        )
+                    )
+            for key, bounds in table.get("request_ranges", {}).items():
+                value = config.get(key)
+                if in_range(value, bounds):
+                    continue
+                taken = f"a {key} from {bounds[0]} to {bounds[1]}"
+                problems.append(
+                    (
+                        key,
+                        f"vendor '{vendor}' takes {taken}, so agac does not send {key}: {value!r}",
+                        f"Write {taken} on this action, or {key}: null.",
+                    )
+                )
+            kept, left_out = left_out_beside(config, table) or ("", [])
+            problems += [
+                (
+                    key,
+                    f"vendor '{vendor}' takes {kept} or {key}, not both, so agac does not send "
+                    f"{key}: {config[key]!r}",
+                    f"Write {key}: null on this action.",
+                )
+                for key in left_out
+                if config[key]
+            ]
+            name = config.get("version_base_name") or action_name
+            for field, problem, fix in problems:
+                place, _, key = field.rpartition(".")
+                value = (vendor_params if place else config).get(key)
+                # Unset, or turned off as enable_prompt_caching can be; 0 is a value.
+                if value is None or (value is False and key in CLAUDE_ONLY_KEYS):
+                    continue
+                message = f"Action '{name}': {problem}."
+                warnings[message] = StaticTypeWarning(
+                    message=message,
+                    location=FieldLocation(
+                        agent_name=name,
+                        config_field=field,
+                        raw_reference=f"{field}={value!r}, vendor={vendor}",
+                    ),
+                    referenced_agent=name,
+                    referenced_field=field,
+                    hint=fix,
+                )
+        return list(warnings.values())
 
     # ── Helpers ────────────────────────────────────────────────────────
 

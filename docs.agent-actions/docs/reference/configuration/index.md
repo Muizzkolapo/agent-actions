@@ -5,16 +5,17 @@ sidebar_position: 1
 
 # Configuration
 
-Agent Actions uses a configuration hierarchy with three levels. You set defaults one time and override them where necessary. Thus you do not repeat the same settings in dozens of actions. The more specific level wins. Action settings override workflow defaults, and workflow defaults override project defaults.
+Agent Actions uses a configuration hierarchy with three levels. You set defaults one time and override them where necessary. Thus you do not repeat the same settings in dozens of actions. The more specific level wins. Action settings override workflow defaults, and workflow defaults override project defaults. There is one exception: the settings of a vendor under `vendors:` in the project file override the workflow defaults. See [Vendor Settings](./vendors.md).
 
-The hierarchy works like CSS specificity. Project settings are the base styles. Workflow defaults are class-level overrides. Action settings are inline styles that have priority.
+The hierarchy works like CSS specificity. Project defaults are the base styles. Workflow defaults are class-level overrides. Action settings are inline styles that have priority.
 
 The diagram shows how the configuration goes from the project level to each action:
 
 ```mermaid
 flowchart TB
-    P[Project: agent_actions.yml] --> W[Workflow: defaults block]
-    W --> A[Action: inline fields]
+    P[Project: default_agent_config] --> W[Workflow: defaults block]
+    W --> V[Project: vendors block]
+    V --> A[Action: inline fields]
 
     style A fill:#e1f5fe
 ```
@@ -28,7 +29,6 @@ The `agent_actions.yml` file in the root of your project defines the global sett
 ```yaml
 # agent_actions.yml
 default_agent_config:
-  api_key: OPENAI_API_KEY
   model_name: gpt-6-luna
   model_vendor: openai
   chunk_config:
@@ -77,6 +77,7 @@ logging:
 | `seed_data_path` | The directory for static reference data (default: `seed_data`) |
 | `seed_data_paths` | Shared seed folders, relative to the project root. Agent Actions searches them after the folder of the workflow and the folder of the project. See [Seed Data](../context/seed-data#shared-folders) |
 | `connections` | Named databases that a workflow reads its input from or writes its results to. Each entry has a `type` (`sqlite`, `duckdb`, `postgres`, `mysql`, `redshift`, `snowflake`, `bigquery` or `databricks`) and the settings of that type. Write each credential as `${NAME}`: the load refuses a credential that is written in the file. See [Databases](../data-io/databases.md#connections) |
+| `vendors` | The settings of each vendor: `api_key`, `base_url` and `vendor_params`. Only the actions of that vendor get them. They override the defaults of the workflow and of the project. See [Vendor Settings](./vendors.md) |
 | `endpoints` | OpenAI-compatible servers with structured output. Each server has a `url`, an `auth` source and optional `headers`. An action selects one with `model_vendor: <name>`. See [Endpoints](./endpoints) |
 | `mcp_servers` | Named MCP servers that a `kind: mcp` action calls. Each server has a `command` and optional `args`, `env` and `cwd`. Write each credential as `${NAME}`. See [MCP Servers](./mcp-servers.md) |
 | `knowledge` | Named knowledge bases that an action searches with [`context_scope.retrieve`](../context/context-scope.md#retrieve). Each base has `sources` (file globs, structured files with `path:`, or database queries with `connection:` and `sql:`), an optional `index` (`keyword`, `fuzzy` or both, default `[keyword]`) and an optional `chunk_config` (default `split_method: markdown`, `chunk_size: 200`, `chunk_overlap: 0`). A base does not inherit the `chunk_config` of `default_agent_config`. The indexes are built under `.agac/knowledge/`. See [Knowledge Bases and Retrieval](../../guides/knowledge.md) |
@@ -85,7 +86,7 @@ logging:
 | `required_by_default` | When `true`, flat schema fields (`fields:` list) are required, unless they are marked `optional: true`. When `false` (default), they are optional, unless they are marked `required: true`. This applies to the full project. A schema that declares its own `required_by_default` overrides it. |
 | `logging` | Logging for each command that runs in the project. `level` is the console level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, default `INFO`). `module_levels` maps Python logger names to levels. It is the only way to re-open a logger that the framework clamps (`httpx`, `openai`, ...), or to make another logger quiet. `file.max_bytes` and `file.backup_count` set the size and the rotation of the run log. The CLI loads this block when it boots, before any command runs. If an `AGENT_ACTIONS_*` variable is set, it overrides the matching key. `--debug` / `--verbose` / `--quiet` override both. A key under `logging:` that nothing reads (`file.path`, `file.enabled`, `file.level`, `file.format` and any other) configures nothing. The CLI reports such a key on stderr at boot. The run log always writes to `agent_io/logs/events.json` of the workflow. See [Logging](../architecture/logging). |
 
-The load does not check the other top-level keys of `agent_actions.yml`. A key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `schema_pth`, has no effect. Compare each key with this table.
+The load checks the keys inside `default_agent_config:`, `vendors:` and `endpoints:`. It does not check the names of the top-level keys. A top-level key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `vendor` or `schema_pth`, has no effect. Compare each top-level key with this table.
 
 ## Workflow Configuration {/* #agentic-workflow-configuration */}
 
@@ -202,28 +203,166 @@ actions:
 |-------|------|-------------|
 | `model_vendor` | string | Provider: openai, anthropic, gemini, groq, cohere, ollama_local, ollama_cloud, llamafile, agac-provider |
 | `model_name` | string | The model identifier (for example, gpt-6-luna) |
-| `api_key` | string | The name of the environment variable for the API key. Not necessary for `agac-provider`, `ollama_local`, `llamafile` or a declared endpoint. An action on one of them expands and inspects with no `api_key` at any level |
+| `api_key` | string | The name of the environment variable for the API key. If no level sets it, the action reads the usual variable of its vendor (see [API Keys](#api-keys)). Set it to use another variable. An `openai` or `ollama_cloud` action with `base_url` must have one. `agac-provider`, `ollama_local`, `llamafile` and a declared endpoint do not use it |
 | `base_url` | string | The server URL for `openai`, `llamafile`, `ollama_local` and `ollama_cloud`. For `openai`, it can be any server that speaks the OpenAI chat API, for example `http://localhost:8080/v1`. Preflight refuses it on `anthropic`, `gemini`, `groq` and `cohere` actions |
 | `temperature` | float | The LLM temperature (0.0-2.0) |
 | `max_tokens` | integer | The maximum number of response tokens |
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
+| `top_k` | integer | The number of most likely tokens that the model selects each token from (1 or more). OpenAI and Groq do not take it. It is not the `top_k` of a `context_scope.retrieve` entry. See [Top-k](#top-k) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
+| `frequency_penalty` | float | A penalty for repeated tokens (-2.0 to 2.0). OpenAI, Groq, Cohere, Ollama, `llamafile` and a declared endpoint get it. Cohere takes 0 to 1, and only one of the two penalties |
+| `presence_penalty` | float | A penalty for tokens that are already present (-2.0 to 2.0). The same vendors get it. Cohere takes 0 to 1, and only one of the two penalties |
+| `seed` | integer | A number that makes the sampling of the model repeatable. Every vendor except Anthropic gets it. It is not `context_scope.seed`. See [Seed](#seed) |
+| `reasoning` | string | How much the model reasons before it answers: `off`, `low`, `medium`, `high` or `max`. See [Reasoning](#reasoning) |
 | `vendor_params` | object | Other request parameters of the vendor SDK, passed through as written. See [Vendor parameters](#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs of the action: metrics to leave out, a direction, margin or kind for each metric, the default margin, the gate, `alpha`, `min_pairs` and the correction. An edit runs nothing again. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after this action when too many of its checked records are bad: `max_share` (default 0.2), `min_records` (default 20) and `count` (default `[failed, exhausted]`). An edit runs nothing again. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
 
 :::note[Vendor-Specific Parameter Mapping]
-Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `stop`) to the API keys of each vendor:
-- **OpenAI / Groq**: The parameters go to the API unchanged. OpenAI and Groq also support `frequency_penalty` and `presence_penalty`. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` gpt-5.1 and later reason only when `vendor_params.reasoning_effort` is set to a value other than `none`, so preflight refuses their temperature only then.
-- **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list)
+Agent Actions automatically maps the generation parameters (`temperature`, `max_tokens`, `top_p`, `top_k`, `stop`, `seed`) to the API keys of each vendor:
+- **OpenAI / Groq**: The parameters go to the API unchanged. They also get `frequency_penalty` and `presence_penalty`, but no Groq model uses them. OpenAI gets `max_tokens` as `max_completion_tokens`, online and in batch, because OpenAI refuses `max_tokens` on its reasoning models (the o-series and gpt-5). An `openai` action with `base_url`, a `llamafile` action and a declared endpoint still send `max_tokens`. They also send `top_k`, which OpenAI and Groq do not take. An OpenAI reasoning model takes only the default temperature, so preflight refuses a `temperature` other than 1 on it: `Action '<a>': model 'o3-mini' is a reasoning model and takes only the default temperature (1), not 0.2.` Some models reason only with some efforts. See [OpenAI models that reason](#openai-models-that-reason).
+- **Anthropic**: `stop` → `stop_sequences` (a string value is wrapped in a list). Claude 4.7 and later take only the default `temperature` and `top_p`. They take no `top_k` and no thinking budget (`thinking: {type: enabled, ...}`). The API refuses any other value on every record. Preflight does not refuse it, but warns and gives the fix: `Action '<a>': model 'claude-opus-5-5' takes only the default temperature: Claude 4.7 and later refuse temperature: 0.3 on every record.` To drop a value that an action inherits from `defaults:`, write `temperature: null` on the action. For a thinking budget, write `thinking: {type: adaptive}` in its place.
 - **Gemini**: `max_tokens` → `max_output_tokens`, `stop` → `stop_sequences`
-- **Cohere**: `top_p` → `p`, `stop` → `stop_sequences`
+- **Cohere**: `top_p` → `p`, `top_k` → `k`, `stop` → `stop_sequences`. Cohere takes a `frequency_penalty` and a `presence_penalty` from 0 to 1, and a `top_k` from 1 to 500. Agent Actions does not send any other value, and preflight warns: `Action '<a>': vendor 'cohere' takes a frequency_penalty from 0 to 1, so agac does not send frequency_penalty: 1.5.` Cohere refuses a request that has both penalties. Agent Actions sends the one in `vendor_params`, or else the first that is not 0, and preflight names the other.
 - **Ollama**: `max_tokens` → `num_predict`. The parameters go in the `options` dict. `stop` strings are wrapped in a list.
 :::
 
+### Settings a vendor does not take
+
+Each vendor takes some of these settings only. A setting that the vendor does not take has no effect:
+
+| Vendor or model | Settings with no effect |
+|-----------------|-------------------------|
+| `anthropic`, `gemini`, `groq` | `frequency_penalty` and `presence_penalty` |
+| `anthropic` | `seed` |
+| `openai` without `base_url`, `groq` | `top_k` |
+| Gemini 3.6 and later | `temperature`, `top_p` and `top_k` |
+| Every vendor except `anthropic` | `enable_prompt_caching` |
+
+Preflight does not refuse such a setting, but warns: `Action '<a>': vendor 'anthropic' takes no frequency_penalty, so it has no effect.` To drop a value that an action inherits from `defaults:` or from the `default_agent_config:` of the project, write the key with `null` on the action, for example `frequency_penalty: null`. `enable_prompt_caching: false` gives no warning. An `agac-provider`, tool or hitl action gives none, because it sends no request.
+
+### Top-k
+
+With `top_k`, the model selects each token from that number of most likely tokens only. A smaller number gives less random answers. The value is a whole number of 1 or more.
+
+```yaml
+actions:
+  - name: write_summary
+    top_k: 40
+```
+
+- **Anthropic, Gemini, Cohere and Ollama** take it. Claude 4.7 and later refuse it on every record, and Gemini 3.6 and later ignore it. Preflight warns for both.
+- **An OpenAI-compatible server** gets it in the request body. This is an `openai` action with `base_url`, a `llamafile` action or a declared endpoint.
+- **OpenAI and Groq** have no such parameter. Agent Actions does not send it, and preflight warns.
+
+A [`context_scope.retrieve`](../context/context-scope.md#retrieve) entry has a `top_k` of its own: the number of matches that the search returns. Neither of the two changes the other.
+
+### Seed
+
+`seed` is a whole number that the vendor uses for its random choices. With the same seed, the same prompt and the same settings, the vendor tries to give the same answer again. The answer can still be different.
+
+```yaml
+actions:
+  - name: write_summary
+    seed: 7
+```
+
+Two other settings have the same name. None of the three changes another:
+
+- **`context_scope.seed`** loads reference data for the prompt. See [Seed Data](../context/seed-data.md).
+- **The `seed` of `sandbox.yml`** selects what the mock does in a sandbox run. See [Sandbox](../../guides/sandbox.md#scenario).
+
+Do not set a seed where you want a different answer to the same prompt. In these two cases, one seed can give the same answer again:
+
+- **Versions with one prompt.** Give each version its own seed, for example `seed: "{{ i }}"` when the values of `versions:` are numbers.
+- **An `expect:` block that sends the same prompt again.** `repair: retry` does this for a rule failure. `structural: retry`, which is the default, does this for a schema failure. The new answer can have the same fault. Set that key to `auto`, which adds feedback to the prompt. See [Re-roll or steer](../validation/expectations.md#re-roll-or-steer).
+
+An `llm_judge` rule sends the same prompt one time for each of its `votes`. Thus Agent Actions never sends a seed to a judge, online or in batch. This includes a seed in `vendor_params`. The tuner model of [`agac tune`](../cli/tune.md) gets no seed for the same reason.
+
+### Reasoning
+
+`reasoning` sets how much the model reasons before it answers. Some vendors call this thinking. A higher level can give a better answer, but it costs more tokens and more time.
+
+```yaml
+defaults:
+  model_vendor: openai
+  model_name: gpt-6-luna
+  reasoning: off
+
+actions:
+  - name: find_the_cause
+    reasoning: high
+  - name: write_summary
+    reasoning: null
+```
+
+| Value | Result |
+|-------|--------|
+| `off` | The model does not reason |
+| `low`, `medium`, `high` | The level that has the same name at the vendor |
+| `max` | The highest level that the model has |
+| `null`, or no key | Agent Actions sends no level. The model uses its own default. On an action, `null` drops the level that the action inherits |
+
+Each model has its own levels. This table shows what Agent Actions sends, online and in batch: `reasoning_effort` to OpenAI, Groq and each server with the OpenAI API, `thinking_level` or `thinking_budget` to Gemini, `thinking` to Cohere and `think` to Ollama. Claude gets the level as the `effort` of `output_config`, together with `thinking: {type: adaptive}`. "Refused" means that preflight stops the run:
+
+| Model | `off` | `low` | `medium` | `high` | `max` |
+|-------|-------|-------|----------|--------|-------|
+| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | `none` | `low` | `medium` | `high` | `max` |
+| gpt-6-astra and each later Astra, gpt-6.1-sol, gpt-6.2-sol | Refused | `low` | `medium` | `high` | `max` |
+| Each other GPT-6 model, such as gpt-6-cyber | `none` | `low` | `medium` | `high` | `max` |
+| gpt-5.2 and later gpt-5 models | `none` | `low` | `medium` | `high` | `xhigh` |
+| gpt-5.2-pro | Refused | Refused | `medium` | `high` | `xhigh` |
+| gpt-5.1 | `none` | `low` | `medium` | `high` | `high` |
+| gpt-5, gpt-5-mini, gpt-5-nano and the o-series | Refused | `low` | `medium` | `high` | `high` |
+| gpt-4 and older, and the `gpt-5-chat` models | Sends nothing | Refused | Refused | Refused | Refused |
+| Each other name on `openai` | `none` | `low` | `medium` | `high` | `high` |
+| Each model on an `openai` action with `base_url`, on `llamafile` and on a declared endpoint | `none` | `low` | `medium` | `high` | `high` |
+| claude-opus-5-5, claude-opus-5-6, claude-sonnet-5-6, each Claude Fable and each Claude Mythos | Refused | `low` | `medium` | `high` | `max` |
+| claude-sonnet-5-5 | `thinking: {type: between_tools}` | `low` | `medium` | `high` | `max` |
+| Each other Claude model from 4.6 on, such as claude-haiku-5-5, and each other name on `anthropic` | `thinking: {type: disabled}` | `low` | `medium` | `high` | `max` |
+| Claude 4.5 and older | Sends nothing | Refused | Refused | Refused | Refused |
+| `gemini`: gemini-4-neon and gemini-4-hydrogen | Refused | `LOW` | `MEDIUM` | `HIGH` | `XHIGH` |
+| `gemini`: Gemma 4 | `MINIMAL` | Refused | Refused | `HIGH` | `HIGH` |
+| `gemini`: gemini-3-pro | Refused | `LOW` | Refused | `HIGH` | `HIGH` |
+| `gemini`: each other model of Gemini 3 and later, and each other name, such as gemini-flash-latest | Refused | `LOW` | `MEDIUM` | `HIGH` | `HIGH` |
+| `gemini`: gemini-2.5-flash and gemini-2.5-flash-lite | A budget of 0 | Refused | Refused | Refused | Refused |
+| `gemini`: gemini-2.5-pro | Refused | Refused | Refused | Refused | Refused |
+| `gemini`: Gemini 2.0 and older | Sends nothing | Refused | Refused | Refused | Refused |
+| `groq`: the openai/gpt-oss models | Refused | `low` | `medium` | `high` | `high` |
+| `groq`: meta-models/muse-spark-open | Refused | `low` | `medium` | `high` | `xhigh` |
+| `groq`: qwen/qwen3.8-27b | `none` | `low` | `medium` | `high` | `high` |
+| `groq`: each other Qwen 3 model | `none` | Refused | Refused | Refused | Refused |
+| `groq`: each other name | Sends nothing | Refused | Refused | Refused | Refused |
+| `cohere`: Command R, command-a-03-2025, Command A Vision, Command A Translate and Aya | Sends nothing | Refused | Refused | Refused | Refused |
+| `cohere`: each other name, such as command-a-plus-05-2026 | `disabled` | 1,024 tokens | 4,096 tokens | 16,384 tokens | No limit |
+| `ollama_local` and `ollama_cloud`: gpt-oss | Refused | `low` | `medium` | `high` | `high` |
+| `ollama_local` and `ollama_cloud`: each other name | `false` | `low` | `medium` | `high` | `high` |
+
+A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from.
+
+- **Preflight names the lowest level that works.** For example: `Action '<a>': model 'gpt-5' takes no reasoning: off, only low, medium, high or max.` Thus `off` never becomes a level that costs tokens on a model that this table names. Some models have a lower level of their own, such as `minimal` on gpt-5 and on gemini-3.5-flash-lite. Set it in `vendor_params`, for example `reasoning_effort: minimal`.
+- **Gemini 2.5 takes a budget of tokens and no level.** Set the budget with `vendor_params: {thinking_config: {thinking_budget: 2048}}`.
+- **Groq models that are not in this table count as models that do not reason.** If such a model reasons, `off` does not stop it. Set its `reasoning_effort` in `vendor_params`.
+- **Cohere takes a number of tokens and no level.** Agent Actions chose the three numbers. For another number, set `vendor_params: {thinking: {type: enabled, token_budget: 8192}}`. The thinking counts against `max_tokens`. Preflight warns when `max_tokens` leaves less than 1,000 tokens for the answer.
+- **The Ollama server decides for each model other than gpt-oss.** Preflight does not know what these models can do:
+  - A model that does not think, such as llama3.2, takes only `off`. The server refuses each other level, and each record fails.
+  - A model that thinks, but does not have the level, uses its own default.
+  - A model that cannot switch its thinking off uses its lowest level for `off`, which costs tokens.
+  - An Ollama server older than 0.17.7 takes a level on gpt-oss only.
+- **Do not set the same thing two times.** Preflight refuses `reasoning` together with the vendor's own name for it in `vendor_params` or in its `extra_body`: `reasoning_effort`, `thinking` or `output_config` (Claude), `thinking_config` (Gemini), `thinking` (Cohere) or `think` (Ollama). A part of `thinking_config`, `thinking` or `output_config` is refused too, because it replaces the level. The two can come from different places, for example `defaults:` and the action. Remove one of them, or write `reasoning: null` on the action.
+- **Another server gets the level without a check.** Agent Actions does not know the models of a server at `base_url`, of `llamafile` or of a declared endpoint. The server accepts or refuses the level.
+- **An OpenAI model that reasons takes no other `temperature` than 1.** See [OpenAI models that reason](#openai-models-that-reason).
+- **On Claude, a level other than `off` limits the other settings.** Claude then takes no `temperature` other than 1, no `top_p` below 0.95 and no `top_k`. Preflight refuses each of these on the action and in `vendor_params`, for example: `Action '<a>': with reasoning: low, temperature must be 1 or unset, not 0.3.` It also refuses a `tool_choice` that forces a tool, except on claude-haiku-5-5, claude-opus-5, claude-sonnet-5, claude-fable-5 and claude-mythos-5, which take one. With a forced tool, claude-haiku-5-5 does not think.
+- **On Claude, the thinking counts against `max_tokens`.** Agent Actions sends 4096 when no `max_tokens` is set. Preflight warns when a Claude action has a level other than `off` and no `max_tokens`. Set a `max_tokens` with room for the thinking and the answer.
+- **Claude 4.5 and older think within a budget, not at a level.** Set the budget in `vendor_params`, for example `thinking: {type: enabled, budget_tokens: 2048}`.
+- **A judge or a tuner with its own model gets no level.** This is for an `llm_judge` rule with a `model`, and for `agac tune` with a tuner model. The level is for the model of the action, so the other model uses its own default. `off` is different: the judge and the tuner get it when their model has it. They also get the other settings of the action, such as `temperature`. Preflight checks these settings for the model of the action only.
+- **Quotes are not necessary.** YAML reads a bare `off` as `false`, and Agent Actions reads that as `off`. Only in the `range` of `versions:`, write `"off"` in quotes.
+
+An `agac-provider`, tool or hitl action sends no request to a model, so it can inherit any level. The same applies to each action in a [sandbox run](../../guides/sandbox.md).
+
 ### Vendor parameters
 
-`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as thinking budgets, reasoning effort, `seed` or `top_k`.
+`vendor_params` passes any other request parameter of the vendor SDK to the vendor, under the name that the SDK uses. Use it for parameters such as a thinking budget or `service_tier`.
 
 ```yaml
 defaults:
@@ -236,42 +375,48 @@ defaults:
 actions:
   - name: write_summary
     vendor_params:
-      top_k: 40
+      service_tier: auto
 ```
 
 The rules:
 
 - **The keys are the SDK's own.** A key is a keyword argument of the request that the SDK sends. For Gemini, a key is a field of `GenerateContentConfig`. For Ollama, a key is an argument of `chat()`. The value goes to the vendor unchanged.
 - **Preflight checks each key.** `agac inspect` and `agac run` refuse a key that the request does not take. The error names the action, the key and the valid keys. An unknown key never passes silently.
+- **Preflight checks each value and nested name.** The types of the installed SDK tell which values and names are valid. `reasoning_effort: hihg` or `thinking_config: {thinkng_level: LOW}` gives a warning that names the action, the key and the valid values or names. The run goes on, because an older SDK does not know the newest values: `thinking: {type: adaptive}` gives a warning on Anthropic SDK 0.75. Some mistakes give no warning. Cohere's SDK accepts each word and name, and Ollama's SDK accepts each option name. A number or a `true` in quotes, such as `seed: "7"`, also passes, and goes to the vendor as text. agac does not check what is in `extra_body`. It does not check an `openai` action with `base_url`, a `llamafile` action or a declared endpoint.
 - **agac sets some keys itself.** Preflight refuses `model`, `messages`, `tools`, `system`, `stream` and `timeout` on every vendor. It also refuses `stream_options` on OpenAI, `request_options` on Cohere and `http_options` on Gemini. Set the timeout with [`request_timeout`](#request-timeout).
-- **Preflight checks Anthropic thinking.** With `vendor_params.thinking` on (`enabled` or `adaptive`), the Anthropic API takes `temperature` 1 only, `top_p` of 0.95 or more, no `top_k` and no forced `tool_choice`. Preflight refuses an action that sets one of these otherwise, in its own settings or in `vendor_params`. With `type: enabled`, `budget_tokens` must be below `max_tokens`, which is 4096 when the action sets none; preflight refuses a larger budget unless `extra_headers` sends the interleaved-thinking beta.
-- **A vendor parameter wins.** A key that agac also sets, for example `temperature` or the default `tool_choice`, takes the value from `vendor_params`.
-- **Blocks merge key by key.** An action's `vendor_params` merge over the `vendor_params` in `defaults:`. Those merge over the `vendor_params` in the `default_agent_config:` of the project. A key at a lower level replaces the same key above it. The other keys above it stay.
+- **Preflight checks Anthropic thinking.** With `vendor_params.thinking` on (`enabled` or `adaptive`), the Anthropic API takes `temperature` 1 only, `top_p` of 0.95 or more, no `top_k` and, except on the models that [Reasoning](#reasoning) names, no forced `tool_choice`. Preflight refuses an action that sets one of these otherwise, in its own settings or in `vendor_params`. With `type: enabled`, `budget_tokens` must be below `max_tokens`, which is 4096 when the action sets none; preflight refuses a larger budget unless `extra_headers` sends the interleaved-thinking beta. Only Claude 4.6 and older take a budget. For newer Claude models, use `type: adaptive`.
+- **A vendor parameter wins.** A key that agac also sets, for example `temperature` or the default `tool_choice`, takes the value from `vendor_params`. Write it under the name that the vendor uses. For Ollama, a setting is under `options`, for example `options: {seed: 7}`. For Cohere, `top_k` is `k`. For an OpenAI-compatible server, `top_k` goes in `extra_body`.
+- **Blocks merge key by key.** An action's `vendor_params` merge over the `vendor_params` of its vendor under [`vendors:`](./vendors.md). Those merge over the `vendor_params` in `defaults:`, and those merge over the `vendor_params` in the `default_agent_config:` of the project. A key at a lower level replaces the same key above it. The other keys above it stay.
 - **Some dicts merge too.** Ollama `options` merge into the options that agac sets, so `num_ctx` keeps the `num_predict` that comes from `max_tokens`. `extra_headers`, `extra_query` and `extra_body` merge the same way.
 - **A newer parameter goes in `extra_body`.** If the installed SDK does not know a parameter yet, put it under `extra_body` (Anthropic, OpenAI, Groq). The SDK sends `extra_body` as part of the request body.
-- **The installed SDK decides the keys.** The valid keys are the ones the installed SDK's request takes. Anthropic SDK 1.0 and later take no `temperature`, `top_p` or `top_k`. agac then sends the `temperature` and `top_p` that you set in `extra_body`, and the API accepts or refuses them.
+- **The installed SDK decides the keys.** The valid keys are the ones the installed SDK's request takes. Anthropic SDK 1.0 and later take no `temperature`, `top_p` or `top_k`. agac then sends the `temperature`, `top_p` and `top_k` that you set in `extra_body`, and the API accepts or refuses them.
+- **agac sets the Anthropic API version.** Every Anthropic request names version `2023-06-01`, online and in batch, on every SDK version. A newer SDK, such as 2.25, names `2026-10-21` by default, and that version refuses `temperature`, `top_p` and `top_k` on every model. To use another version online, set `vendor_params: {extra_headers: {anthropic-version: "2026-10-21"}}`. Write the header name in lower case, because an older SDK, such as 0.75, sends both versions when the spelling is different. Put the date in quotes, because the request takes only a string. A batch action always uses `2023-06-01`.
 - **Batch requests carry the same keys.** In a batch file, `extra_body` joins the request body. `extra_headers` and `extra_query` do not apply. Gemini batch requests put `safety_settings`, `system_instruction`, `tool_config`, `cached_content` and `labels` beside `generation_config`, and every other key in it.
 - **An agac-provider action ignores the block.** It accepts any key, so a workflow that you switch to the mock provider keeps its `vendor_params`. Tool and hitl actions send no request, and they ignore an inherited block.
-- **An edit counts as a config change.** `vendor_params` is a generation setting, like `temperature`. An edit makes the next run answer the action again.
+- **An edit counts as a config change.** `vendor_params` is a generation setting, like `temperature`. An edit does not answer the action again. Each run names the edit, and the answers stay until `agac run --rerun <action>`. See [When you edit the workflow](../cli/run.md#when-you-edit-the-workflow).
 
 One example for each vendor:
 
 | Vendor | Example |
 |--------|---------|
 | `anthropic` | `vendor_params: {thinking: {type: enabled, budget_tokens: 2048}, service_tier: auto}` |
-| `openai` | `vendor_params: {reasoning_effort: low, seed: 7}` |
-| `groq` | `vendor_params: {reasoning_effort: default, reasoning_format: parsed}` |
-| `gemini` | `vendor_params: {thinking_config: {thinking_budget: 0}, top_k: 40}` |
-| `cohere` | `vendor_params: {k: 40, seed: 7, safety_mode: CONTEXTUAL}` |
-| `ollama_local`, `ollama_cloud` | `vendor_params: {think: false, keep_alive: 10m, options: {num_ctx: 8192, repeat_penalty: 1.1}}` |
-| `llamafile` and other OpenAI-compatible servers | `vendor_params: {seed: 7}` |
+| `openai` | `vendor_params: {service_tier: flex}` |
+| `groq` | `vendor_params: {reasoning_format: parsed, service_tier: flex}` |
+| `gemini` | `vendor_params: {thinking_config: {thinking_budget: 2048}}` |
+| `cohere` | `vendor_params: {safety_mode: CONTEXTUAL}` |
+| `ollama_local`, `ollama_cloud` | `vendor_params: {keep_alive: 10m, options: {num_ctx: 8192, repeat_penalty: 1.1}}` |
+| `llamafile` and other OpenAI-compatible servers | `vendor_params: {extra_body: {min_p: 0.05}}` |
 
 :::note[Anthropic: the schema tool, and long answers]
-In JSON mode, an online Anthropic request offers the schema tool but does not force it. When the tool is forced, some models (for example `claude-haiku-5-5`) return a nested array as one JSON string, and the repair loop cannot fix that. The model can sometimes answer in text instead of the tool, often in a ```` ```json ```` block. agac reads JSON from a finished text answer, as it does for the other vendors. Text that is not JSON fails the schema check, and `expect: {repair: auto}` regenerates it. To force the tool, set `vendor_params: {tool_choice: {type: tool, name: <schema>}}`. A batch request sends the same tool in the same way: offered, not forced, unless `vendor_params.tool_choice` forces it. A request with a `max_tokens` above 21,333 streams, because the SDK refuses a request that it expects to take longer than 10 minutes.
+In JSON mode, an online Anthropic request offers the schema tool but does not force it. When the tool is forced, some models (for example `claude-haiku-5-5`) return a nested array as one JSON string, and the repair loop cannot fix that. The model can sometimes answer in text instead of the tool, often in a ```` ```json ```` block. agac reads JSON from a finished text answer, as it does for the other vendors. Text that is not JSON fails the schema check, and `expect: {repair: auto}` regenerates it. To force the tool, set `vendor_params: {tool_choice: {type: tool, name: <schema>}}`. Some newer models, such as Claude Opus 5.5 and Claude Sonnet 5.5, refuse a forced tool. A batch request sends the same tool in the same way: offered, not forced, unless `vendor_params.tool_choice` forces it. A request with a `max_tokens` above 21,333 streams, because the SDK refuses a request that it expects to take longer than 10 minutes.
 :::
 
 :::note[An answer that the output budget cuts off]
-A model that thinks first can spend all of `max_tokens` before it writes an answer. The error then names the stop reason, for example `Empty response content from Anthropic API (stop_reason=max_tokens)`. The error is a `ResponseTruncatedError`, which [`retry`](../execution/retry.md) retries. Every vendor reports it the same way. In a batch, the record fails with the same message, and `retry` sends it again. In JSON mode, the record fails with a parse error that names the stop reason, and `expect: {repair: auto}` can regenerate it. A JSON answer that the limit cuts off partway through its text is never completed by guessing the rest. For every vendor, online and in batch, the record fails with a parse error that names the stop reason, for example `The answer was cut off at the output limit (stop_reason=length); raise max_tokens`. A JSON answer that the provider stops partway is also a parse error that names the stop reason, online and in batch. The stop can be a content filter, a Gemini `SAFETY` or `RECITATION` block, or an Anthropic `refusal`. An example is `The provider stopped the answer before its end (stop_reason=content_filter); the answer is not complete`. In text mode, the cut-off or stopped text is stored as the model wrote it. To fix the cause, raise `max_tokens`, or lower the thinking budget in `vendor_params`.
+A model that thinks first can spend all of `max_tokens` before it writes an answer. The error then names the stop reason, for example `Empty response content from Anthropic API (stop_reason=max_tokens)`. The error is a `ResponseTruncatedError`, which [`retry`](../execution/retry.md) retries. Every vendor reports it the same way. In a batch, the record fails with the same message, and `retry` sends it again. In JSON mode, the record fails with a parse error that names the stop reason, and `expect: {repair: auto}` can regenerate it. A JSON answer that the limit cuts off partway through its text is never completed by guessing the rest. For every vendor, online and in batch, the record fails with a parse error that names the stop reason, for example `The answer was cut off at the output limit (stop_reason=length); raise max_tokens`. The answer of Claude can also be a call of the schema tool. If the limit cuts off this call, the record fails with the same parse error. A JSON answer that the provider stops partway is also a parse error that names the stop reason, online and in batch. The stop can be a content filter, a Gemini `SAFETY` or `RECITATION` block, or an Anthropic `refusal`. An example is `The provider stopped the answer before its end (stop_reason=content_filter); the answer is not complete`. In text mode, the cut-off or stopped text is stored as the model wrote it. To fix the cause, raise `max_tokens`, or lower the thinking budget in `vendor_params`.
+
+An answer of Claude 4.5 or later can also fill the context window of the model. The stop reason is then `model_context_window_exceeded`. agac handles this answer as it handles an answer that `max_tokens` cuts off, online and in batch. But a higher `max_tokens` does not help, so the error gives other advice: `send less text, or use a model with a larger context window`.
+
+Claude Opus 5.6 and Sonnet 5.6 can end an answer with the stop reason `schema_enforcement_failed`, when the text does not fit an output format that you set in `vendor_params`. The record then fails with a parse error that names this stop reason.
 :::
 
 :::note[An answer that holds no content]
@@ -285,6 +430,32 @@ In text mode, the record fails with that error, and `retry` does not send it aga
 
 An Anthropic or Gemini answer that the model ended itself with no text in it is an empty answer. In text mode, [`on_empty`](#execution-fields) decides its result. In JSON mode, it is a parse error.
 :::
+
+### OpenAI models that reason
+
+An OpenAI model that reasons on a request takes only the default `temperature` and `top_p`, which are 1. The model and its [`reasoning`](#reasoning) level decide:
+
+| Model | When it reasons |
+|-------|-----------------|
+| The o-series, gpt-5, gpt-5.2-pro, gpt-6-astra and each later Astra, gpt-6.1-sol, gpt-6.2-sol | Always |
+| gpt-6-luna, gpt-6-sol, gpt-6.1-terra | Always, unless `reasoning` is `off`. With no level set, they reason |
+| gpt-5.1 and later gpt-5 models | Only when `reasoning` is set to a level other than `off` |
+
+A dated name, a fine-tuned model and a variant, such as `gpt-6-luna-healthcare`, follow the model they come from. The `gpt-5-chat` models do not reason. A `reasoning_effort` in `vendor_params` decides in the same way: `none` is `off`.
+
+To set a temperature on gpt-6-luna, turn its reasoning off:
+
+```yaml
+defaults:
+  model_vendor: openai
+  model_name: gpt-6-luna
+  temperature: 0.3
+  reasoning: off
+```
+
+- **Preflight refuses a `temperature` other than 1 on a model that reasons.** It reads `vendor_params` and its `extra_body` first, because a value there wins in the request. The message names the place: `not 0.3 from vendor_params`.
+- **Preflight warns of a `top_p` other than 1 on a model that reasons.** It also warns of a `stop` on gpt-6-luna and gpt-6.3-astra, which take none at any effort. A warning does not stop the run, but OpenAI refuses the value on every record.
+- **Preflight does not check other GPT-6 models**, such as gpt-6-cyber. OpenAI accepts or refuses their values.
 
 ### Execution Fields
 
@@ -463,7 +634,7 @@ The llamafile values were measured on llamafile 0.10.6.
 
 ### OpenAI-compatible servers
 
-To send an `openai` action to a server that speaks the OpenAI chat API, set `base_url` on the action. Examples of such servers are llamafile, LM Studio and vLLM. Each action uses its own `base_url`. An action with no `base_url` of its own inherits the value in the workflow `defaults:` block, if there is one, like each other model field. An action with neither continues to use the OpenAI endpoint. Thus one run can mix a local server and OpenAI:
+To send an `openai` action to a server that speaks the OpenAI chat API, set `base_url` on the action. Examples of such servers are llamafile, LM Studio and vLLM. Each action uses its own `base_url`. An action with no `base_url` of its own uses the `base_url` of `openai` under [`vendors:`](./vendors.md). If there is none, it inherits the value in the workflow `defaults:` block, like each other model field. An action with none of these continues to use the OpenAI endpoint. Thus one run can mix a local server and OpenAI:
 
 ```yaml
 actions:
@@ -486,6 +657,14 @@ Set run_mode: online.
 ```
 :::
 
+An `openai` action with `base_url` must also have an `api_key`, on the action, in the defaults or beside the `base_url` under `vendors:`. Agent Actions does not use `OPENAI_API_KEY` there, because your OpenAI key would go to the other server. If the action has no `api_key`, the load refuses it:
+
+```
+Action 'classify_local': vendor 'openai' sends its requests to the server at base_url, and no api_key is written for that server
+```
+
+The same rule applies to an `ollama_cloud` action with `base_url`.
+
 :::warning[CAUTION]
 The `anthropic`, `gemini`, `groq` and `cohere` clients always call the endpoint of their own vendor. Preflight refuses `base_url` on those actions:
 
@@ -505,13 +684,11 @@ For an action on such a server, give the action a schema.
 
 ## Environment Variables
 
-You give an API key as the name of a variable, not as the value. Agent Actions references environment variables by name. This keeps secrets out of your configuration files:
-
-```yaml
-api_key: OPENAI_API_KEY  # Uses $OPENAI_API_KEY from environment
-```
+Agent Actions references environment variables by name. This keeps secrets out of your configuration files.
 
 ### API Keys
+
+Each action reads the usual variable of its own vendor. You do not write `api_key` for it:
 
 | Variable | Provider |
 |----------|----------|
@@ -523,7 +700,17 @@ api_key: OPENAI_API_KEY  # Uses $OPENAI_API_KEY from environment
 | `GROQ_API_KEY` | Groq |
 | `OLLAMA_HOST` | Ollama local server (default: `http://localhost:11434`) |
 
-`agac-provider`, `ollama_local` and `llamafile` take no key. If an action on another vendor has no `api_key`, the error names the variable of that vendor in the table.
+To use another variable, set `api_key` to its name, not to the key:
+
+```yaml
+api_key: TEAM_OPENAI_KEY  # Uses $TEAM_OPENAI_KEY from environment
+```
+
+An `api_key` in `default_agent_config:` or in `defaults:` goes to every action below it, also to an action on another vendor. If a workflow uses two vendors, do not set it there. Set it under [`vendors:`](./vendors.md), which gives each vendor its own key.
+
+`agac-provider`, `ollama_local` and `llamafile` take no key. If the variable of an action is not set, `agac run` stops before the first request. The error names the variable, the action and the vendor.
+
+An `api_key` in the project file or in `defaults:` reaches the actions of every vendor. Preflight warns when an action sends the variable of another vendor in the table: `Action 'review' sends the key in OPENAI_API_KEY to vendor 'anthropic', but OPENAI_API_KEY is the usual variable of vendor 'openai'.` To fix it, write the name of the right variable in `api_key` on the action. A variable name of your own gives no warning. An action with a `base_url` gives none, because preflight does not know which key that server takes. The same is true when a variable such as `OPENAI_BASE_URL` names another server.
 
 ### Runtime Variables
 
@@ -587,6 +774,7 @@ This structure keeps your workflows organized and permits reuse. Shared schemas 
 ## See Also
 
 - [Defaults](./defaults.md) — Configuration inheritance system
+- [Vendor Settings](./vendors.md) — One place for the key, the server and the request parameters of each vendor
 - [Templates](./templates.md) — Template-based configuration
 - [Run Modes](../execution/run-modes.md) — Batch vs online execution
 - [Granularity](../execution/granularity.md) — Record vs file processing

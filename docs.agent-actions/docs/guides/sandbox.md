@@ -41,7 +41,7 @@ Agent Actions loads the workflow as for a real run. Then it changes these action
 | HITL action | Approves each record and opens no review UI. The records get `hitl_status: approved` and the comment `auto-approved (sandbox)` |
 | `retrieve` step | Searches for real. A search of a knowledge base reads its real index in `.agac/knowledge/`. A search of an earlier action reads the records of the sandbox store. You cannot stub the step. A knowledge base with a database source needs its snapshot: a sandbox run does not connect to the database, and stops if the snapshot does not exist. See [In a sandbox run](./knowledge.md#in-a-sandbox-run) |
 
-Preflight checks the changed workflow. A key that is not set is not an error, because the mock reads no key. The configuration must still be valid for its real vendor. For example, an action on a vendor that takes a key must name `api_key`, as for a real run.
+Preflight checks the changed workflow. A key that is not set is not an error, because the mock reads no key. The configuration must still be valid for its real vendor. For example, an `openai` action with `base_url` must have an `api_key`, as for a real run.
 
 A workflow that declares `outputs:` does not write its database tables in a sandbox run. The run also does not check the connections of those tables.
 

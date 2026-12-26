@@ -219,6 +219,7 @@ class TestGroupFlagPropagation:
             mock_inspector.action_configs = {"a": {}}
             mock_inspector.execution_order = ["a"]
             mock_inspector.schema_service = None
+            mock_inspector.setting_sources = {}
             mock_inspector_cls.return_value = mock_inspector
 
             runner = CliRunner()

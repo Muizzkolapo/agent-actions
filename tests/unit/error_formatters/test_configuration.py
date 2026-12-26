@@ -134,29 +134,16 @@ class TestAnErrorThatMentionsSchemaValidationKeepsItsOwnWords:
 
 
 class TestTheApiKeyFixLine:
-    """The api_key fix line names the variable the expander put in the context."""
+    """An api_key is missing only when its vendor has no usual variable to name."""
 
-    def _fix(self, formatter, context):
-        exc = ConfigValidationError(
-            "api_key", "Required configuration fields are missing after hierarchy resolution"
-        )
+    def test_it_names_a_neutral_placeholder_at_every_level(self, formatter):
         message = "Required configuration fields are missing after hierarchy resolution"
-        return formatter.format(exc, exc, message, context).fix
+        exc = ConfigValidationError("api_key", message)
+        context = {"action_name": "a", "missing_fields": ["api_key"]}
 
-    def test_it_names_the_variable_in_the_context(self, formatter):
-        context = {
-            "action_name": "a",
-            "missing_fields": ["api_key"],
-            "api_key_env_var": "GROQ_API_KEY",
-        }
-
-        assert self._fix(formatter, context).count("api_key: ${GROQ_API_KEY}") == 3
-
-    def test_without_a_variable_it_names_a_neutral_placeholder(self, formatter):
-        fix = self._fix(formatter, {"action_name": "a", "missing_fields": ["api_key"]})
+        fix = formatter.format(exc, exc, message, context).fix
 
         assert fix.count("api_key: ${YOUR_PROVIDER_API_KEY}") == 3
-        assert "ANTHROPIC_API_KEY" not in fix
 
 
 class TestTheInvalidConfigurationTitle:

@@ -35,16 +35,12 @@ class TestConfigValidationErrorMessages:
         assert "agent_actions.yml" in hint or "workflow" in hint or "action" in hint
 
     def test_missing_multiple_fields_error_lists_all(self):
-        """Verify error lists all missing fields."""
+        """The key is not one of them: which key an action needs depends on its vendor."""
         agent = {"agent_type": "test_action", "name": "test_action"}
         with pytest.raises(ConfigValidationError) as exc_info:
             validate_required_fields(agent, "test_action")
         error = exc_info.value
-        missing = error.context["missing_fields"]
-        assert "model_vendor" in missing
-        assert "model_name" in missing
-        assert "api_key" in missing
-        assert len(missing) == 3
+        assert error.context["missing_fields"] == ["model_vendor", "model_name"]
 
     def test_env_var_error_shows_export_command(self):
         """Verify env var error shows how to set it."""

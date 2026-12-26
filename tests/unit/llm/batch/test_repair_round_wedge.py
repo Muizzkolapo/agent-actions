@@ -40,7 +40,7 @@ def _round(status_at_provider: str, attempt: int = 1) -> tuple[Any, Any]:
     context = MagicMock()
     context.manager.get_all_jobs.return_value = {entry.file_name: entry}
     context.provider.check_status.return_value = status_at_provider
-    return context, MagicMock(file_name=FILE)
+    return context, MagicMock(file_name=FILE, entry=MagicMock(provider="p"))
 
 
 class TestADeadRoundDoesNotOwnTheRecordsForever:

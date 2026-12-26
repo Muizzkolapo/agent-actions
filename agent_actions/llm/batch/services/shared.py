@@ -1,5 +1,6 @@
 """Shared result retrieval logic for batch services."""
 
+import json
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
@@ -163,10 +164,10 @@ def settle_unanswered(batch_results: list[BatchResult], *, json_mode: bool) -> N
         if not result.success or result.parse_error is None:
             continue
         if json_mode:
-            result.content = {
-                "raw_response": result.text or "",
-                "_parse_error": result.parse_error,
-            }
+            raw = result.text or ""
+            if isinstance(result.content, dict | list):  # a tool answer, cut off
+                raw = json.dumps(result.content, ensure_ascii=False)
+            result.content = {"raw_response": raw, "_parse_error": result.parse_error}
             result.error = None
             result.retriable = None
         elif result.content is None and result.error is None:

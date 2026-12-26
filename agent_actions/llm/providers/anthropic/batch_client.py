@@ -7,7 +7,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from agent_actions.llm.providers import capabilities
 from agent_actions.llm.providers.anthropic import (
+    API_VERSION_HEADER,
+    DEFAULT_MAX_TOKENS,
     PROMPT_CACHING_BETA_HEADER,
     message_params,
     server_busy_errors,
@@ -17,12 +20,17 @@ from agent_actions.llm.providers.error_wrapper import (
     is_stopped_by_provider,
     is_unfinished,
     stopped_parse_error,
+    unfinished_parse_error,
+)
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
 )
 from agent_actions.prompt.cache_scope import prompt_is_shared
 from agent_actions.prompt.message_builder import MessageBuilder
 from agent_actions.utils.atomic_write import atomic_json_write
 
-from ..batch_base import BaseBatchClient, BatchTask
+from ..batch_base import BaseBatchClient, BatchResult, BatchTask
 
 logger = logging.getLogger(__name__)
 
@@ -88,9 +96,11 @@ class AnthropicBatchClient(BaseBatchClient):
                 *server_busy_errors(anthropic),
             )
             if api_key:
-                self.client = anthropic.Anthropic(api_key=api_key)
+                self.client = anthropic.Anthropic(
+                    api_key=api_key, default_headers=API_VERSION_HEADER
+                )
             else:
-                self.client = anthropic.Anthropic()
+                self.client = anthropic.Anthropic(default_headers=API_VERSION_HEADER)
         except ImportError as e:
             from agent_actions.errors import (
                 ConfigurationError,
@@ -155,15 +165,13 @@ class AnthropicBatchClient(BaseBatchClient):
             context_window=batch_task.model_config.get("context_window"),
         )
         params = {"model": model_name, "messages": message_params(envelope)}
-        self._add_optional_param(params, "temperature", batch_task.model_config.get("temperature"))
-        self._add_optional_param(
-            params, "max_tokens", batch_task.model_config.get("max_tokens"), default=4096
-        )
         params.update(
-            self._sampling_params(
-                batch_task.model_config, key_map={"stop": "stop_sequences"}, stop_as_list=True
+            extract_generation_params(
+                batch_task.model_config, capabilities.ANTHROPIC["request_keys"], stop_as_list=True
             )
         )
+        params.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+        params.update(reasoning_params("anthropic", batch_task.model_config))
         from agent_actions.llm.providers.anthropic.client import AnthropicClient
 
         vendor_params = batch_task.model_config.get("vendor_params") or {}
@@ -236,6 +244,21 @@ class AnthropicBatchClient(BaseBatchClient):
         result = self._get_attribute_or_key(raw_response, "result")
         message = self._get_attribute_or_key(result, "message", {})
         return is_unfinished(self._get_attribute_or_key(message, "stop_reason"))
+
+    def parse_provider_response(self, raw_response: Any) -> BatchResult:
+        """A tool answer cut off in its last block is a parse error, as in online's JSON mode."""
+        parsed = super().parse_provider_response(raw_response)
+        # Cut-off text is a string, and has its parse error already.
+        if isinstance(parsed.content, dict | list):
+            message = self._get_attribute_or_key(
+                self._get_attribute_or_key(raw_response, "result"), "message", {}
+            )
+            blocks = self._get_attribute_or_key(message, "content", [])
+            if isinstance(blocks, list) and self._extract_tool_use_content(blocks[:-1]) is None:
+                parsed.parse_error = unfinished_parse_error(
+                    self._get_attribute_or_key(message, "stop_reason")
+                )
+        return parsed
 
     def _extract_content_from_response(self, raw_response: Any) -> Any:
         """Extract content from Anthropic response."""

@@ -36,6 +36,7 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
+    reasoning_params,
     request_timeout_seconds,
 )
 from agent_actions.llm.providers.mixins import (
@@ -122,6 +123,7 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=frozenset(types.GenerateContentConfig.model_fields),
         reserved=ALWAYS_RESERVED | {"http_options"},
+        request_type=types.GenerateContentConfig,
     )
 
     @staticmethod
@@ -144,15 +146,14 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
         try:
             client = _build_client(api_key)
             gen_params = extract_generation_params(
-                agent_config,
-                key_map={"max_tokens": "max_output_tokens", "stop": "stop_sequences"},
-                stop_as_list=True,
+                agent_config, capabilities.GEMINI["request_keys"], stop_as_list=True
             )
             config = types.GenerateContentConfig(
                 **GeminiClient.VENDOR_PARAMS.apply(
                     {
                         "response_mime_type": "application/json",
                         **gen_params,
+                        **reasoning_params("gemini", agent_config),
                         **_timeout_options(agent_config),
                     },
                     agent_config,
@@ -231,13 +232,16 @@ class GeminiClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
         try:
             client = _build_client(api_key)
             gen_params = extract_generation_params(
-                agent_config,
-                key_map={"max_tokens": "max_output_tokens", "stop": "stop_sequences"},
-                stop_as_list=True,
+                agent_config, capabilities.GEMINI["request_keys"], stop_as_list=True
             )
             config = types.GenerateContentConfig(
                 **GeminiClient.VENDOR_PARAMS.apply(
-                    {**gen_params, **_timeout_options(agent_config)}, agent_config
+                    {
+                        **gen_params,
+                        **reasoning_params("gemini", agent_config),
+                        **_timeout_options(agent_config),
+                    },
+                    agent_config,
                 )
             )
             envelope = MessageBuilder.build(

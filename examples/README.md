@@ -1,6 +1,6 @@
 # agent-actions Examples
 
-Six workflows demonstrating agent-actions patterns — from single-vendor local models to multi-vendor parallel pipelines with human review.
+Workflows that show agent-actions patterns — from single-vendor local models to multi-vendor parallel pipelines with human review.
 
 ## Examples
 
@@ -15,6 +15,7 @@ Six workflows demonstrating agent-actions patterns — from single-vendor local 
 | [ticket_triage_warehouse](./ticket_triage_warehouse) | 3 | agac-provider (offline mock) | Input read from a database table, results written back as tables (`connections:`, `data_source: {type: database}`, `outputs:`), `--refresh-input`, FILE granularity digest |
 | [release_notes](./release_notes) | 7 | Offline mock (`agac-provider`) | The worked example of the `agac-workflow-design` skill: distil before writing, `- route:` and `- join:`, `expect:` rules with repair, a check tool across records (`agac.check_distinct`), a `terminal: true` sink |
 | [book_catalog_enrichment](./book_catalog_enrichment) | 8 | Ollama (Gemma 4 E2B), OpenAI | Schema `enum` for the class, quote check, grounded recommendations (tool search → LLM picks by number), 2 parallel branches, guard skip, golden records from Open Library, HITL last |
+| [mixed_vendors](./mixed_vendors) | 4 | OpenAI, Anthropic, Ollama | One model for each kind of work: the `vendors:` block, the usual key of each vendor with no `api_key` line, `seed`, `top_k` and `max_tokens` with one name for every vendor, `agac inspect action` to see where each setting comes from, `sandbox check` |
 | [csv_classify](./csv_classify) | 3 | Ollama (Gemma 4 E2B), OpenAI | The starting point for CSV input: an LLM labels each row of a CSV file (`file_type: [csv]`), `expect:` with `accepted_values` and an `llm_judge` rule under `repair: auto`, a guard skip, a FILE tool that writes a CSV table, `sandbox check` |
 
 ## Quick Start
@@ -32,6 +33,7 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 ## Requirements
 
 - Python 3.10+
+- The newest agent-actions (`pip install -U agent-actions`): `agac init example` downloads the examples from `main`, and they use the settings of the newest release
 - API keys for the vendors each example uses (see the example's README)
 - For Ollama examples: `ollama pull qwen3:8b`
 
@@ -41,7 +43,8 @@ All workflows default to `record_limit: 2` for quick testing. Remove or increase
 |---------|----------|
 | Parallel voting + merge | incident_triage |
 | Guards (conditional execution) | All except product_listing_enrichment |
-| Multi-vendor model selection | incident_triage, product_listing_enrichment |
+| Several vendors in one workflow | mixed_vendors |
+| Settings of one vendor (`vendors:`), change of the model by two lines | mixed_vendors, book_catalog_enrichment, contract_reviewer, csv_classify, incident_triage, product_listing_enrichment, review_analyzer, support_resolution |
 | Retry + expectations | All (retry); review_analyzer, incident_triage, product_listing_enrichment, contract_reviewer, book_catalog_enrichment, species_id_cards, csv_classify (expect) |
 | Seed data injection | review_analyzer, incident_triage, product_listing_enrichment, support_resolution, contract_reviewer, book_catalog_enrichment, species_id_cards |
 | Progressive context (observe/drop/passthrough) | All |

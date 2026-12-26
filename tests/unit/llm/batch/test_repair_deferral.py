@@ -78,6 +78,7 @@ def _context(provider, backend, agent_config):
     service._action_indices = {ACTION: 0}
     service._dependency_configs = {}
     service._resolve_action_name.return_value = ACTION
+    service._client_resolver.get_for_config.return_value = provider
     return RecoveryContext(
         service=service,
         manager=MagicMock(),
@@ -1372,7 +1373,7 @@ class TestAResumeDoesNotSubmitASecondRoundForTheSameRecords:
             batch_id="b-repair-1",
             status="submitted",  # what register_recovery_batch writes, always
             timestamp="t",
-            provider="p",
+            provider="ollama_cloud",
             file_name="f.json_repair_1",
             parent_file_name="f.json",
             recovery_type=RecoveryType.REPAIR,

@@ -28,11 +28,11 @@ endpoints:
     auth:
       env: AZURE_OPENAI_KEY          # the secret is read from this variable
       header: api-key                # default Authorization
-    headers:
-      api-version: "2024-10-21"
   openrouter:
     url: ${OPENROUTER_URL}           # a url can be one ${ENV_VAR}
     auth: { env: OPENROUTER_API_KEY }
+    headers:
+      X-Title: my-project            # sent with each request
 ```
 
 | Key | Required | Meaning |
@@ -91,6 +91,8 @@ Events and errors name the endpoint.
 **Structured output only.** An endpoint action MUST have `json_mode: true` (the default) and a schema. Preflight refuses `json_mode: false` and a missing schema. If a reply does not match the schema, the record fails with the reason `parse_error`. The run log names the endpoint, the schema and the mismatch.
 
 **The credential comes from the endpoint.** An endpoint action that sets `api_key` or `base_url` is refused. If an endpoint action inherits a value from `defaults:` or `default_agent_config:`, agac ignores that value. Thus a project that mixes endpoints and built-in vendors keeps its project-wide `api_key`. An endpoint with `auth: none` needs no `api_key` anywhere.
+
+**`vendors:` takes only `vendor_params` for an endpoint.** The load refuses an `api_key` or a `base_url` there. See [Vendor Settings](./vendors.md).
 
 **Online only.** agac refuses `run_mode: batch` on an endpoint action, with this error: `vendor '<name>' does not support run_mode: batch`.
 

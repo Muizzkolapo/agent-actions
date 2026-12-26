@@ -47,8 +47,8 @@ The examples on this page omit the lines that are not the subject of the example
 |-------|------|-------------|
 | `model_vendor` | string | The LLM provider (openai, anthropic and other providers) |
 | `model_name` | string | The model identifier |
-| `frequency_penalty` | float | A penalty for repeated tokens, from -2.0 to 2.0 (OpenAI and Groq) |
-| `presence_penalty` | float | A penalty for tokens that are already present, from -2.0 to 2.0 (OpenAI and Groq) |
+| `frequency_penalty` | float | A penalty for repeated tokens, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1, and only one of the two penalties |
+| `presence_penalty` | float | A penalty for tokens that are already present, from -2.0 to 2.0 (OpenAI, Groq, Cohere and Ollama). Cohere takes 0 to 1, and only one of the two penalties |
 | `json_mode` | boolean | Enables JSON output mode (default: `true`). See [Non-JSON Mode](../../guides/non-json-mode.md) |
 | `output_field` | string | The field name for plain-text output when `json_mode: false` (default: `raw_response`) |
 | `granularity` | string | `record` (default) or `file` processing. Here, `file` applies to tool actions only. LLM actions stay at `record`, and HITL actions are always `file` |
@@ -59,7 +59,10 @@ The examples on this page omit the lines that are not the subject of the example
 | `temperature` | float | The LLM temperature (0.0-2.0) |
 | `max_tokens` | integer | The maximum number of response tokens |
 | `top_p` | float | Top-p (nucleus) sampling (0.0-1.0) |
+| `top_k` | integer | The number of most likely tokens that the model selects each token from, 1 or more (every vendor except OpenAI and Groq). It is not the `top_k` of a `context_scope.retrieve` entry. See [Top-k](./index.md#top-k) |
 | `stop` | string/list | The stop sequence or sequences that end the generation |
+| `seed` | integer | A number that makes the sampling of the model repeatable (every vendor except Anthropic). It is not the `seed` of `context_scope`. See [Seed](./index.md#seed) |
+| `reasoning` | string | How much the model reasons before it answers: `off`, `low`, `medium`, `high` or `max`. See [Reasoning](./index.md#reasoning) |
 | `vendor_params` | object | Other request parameters of the vendor SDK. An action's `vendor_params` merge over these key by key. See [Vendor parameters](./index.md#vendor-parameters) |
 | `compare` | object | How `agac traces --diff --stats` compares two runs. An action's `compare:` merges over this key by key, and its `metrics` by name. See [The compare: block](../cli/traces.md#the-compare-block) |
 | `failure_limit` | object | Stop the run after an action when too many of its checked records are bad: `max_share`, `min_records` and `count`. An action's `failure_limit:` merges over this key by key. See [Stop the run when too many records fail](../cli/run.md#failure-limit) |
@@ -128,9 +131,10 @@ Thus one action can use Claude while the other actions use GPT-4. All of the act
 Agent Actions resolves a value in this order:
 
 1. The value in the action (if defined)
-2. The value in the workflow `defaults:` (if defined)
-3. The project `default_agent_config` value in `agent_actions.yml` (if defined)
-4. The system default (the built-in fallback)
+2. The value for the vendor of the action under `vendors:` in `agent_actions.yml` (if defined). Only `api_key`, `base_url` and `vendor_params` can be there. See [Vendor Settings](./vendors.md)
+3. The value in the workflow `defaults:` (if defined)
+4. The project `default_agent_config` value in `agent_actions.yml` (if defined)
+5. The system default (the built-in fallback)
 
 ```yaml
 defaults:
@@ -274,7 +278,6 @@ This section gives patterns to configure the defaults.
 defaults:
   model_vendor: openai
   model_name: gpt-6-luna
-  api_key: OPENAI_API_KEY
 
 # Avoid: Repeating in every action
 actions:
@@ -313,8 +316,9 @@ defaults:
   model_name: gpt-6-luna
 
   # Generation parameters
-  temperature: 0.7
   max_tokens: 2000
+  temperature: 0.7
+  reasoning: off  # gpt-6-luna takes a temperature only with its reasoning off
 
   # Processing configuration
   json_mode: true
@@ -328,6 +332,8 @@ Generation parameters, for example `temperature`, `max_tokens`, `top_p` and `sto
 
 ```yaml
 defaults:
+  model_vendor: ollama_local
+  model_name: gemma4:e2b
   temperature: 0.7
   max_tokens: 2000
 
@@ -340,6 +346,8 @@ actions:
     temperature: 0.1  # Override: more deterministic
     stop: ["\n"]      # Stop at newline
 ```
+
+Not every model takes these values. gpt-6-luna, the model of a new project, takes only `temperature: 1` while it reasons, and it takes no `stop`. See [OpenAI models that reason](./index.md#openai-models-that-reason).
 
 ### 6. Use Limits for Test Runs
 

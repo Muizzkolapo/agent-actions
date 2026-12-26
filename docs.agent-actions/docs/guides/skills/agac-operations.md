@@ -14,26 +14,30 @@ The assistant loads this skill when a request is about:
 
 - batch or online mode (`run_mode`), resume after a crash, `--rerun`, `retry --all` and `--wait`
 - exit codes, `agac usage`, `agac dispositions --json` and cost
+- API keys and vendor settings: which key or setting an action sends, and where it comes from
 - memory, context window limits and inputs that are too large
 - a sandbox rehearsal
 - "the run succeeded but the output is wrong or too small"
 
 ## What It Teaches
 
-**Six rules:**
+**Seven rules:**
 
 1. Check the output, not only the exit code. A run can exit 0 and keep a small part of its records.
 2. Test the run mode that the full run uses. A small online test does not predict a batch run.
 3. Edit the staging input of a workflow that can resume only on purpose. `--fresh` discards all output.
 4. Never change the agent-actions code that a live run imports.
 5. Keep paid output: use `--rerun <action>`, and `--where` or `--records` to select records.
-6. Rehearse a large run offline first: `agac run --sandbox --scenario chaos --wait`.
+6. Read each preflight warning before you pay. A wrong key or setting is wrong for every record.
+7. Rehearse a large run offline first: `agac run --sandbox --scenario chaos --wait`.
 
 **The commands** to run, wait, rerun, retry, refresh a database source, export, tune a prompt, and read status, dispositions and usage.
 
 **The exit codes** of `agac run` and `agac retry`, and what to do after each one.
 
 **Batch or online.** When to choose each mode, and how `llm_judge` calls follow the mode of the action.
+
+**Keys and vendor settings.** Where a key or a setting can be written and which one wins, how `agac inspect action` shows it, what each preflight warning means, how `seed` helps to compare two runs, how to choose a `reasoning` level by its cost and its answers, and what not to change while a batch is out.
 
 **Resume and recovery.** How a run resumes after a crash, and how to recover a bad action without paying again for the actions before it.
 
@@ -47,13 +51,13 @@ The assistant loads this skill when a request is about:
 
 **The MCP server.** Which MCP tool replaces each command, and how the server differs from the shell.
 
-**Gotchas.** An exit code 0 with incomplete output, a health check that reads only counts, the old counts of an action that `--rerun` reset, `--fresh` over an open batch, a database source that reads its query once, and what a sandbox run cannot tell you.
+**Gotchas.** An exit code 0 with incomplete output, a health check that reads only counts, the old counts of an action that `--rerun` reset, `--fresh` over an open batch, a database source that reads its query once, and what a sandbox run cannot tell you: it sends no key and no request setting.
 
 ## Files in the Skill
 
 | File | What it holds |
 |------|---------------|
-| `SKILL.md` | The rules, the commands, the exit codes (0, 1, 2, 3, 4, 5, 75 and 130), batch or online, resume, the health check, the offline rehearsal, scale limits, reading a run, the MCP tools and gotchas |
+| `SKILL.md` | The rules, the commands, the exit codes (0, 1, 2, 3, 4, 5, 75 and 130), batch or online, keys and vendor settings, resume, the health check, the offline rehearsal, scale limits, reading a run, the MCP tools and gotchas |
 | `references/recovery.md` | Recovery without paying twice: the decision, the recovery tool action with `--rerun`, the checks before you run again, a stop in the middle of a run, and an offline rehearsal of a recovery |
 | `scripts/run_health.py` | Reports each finished action whose share of bad records is above a limit |
 

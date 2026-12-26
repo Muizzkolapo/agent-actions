@@ -281,9 +281,9 @@ class TestTheIncludeDefaultsAreRefusedInFull:
             "frequency_penalty, "
             "granularity, guard_timeout, hitl_timeout, is_operational, json_mode, kind, "
             "max_tokens, model_name, "
-            "model_vendor, on_empty, output_field, presence_penalty, prompt_debug, "
-            "record_concurrency, record_limit, request_timeout, retry, run_mode, split_method, "
-            "stop, temperature, tokenizer_model, top_p, vendor_params"
+            "model_vendor, on_empty, output_field, presence_penalty, prompt_debug, reasoning, "
+            "record_concurrency, record_limit, request_timeout, retry, run_mode, seed, "
+            "split_method, stop, temperature, tokenizer_model, top_k, top_p, vendor_params"
         )
         rendered = _render(tmp_path / "good", [A, _include(defaults={"record_limit": 1})])
         assert _names(rendered) == ["a", "b1", "b2"]

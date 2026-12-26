@@ -37,6 +37,7 @@ from agent_actions.llm.providers.generation_params import (
     VendorParamSpec,
     connect_limited_timeout_kwargs,
     extract_generation_params,
+    reasoning_params,
     sdk_keyword_params,
 )
 from agent_actions.llm.providers.mixins import JSONResponseMixin
@@ -66,6 +67,13 @@ _ERROR_MAPPING = VendorErrorMapping(
     supports_retry_after=True,
 )
 
+# Text mode sends no penalties; JSON mode and batch do.
+_TEXT_MODE_REQUEST_KEYS = {
+    key: name
+    for key, name in capabilities.GROQ["request_keys"].items()
+    if key not in ("frequency_penalty", "presence_penalty")
+}
+
 
 def _no_answer(content: Any, finish_reason: Any, model_name: str) -> NoAnswer | None:
     # Groq's message carries no refusal.
@@ -82,7 +90,13 @@ class GroqClient(BaseClient, JSONResponseMixin):
         accepted=sdk_keyword_params(groq.resources.chat.completions.Completions.create),
         reserved=ALWAYS_RESERVED,
         merged=frozenset({"extra_headers", "extra_body", "extra_query"}),
+        request_type=groq.types.chat.completion_create_params.CompletionCreateParams,
     )
+
+    @classmethod
+    def _fitted(cls, request: dict[str, Any], agent_config: dict[str, Any]) -> dict[str, Any]:
+        """*request* with the ``vendor_params``, as the installed SDK takes it."""
+        return cls.VENDOR_PARAMS.fit(cls.VENDOR_PARAMS.apply(request, agent_config))
 
     @staticmethod
     def call_json(api_key, agent_config, prompt_config, context_data, schema):
@@ -119,16 +133,15 @@ class GroqClient(BaseClient, JSONResponseMixin):
                 if schema
                 else {"type": "json_object"}
             ),
-            **extract_generation_params(
-                agent_config, extra_params=("frequency_penalty", "presence_penalty")
-            ),
+            **extract_generation_params(agent_config, capabilities.GROQ["request_keys"]),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 
         start_time = time.perf_counter()
         try:
             llm = client.chat.completions.create(
-                **GroqClient.VENDOR_PARAMS.apply(json_completion_kwargs, agent_config)
+                **GroqClient._fitted(json_completion_kwargs, agent_config)
             )
         except (RateLimitError, NetworkError, VendorAPIError):
             raise
@@ -190,7 +203,8 @@ class GroqClient(BaseClient, JSONResponseMixin):
         completion_kwargs = {
             "messages": envelope.to_dicts(),
             "model": model_name,
-            **extract_generation_params(agent_config),
+            **extract_generation_params(agent_config, _TEXT_MODE_REQUEST_KEYS),
+            **reasoning_params("groq", agent_config),
             **connect_limited_timeout_kwargs(agent_config, groq),
         }
 
@@ -209,7 +223,7 @@ class GroqClient(BaseClient, JSONResponseMixin):
         start_time = time.perf_counter()
         try:
             response = client.chat.completions.create(
-                **GroqClient.VENDOR_PARAMS.apply(completion_kwargs, agent_config)
+                **GroqClient._fitted(completion_kwargs, agent_config)
             )
         except (RateLimitError, NetworkError, VendorAPIError):
             raise

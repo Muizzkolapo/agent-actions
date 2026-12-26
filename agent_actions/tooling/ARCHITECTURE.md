@@ -75,7 +75,7 @@ scanner/
                             examples, data loaders, processing states
 ```
 
-All scanners accept `project_root: Path` and return dicts. The code scanner (`code_scanner.py`) is imported by `scanner/__init__.py` for tool function discovery, and separately by the static analyzer for input schema inference.
+All scanners return dicts. A scan of the user's project takes `project_root: Path`; a scan of agac itself (vendors, error types, event types, data loaders, processing states) takes nothing. The code scanner (`code_scanner.py`) is imported by `scanner/__init__.py` for tool function discovery, and separately by the static analyzer for input schema inference.
 
 ### CatalogGenerator
 

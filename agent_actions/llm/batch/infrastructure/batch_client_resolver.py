@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from agent_actions.errors import ConfigurationError
 from agent_actions.llm.config.vendor import NON_LLM_VENDORS
+from agent_actions.llm.config.vendor_settings import project_vendor_settings
 from agent_actions.llm.providers.batch_base import BaseBatchClient
 from agent_actions.llm.providers.batch_client_factory import BatchClientFactory
 from agent_actions.llm.providers.client_base import BaseClient
@@ -16,6 +17,29 @@ from agent_actions.logging.events.cache_events import CacheHitEvent, CacheMissEv
 from agent_actions.utils.constants import API_KEY_KEY
 
 logger = logging.getLogger(__name__)
+
+
+def _is_for_the_batch(agent_config: dict[str, Any], client_type: str) -> bool:
+    """Whether the key and the settings of *agent_config* are for the server of its batch.
+
+    An action can be edited while a batch is out: to another vendor, or to a ``base_url``. An
+    OpenAI batch is at OpenAI only, so the key beside a ``base_url`` is for another server.
+    """
+    if (agent_config.get("model_vendor") or "").lower() != client_type:
+        return False
+    return not (client_type == "openai" and agent_config.get("base_url"))
+
+
+def _config_at_the_vendor(client_type: str, agent_config: dict[str, Any]) -> dict[str, Any]:
+    """The config for a batch whose action has moved away: what `vendors:` gives its vendor.
+
+    With nothing there, the vendor's usual variable gives the key.
+    """
+    block = project_vendor_settings(client_type)
+    config = {"agent_type": agent_config.get("agent_type"), "model_vendor": client_type}
+    settings = {API_KEY_KEY: block.api_key, "base_url": block.base_url}
+    ours = {**config, **settings}
+    return ours if _is_for_the_batch(ours, client_type) else config
 
 
 def _client_settings(agent_config: dict[str, Any] | None) -> dict[str, Any]:
@@ -178,7 +202,9 @@ class BatchClientResolver:
             output_directory: Output directory (used as fallback when
                 registry_manager is None)
             agent_config: Optional agent config for API key resolution on
-                cache miss (avoids falling back to hardcoded env var names)
+                cache miss (avoids falling back to hardcoded env var names).
+                When it is no longer for the server that holds the batch, the
+                `vendors:` block of that server's vendor is read in its place
 
         Returns:
             BaseBatchClient instance
@@ -189,6 +215,8 @@ class BatchClientResolver:
         client_type = self._resolve_client_type(batch_id, registry_manager, output_directory)
 
         if client_type:
+            if agent_config and not _is_for_the_batch(agent_config, client_type):
+                agent_config = _config_at_the_vendor(client_type, agent_config)
             # With the action's config, only the client built for exactly that config will
             # do: a sibling's may send to another host or wait another timeout.
             cached = (

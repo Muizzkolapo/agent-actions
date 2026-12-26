@@ -10,12 +10,43 @@ requester is handed an executor and does not know which.
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from agent_actions.llm.providers.usage_tracker import counted_as
 from agent_actions.output.response.response_builder import ResponseBuilder
+
+
+def without_seed(agent_config: Mapping[str, Any]) -> dict[str, Any]:
+    """*agent_config* for a call that asks one prompt again to get another answer."""
+    config = {**agent_config, "seed": None}
+    vendor_params = config.get("vendor_params")
+    if isinstance(vendor_params, dict):
+        vendor_params = {key: value for key, value in vendor_params.items() if key != "seed"}
+        # Ollama takes the seed as an option. What extra_body holds joins the request body.
+        for place in ("options", "extra_body"):
+            inner = vendor_params.get(place)
+            if isinstance(inner, dict):
+                vendor_params[place] = {k: v for k, v in inner.items() if k != "seed"}
+        config["vendor_params"] = vendor_params
+    return config
+
+
+def for_model(agent_config: Mapping[str, Any], model: str) -> dict[str, Any]:
+    """*agent_config* for another *model* of its vendor.
+
+    A level of ``reasoning`` is for the action's model, and the other one may refuse it. ``off``
+    stays where that model has it: the action's temperature may need it.
+    """
+    from agent_actions.llm.providers.capabilities import reasoning_words
+
+    config = {**agent_config, "model_name": model}
+    vendor = str(config.get("model_vendor") or "").lower()
+    if config.get("reasoning") != "off" or "off" not in reasoning_words(vendor, config):
+        config["reasoning"] = None
+    return config
 
 
 @dataclass(frozen=True)
@@ -37,11 +68,14 @@ class SideCall:
         from agent_actions.prompt.cache_scope import REQUEST_VARIES_PER_RECORD_KEY
 
         # json_mode False: the requester reads the model's own text, not a best-effort
-        # parse. The prompt is this call's alone, so it gets no prompt-cache mark.
-        config = {**agent_config, "json_mode": False, REQUEST_VARIES_PER_RECORD_KEY: True}
-        if self.model is not None:
-            config["model_name"] = self.model
-        return config
+        # parse. The prompt is this call's alone, so it gets no prompt-cache mark. With one
+        # seed, the copies would be one answer.
+        config = {
+            **without_seed(agent_config),
+            "json_mode": False,
+            REQUEST_VARIES_PER_RECORD_KEY: True,
+        }
+        return config if self.model is None else for_model(config, self.model)
 
 
 @dataclass(frozen=True)

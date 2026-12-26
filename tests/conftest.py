@@ -208,6 +208,7 @@ def _reset_global_singletons():
     """Prevent singleton state from leaking between tests."""
     from agent_actions.input.loaders.database_source import forget_refresh_request
     from agent_actions.llm.config.endpoints import clear_project_endpoints
+    from agent_actions.llm.config.vendor_settings import clear_project_vendor_settings
     from agent_actions.llm.providers.openai.compatible import clear_command_secrets
     from agent_actions.logging.factory import LoggerFactory
     from agent_actions.logging.filters import clear_registered_secrets
@@ -219,6 +220,7 @@ def _reset_global_singletons():
     LoggerFactory.reset()
     VersionIdGenerator.clear()
     clear_project_endpoints()
+    clear_project_vendor_settings()
     clear_registered_secrets()
     clear_command_secrets()
     yield
@@ -227,6 +229,7 @@ def _reset_global_singletons():
     LoggerFactory.reset()  # cascades to EventManager.reset()
     VersionIdGenerator.clear()
     clear_project_endpoints()
+    clear_project_vendor_settings()
     clear_registered_secrets()
     clear_command_secrets()
 

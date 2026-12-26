@@ -145,7 +145,7 @@ When you run `agac run -w my_workflow`, Agent Actions does the steps in the subs
 
 1. Parse `agent_actions.yml` (the project configuration).
 2. Parse the YAML file of the workflow.
-3. Merge the configuration hierarchy (project defaults -> workflow defaults -> action).
+3. Merge the configuration hierarchy (project defaults -> workflow defaults -> [`vendors:`](../configuration/vendors.md) of the project -> action).
 4. Validate the configuration.
 
 ### 2. Pre-flight Validation

@@ -3,12 +3,11 @@ each."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES
-from agent_actions.llm.config.vendor import VendorType
+from agent_actions.llm.config.vendor import NON_LLM_VENDORS, VendorType
+from agent_actions.llm.providers.capabilities import SDK_VENDORS
 from agent_actions.output.response.config_schema import AgentConfig
 from agent_actions.tooling.docs.scanner.component_scanners import scan_vendors
 from agent_actions.validation.action_validators.vendor_compatibility_validator import (
@@ -32,15 +31,26 @@ def _entry_result(vendor: str, run_mode: str = "batch"):
 
 
 class TestVendorLists:
-    def test_the_docs_vendor_scan_lists_every_vendor(self, tmp_path: Path):
-        scanned = scan_vendors(tmp_path)
+    def test_the_docs_vendor_scan_lists_every_vendor(self):
+        scanned = scan_vendors()
 
         assert sorted(scanned) == sorted(ALL_VENDORS)
 
-    def test_the_docs_vendor_scan_gives_llamafile_its_default_url(self, tmp_path: Path):
-        llamafile = scan_vendors(tmp_path)["llamafile"]
+    def test_the_docs_vendor_scan_gives_llamafile_its_default_url(self):
+        llamafile = scan_vendors()["llamafile"]
 
         assert "http://localhost:8080/v1" in llamafile["docstring"]
+
+    @pytest.mark.parametrize("vendor", list(SDK_VENDORS))
+    def test_the_docs_vendor_scan_lists_the_shared_keys_a_request_carries(self, vendor: str):
+        listed = [field["name"] for field in scan_vendors()[vendor]["fields"]]
+
+        assert listed == list(SDK_VENDORS[vendor][0]["request_keys"])
+        assert "temperature" in listed
+
+    @pytest.mark.parametrize("vendor", sorted(NON_LLM_VENDORS))
+    def test_the_docs_vendor_scan_lists_no_key_for_a_vendor_that_runs_no_model(self, vendor: str):
+        assert scan_vendors()[vendor]["fields"] == []
 
     @pytest.mark.parametrize("vendor", ALL_VENDORS)
     def test_the_model_vendor_help_text_names_every_vendor(self, vendor: str):

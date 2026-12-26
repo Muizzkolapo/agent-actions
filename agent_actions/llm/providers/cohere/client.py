@@ -30,6 +30,8 @@ from agent_actions.llm.providers.generation_params import (
     ALWAYS_RESERVED,
     VendorParamSpec,
     extract_generation_params,
+    left_out_beside,
+    reasoning_params,
     request_timeout_kwargs,
     sdk_keyword_params,
 )
@@ -66,6 +68,20 @@ def _answer_text(response: Any) -> str | None:
     return None
 
 
+def _request_params(agent_config: dict[str, Any]) -> dict[str, Any]:
+    """The action's generation settings, without those that Cohere would refuse."""
+    params = extract_generation_params(
+        agent_config,
+        capabilities.COHERE["request_keys"],
+        stop_as_list=True,
+        ranges=capabilities.COHERE["request_ranges"],
+    )
+    _kept, left_out = left_out_beside(agent_config, capabilities.COHERE) or ("", [])
+    for key in left_out:
+        del params[capabilities.COHERE["request_keys"][key]]
+    return {**params, **reasoning_params("cohere", agent_config)}
+
+
 class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     """Cohere API client for JSON and non-JSON LLM invocations."""
 
@@ -73,6 +89,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
     VENDOR_PARAMS: ClassVar[VendorParamSpec] = VendorParamSpec(
         accepted=sdk_keyword_params(cohere.ClientV2.chat),
         reserved=ALWAYS_RESERVED | {"request_options"},
+        request_type=cohere.ClientV2.chat,
     )
 
     @staticmethod
@@ -128,11 +145,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
                     if schema
                     else {"type": "json_object"}
                 ),
-                **extract_generation_params(
-                    agent_config,
-                    key_map={"top_p": "p", "stop": "stop_sequences"},
-                    stop_as_list=True,
-                ),
+                **_request_params(agent_config),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(chat_kwargs, agent_config))
         except (RateLimitError, NetworkError, VendorAPIError):
@@ -211,11 +224,7 @@ class CohereClient(BaseClient, JSONResponseMixin, GenericErrorHandlerMixin):
             non_json_kwargs = {
                 "model": model_name,
                 "messages": messages,
-                **extract_generation_params(
-                    agent_config,
-                    key_map={"top_p": "p", "stop": "stop_sequences"},
-                    stop_as_list=True,
-                ),
+                **_request_params(agent_config),
             }
             response = co.chat(**CohereClient.VENDOR_PARAMS.apply(non_json_kwargs, agent_config))
         except (RateLimitError, NetworkError, VendorAPIError):

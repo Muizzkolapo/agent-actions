@@ -1,0 +1,13 @@
+# What a sandbox run of mixed_vendors must produce, with sandbox.yml as its scenario.
+# `agac sandbox check -w mixed_vendors` runs the workflow in the sandbox and compares.
+
+exit_code: 0
+
+scenario:
+  errors: 6                  # the first check_policy call of each claim: a rate limit
+
+actions:
+  read_claim: {status: completed, success: 6}
+  check_policy: {status: completed, success: 6}
+  write_answer: {status: completed, success: 6}
+  write_table: {status: completed, success: 6}

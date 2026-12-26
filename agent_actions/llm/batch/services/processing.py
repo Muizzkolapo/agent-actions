@@ -60,6 +60,7 @@ from agent_actions.llm.batch.services.processing_recovery import (
 )
 from agent_actions.llm.batch.services.processing_recovery import (
     park_halt,
+    recovery_sender,
     register_recovery_batch,
 )
 from agent_actions.llm.batch.services.processing_recovery import (
@@ -802,8 +803,9 @@ class BatchProcessingService:
                 exhausted_now = retries_left(0, max_attempts) <= 0
                 if not exhausted_now:
                     try:
+                        sender, vendor = recovery_sender(self, provider, entry, agent_config)
                         submission = self._retry_service.submit_retry_batch(
-                            provider=provider,
+                            provider=sender,
                             missing_ids=missing_ids,
                             context_map=context_map,
                             output_directory=output_directory,
@@ -836,7 +838,7 @@ class BatchProcessingService:
                         manager,
                         submission,
                         file_name,
-                        entry.provider,
+                        vendor,
                         RecoveryType.RETRY,
                         1,
                     )

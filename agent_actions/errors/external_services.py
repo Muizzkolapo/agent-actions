@@ -93,7 +93,7 @@ class BatchQuotaStop(ProviderQuotaStop):
 
 
 class ResponseTruncatedError(VendorAPIError):
-    """Raised when the output budget ran out before the model wrote any answer.
+    """Raised when the output budget or the context window ran out before any answer.
 
     Retriable: a model that thinks first spends a different share of the budget on
     each attempt.

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'Preflight now refuses a `reasoning` that the installed SDK of Ollama, Cohere or Gemini is too old to send, and names the package to update. Before, each record failed. On Gemma 3 and older, `reasoning: off` passes and a level is refused, because these models do not think.'
+time: 2026-12-26T11:32:00.000000+00:00

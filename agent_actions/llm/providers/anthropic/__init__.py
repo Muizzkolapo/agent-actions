@@ -5,7 +5,14 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from agent_actions.prompt.message_builder import LLMMessageEnvelope
 
+# Each SDK release sends an API version of its own; 2026-10-21 refuses temperature, top_p and
+# top_k on every model.
+API_VERSION_HEADER = {"anthropic-version": "2023-06-01"}
+
 PROMPT_CACHING_BETA_HEADER = {"anthropic-beta": "prompt-caching-2024-07-31"}
+
+# The API requires max_tokens; agac sends this when the action sets none.
+DEFAULT_MAX_TOKENS = 4096
 
 # The most `cache_control` marks the Messages API takes in one request.
 MAX_CACHE_BREAKPOINTS = 4

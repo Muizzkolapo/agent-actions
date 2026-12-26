@@ -1,0 +1,11 @@
+{
+  "currency": "EUR",
+  "rules": [
+    {"id": "R1", "rule": "A claim needs a receipt or an invoice. Without one, ask for it."},
+    {"id": "R2", "rule": "A meal costs at most 45 for each person."},
+    {"id": "R3", "rule": "A hotel costs at most 160 for each night."},
+    {"id": "R4", "rule": "Travel for work has no limit."},
+    {"id": "R5", "rule": "Equipment above 100 needs an approval before the purchase. Ask the manager when the claim gives an urgent reason."},
+    {"id": "R6", "rule": "A private cost is never paid."}
+  ]
+}

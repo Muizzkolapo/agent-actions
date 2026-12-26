@@ -1,0 +1,3 @@
+kind: Enhancement or New Feature
+body: '`agac inspect` and `agac run` warn when an action sets a key that its vendor does not take: `frequency_penalty` or `presence_penalty` on Anthropic, Gemini and Groq, `temperature` or `top_p` on Gemini 3.6 and later, and `enable_prompt_caching` on any vendor but Anthropic. The config takes these keys on every vendor, and such a key did nothing without a message. The warning names the action, the key and the vendor or the model, once for all versions of an action, and gives the fix, which works for a value from `defaults:` too: write the key with `null` on the action. It stops nothing, and no request changes.'
+time: 2026-12-24T20:35:44.000000+00:00

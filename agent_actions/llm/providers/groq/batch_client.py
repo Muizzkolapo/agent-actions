@@ -6,6 +6,11 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from agent_actions.llm.providers import capabilities
+from agent_actions.llm.providers.generation_params import (
+    extract_generation_params,
+    reasoning_params,
+)
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import BaseBatchClient, BatchTask
@@ -104,12 +109,11 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         body: dict[str, Any] = {
             "model": model_name,
             "messages": envelope.to_dicts(),
+            **extract_generation_params(
+                batch_task.model_config, capabilities.GROQ["request_keys"]
+            ),
+            **reasoning_params("groq", batch_task.model_config),
         }
-
-        # Add optional parameters
-        self._add_optional_param(body, "temperature", batch_task.model_config.get("temperature"))
-        self._add_optional_param(body, "max_tokens", batch_task.model_config.get("max_tokens"))
-        body.update(self._sampling_params(batch_task.model_config, penalties=True))
 
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
