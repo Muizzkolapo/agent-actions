@@ -237,3 +237,34 @@ def test_the_command_reads_the_block_of_the_project(workflow, clients):
 
     assert result.exit_code == 0, result.output
     assert clients == [("openai", "team-openai-key")]
+
+
+def _registry():
+    registry = MagicMock()
+    registry.get_batch_job_by_id.return_value = MagicMock(provider="openai")
+    return registry
+
+
+MOVED = {"agent_type": "score", "model_vendor": "anthropic", "api_key": "TEAM_CLAUDE_KEY"}
+
+
+def test_an_unset_variable_of_the_vendors_block_gives_way_to_the_usual_one(monkeypatch, clients):
+    monkeypatch.setenv("OPENAI_API_KEY", "usual-openai-key")
+    monkeypatch.delenv("TEAM_KEY", raising=False)
+    load_project_vendor_settings({"vendors": {"openai": {"api_key": "TEAM_KEY"}}})
+
+    BatchClientResolver().get_for_batch_id("b1", _registry(), agent_config=MOVED)
+
+    assert clients == [("openai", "usual-openai-key")]
+
+
+def test_the_client_of_another_action_is_not_used_after_a_change_of_vendor(monkeypatch, clients):
+    monkeypatch.setenv("OPENAI_API_KEY", "usual-openai-key")
+    monkeypatch.setenv("TEAM_KEY", "team-openai-key")
+    resolver = BatchClientResolver()
+    sibling = {"agent_type": "b", "model_vendor": "openai", "api_key": "TEAM_KEY"}
+    resolver._client_cache[resolver._build_cache_key("openai", sibling)] = MagicMock()
+
+    resolver.get_for_batch_id("b1", _registry(), agent_config=MOVED)
+
+    assert clients == [("openai", "usual-openai-key")]

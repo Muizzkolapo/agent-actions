@@ -191,3 +191,15 @@ def test_a_round_at_the_new_vendor_is_asked_there():
     assert run.main_batch_returns(answers({"r1": ["one"]})) is False
 
     assert len(new.batches) == 2
+
+
+def test_a_password_in_the_base_url_is_not_in_the_log(monkeypatch, caplog):
+    url = "https://user:Made-Up-Value-1@gw.example.com/v1"
+    config = {**retry_world.AGENT_CONFIG, "model_vendor": "openai", "base_url": url}
+    monkeypatch.setattr(retry_world, "AGENT_CONFIG", config)
+
+    with caplog.at_level("DEBUG"):
+        retry_world._Harness().run_pass()
+
+    assert "cannot be submitted" in caplog.text
+    assert "Made-Up-Value-1" not in caplog.text

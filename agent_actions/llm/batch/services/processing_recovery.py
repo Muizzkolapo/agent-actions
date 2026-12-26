@@ -1183,8 +1183,9 @@ def recovery_sender(
     config = agent_config or {}
     vendor = str(config.get("model_vendor") or "").lower()
     if vendor == "openai" and config.get("base_url"):
+        # The URL stays out of the text, which is logged: it can hold a password.
         raise RetrySubmissionImpossible(
-            f"the action now sends to {config['base_url']}, and a batch goes to OpenAI only"
+            "the action now sends to its own base_url, and a batch goes to OpenAI only"
         )
     if not vendor or vendor == entry.provider:
         return provider, entry.provider

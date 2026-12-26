@@ -30,13 +30,16 @@ def _is_for_the_batch(agent_config: dict[str, Any], client_type: str) -> bool:
     return not (client_type == "openai" and agent_config.get("base_url"))
 
 
-def _vendor_block_config(client_type: str) -> dict[str, Any] | None:
-    """What `vendors:` gives the vendor of a batch whose action has moved away, as a config."""
+def _config_at_the_vendor(client_type: str, agent_config: dict[str, Any]) -> dict[str, Any]:
+    """The config for a batch whose action has moved away: what `vendors:` gives its vendor.
+
+    With nothing there, the vendor's usual variable gives the key.
+    """
     block = project_vendor_settings(client_type)
-    config = {"model_vendor": client_type, API_KEY_KEY: block.api_key, "base_url": block.base_url}
-    if not (block.api_key or block.base_url) or not _is_for_the_batch(config, client_type):
-        return None
-    return config
+    config = {"agent_type": agent_config.get("agent_type"), "model_vendor": client_type}
+    settings = {API_KEY_KEY: block.api_key, "base_url": block.base_url}
+    ours = {**config, **settings}
+    return ours if _is_for_the_batch(ours, client_type) else config
 
 
 def _client_settings(agent_config: dict[str, Any] | None) -> dict[str, Any]:
@@ -213,7 +216,7 @@ class BatchClientResolver:
 
         if client_type:
             if agent_config and not _is_for_the_batch(agent_config, client_type):
-                agent_config = _vendor_block_config(client_type)
+                agent_config = _config_at_the_vendor(client_type, agent_config)
             # With the action's config, only the client built for exactly that config will
             # do: a sibling's may send to another host or wait another timeout.
             cached = (
