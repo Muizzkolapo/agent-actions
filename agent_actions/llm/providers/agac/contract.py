@@ -442,9 +442,11 @@ class Contract:
         record_id: str,
         attempt: int,
     ) -> None:
-        """Break the rules and pin the fields the scenario asks for, on the honest *record*."""
+        """Pin the fields, then break the rules: a fault on a pinned field must show."""
         if not isinstance(record, dict):
             return
+        if rules.pin:
+            self.pin(record, schema, rules.pin)
         if scenario.breaks(self.action, record_id, attempt, rules):
             broken = self.break_rules(
                 record,
@@ -453,8 +455,6 @@ class Contract:
                 lambda count: scenario.pick_rule(self.action, record_id, attempt, count),
             )
             scenario.count("rules_broken", broken)
-        if rules.pin:
-            self.pin(record, schema, rules.pin)
 
     def break_rules(
         self,

@@ -114,9 +114,15 @@ def scoped_scenario(project_root: Path, workflow: str, keep: frozenset[str], fol
 
 
 def snapshot_store(source: Path, target: Path) -> None:
-    """A consistent copy of the store, also while another process writes to it."""
+    """A consistent copy of the store, also while another process writes to it.
+
+    The source opens read-only: closing a writable connection checkpoints its WAL into
+    the main file, which changes the project's store while the tuning only reads it.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
-    with contextlib.closing(sqlite3.connect(source)) as src:
+    with contextlib.closing(
+        sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
+    ) as src:
         with contextlib.closing(sqlite3.connect(target)) as dst:
             src.backup(dst)
 

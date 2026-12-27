@@ -10,16 +10,20 @@ DEFAULT_POLL_SECONDS = 60
 class BatchCommandArgs(BaseModel):
     """Pydantic model for the batch command arguments."""
 
-    batch_id: str | None = Field(None, description="The ID of the batch job.")
+    batch_id: str | None = Field(default=None, description="The ID of the batch job.")
 
 
 class CleanCommandArgs(BaseModel):
     """Pydantic model for the clean command arguments."""
 
     agent: str = Field(..., description="Name of the agent whose workspace should be cleaned.")
-    force: bool = Field(False, description="Skip interactive confirmation.")
-    target: bool = Field(False, description="Remove the target directory (generated output).")
-    all: bool = Field(False, description="Remove all directories including target and staging.")
+    force: bool = Field(default=False, description="Skip interactive confirmation.")
+    target: bool = Field(
+        default=False, description="Remove the target directory (generated output)."
+    )
+    all: bool = Field(
+        default=False, description="Remove all directories including target and staging."
+    )
 
 
 class StatusCommandArgs(BaseModel):
@@ -28,7 +32,9 @@ class StatusCommandArgs(BaseModel):
     agent: str = Field(
         ..., min_length=1, description="Agent configuration file name without path or extension"
     )
-    as_json: bool = Field(False, description="Print each action's status and the run's as JSON.")
+    as_json: bool = Field(
+        default=False, description="Print each action's status and the run's as JSON."
+    )
 
 
 class InitCommandArgs(BaseModel):
@@ -36,10 +42,13 @@ class InitCommandArgs(BaseModel):
 
     project_name: str = Field(..., min_length=1, description="Name of the project to create.")
     output_dir: DirectoryPath | None = Field(
-        None, description="Directory to create the project in (default: current directory)."
+        default=None,
+        description="Directory to create the project in (default: current directory).",
     )
     template: str = Field("default", description="Template to use for project initialization.")
-    force: bool = Field(False, description="Force project creation even if directory exists.")
+    force: bool = Field(
+        default=False, description="Force project creation even if directory exists."
+    )
 
 
 class RetryCommandArgs(BaseModel):
@@ -94,55 +103,63 @@ class RunCommandArgs(BaseModel):
 
     agent: str = Field(..., description="Agent configuration file name without path or extension")
     user_code: DirectoryPath | None = Field(
-        None, description="Path to the user's code folder containing UDFs"
+        default=None, description="Path to the user's code folder containing UDFs"
     )
-    use_tools: bool = Field(False, description="Enable tool usage for actions")
+    use_tools: bool = Field(default=False, description="Enable tool usage for actions")
     execution_mode: Literal["auto", "parallel", "sequential"] = Field(
-        "auto", description="Execution mode: 'auto' (detect), 'parallel', or 'sequential'"
+        default="auto", description="Execution mode: 'auto' (detect), 'parallel', or 'sequential'"
     )
     concurrency_limit: int = Field(
-        5,
+        default=5,
         description="Maximum number of actions to run concurrently in parallel execution",
         ge=1,
         le=50,
     )
     record_limit: int | None = Field(
-        None,
+        default=None,
         description="Cap each action at this many records per input file, whatever the "
         "config sets",
         ge=1,
     )
     file_limit: int | None = Field(
-        None,
+        default=None,
         description="Stop each action after this many input files, whatever the config sets",
         ge=1,
     )
-    fresh: bool = Field(False, description="Clear stored results and status before execution")
+    fresh: bool = Field(
+        default=False, description="Clear stored results and status before execution"
+    )
     abandon_in_flight: bool = Field(
-        False, description="With fresh: drop a batch not yet collected, giving up its results"
+        default=False,
+        description="With fresh: drop a batch not yet collected, giving up its results",
     )
     refresh_input: bool = Field(
-        False, description="Read a database data source again instead of its stored snapshot"
+        default=False,
+        description="Read a database data source again instead of its stored snapshot",
     )
     rerun: tuple[str, ...] = Field(
-        (), description="Answer every record of these actions and what reads them again"
+        default=(), description="Answer every record of these actions and what reads them again"
     )
     where: str | None = Field(
-        None,
+        default=None,
         description="With --rerun: answer again only the records this guard expression matches",
     )
     records: str | None = Field(
-        None, description="With --rerun: answer again only the records this file lists by id"
+        default=None,
+        description="With --rerun: answer again only the records this file lists by id",
     )
     dry_run: bool = Field(
-        False, description="With --where / --records: print what would be answered again"
+        default=False, description="With --where / --records: print what would be answered again"
     )
     verify_keys: bool = Field(
-        False, description="Verify API keys are valid by probing vendor endpoints before execution"
+        default=False,
+        description="Verify API keys are valid by probing vendor endpoints before execution",
     )
-    wait: bool = Field(False, description="Run again while paused for a batch, until none is open")
+    wait: bool = Field(
+        default=False, description="Run again while paused for a batch, until none is open"
+    )
     poll: int | None = Field(
-        None,
+        default=None,
         description=(
             "Whole seconds between two passes of --wait. Not given: the default in a real "
             "run, no wait in a sandbox run"
@@ -150,11 +167,14 @@ class RunCommandArgs(BaseModel):
         ge=1,
     )
     wait_timeout: float | None = Field(
-        None, description="Seconds after which --wait stops and leaves the batches open", ge=0
+        default=None,
+        description="Seconds after which --wait stops and leaves the batches open",
+        ge=0,
     )
     label: str | None = Field(
-        None, description="A name people read for each run this command starts"
+        default=None, description="A name people read for each run this command starts"
     )
     model_overrides: tuple[tuple[str, str], ...] = Field(
-        (), description="(action or '*', model_name) to answer with this run, not the config's"
+        default=(),
+        description="(action or '*', model_name) to answer with this run, not the config's",
     )

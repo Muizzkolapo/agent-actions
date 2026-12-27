@@ -58,6 +58,7 @@ from agent_actions.llm.providers.client_base import (
 )
 from agent_actions.prompt.context.seed_entry import parse_seed_entry, strip_file_prefix
 from agent_actions.prompt.context.static_loader import StaticDataLoader, StaticDataLoadError
+from agent_actions.prompt.handler import describe_syntax_error
 from agent_actions.utils.constants import SCHEMA_KEY
 from agent_actions.validation.preflight.key_verifier import ProbeTarget
 from agent_actions.validation.static_analyzer.errors import (
@@ -925,8 +926,8 @@ class WorkflowResolutionService:
             except TemplateSyntaxError as exc:
                 errors.append(
                     StaticTypeError(
-                        message=f"Template syntax error in '{action_name}': {exc.message} "
-                        f"(line {exc.lineno})",
+                        message=f"Template syntax error in '{action_name}': "
+                        + describe_syntax_error(exc, self.project_root),
                         location=FieldLocation(
                             agent_name=action_name,
                             config_field="prompt",

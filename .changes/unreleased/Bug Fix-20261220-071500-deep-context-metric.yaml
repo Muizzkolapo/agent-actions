@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A @compare_metric metric no longer drops out of `agac traces --diff --stats` when a record's context is nested too deep to copy: the function gets the context as text, as it does when the context is too deep to parse"
+time: 2026-12-20T07:15:00Z

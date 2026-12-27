@@ -233,8 +233,8 @@ class TestTemplateErrorFormatter:
 
         result = formatter.format(exc, exc, str(exc), context)
 
-        assert "Unable to parse missing variable from error" in result.details
-        assert result.fix == "Check template syntax."
+        assert "some template error" in result.details
+        assert result.fix == "Correct the template as the message above says."
 
     def test_no_namespace_context(self):
         """Test handling when namespace_context is not provided."""

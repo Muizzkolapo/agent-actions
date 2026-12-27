@@ -22,20 +22,16 @@ class LLMRequestEvent(BaseEvent):
     provider: str = ""
     model: str = ""
     action_name: str = ""
-    prompt_tokens: int = 0
     request_id: str = ""
 
     def __post_init__(self) -> None:
         self.level = EventLevel.DEBUG
         self.category = EventCategories.LLM
-        self.message = (
-            f"LLM request to {self.provider}/{self.model} ({self.prompt_tokens} prompt tokens)"
-        )
+        self.message = f"LLM request to {self.provider}/{self.model}"
         self.data = {
             "provider": self.provider,
             "model": self.model,
             "action_name": self.action_name,
-            "prompt_tokens": self.prompt_tokens,
             "request_id": self.request_id,
         }
 
@@ -135,7 +131,7 @@ class RateLimitEvent(BaseEvent):
 
 @dataclass
 class TemplateRenderingFailedEvent(BaseEvent):
-    """Fired when template rendering fails due to undefined variables."""
+    """Fired when a template does not render: a variable is undefined, or it does not parse."""
 
     action_name: str = ""
     missing_variables: list[str] = field(default_factory=list)
@@ -144,10 +140,12 @@ class TemplateRenderingFailedEvent(BaseEvent):
     def __post_init__(self) -> None:
         self.level = EventLevel.ERROR
         self.category = EventCategories.TEMPLATE
-        vars_str = ", ".join(self.missing_variables) if self.missing_variables else "unknown"
-        self.message = (
-            f"Template for '{self.action_name}' references undefined variables: {vars_str}"
-        )
+        self.message = self.error_message or f"Template for '{self.action_name}' does not render"
+        if self.missing_variables:
+            self.message = (
+                f"Template for '{self.action_name}' references undefined variables: "
+                f"{', '.join(self.missing_variables)}"
+            )
         self.data = {
             "action_name": self.action_name,
             "missing_variables": self.missing_variables,

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: A split of a text by tokens never cuts a character in two. A character of several tokens, such as an emoji or a rare Chinese character, became `�` at the edge of two pieces.
+time: 2026-12-24T03:01:00.000000Z

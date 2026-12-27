@@ -1,11 +1,14 @@
 """String processing, tokenization, and text chunking utilities."""
 
 import os
+from collections.abc import Callable, Iterator
+from itertools import accumulate
 
 import tiktoken
 
 from agent_actions.errors import AgentActionsError, ConfigurationError
 from agent_actions.input.preprocessing.transformation.markdown_splitter import split_markdown
+from agent_actions.input.preprocessing.transformation.signs import inside_signs
 from agent_actions.utils.module_loader import load_module_from_directory
 from agent_actions.utils.tools_resolver import anchor_to_project_root, parse_udf_call
 
@@ -73,8 +76,44 @@ class StringProcessor:
             ) from e
 
 
+def _edge(may_cut: Callable[[int], bool], start: int, at: int, most: int) -> int | None:
+    """The last place to cut after *start* up to *at*, else the next one up to *most*."""
+    last = next((i for i in range(at, start, -1) if may_cut(i)), None)
+    return last or next((i for i in range(at + 1, most + 1) if may_cut(i)), None)
+
+
+def _pieces(
+    length: int,
+    size: int,
+    overlap: int,
+    between_signs: Callable[[int], bool],
+    between_characters: Callable[[int], bool],
+) -> Iterator[tuple[int, int]]:
+    """Where each piece starts and ends: between two signs, else between two characters.
+
+    A piece is over *size* only when one character alone is.
+    """
+    start = covered = 0
+    while start < length:
+        at = min(start + size, length)
+        end = _edge(between_signs, start, at, at) or _edge(between_characters, start, at, length)
+        assert end is not None  # the end of the text is an edge
+        # One that ends with the piece before it is all in it.
+        if end > covered:
+            yield start, end
+            covered = end
+        if end == length:
+            return
+        at = min(start + size - overlap, end)
+        start = _edge(between_signs, start, at, end) or end
+
+
 class Tokenizer:
-    """Text tokenization and chunking with multiple split strategies."""
+    """Text tokenization and chunking with multiple split strategies.
+
+    A text that names a special token, such as ``<|endoftext|>``, is counted and split as
+    the characters it is written with.
+    """
 
     @staticmethod
     def _encoding(encoding_name: str) -> tiktoken.Encoding:
@@ -91,7 +130,7 @@ class Tokenizer:
     def num_tokens_from_string(string: str, encoding_name: str) -> int:
         """Return the number of tokens in a text string."""
         try:
-            return len(Tokenizer._encoding(encoding_name).encode(string))
+            return len(Tokenizer._encoding(encoding_name).encode(string, disallowed_special=()))
         except KeyError as e:
             string_preview = string[:100] if len(string) > 100 else string
             raise AgentActionsError(
@@ -165,36 +204,39 @@ class Tokenizer:
     ) -> list[str]:
         encoding = Tokenizer._encoding(tokenizer_model)
         try:
-            tokens = encoding.encode(text)
+            tokens = encoding.encode(text, disallowed_special=())
         except ValueError as e:
             raise AgentActionsError(
                 f"Error encoding text with tiktoken model '{tokenizer_model}'",
                 context={"tokenizer_model": tokenizer_model, "operation": "_split_with_tiktoken"},
                 cause=e,
             ) from e
-        chunks = []
-        start_idx = 0
-        while start_idx < len(tokens):
-            end_idx = min(start_idx + chunk_size, len(tokens))
-            chunk = tokens[start_idx:end_idx]
-            decoded_chunk = encoding.decode(chunk)
-            chunks.append(decoded_chunk)
-            if end_idx == len(tokens):
-                break
-            start_idx += chunk_size - overlap
-        return chunks
+        # A token can hold a part of a character: a piece starts and ends between two.
+        parts = encoding.decode_tokens_bytes(tokens)
+        whole = [part[0] & 0xC0 != 0x80 for part in parts]
+        whole.append(True)
+        inside = inside_signs(text)
+        first = [0, *accumulate(sum(byte & 0xC0 != 0x80 for byte in part) for part in parts)]
+        return [
+            encoding.decode(tokens[start:end])
+            for start, end in _pieces(
+                len(tokens),
+                chunk_size,
+                overlap,
+                lambda at: whole[at] and first[at] not in inside,
+                lambda at: whole[at],
+            )
+        ]
 
     @staticmethod
     def _split_by_chars(text: str, chunk_size: int, overlap: int) -> list[str]:
-        chunks = []
-        start_idx = 0
-        while start_idx < len(text):
-            end_idx = min(start_idx + chunk_size, len(text))
-            chunks.append(text[start_idx:end_idx])
-            if end_idx == len(text):
-                break
-            start_idx += chunk_size - overlap
-        return chunks
+        inside = inside_signs(text)
+        return [
+            text[start:end]
+            for start, end in _pieces(
+                len(text), chunk_size, overlap, lambda at: at not in inside, lambda at: True
+            )
+        ]
 
     @staticmethod
     def _split_with_spacy(
@@ -224,14 +266,16 @@ class Tokenizer:
         current_chunk: list[str] = []
         current_length = 0
         for sentence in sentences:
-            sentence_tokens = len(encoding.encode(sentence))
+            sentence_tokens = len(encoding.encode(sentence, disallowed_special=()))
             if current_length + sentence_tokens > chunk_size and current_chunk:
                 chunks.append(" ".join(current_chunk))
                 overlap_sentences = current_chunk[
                     -max(1, int(len(current_chunk) * overlap / chunk_size)) :
                 ]
                 current_chunk = overlap_sentences
-                current_length = sum(len(encoding.encode(s)) for s in current_chunk)
+                current_length = sum(
+                    len(encoding.encode(s, disallowed_special=())) for s in current_chunk
+                )
             current_chunk.append(sentence)
             current_length += sentence_tokens
         if current_chunk:

@@ -477,11 +477,7 @@ def _user_metric(
     first_error = ""
     for left, right in both:
         try:
-            scored = tuple(
-                # Its own copy, so a function that changes its record changes no other's.
-                user.measure(copy.deepcopy({"answer": side.answer, "context": side.context()}))
-                for side in (left, right)
-            )
+            scored = tuple(user.measure(_metric_record(side)) for side in (left, right))
         except Exception as e:
             errors += 1
             first_error = first_error or f"{type(e).__name__}: {e}"
@@ -499,6 +495,16 @@ def _user_metric(
         detail = {**metric.detail, "errors": errors, "first_error": first_error}
         metric = replace(metric, detail=detail)
     return metric, reason
+
+
+def _metric_record(side: _Side) -> dict[str, Any]:
+    """What a @compare_metric function gets, as its own copy: a function that changes
+    its record changes no other's. A context too deep to copy reaches it as its text,
+    as one too deep to parse does."""
+    try:
+        return copy.deepcopy({"answer": side.answer, "context": side.context()})
+    except RecursionError:
+        return {"answer": copy.deepcopy(side.answer), "context": side.context_text}
 
 
 def _inferred_kind(seen: list[Any]) -> str | None:

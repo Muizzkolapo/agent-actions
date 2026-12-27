@@ -364,7 +364,7 @@ def test_the_preflight_still_stops_a_broken_template_behind_a_record_with_no_sou
 
     batch.run(1, [nameless(topic="dbt"), rec("a1", keep=True, topic="dbt")], extra=malformed)
 
-    assert "references undefined variables" in batch.raised[-1]
+    assert "does not render: expected name or number (line 1)" in batch.raised[-1]
     assert batch.provider.submitted == []
 
 

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The log line of a model request no longer says `(0 prompt tokens)`: the count is known from the answer, and the `LLMResponseEvent` has it"
+time: 2026-12-27T06:10:00Z

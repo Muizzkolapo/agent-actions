@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'Sandbox: `break_rules` on a pinned field shows. The pin wrote the good value over the broken one, so no check failed and no repair ran.'
+time: 2026-12-23T20:45:00Z

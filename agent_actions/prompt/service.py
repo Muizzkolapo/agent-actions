@@ -50,6 +50,7 @@ from agent_actions.prompt.context.static_loader import (
     shared_static_data_loader,
 )
 from agent_actions.prompt.formatter import PromptFormatter
+from agent_actions.prompt.handler import describe_syntax_error
 from agent_actions.prompt.jinja_env import DictKeyFirstEnvironment, MissingFieldError
 from agent_actions.prompt.prompt_utils import PromptUtils
 from agent_actions.utils import deep_json
@@ -534,6 +535,7 @@ class PromptPreparationService:
                 agent_name=agent_name or "",
                 mode=mode or "",
                 cause=e,
+                detail=describe_syntax_error(e),
             )
             mark_action_fatal(error)
             raise error from e

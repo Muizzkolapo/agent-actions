@@ -11,7 +11,10 @@ import math
 import re
 from dataclasses import dataclass
 
+from agent_actions.input.preprocessing.transformation.signs import ALONE, JOINED
+
 _TOKEN = re.compile(r"\w+|[^\w\s]")
+_SIGN = re.compile(rf"{JOINED}|\w+{ALONE}|[^\w\s]")
 _CHARS_PER_TOKEN = 6
 # A closing run of `#` follows a space, so "## Using C#" keeps its last `#`.
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
@@ -129,8 +132,10 @@ def _cut(word: str, budget: int) -> list[str]:
     width = budget * _CHARS_PER_TOKEN
     pieces: list[str] = []
     current, size = "", 0
-    for token in _TOKEN.findall(word):
+    for token in _SIGN.findall(word):
         parts = [token[i : i + width] for i in range(0, len(token), width)]
+        if count_tokens(parts[0]) > budget:
+            parts = _TOKEN.findall(token)
         for part in parts:
             cost = count_tokens(part)
             if current and size + cost > budget:
