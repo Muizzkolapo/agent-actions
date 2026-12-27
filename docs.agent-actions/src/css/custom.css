@@ -5,6 +5,7 @@
      teal    what you write or choose: models, settings, links, the open item
      yellow  what runs: tools, commands; and "take care"
      red     what needs a person: reviews, problems, danger
+   Code blocks have their own soft colours, the --c-* tokens.
    Do not add a colour, and do not write a colour value outside this token
    block. Use `data-kind` on an element, or a token.
 
@@ -38,14 +39,15 @@
   --k-red: #f2452d;
   --k-on-teal: #ffffff;
   --k-on-light: #0f1f1e;
-  /* Code: one dark panel in both themes. Teal is what you write, yellow is what runs. */
-  --c-bg: #0f1f1e;
-  --c-border: #0f1f1e;
-  --c-hover: #213735;
-  --c-text: #e3ebea;
-  --c-dim: #93a5a2;
-  --c-key: #8adfe3;
-  --c-run: #ffbe0b;
+  /* Code only: a soft panel, and plum, brown and rust, so that code does not look like links or kinds. */
+  --c-bg: #faf7f2;
+  --c-border: #ebe5da;
+  --c-hover: #efe9de;
+  --c-text: #2b2926;
+  --c-dim: #6d675e;
+  --c-key: #7a3b90;
+  --c-value: #80500a;
+  --c-run: #a8351f;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 6px;
   --g-r-lg: 10px;
@@ -70,8 +72,14 @@
   --g-link: #8adfe3;
   --k-teal: #8adfe3;
   --k-on-teal: #0f1f1e;
-  --c-bg: #131f1e;
-  --c-border: #263634;
+  --c-bg: #1c1d22;
+  --c-border: #2f3138;
+  --c-hover: #2f3138;
+  --c-text: #e4e4e7;
+  --c-dim: #a0a2ab;
+  --c-key: #c9b6e4;
+  --c-value: #e6c58f;
+  --c-run: #f2a08d;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
