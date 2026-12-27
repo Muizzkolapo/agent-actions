@@ -30,13 +30,13 @@ The site is ink on white, with three colours. Each colour has one meaning on eve
 
 | Colour | Token | Meaning | Used for |
 |--------|-------|---------|----------|
-| Blue | `--k-blue`, `--g-link` for text | What you write or choose | Models, settings, links, the open item |
+| Teal | `--k-teal`, `--g-link` for text | What you write or choose | Models, settings, links, the open item |
 | Yellow | `--k-yellow` | What runs | Tools, commands, and warning notes |
 | Red | `--k-red` | What needs a person | Reviews, problems, and danger notes |
 
 - Do not add a colour. If a new thing does not fit a meaning, use ink or grey.
 - Do not write a colour value in a component. Set `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
-- In a Mermaid diagram, use `fill:#2b50f0,color:#ffffff` for a model and `fill:#ffbe0b,color:#16161a` for a tool. Mermaid cannot read the tokens.
+- In a Mermaid diagram, use `fill:#07565f,color:#ffffff` for a model and `fill:#ffbe0b,color:#16161a` for a tool. Mermaid cannot read the tokens.
 - Use one size for each part: 44px high controls (`--g-control`) with `--g-r-md` corners, panels with `--g-r-lg` corners, 1px borders, and 1200px of content on full-width pages.
 
 ## Look up page

@@ -2,7 +2,7 @@
    agac docs theme
 
    The colour pattern. Ink on white, and three colours. Each has one meaning:
-     blue    what you write or choose: models, settings, links, the open item
+     teal    what you write or choose: models, settings, links, the open item
      yellow  what runs: tools, commands; and "take care"
      red     what needs a person: reviews, problems, danger
    Do not add a colour, and do not write a colour value outside this token
@@ -27,11 +27,11 @@
   --g-text-3: #71717a;
   --g-primary-hover: #3f3f46;
   --g-on-primary: #ffffff;
-  --g-link: #2445d6;
-  --k-blue: #2b50f0;
+  --g-link: #07565f;
+  --k-teal: #07565f;
   --k-yellow: #ffbe0b;
   --k-red: #f2452d;
-  --k-on-dark: #ffffff;
+  --k-on-teal: #ffffff;
   --k-on-light: #16161a;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 6px;
@@ -53,8 +53,9 @@
   --g-text-3: #8b8b94;
   --g-primary-hover: #d4d4d8;
   --g-on-primary: #09090b;
-  --g-link: #9db0ff;
-  --k-blue: #4263f5;
+  --g-link: #8adfe3;
+  --k-teal: #8adfe3;
+  --k-on-teal: #16161a;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -93,8 +94,8 @@ html:root {
   --ifm-navbar-search-input-color: var(--g-text);
   --ifm-navbar-search-input-placeholder-color: var(--g-text-3);
   --ifm-menu-color: var(--g-text-2);
-  --ifm-menu-color-active: var(--k-on-dark);
-  --ifm-menu-color-background-active: var(--k-blue);
+  --ifm-menu-color-active: var(--k-on-teal);
+  --ifm-menu-color-background-active: var(--k-teal);
   --ifm-menu-color-background-hover: var(--g-hover);
   --ifm-toc-border-color: var(--g-border);
   --ifm-toc-link-color: var(--g-text-2);
@@ -148,7 +149,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .menu__link { padding: 6px 10px; line-height: 20px; }
 .menu__list-item:not(:first-child) { margin-top: 2px; }
 .menu__link--active:not(.menu__link--sublist) { font-weight: 500; }
-.menu__link--active:not(.menu__link--sublist):hover { background: var(--k-blue); color: var(--k-on-dark); }
+.menu__link--active:not(.menu__link--sublist):hover { background: var(--k-teal); color: var(--k-on-teal); }
 .menu__link--sublist.menu__link--active { background: none; color: var(--g-text); }
 .menu__list-item-collapsible:hover,
 .menu__list-item-collapsible--active { background: var(--g-hover); }
@@ -250,7 +251,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .g-segment { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-bottom: 12px; padding: 3px; border: 1px solid var(--g-border-strong); border-radius: var(--g-r-md); background: var(--g-surface); }
 .g-segment button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 4px; background: transparent; color: var(--g-text); font: 500 14px var(--ifm-font-family-monospace); cursor: pointer; }
 .g-segment button:hover { background: var(--g-hover); }
-.g-segment button[aria-pressed='true'] { background: var(--k-blue); color: var(--k-on-dark); }
+.g-segment button[aria-pressed='true'] { background: var(--k-teal); color: var(--k-on-teal); }
 .g-outcomes dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-border); }
 .g-outcomes dl > div { padding: 14px 16px; background: var(--g-surface); }
 .g-outcomes dt { font-size: 14px; font-weight: 400; color: var(--g-text-2); }
@@ -258,7 +259,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 
 /* ---------- kinds: the colour of a model, a tool, a person, a setting, a command, a problem ---------- */
 [data-kind] { --k: var(--g-text); --k-on: var(--g-on-primary); }
-[data-kind='model'], [data-kind='setting'] { --k: var(--k-blue); --k-on: var(--k-on-dark); }
+[data-kind='model'], [data-kind='setting'] { --k: var(--k-teal); --k-on: var(--k-on-teal); }
 [data-kind='tool'], [data-kind='command'] { --k: var(--k-yellow); --k-on: var(--k-on-light); }
 [data-kind='person'], [data-kind='problem'] { --k: var(--k-red); --k-on: var(--k-on-light); }
 
