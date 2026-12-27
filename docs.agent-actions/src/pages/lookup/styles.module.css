@@ -18,7 +18,7 @@
 .controls input::placeholder { color: var(--g-text-3); opacity: 1; }
 
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 16px; align-items: start; }
-.panel { background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); }
+.panel { background: var(--g-surface); border-radius: 16px; box-shadow: var(--g-finish); }
 
 .list { overflow: hidden; }
 .list ul { list-style: none; margin: 0; padding: 0; }
@@ -31,7 +31,7 @@
 .rowSummary { flex: 1 1 220px; min-width: 0; color: var(--g-text-2); }
 
 .detail { position: sticky; top: calc(var(--ifm-navbar-height) + 16px); max-height: calc(100vh - var(--ifm-navbar-height) - 32px); overflow-y: auto; padding: 24px; scroll-margin-top: calc(var(--ifm-navbar-height) + 12px); }
-.head { margin: -24px -24px 20px; padding: 20px 24px; background: var(--r-bg, var(--tint)); color: var(--r, var(--g-text-2)); font-size: 14px; }
+.head { margin: -24px -24px 20px; padding: 20px 24px; background: linear-gradient(color-mix(in srgb, var(--r-bg, var(--tint)), var(--g-surface) 40%), var(--r-bg, var(--tint))); color: var(--r, var(--g-text-2)); font-size: 14px; }
 .name { margin: 4px 0 0; color: var(--g-text); font: 600 22px/30px var(--ifm-font-family-monospace); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .text { margin: 0 0 20px; max-width: 62ch; line-height: 25px; }
 .facts { margin: 0 0 20px; border-top: 1px solid var(--g-border); }

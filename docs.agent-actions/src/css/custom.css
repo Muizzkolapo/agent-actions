@@ -58,10 +58,13 @@
   --stage-ok-text: #1f4f0e;
   --stage-review: #8adfe3;
   --stage-review-text: #063f46;
+  /* The finish: light on the top edge, a hairline, and a soft shadow below. */
+  --g-finish: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 1px rgba(22, 28, 44, 0.07), 0 1px 2px rgba(22, 28, 44, 0.05), 0 8px 20px -12px rgba(22, 28, 44, 0.22);
+  --g-finish-raised: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px rgba(22, 28, 44, 0.09), 0 2px 4px rgba(22, 28, 44, 0.05), 0 18px 32px -16px rgba(22, 28, 44, 0.34);
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.12), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 10px;
   --g-r-lg: 12px;
-  --g-r-page: 16px;
+  --g-r-page: 20px;
 }
 
 [data-theme='dark'] {
@@ -97,6 +100,8 @@
   --write: #1f2b42;
   --run: #38291d;
   --read: #2e2843;
+  --g-finish: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 24px -14px rgba(0, 0, 0, 0.8);
+  --g-finish-raised: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 18px 32px -16px rgba(0, 0, 0, 0.9);
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -256,7 +261,7 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .markdown table code { white-space: nowrap; }
 
 /* ---------- code blocks (src/theme/CodeBlock/Layout) ---------- */
-.cb-instrument { max-width: 100%; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface) !important; box-shadow: none; }
+.cb-instrument { max-width: 100%; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface) !important; box-shadow: 0 8px 20px -16px rgba(22, 28, 44, 0.25); }
 .cb-head { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--g-border); }
 .cb-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--g-text-2); }
 .cb-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--g-text-2); font: 500 13px var(--ifm-font-family-base); cursor: pointer; }
@@ -338,44 +343,54 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-hero p { margin: 0 0 20px; font-size: 18px; line-height: 27px; color: var(--g-text-2); }
 .agac-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agac-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--g-border-strong); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font: 500 15px var(--ifm-font-family-base); cursor: pointer; }
+.agac-btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 16px -8px rgba(22, 28, 44, 0.5); }
 .agac-btn:hover { background: var(--g-hover); color: var(--g-text); text-decoration: none; }
 .agac-btn-primary { border-color: var(--g-fill); background: var(--g-fill); color: var(--g-on-fill); }
 .agac-btn-primary:hover { background: var(--g-fill-hover); color: var(--g-on-fill); }
 .agac-btn-install { font-family: var(--ifm-font-family-monospace); font-size: 13px; }
 
-/* Dark in both themes. Every size is a share of the floor, so the dominoes meet at any width. */
-.agac-stage { overflow: hidden; border-radius: var(--g-r-page); background: var(--stage); }
-.agac-stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 20px 32px 0; color: #ffffff; font-size: 15px; font-weight: 500; }
-.agac-stage-head button { min-height: 44px; padding: 0 14px; border: 1px solid var(--stage-line); border-radius: var(--g-r-md); background: none; color: inherit; font: 500 14px var(--ifm-font-family-base); cursor: pointer; }
-.agac-stage-head button:hover { background: var(--stage-off); }
+/* Dark in both themes, with a light above the tiles. */
+.agac-stage { position: relative; overflow: hidden; border-radius: 24px; background: radial-gradient(90% 110% at 50% -10%, color-mix(in srgb, var(--stage), var(--stage-off) 75%), var(--stage) 60%, color-mix(in srgb, var(--stage), black 24%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 20px 32px -24px rgba(22, 28, 44, 0.55); }
+.agac-stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 24px 32px 0; color: #ffffff; font-size: 15px; font-weight: 500; }
+.agac-stage-head button { min-height: 44px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: inherit; font: 500 14px var(--ifm-font-family-base); cursor: pointer; transition: background-color 0.2s; }
+.agac-stage-head button:hover { background: rgba(255, 255, 255, 0.15); }
 .agac-stage-head button:focus-visible { outline-color: #ffffff; }
-.agac-lane { overflow-x: auto; overflow-y: hidden; padding: 8px 32px 32px; }
+.agac-lane { overflow-x: auto; overflow-y: hidden; padding: 0 32px; }
+/* Every size is a share of the floor, so the dominoes meet at any width. */
 .agac-floor { container-type: inline-size; min-width: 760px; }
-.agac-dominoes { display: grid; grid-template-columns: repeat(7, 11.4cqw); align-items: end; height: 26cqw; border-bottom: 2px solid var(--stage-line); }
-.agac-dominoes button { position: relative; width: 5.7cqw; height: 24.7cqw; padding: 0; border: 0; border-radius: 0.8cqw 0.8cqw 0 0; box-shadow: 0 0 0 2px var(--stage); background: var(--stage-off); color: #ffffff; transform-origin: 100% 100%; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6), background-color 0.3s 0.25s, color 0.3s 0.25s; cursor: pointer; }
-.agac-dominoes button[data-result='ok'] { background: var(--stage-ok); color: var(--stage-ok-text); }
-.agac-dominoes button[data-result='review'] { background: var(--stage-review); color: var(--stage-review-text); }
-.agac-dominoes button:hover { filter: brightness(1.06); }
-.agac-dominoes button[aria-pressed='true'] span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.agac-dominoes { position: relative; display: grid; grid-template-columns: repeat(7, 11.4cqw); align-items: end; height: 27cqw; margin-bottom: 5.5cqw; filter: drop-shadow(0 1.2cqw 1.1cqw rgba(6, 10, 24, 0.45)); }
+/* The floor: a line that fades at its ends, and the light that the tiles leave on it. */
+.agac-dominoes::before { content: ''; position: absolute; inset: 100% 0 auto; height: 1px; background: linear-gradient(90deg, transparent, var(--stage-line) 12%, var(--stage-line) 88%, transparent); }
+.agac-dominoes::after { content: ''; position: absolute; inset: 100% 0 auto; height: 5cqw; background: radial-gradient(38% 90% at 40% 0, var(--stage-ok), transparent), radial-gradient(18% 90% at 86% 0, var(--stage-review), transparent); opacity: 0; transition: opacity 0.6s; }
+.agac-stage[data-finished='true'] .agac-dominoes::after { opacity: 0.18; }
+.agac-dominoes button { --tile: var(--stage-off); position: relative; width: 5.7cqw; height: 24.7cqw; padding: 0; border: 0; border-radius: 1.1cqw; background: linear-gradient(100deg, color-mix(in srgb, var(--tile), white 26%), var(--tile) 42%, color-mix(in srgb, var(--tile), black 9%)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0.16cqw 0.16cqw 0 rgba(255, 255, 255, 0.35), inset -0.3cqw -0.2cqw 0.5cqw rgba(6, 16, 30, 0.16), 0 0 0 1.5px color-mix(in srgb, var(--stage), black 12%); color: #ffffff; transform-origin: 100% 100%; transition: transform 0.55s cubic-bezier(0.5, 0, 0.75, 0.7); cursor: pointer; }
+.agac-dominoes button[data-result='ok'] { --tile: var(--stage-ok); color: var(--stage-ok-text); }
+.agac-dominoes button[data-result='review'] { --tile: var(--stage-review); color: var(--stage-review-text); }
+.agac-dominoes button:hover { filter: brightness(1.05); }
+/* The groove of a domino. */
+.agac-dominoes button::after { content: ''; position: absolute; inset: 71% 20% auto; height: 1.5px; border-radius: 1px; background: currentColor; opacity: 0.2; }
 .agac-dominoes button:focus-visible { outline: 3px solid currentColor; outline-offset: -6px; }
-.agac-dominoes span { position: absolute; left: 50%; top: 1.6cqw; transform-origin: 0 0; transform: rotate(-90deg) translate(-100%, -50%); white-space: nowrap; font: 500 1.42cqw/1 var(--ifm-font-family-monospace); }
+.agac-dominoes span { position: absolute; left: 50%; top: 1.7cqw; transform-origin: 0 0; transform: rotate(-90deg) translate(-100%, -50%); white-space: nowrap; font: 500 1.42cqw/1 var(--ifm-font-family-monospace); }
+.agac-dominoes button[aria-pressed='true'] span { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
 
 .agac-action { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 48px; padding: 32px; }
 .agac-action h2 { display: inline; margin: 0 12px 0 0; font: 600 20px/28px var(--ifm-font-family-monospace); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .agac-action .g-label { vertical-align: 3px; }
 .agac-action p { margin: 8px 0 0; font-size: 16px; line-height: 25px; color: var(--g-text-2); }
 /* Five lines of code: the longest action, so a new selection does not move the page. */
-.agac-action pre { min-height: 138px; margin: 0; padding: 14px 16px; border-radius: var(--g-r-md); background: var(--tint); font-size: 13px; line-height: 22px; transition: background-color 0.2s; }
+.agac-action pre { min-height: 138px; margin: 0; padding: 14px 16px; border-radius: 14px; background: linear-gradient(color-mix(in srgb, var(--tint), var(--g-surface) 45%), var(--tint)); box-shadow: var(--g-finish); font-size: 13px; line-height: 22px; transition: background-color 0.2s; }
 .agac-next { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.agac-next a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 0 20px; border-radius: var(--g-r-lg); background: var(--tint); color: var(--g-text); font-size: 15px; font-weight: 600; }
-.agac-next a:hover { color: var(--g-text); text-decoration: underline; text-underline-offset: 3px; }
+.agac-next a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 0 22px; border-radius: 16px; background: linear-gradient(color-mix(in srgb, var(--tint), var(--g-surface) 45%), var(--tint)); box-shadow: var(--g-finish); transition: transform 0.2s, box-shadow 0.2s; color: var(--g-text); font-size: 15px; font-weight: 600; }
+.agac-next a:hover { transform: translateY(-2px); box-shadow: var(--g-finish-raised); color: var(--g-text); text-decoration: none; }
+.agac-next a svg { transition: transform 0.2s; }
+.agac-next a:hover svg { transform: translateX(3px); }
 .agac-next svg { flex: none; color: var(--g-text-2); }
 @media (max-width: 996px) {
   .agac-home { padding: 32px 16px 48px; }
   .agac-hero, .agac-action { grid-template-columns: minmax(0, 1fr); }
   .agac-next { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .agac-stage-head { padding: 16px 20px 0; }
-  .agac-lane { padding: 8px 20px 20px; }
+  .agac-lane { padding: 0 20px; }
   .agac-action { padding: 24px 0 32px; }
 }
 /* All seven fit on a phone without their names. The name of the selected one stands below. */
