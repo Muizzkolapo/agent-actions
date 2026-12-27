@@ -1,6 +1,6 @@
 /* ============================================================
    agac blog — the essay journal look
-   White and ink with a magenta accent; Geist titles,
+   The colour pattern of custom.css; Geist titles,
    Source Serif 4 body, Geist Mono code; one 700px column.
    Every rule is scoped to blog pages (html.blog-wrapper), so the
    docs keep their own look.
@@ -12,9 +12,9 @@ html.blog-wrapper {
   --blog-mute: #6e7076;
   --blog-line: #e3e4ea;
   --blog-soft: #f6f6f9;
-  --blog-acc: #c2255c;
+  --blog-acc: var(--g-link);
   --blog-code: #f4f4f2;
-  --blog-num: #1d4ed8;
+  --blog-num: var(--blog-mute);
   --blog-sans: 'Geist', system-ui, sans-serif;
   --blog-serif: 'Source Serif 4', Georgia, serif;
   --blog-mono: 'Geist Mono', ui-monospace, monospace;
@@ -42,9 +42,7 @@ html.blog-wrapper[data-theme='dark'] {
   --blog-mute: #a3a3a0;
   --blog-line: #2c2d2f;
   --blog-soft: #1b1c1e;
-  --blog-acc: #ff7aa5;
   --blog-code: #1a1b1d;
-  --blog-num: #93b4ff;
 }
 
 /* the docs' blueprint grid and grain are not part of the essay page */

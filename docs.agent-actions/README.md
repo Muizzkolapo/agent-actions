@@ -26,7 +26,17 @@ This command generates static content into the `build` directory and can be serv
 
 ## Style
 
-The docs pages are ink on white, and colour names the kind of a thing: blue for a model or a setting, yellow for a tool, red for a person or a problem, green for a command. An element gets its colour from `data-kind`. The colours and the other tokens are at the top of `src/css/custom.css`. The code colours are in `docusaurus.config.ts`.
+The site is ink on white, with three colours. Each colour has one meaning on every page:
+
+| Colour | Token | Meaning | Used for |
+|--------|-------|---------|----------|
+| Blue | `--k-blue`, `--g-link` for text | What you write or choose | Models, settings, links, the open item |
+| Yellow | `--k-yellow` | What runs | Tools, commands, and warning notes |
+| Red | `--k-red` | What needs a person | Reviews, problems, and danger notes |
+
+- Do not add a colour. If a new thing does not fit a meaning, use ink or grey.
+- Do not write a colour value in a component. Set `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
+- In a Mermaid diagram, use `fill:#2b50f0,color:#ffffff` for a model and `fill:#ffbe0b,color:#16161a` for a tool. Mermaid cannot read the tokens.
 
 ## Look up page
 
@@ -34,7 +44,7 @@ The index at `/lookup` reads its entries from `src/data/lookup.ts`. When you add
 
 ## Blog
 
-The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own essay design. The styles are in `src/css/blog.css`, and each rule applies only to blog pages (`html.blog-wrapper`), so the docs pages do not change.
+The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own essay type, with the colours of the docs. The styles are in `src/css/blog.css`, and each rule applies only to blog pages (`html.blog-wrapper`), so the docs pages do not change.
 
 ### Write a post
 
