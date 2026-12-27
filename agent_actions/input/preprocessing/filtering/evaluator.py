@@ -28,7 +28,10 @@ from agent_actions.input.preprocessing.filtering.guard_filter import (
     get_global_guard_filter,
 )
 from agent_actions.logging.core.manager import fire_event
-from agent_actions.logging.events.validation_events import GuardEvaluationTimeoutEvent
+from agent_actions.logging.events.validation_events import (
+    GuardEvaluationErrorEvent,
+    GuardEvaluationTimeoutEvent,
+)
 from agent_actions.utils.constants import RUNTIME_BUS_NAMESPACES
 from agent_actions.utils.readonly import ReadOnlyError
 from agent_actions.utils.safe_format import get_error_chain, safe_format_error
@@ -389,8 +392,12 @@ class GuardEvaluator:
             return GuardResult.from_filter_result(filter_result, behavior, passthrough_on_error)
 
         except (ValueError, TypeError, KeyError, AttributeError) as e:
+            # No value of a record raises here: the filter turned those into a result.
+            fire_event(
+                GuardEvaluationErrorEvent(guard_clause=clause, error=f"{type(e).__name__}: {e}")
+            )
             if passthrough_on_error:
-                logger.debug(
+                logger.warning(
                     "Guard evaluation raised %s but passthrough_on_error=True — passing record. "
                     "clause=%s, error=%s",
                     type(e).__name__,
