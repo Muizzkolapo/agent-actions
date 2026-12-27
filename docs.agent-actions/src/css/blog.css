@@ -14,7 +14,6 @@ html.blog-wrapper {
   --blog-soft: #f6f6f9;
   --blog-acc: var(--g-link);
   --blog-code: #f4f4f2;
-  --blog-num: var(--blog-mute);
   --blog-sans: 'Geist', system-ui, sans-serif;
   --blog-serif: 'Source Serif 4', Georgia, serif;
   --blog-mono: 'Geist Mono', ui-monospace, monospace;
@@ -397,74 +396,6 @@ html.blog-wrapper .markdown figure.dia figcaption {
   margin-top: 8px;
 }
 
-/* code blocks: a quiet paper panel instead of the docs' dark instrument.
-   Prism writes inline colours, so these need !important. */
-html.blog-wrapper .cb-instrument {
-  background: var(--blog-code) !important;
-  border: 1px solid var(--blog-line) !important;
-  border-radius: 8px;
-  box-shadow: none !important;
-  margin: 1.4em 0;
-}
-html.blog-wrapper .cb-instrument .cb-head {
-  background: transparent !important;
-  border-bottom: 1px solid var(--blog-line) !important;
-}
-html.blog-wrapper .cb-instrument .cb-lights,
-html.blog-wrapper .cb-instrument .cb-head-chip {
-  display: none;
-}
-html.blog-wrapper .cb-instrument .cb-head-name,
-html.blog-wrapper .cb-instrument .cb-head-chip,
-html.blog-wrapper .cb-instrument .cb-head-btn {
-  font-family: var(--blog-sans);
-  color: var(--blog-mute) !important;
-  background: transparent !important;
-  border-color: var(--blog-line) !important;
-}
-html.blog-wrapper .cb-instrument pre,
-html.blog-wrapper .cb-instrument code {
-  background: var(--blog-code) !important;
-  color: var(--blog-ink) !important;
-  font-family: var(--blog-mono);
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-html.blog-wrapper .cb-instrument .token-line {
-  color: var(--blog-ink) !important;
-}
-html.blog-wrapper .cb-instrument .token.comment,
-html.blog-wrapper .cb-instrument .token.prolog {
-  color: var(--blog-mute) !important;
-  font-style: italic;
-}
-html.blog-wrapper .cb-instrument .token.atrule,
-html.blog-wrapper .cb-instrument .token.property,
-html.blog-wrapper .cb-instrument .token.key,
-html.blog-wrapper .cb-instrument .token.keyword,
-html.blog-wrapper .cb-instrument .token.function,
-html.blog-wrapper .cb-instrument .token.tag,
-html.blog-wrapper .cb-instrument .token.important {
-  color: var(--blog-acc) !important;
-}
-html.blog-wrapper .cb-instrument .token.string,
-html.blog-wrapper .cb-instrument .token.char,
-html.blog-wrapper .cb-instrument .token.attr-value,
-html.blog-wrapper .cb-instrument .token.variable,
-html.blog-wrapper .cb-instrument .token.parameter,
-html.blog-wrapper .cb-instrument .token.class-name {
-  color: var(--blog-ink) !important;
-}
-html.blog-wrapper .cb-instrument .token.number,
-html.blog-wrapper .cb-instrument .token.boolean,
-html.blog-wrapper .cb-instrument .token.constant {
-  color: var(--blog-num) !important;
-}
-html.blog-wrapper .cb-instrument .token.punctuation,
-html.blog-wrapper .cb-instrument .token.operator {
-  color: var(--blog-mute) !important;
-}
-
 /* table of contents, paginator and tags in the essay's sans */
 html.blog-wrapper .table-of-contents,
 html.blog-wrapper .pagination-nav,
@@ -519,10 +450,6 @@ html.blog-wrapper a:focus-visible {
   .agac-post-row__time {
     text-align: left;
   }
-  html.blog-wrapper .cb-instrument pre,
-  html.blog-wrapper .cb-instrument code {
-    font-size: 12.5px;
-  }
   html.blog-wrapper .markdown table {
     display: block;
     overflow-x: auto;
@@ -538,5 +465,3 @@ html.blog-wrapper a:focus-visible {
 html[data-theme='dark'].blog-wrapper .markdown figure.dia { background: #121212; border-color: #2A2C33; }
 html[data-theme='dark'].blog-wrapper .markdown figure.dia img { filter: invert(0.93) hue-rotate(180deg); }
 html[data-theme='dark'].blog-wrapper .markdown figure.dia figcaption { color: #9A9CA3; }
-html.blog-wrapper .cb-instrument .cb-head-name, html.blog-wrapper .cb-head-btn, html.blog-wrapper .cb-head-btn-label { color: #5F6168 !important; }
-html[data-theme='dark'].blog-wrapper .cb-instrument .cb-head-name, html[data-theme='dark'].blog-wrapper .cb-head-btn, html[data-theme='dark'].blog-wrapper .cb-head-btn-label { color: #9A9CA3 !important; }

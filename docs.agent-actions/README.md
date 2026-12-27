@@ -39,6 +39,7 @@ The site is ink on white, with three colours. Each colour has one meaning on eve
 - In a Mermaid diagram, use `fill:#07565f,color:#ffffff` for a model and `fill:#ffbe0b,color:#0f1f1e` for a tool. Mermaid cannot read the tokens.
 - Use ink (`--g-text`) for headings and names, `--g-body` for text to read, `--g-text-2` for labels, and `--g-text-3` for hints.
 - Use weight 400 to read, 500 to click or to name, and 600 for a heading. Do not use another weight.
+- Code blocks are dark in both themes and use the `--c-*` tokens: teal for keys and keywords, yellow for commands and functions. Give a block a `title` only when the file name helps the reader.
 - Use one size for each part: 44px high controls (`--g-control`) with `--g-r-md` corners, panels with `--g-r-lg` corners, 1px borders, and 1200px of content on full-width pages.
 
 ## Look up page

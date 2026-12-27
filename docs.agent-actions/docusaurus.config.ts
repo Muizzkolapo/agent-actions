@@ -11,12 +11,12 @@ const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 
 // The code colours are the tokens in src/css/custom.css, so one theme serves light and dark.
 const codeTheme: PrismTheme = {
-  plain: {color: 'var(--g-text)', backgroundColor: 'transparent'},
+  plain: {color: 'var(--c-text)', backgroundColor: 'transparent'},
   styles: [
-    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: 'var(--g-text-3)', fontStyle: 'italic'}},
-    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: 'var(--g-text-2)'}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-link)', fontWeight: '500'}},
-    {types: ['deleted'], style: {color: 'var(--g-text-3)', textDecorationLine: 'line-through'}},
+    {types: ['comment', 'prolog', 'doctype', 'cdata', 'punctuation', 'operator'], style: {color: 'var(--c-dim)'}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'class-name', 'inserted'], style: {color: 'var(--c-key)'}},
+    {types: ['function', 'command'], style: {color: 'var(--c-run)'}},
+    {types: ['deleted'], style: {color: 'var(--c-dim)', textDecorationLine: 'line-through'}},
   ],
 };
 
