@@ -8,7 +8,7 @@ from rich.console import Console
 
 from agent_actions.config import sandbox
 from agent_actions.config.types import RunMode
-from agent_actions.errors import ConfigurationError, ProcessingError
+from agent_actions.errors import BatchEndedEarlyError, ConfigurationError, ProcessingError
 from agent_actions.llm.batch.core.batch_constants import RecoveryType
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events import (
@@ -178,6 +178,15 @@ class BatchLifecycleManager:
                     agent_name,
                 )
 
+        except BatchEndedEarlyError as e:
+            fire_event(
+                BatchErrorEvent(
+                    action_name=agent_name,
+                    error_message=str(e),
+                    error_type=type(e).__name__,
+                )
+            )
+            raise
         except ProcessingError:
             fire_event(
                 BatchErrorEvent(

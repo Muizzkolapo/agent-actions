@@ -152,6 +152,24 @@ def test_a_batch_that_ran_out_of_time_failed(client, status):
     assert client(status).check_status("batch_1") == BatchStatus.FAILED
 
 
+@pytest.mark.parametrize("state", ["EXPIRED", "CANCELLED", "FAILED"])
+def test_a_gemini_job_that_ended_early_is_read_when_it_names_an_output_file(tmp_path, state):
+    client = _gemini(f"JOB_STATE_{state}")
+    client.client.batches.get = lambda name: SimpleNamespace(
+        name=name,
+        state=JobState[f"JOB_STATE_{state}"],
+        dest=SimpleNamespace(file_name="files/out-1"),
+    )
+    client.client.files.download = lambda file: (
+        b'{"key": "r1", "response": {"candidates": [{"content": {"parts": [{"text": "hi"}]}}]}}\n'
+    )
+
+    assert client.check_status("batches/1") == BatchStatus.COMPLETED
+    assert client.ended_early("batches/1") == state.lower()
+    results = client.retrieve_results("batches/1", str(tmp_path))
+    assert [(result.custom_id, result.success) for result in results] == [("r1", True)]
+
+
 def test_a_gemini_batch_that_partly_succeeded_is_read(tmp_path):
     """Its results are written for the requests that succeeded; failed outright, the
     requests the provider answered would be paid for again."""

@@ -70,6 +70,7 @@ def _harness(agent_config):
         if entry is None:
             raise ConfigurationError(f"Cannot determine client for batch_id {batch_id}")
         provider = MagicMock()
+        provider.ended_early.return_value = None
         provider.check_status.return_value = entry.status
         provider.retrieve_results.return_value = (
             [BatchResult(custom_id=OK_ID, content={"topic": "models"}, success=True)]

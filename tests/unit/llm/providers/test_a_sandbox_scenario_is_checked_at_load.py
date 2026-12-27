@@ -155,6 +155,8 @@ def test_a_path_that_does_not_exist_is_refused(tmp_path):
             "no LLM action",
         ),
         ("batch:\n  fail: [nope]\n", "batch.fail", "no LLM action"),
+        ("batch:\n  expire: {nope: 0.5}\n", "batch.expire", "no LLM action"),
+        ("batch:\n  expire: {classify: 2}\n", "batch.expire", "between 0 and 1"),
         (
             "actions:\n  extract:\n    break_rules: {rules: [matches_regx]}\n",
             "actions.extract.break_rules.rules",

@@ -86,6 +86,7 @@ batch:
   polls_until_complete: 1                 # status checks that report in progress
   drop_rate: 0.1                          # results left out of the first batch
   fail: [summarize]                       # actions whose batch fails
+  expire: {classify: 0.5}                 # the first batch expires with this share answered
 ```
 
 - `errors` kinds: `rate_limit`, `timeout`, `server_error`, `refusal`, `truncated`, `empty`,
@@ -228,7 +229,7 @@ new workflow, or change it and run the check.
 | The paths after a judge | `judge: {pass_rate: 0.5}` on the action |
 | A network tool, offline | `stub: true` on the tool action. The line of the tool shows `(stubbed)` after the time, then its notes, for example `(stubbed) — 1 skipped by guard` |
 | One record path | `records[].match` on an input field, with `pin` or `error` for that record |
-| Batch recovery | `run_mode: batch`, then `batch.drop_rate` or `batch.fail`, and `agac run --sandbox --wait` |
+| Batch recovery | `run_mode: batch`, then `batch.drop_rate`, `batch.expire` or `batch.fail`, and `agac run --sandbox --wait` |
 
 ## Limits
 

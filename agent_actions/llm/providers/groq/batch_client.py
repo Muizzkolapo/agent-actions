@@ -14,12 +14,12 @@ from agent_actions.llm.providers.generation_params import (
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import BaseBatchClient, BatchTask
-from ..mixins import OpenAICompatibleResponseMixin
+from ..mixins import OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin
 
 logger = logging.getLogger(__name__)
 
 
-class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
+class GroqBatchClient(OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin, BaseBatchClient):
     """
     Groq Batch API implementation of the BaseBatchClient interface.
 
@@ -37,7 +37,8 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
     max_batch_requests = 50_000
     max_batch_bytes = 100_000_000
 
-    # Every status of the SDK's batch types. One being cancelled has not ended yet.
+    # Every status of the SDK's batch types. One being cancelled has not ended yet. One that
+    # expired, failed or was cancelled and holds answers reads as completed (`_status_of`).
     STATUS_MAPPING = {
         "validating": "validating",
         "in_progress": "in_progress",
@@ -167,7 +168,7 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
     def _fetch_status(self, batch_id: str) -> str:
         """Fetch raw status from Groq API."""
         batch_job = self.client.batches.retrieve(batch_id)
-        return str(batch_job.status)
+        return self._status_of(batch_job)
 
     def _normalize_status(self, raw_status: str) -> str:
         """Normalize Groq status to standard format."""
@@ -182,7 +183,7 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         from agent_actions.errors import ValidationError, VendorAPIError
 
         batch_job = self.client.batches.retrieve(batch_id)
-        if batch_job.status != "completed":
+        if self._status_of(batch_job) != "completed":
             raise ValidationError(
                 "Batch job is not completed",
                 context={"batch_id": batch_id, "status": batch_job.status, "vendor": "groq"},
@@ -201,8 +202,8 @@ class GroqBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
                 },
             )
 
-        result_content = self.client.files.content(result_file_id).content  # type: ignore[attr-defined]
-        if not result_content:
+        result_content = self.client.files.content(result_file_id).read()
+        if not result_content and batch_job.status == "completed":
             raise VendorAPIError(
                 vendor="groq",
                 endpoint="files.content",

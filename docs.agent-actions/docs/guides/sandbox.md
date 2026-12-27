@@ -115,6 +115,7 @@ batch:
   complete_after_seconds: 0     # seconds before a status check can complete the batch
   drop_rate: 0.0                # results that a collected batch leaves out
   fail: []                      # actions whose batch fails at the provider
+  expire: {}                    # {classify: 0.5}: the first batch of classify expires half answered
 ```
 
 | Key | What it does |
@@ -129,10 +130,11 @@ batch:
 | `stub` | Only under `actions`, for a tool action. With `stub: true`, the code of the tool does not run in a sandbox run, and the mock builds the output of the tool. See [Stub a tool action](#stub-a-tool-action). For a `kind: mcp` action, the mock builds the output by default, and `stub: false` calls the server |
 | `records` | Each entry gives the rules of the records that its `match` selects. `error: <kind>` makes each attempt of the record fail with that kind. An entry can also set `errors`, `break_rules`, `pin` and `latency_ms` |
 | `batch` | The timing and the faults of the mock batch provider |
+| `batch.expire` | The share of its requests, from 0 to 1, that the first batch of an action answers before it expires. A batch that holds a record sent before does not expire. See [When the provider ends a batch early](../reference/execution/run-modes.md#when-the-provider-ends-a-batch-early) |
 
 A record entry takes precedence over `actions`, and `actions` takes precedence over `defaults`. Each key replaces the key below it whole. For example, the `errors` of an action replace the `errors` of `defaults`.
 
-A name under `actions` and under `records[].actions` is an LLM action, a tool action or the base name of a version group. A name in `batch.fail` is an LLM action or the base name of a version group. The base name applies to each version (`score` applies to `score_1` and `score_2`). An entry for the exact name of a version takes precedence over an entry for its base name.
+A name under `actions` and under `records[].actions` is an LLM action, a tool action or the base name of a version group. A name in `batch.fail` or `batch.expire` is an LLM action or the base name of a version group. The base name applies to each version (`score` applies to `score_1` and `score_2`). An entry for the exact name of a version takes precedence over an entry for its base name.
 
 An action in a loop has one name for each iteration: `<loop>_iter<N>__<action>`. A scenario names each iteration separately. The name of the action alone is refused. For example, a loop `round` with `max_iterations: 3` that holds a tool action `check` needs three entries:
 

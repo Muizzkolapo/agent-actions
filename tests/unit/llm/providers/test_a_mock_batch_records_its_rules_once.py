@@ -97,7 +97,7 @@ def test_a_task_naming_rules_the_record_does_not_hold_is_logged(project, caplog)
     client = AgacBatchClient()
     client._tasks_by_batch["b1"] = [{"custom_id": "c1", "contract": "0123456789abcdef"}]
     client._contracts_by_batch["b1"] = {}
-    client._batches["b1"] = {"status": "completed"}
+    client._batches["b1"] = MockBatchState(batch_id="b1", status="completed")
 
     with caplog.at_level(logging.WARNING):
         client._fetch_raw_results("b1")

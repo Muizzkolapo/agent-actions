@@ -79,6 +79,8 @@ from agent_actions.errors.preflight import (
 
 # Processing errors
 from agent_actions.errors.processing import (
+    BatchEndedEarlyError,
+    BatchGoneError,
     DispositionsNotStoredError,
     EmptyOutputError,
     GenerationError,
@@ -145,6 +147,8 @@ __all__ = [
     "AmbiguousAgentName",
     # Processing
     "ProcessingError",
+    "BatchEndedEarlyError",
+    "BatchGoneError",
     "DispositionsNotStoredError",
     "TransformationError",
     "GenerationError",

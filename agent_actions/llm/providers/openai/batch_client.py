@@ -18,12 +18,12 @@ from agent_actions.llm.providers.openai.client import without_quota_retries
 from agent_actions.prompt.message_builder import MessageBuilder
 
 from ..batch_base import BaseBatchClient, BatchTask
-from ..mixins import OpenAICompatibleResponseMixin
+from ..mixins import OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin
 
 logger = logging.getLogger(__name__)
 
 
-class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
+class OpenAIBatchClient(OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin, BaseBatchClient):
     """
     OpenAI Batch API implementation of the BaseBatchClient interface.
 
@@ -37,8 +37,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
     max_batch_bytes = 200_000_000
 
     # Every status of the SDK's Batch. One being cancelled has not ended yet. One that
-    # ran out of its completion window has: the answers it finished are not read, so
-    # its records are failed for `agac retry`.
+    # expired, failed or was cancelled and holds answers reads as completed (`_status_of`).
     STATUS_MAPPING = {
         "validating": "validating",
         "in_progress": "in_progress",
@@ -146,7 +145,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
     def _fetch_status(self, batch_id: str) -> str:
         """Fetch raw status from OpenAI API."""
         batch_job = self.client.batches.retrieve(batch_id)
-        return str(batch_job.status)
+        return self._status_of(batch_job)
 
     def _normalize_status(self, raw_status: str) -> str:
         """Normalize OpenAI status to standard format."""
@@ -159,7 +158,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
     def _fetch_raw_results(self, batch_id: str) -> bytes:
         """Fetch raw results from OpenAI API."""
         batch_job = self.client.batches.retrieve(batch_id)
-        if batch_job.status != "completed":
+        if self._status_of(batch_job) != "completed":
             from agent_actions.errors import ValidationError
 
             raise ValidationError(
@@ -192,7 +191,7 @@ class OpenAIBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
 
         result_content = self.client.files.content(result_file_id).content
 
-        if not result_content or len(result_content) == 0:
+        if not result_content and batch_job.status == "completed":
             from agent_actions.errors import VendorAPIError
 
             raise VendorAPIError(

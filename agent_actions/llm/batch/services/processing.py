@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:
     from agent_actions.storage.backend import StorageBackend
 from agent_actions.errors import (
+    BatchEndedEarlyError,
     BatchQuotaStop,
     ProcessingError,
     is_action_fatal,
@@ -75,7 +76,7 @@ from agent_actions.llm.batch.services.retry_serialization import (
     serialize_results,
 )
 from agent_actions.llm.batch.services.shared import retrieve_and_reconcile
-from agent_actions.llm.providers.batch_base import BatchResult
+from agent_actions.llm.providers.batch_base import BatchResult, unreached
 from agent_actions.llm.providers.local_batch_records import release_local_batch_record
 from agent_actions.output.writer import target_relative_path
 from agent_actions.processing.enrichment import EnrichmentPipeline
@@ -169,13 +170,17 @@ class _ParkedHalt:
 
 def _is_a_halt(error: Exception) -> bool:
     """A stop a policy decided once its file was written: `on_exhausted: raise`,
-    `on_empty: error`, or `terminal_failure`. Each is raised after the pass."""
+    `on_empty: error`, or `terminal_failure`; or a batch its provider ended early. Each is
+    raised after the pass."""
     from agent_actions.utils.safe_format import get_error_chain
 
     return (
         raised_by_exhaustion_policy(error)
         or raised_by_terminal_failure(error)
-        or any(isinstance(link, EmptyOutputError) for link in get_error_chain(error))
+        or any(
+            isinstance(link, EmptyOutputError | BatchEndedEarlyError)
+            for link in get_error_chain(error)
+        )
     )
 
 
@@ -783,6 +788,8 @@ class BatchProcessingService:
             model=entry.model_name,
         )
 
+        batch_results += self._not_reached(provider, batch_id, batch_results, context_map)
+
         retry_config = (agent_config or {}).get("retry")
         retry_enabled = retry_config and retry_config.get("enabled", True)
         exhausted_recovery: dict[str, RecoveryMetadata] | None = None
@@ -975,6 +982,33 @@ class BatchProcessingService:
     # HELPERS (kept in this module)
     # =========================================================================
 
+    @staticmethod
+    def _not_reached(
+        provider: Any,
+        batch_id: str,
+        batch_results: list[BatchResult],
+        context_map: dict[str, Any],
+    ) -> list[BatchResult]:
+        """A result for each request with no line in a batch the provider ended early."""
+        silent = BatchResultReconciler.collect_expected_custom_ids(
+            context_map
+        ) - BatchResultReconciler.collect_result_custom_ids(batch_results)
+        if not silent:
+            return []
+        try:
+            how = provider.ended_early(batch_id)
+        except Exception as error:
+            # The answers are read already: losing them costs more than not knowing.
+            logger.warning(
+                "Batch %s: the provider could not be asked how it ended (%s). Its %d request(s) "
+                "without an answer are not sent again by themselves; `agac retry` sends them",
+                batch_id,
+                error,
+                len(silent),
+            )
+            return []
+        return [unreached(custom_id, how) for custom_id in sorted(silent)] if how else []
+
     def _fail_unreadable_batch(
         self,
         file_name: str,
@@ -982,6 +1016,7 @@ class BatchProcessingService:
         status: str,
         output_directory: str,
         action_name: str,
+        error: Exception | None = None,
     ) -> bool:
         """Fail the records of a batch no pass can read, which the provider reports *status*.
 
@@ -992,7 +1027,8 @@ class BatchProcessingService:
             file_name=entry.parent_file_name or file_name,
             output_directory=output_directory,
             action_name=action_name,
-            error=ProcessingError(
+            error=error
+            or ProcessingError(
                 f"batch {entry.batch_id} is {status} at the provider, not completed"
             ),
         )

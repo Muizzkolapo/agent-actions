@@ -14,6 +14,7 @@ import openai
 import pytest
 from google.genai import errors as genai_errors
 
+from agent_actions.errors import ProcessingError
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
 from agent_actions.llm.providers.gemini.batch_client import GeminiBatchClient
 from agent_actions.llm.providers.groq.batch_client import GroqBatchClient
@@ -96,8 +97,10 @@ def test_a_provider_that_cannot_answer_now_raises_connection_error(client_type, 
 @pytest.mark.parametrize(("client_type", "error"), ANSWERED)
 def test_a_provider_that_does_not_know_the_batch_is_not_taken_as_out_of_reach(client_type, error):
     """That is an answer, the same on every run: waited for, it would hold the action."""
-    with pytest.raises(type(error)):
+    with pytest.raises(ProcessingError, match="does not know batch batch-1.*API key") as raised:
         _client(client_type, error).check_status("batch-1")
+
+    assert raised.value.__cause__ is error
 
 
 @pytest.mark.parametrize("status", [500, 503, 504, 529])

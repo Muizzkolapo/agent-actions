@@ -33,8 +33,9 @@ class TestGroqBatchClient(BaseBatchClientTests):
         mock_file = Mock()
         mock_file.id = "file-input-groq-456"
         mock_client.files.create.return_value = mock_file
-        mock_file_content = Mock()
-        mock_file_content.content = (
+        # As the SDK's BinaryAPIResponse, which has no `content`.
+        mock_file_content = Mock(spec=["read"])
+        mock_file_content.read.return_value = (
             b'{"custom_id": "1", "response": {"status_code": 200, '
             b'"body": {"choices": [{"message": {"content": "test"}}]}}}\n'
         )

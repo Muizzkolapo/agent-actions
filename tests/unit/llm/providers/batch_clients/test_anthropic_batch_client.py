@@ -211,10 +211,11 @@ class TestAnthropicBatchClient(BaseBatchClientTests):
     def test_ended_result_returns_clear_error(self, provider, rtype):
         """Expired and canceled results name what happened, not 'Unknown result type'."""
         response = {"custom_id": "test", "result": {"type": rtype}}
-        error = provider._extract_error_from_response(response)
-        assert error is not None
-        assert rtype in error.lower()
-        assert "Unknown result type" not in error
+        result = provider.parse_provider_response(response)
+        assert (result.custom_id, result.success, result.cut_short) == ("test", False, True)
+        assert result.error is not None
+        assert rtype in result.error.lower()
+        assert "Unknown result type" not in result.error
 
     def test_missing_result_returns_format_error(self, provider):
         """Missing result field returns format error."""

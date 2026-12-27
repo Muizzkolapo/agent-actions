@@ -14,9 +14,11 @@ Entry points:
 
 import logging
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from agent_actions.errors import BatchEndedEarlyError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus, RecoveryType
 from agent_actions.llm.batch.core.batch_models import BatchIdentity, BatchJobEntry, RecoveryContext
 from agent_actions.llm.batch.infrastructure.context import BatchContextManager
@@ -435,6 +437,7 @@ def finalize_batch_output(
     )
 
     context.manager.update_status(identity.batch_id, BatchStatus.COMPLETED)
+    park_halt(context, _ended_early(identity, batch_results, exhausted_recovery or {}))
     # Separate from the status: a provider poll writes COMPLETED as soon as the
     # batch finishes, so only a stamp set here distinguishes results that were
     # written from results that merely exist. Stamped on the file rather than
@@ -442,6 +445,24 @@ def finalize_batch_output(
     # cleanup below then removes that entry.
     context.manager.mark_collected(identity.file_name)
     return str(output_file)
+
+
+def _ended_early(
+    identity: BatchIdentity, batch_results: list[BatchResult], given_up: Collection[str]
+) -> BatchEndedEarlyError | None:
+    """The error that has the next run send what the provider did not reach.
+
+    Only for requests no retry was sent for: one whose retries are spent is *given_up*.
+    """
+    left = [r for r in batch_results if r.cut_short and str(r.custom_id) not in given_up]
+    if not left:
+        return None
+    return BatchEndedEarlyError(
+        f"{identity.file_name}: the provider ended the batch before it answered {len(left)} of "
+        f"{len(batch_results)} requests. The answers it gave are stored. The next run sends "
+        "only the requests without an answer",
+        context={"file_name": identity.file_name, "batch_id": identity.batch_id},
+    )
 
 
 def cleanup_recovery(
