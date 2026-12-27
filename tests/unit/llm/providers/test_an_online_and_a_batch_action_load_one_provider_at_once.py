@@ -2,7 +2,8 @@
 
 Each imports a module of its own of the vendor's package. When the package imports them both,
 each thread waits for the module that the other holds, and Python ends one of them with a
-`_DeadlockError`. The finder here makes them meet: the package loads only once both hold theirs.
+`_DeadlockError`. The finder here makes them meet: the package loads only once both hold theirs,
+or one of them has it already.
 """
 
 import subprocess
@@ -33,7 +34,7 @@ class Meet:
 
         def once_both_wait(module):
             until = time.monotonic() + 60
-            while not both <= _bootstrap._module_locks.keys():
+            while not both <= _bootstrap._module_locks.keys() | sys.modules.keys():
                 assert time.monotonic() < until, "the two never met"
                 time.sleep(0.01)
             run(module)

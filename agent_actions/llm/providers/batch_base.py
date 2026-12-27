@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from agent_actions.config import sandbox
 from agent_actions.config.path_config import resolve_project_root
-from agent_actions.errors import ProcessingError, PromptTooLargeError
+from agent_actions.errors import BatchGoneError, ProcessingError, PromptTooLargeError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus
 from agent_actions.llm.providers.client_base import warn_schema_without_json_mode
 from agent_actions.llm.providers.error_wrapper import (
@@ -364,7 +364,16 @@ class BaseBatchClient(ABC):
         def _fetch_safe():
             return self._fetch_raw_results(batch_id)
 
-        raw_results = _fetch_safe()
+        try:
+            raw_results = _fetch_safe()
+        except Exception as e:
+            if is_gone(e):
+                raise BatchGoneError(
+                    f"The provider no longer has the results of batch {batch_id}: they were "
+                    "deleted there, or it kept them for no longer. Retry the run to send its "
+                    f"requests again; they are paid again ({e})"
+                ) from e
+            raise
 
         # Write to file, parse, then clean up
         if output_directory:

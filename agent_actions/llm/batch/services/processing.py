@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from agent_actions.storage.backend import StorageBackend
 from agent_actions.errors import (
     BatchEndedEarlyError,
+    BatchGoneError,
     BatchQuotaStop,
     ProcessingError,
     is_action_fatal,
@@ -490,6 +491,21 @@ class BatchProcessingService:
                     if output_file:
                         processed_files.append(output_file)
                 except Exception as e:
+                    # No later pass can read it, so waiting would hold the action for good.
+                    if isinstance(e, BatchGoneError) and entry.recovery_type is None:
+                        if self._fail_unreadable_batch(
+                            file_name,
+                            entry,
+                            "gone",
+                            output_directory,
+                            effective_action_name,
+                            error=e,
+                        ):
+                            manager.mark_collected(file_name)
+                            park_halt(parked, e)
+                        else:
+                            left_deferred.append((file_name, e))
+                        continue
                     if _is_a_halt(e):
                         # Raised once the file is written. Stopping here would leave every
                         # later finished batch in the registry uncollected until the next
