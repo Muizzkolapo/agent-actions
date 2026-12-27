@@ -13,9 +13,13 @@ const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 const codeTheme: PrismTheme = {
   plain: {color: 'var(--c-text)', backgroundColor: 'transparent'},
   styles: [
-    {types: ['comment', 'prolog', 'doctype', 'cdata', 'punctuation', 'operator'], style: {color: 'var(--c-dim)'}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'class-name', 'inserted'], style: {color: 'var(--c-key)'}},
-    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'number', 'boolean'], style: {color: 'var(--c-value)'}},
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: 'var(--c-comment)'}},
+    {types: ['key', 'atrule', 'property', 'variable', 'attr-name'], style: {color: 'var(--c-key)'}},
+    {types: ['keyword', 'boolean', 'null', 'parameter', 'tag', 'delimiter'], style: {color: 'var(--c-keyword)'}},
+    {types: ['control'], style: {color: 'var(--c-control)'}},
+    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'scalar'], style: {color: 'var(--c-string)'}},
+    {types: ['number', 'inserted'], style: {color: 'var(--c-number)'}},
+    {types: ['class-name', 'builtin'], style: {color: 'var(--c-type)'}},
     {types: ['function', 'command'], style: {color: 'var(--c-run)'}},
     {types: ['deleted'], style: {color: 'var(--c-dim)', textDecorationLine: 'line-through'}},
   ],

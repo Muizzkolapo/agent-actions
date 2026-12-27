@@ -5,7 +5,7 @@
      teal    what you write or choose: models, settings, links, the open item
      yellow  what runs: tools, commands; and "take care"
      red     what needs a person: reviews, problems, danger
-   Code blocks have their own soft colours, the --c-* tokens.
+   Code blocks have their own colours, the --c-* tokens.
    Do not add a colour, and do not write a colour value outside this token
    block. Use `data-kind` on an element, or a token.
 
@@ -39,15 +39,20 @@
   --k-red: #f2452d;
   --k-on-teal: #ffffff;
   --k-on-light: #0f1f1e;
-  /* Code only: a soft panel, and plum, brown and rust, so that code does not look like links or kinds. */
-  --c-bg: #faf7f2;
-  --c-border: #ebe5da;
-  --c-hover: #efe9de;
-  --c-text: #2b2926;
-  --c-dim: #6d675e;
-  --c-key: #7a3b90;
-  --c-value: #80500a;
-  --c-run: #a8351f;
+  /* Code only: the dark colours of VS Code, in both themes. */
+  --c-bg: #1f1f1f;
+  --c-border: #1f1f1f;
+  --c-hover: #343434;
+  --c-text: #d4d4d4;
+  --c-dim: #9d9d9d;
+  --c-comment: #7ca668;
+  --c-key: #9cdcfe;
+  --c-keyword: #569cd6;
+  --c-control: #c586c0;
+  --c-string: #ce9178;
+  --c-number: #b5cea8;
+  --c-type: #4ec9b0;
+  --c-run: #dcdcaa;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 6px;
   --g-r-lg: 10px;
@@ -72,14 +77,7 @@
   --g-link: #8adfe3;
   --k-teal: #8adfe3;
   --k-on-teal: #0f1f1e;
-  --c-bg: #1c1d22;
-  --c-border: #2f3138;
-  --c-hover: #2f3138;
-  --c-text: #e4e4e7;
-  --c-dim: #a0a2ab;
-  --c-key: #c9b6e4;
-  --c-value: #e6c58f;
-  --c-run: #f2a08d;
+  --c-border: #333333;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -233,7 +231,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .cb-copy { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--g-r-md); background: transparent; color: var(--c-dim); cursor: pointer; }
 .cb-copy:hover { background: var(--c-hover); color: var(--c-text); }
 .cb-copy:focus-visible, .cb-instrument pre:focus-visible { outline-color: var(--c-key); outline-offset: -2px; }
-.cb-copy--done, .cb-copy--done:hover { color: var(--c-key); }
+.cb-copy--done, .cb-copy--done:hover { color: var(--c-text); }
 /* A long line fades at the edge. At the end of the scroll the fade covers only the padding. */
 .cb-instrument pre { margin: 0; border-radius: 0; mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); background: transparent !important; color: var(--c-text); font-size: 14px; line-height: 23px; }
 .cb-instrument pre code { font-size: inherit; padding: 12px 16px; }
