@@ -125,6 +125,10 @@ fields. A sheet with one row is one record, not a record of its own shape.
 | Empty | `null` |
 | Formula | The result that the file holds |
 
+If two columns have the same name, the second one gets a number: `note`, `note.1`. A
+column that holds values and has no name in the header is `Unnamed: 2`. The number is its
+position, counted from 0.
+
 A row with no value in any cell is not a record. A spreadsheet program stores the
 result of each formula when it saves the file. A file from a script can hold a
 formula with no result. The run then stops and names the line.

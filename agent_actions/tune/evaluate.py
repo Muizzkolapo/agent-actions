@@ -95,6 +95,12 @@ def scoped_scenario(project_root: Path, workflow: str, keep: frozenset[str], fol
         return str(path)
     if isinstance(data.get("actions"), dict):
         data["actions"] = {k: v for k, v in data["actions"].items() if k in keep}
+    if isinstance(data.get("batch"), dict):
+        batch = data["batch"]
+        if isinstance(batch.get("fail"), list):
+            batch["fail"] = [name for name in batch["fail"] if name in keep]
+        if isinstance(batch.get("expire"), dict):
+            batch["expire"] = {k: v for k, v in batch["expire"].items() if k in keep}
     if isinstance(data.get("records"), list):
         kept = []
         for entry in data["records"]:

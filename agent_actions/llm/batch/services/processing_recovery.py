@@ -730,9 +730,11 @@ def check_and_submit_repair(
 
         Every exit from here is the loop ending for those records, so they all
         settle the policy the same way — otherwise whether a run halts depends
-        on which exit the pass happened to take.
+        on which exit the pass happened to take. Not for a request that the provider never
+        reached: it failed no rule, and the next run sends it (``_ended_early``).
         """
-        _exhaust(context, strategy, exhausted, current_attempt + 1)
+        judged = [r for r in exhausted if not r.cut_short]
+        _exhaust(context, strategy, judged, current_attempt + 1)
         return True
 
     if not repairable:

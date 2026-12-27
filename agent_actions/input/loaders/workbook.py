@@ -25,8 +25,9 @@ def _value(cell: Any) -> Any:
     if isinstance(value, (datetime.date, datetime.time)):
         return value.isoformat()
     if isinstance(value, datetime.timedelta):
-        minutes, seconds = divmod(round(value.total_seconds()), 60)
-        return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}"
+        total = round(value.total_seconds())
+        minutes, seconds = divmod(abs(total), 60)
+        return f"{'-' if total < 0 else ''}{minutes // 60}:{minutes % 60:02}:{seconds:02}"
     if isinstance(value, float) and value.is_integer() and abs(value) < 2**63:
         return int(value)
     return value
@@ -47,6 +48,28 @@ def _lines(sheet: Any, written_empty: set[int]) -> Iterator[tuple[int, list[Any]
             values.pop()
         if values:
             yield number, values
+
+
+def _column_names(header: list[Any], rows: list[tuple[int, list[Any]]]) -> list[str]:
+    """A name for each column that holds something, as pandas gave: ``note``, ``note.1``, and
+    ``Unnamed: 2`` for one that the header does not name, counted from 0."""
+    width = max([len(header), *(len(cells) for _, cells in rows)])
+    names = ["" if name is None else str(name) for name in header]
+    names += [""] * (width - len(names))
+    for i, name in enumerate(names):
+        if not name and any(i < len(cells) and cells[i] not in (None, "") for _, cells in rows):
+            names[i] = f"Unnamed: {i}"
+    taken = set(names)
+    seen: set[str] = set()
+    for i, name in enumerate(names):
+        if name and name in seen:
+            number = 1
+            while f"{name}.{number}" in taken:
+                number += 1
+            names[i] = f"{name}.{number}"
+            taken.add(names[i])
+        seen.add(name)
+    return names
 
 
 def _refuse_a_formula_without_a_result(path: str | Path, written_empty: set[int]) -> None:
@@ -80,7 +103,8 @@ def read_workbook(path: str | Path) -> list[dict[str, Any]]:
     try:
         lines = _lines(book.worksheets[0], written_empty) if book.worksheets else iter(())
         _, header = next(lines, (0, []))
-        rows = records(["" if name is None else str(name) for name in header], lines)
+        held = list(lines)
+        rows = records(_column_names(header, held), held)
     finally:
         book.close()
     if written_empty:

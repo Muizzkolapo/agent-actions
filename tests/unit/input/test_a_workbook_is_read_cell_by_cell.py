@@ -1,5 +1,6 @@
-"""An empty text is a result of a formula. No result is refused, wherever the cell stands."""
+"""Formulas, durations and column names of an Excel sheet."""
 
+import datetime
 import re
 import zipfile
 from pathlib import Path
@@ -38,3 +39,33 @@ def test_a_formula_without_a_result_is_refused_whatever_size_the_file_states(tmp
     path = _workbook(tmp_path, ('ref="A1:B3"', f'ref="{size}"'))
     with pytest.raises(ValueError, match="line 3 has a formula"):
         read_workbook(path)
+
+
+def _read(path: Path, *lines: list) -> list[dict]:
+    book = openpyxl.Workbook()
+    for line in lines:
+        book.active.append(line)
+    book.save(path / "sheet.xlsx")
+    return read_workbook(path / "sheet.xlsx")
+
+
+def test_a_negative_duration_keeps_its_value(tmp_path):
+    minutes = [-90, -30, 90, 0]
+    lines = [[n, datetime.timedelta(minutes=m)] for n, m in enumerate(minutes)]
+    read = _read(tmp_path, ["id", "took"], *lines)
+    assert [row["took"] for row in read] == ["-1:30:00", "-0:30:00", "1:30:00", "0:00:00"]
+
+
+def test_each_column_that_holds_something_has_a_name_of_its_own(tmp_path):
+    header = ["id", "note", "note", "note.1", None, None]
+    read = _read(tmp_path, header, [1, "a", "b", "c", None, "d", "beside"])
+    assert read == [
+        {
+            "id": 1,
+            "note": "a",
+            "note.2": "b",
+            "note.1": "c",
+            "Unnamed: 5": "d",
+            "Unnamed: 6": "beside",
+        }
+    ]

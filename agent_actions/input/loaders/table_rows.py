@@ -1,7 +1,8 @@
 """Rows of a table file (CSV, TSV, Excel) as records, one field per named column.
 
 What a record cannot hold is refused by line: two columns of one name, or a cell under no
-column. Read by ``csv.DictReader`` or pandas, the first of two such cells was lost.
+column. Read by ``csv.DictReader``, the first of two such cells was lost. A workbook gives
+each such column a name first (``workbook._column_names``).
 """
 
 import csv

@@ -13,6 +13,7 @@ from agent_actions.traces.diff import CHANGED, ONLY_A, ONLY_B, UNCHANGED, Pair, 
 from agent_actions.traces.query import CURRENT_RUN, PREVIOUS_RUN, TraceQuery
 from agent_actions.traces.saved_run import SavedRunError, load_run
 from agent_actions.traces.store import RunInfo, TraceStore, read_traces, resolve_run
+from agent_actions.utils.terminal_text import printable
 
 if TYPE_CHECKING:
     from agent_actions.traces.report import ComparisonReport, Metric
@@ -108,18 +109,18 @@ def diff(a: Side, b: Side, action: str, query: TraceQuery, *, context: bool) -> 
 
 def print_text(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) -> None:
     summary = summarize(pairs)
-    click.echo(f"--- A: {a.title()}")
-    click.echo(f"+++ B: {b.title()}")
-    click.echo(
+    _say(f"--- A: {a.title()}")
+    _say(f"+++ B: {b.title()}")
+    _say(
         f"  {summary.pairs} pairs: {summary.prompt_changed} prompt changed, "
         f"{summary.answer_changed} answer changed, {summary.model_changed} model changed, "
         f"{summary.unchanged} unchanged, "
         f"{summary.only_a} only in A, {summary.only_b} only in B"
     )
     if summary.models_a == summary.models_b:
-        click.echo(f"  model: {', '.join(summary.models_a) or '-'} in both runs")
+        _say(f"  model: {', '.join(summary.models_a) or '-'} in both runs")
     else:
-        click.echo(
+        _say(
             f"  model: A {', '.join(summary.models_a) or '-'}; "
             f"B {', '.join(summary.models_b) or '-'}"
         )
@@ -128,25 +129,25 @@ def print_text(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: boo
     for pair in pairs:
         if pair.status == UNCHANGED and not show_all:
             continue
-        click.echo()
-        click.echo(f"=== {_heading(pair)} ===")
+        _say()
+        _say(f"=== {_heading(pair)} ===")
         if pair.model_changed:
-            click.echo(f"--- model\n  {_model(pair.a)} -> {_model(pair.b)}")
+            _say(f"--- model\n  {_model(pair.a)} -> {_model(pair.b)}")
         for title, lines in (("prompt", pair.prompt), ("context", pair.context)):
             if lines:
-                click.echo(f"--- {title}")
+                _say(f"--- {title}")
                 for line in lines[2:]:
-                    click.echo(line)
+                    _say(line)
         if pair.fields:
-            click.echo("--- answer")
+            _say("--- answer")
             for change in pair.fields:
-                click.echo(_field_line(change))
+                _say(_field_line(change))
                 for line in change.lines:
-                    click.echo(f"    {line}")
+                    _say(f"    {line}")
         elif pair.answer:
-            click.echo("--- answer")
+            _say("--- answer")
             for line in pair.answer[2:]:
-                click.echo(line)
+                _say(line)
 
 
 def as_json(a: Side, b: Side, pairs: list[Pair], *, stat: bool, show_all: bool) -> str:
@@ -193,16 +194,16 @@ def print_stats(report: ComparisonReport) -> None:
     """Print the metric table; the change column names a change unlikely to be chance."""
     from agent_actions.traces.report import INCONCLUSIVE
 
-    click.echo(f"--- A: {_name(report.a)}")
-    click.echo(f"+++ B: {_name(report.b)}")
-    click.echo(
+    _say(f"--- A: {_name(report.a)}")
+    _say(f"+++ B: {_name(report.b)}")
+    _say(
         f"  {report.pairs} pairs; p-values corrected ({report.correction}); a change is "
         f"named when its corrected p-value is below {report.alpha}"
     )
     if report.margin is not None:
-        click.echo(f"  margin {report.margin:g}: a rate may move this far the bad way")
+        _say(f"  margin {report.margin:g}: a rate may move this far the bad way")
     if report.note:
-        click.echo(f"  {report.note}")
+        _say(f"  {report.note}")
     if report.metrics:
         header = ("metric", "kind", "pairs", "changed", "A", "B", "effect", "95% interval")
         rows: list[tuple[str, ...]] = [(*header, "p", "corrected", "change")]
@@ -214,33 +215,37 @@ def print_stats(report: ComparisonReport) -> None:
             ]
         widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
         right = {2, 3, 4, 5, 6, 8, 9}
-        click.echo()
+        _say()
         for row in rows:
             cells = [
                 cell.rjust(width) if i in right else cell.ljust(width)
                 for i, (cell, width) in enumerate(zip(row, widths, strict=True))
             ]
-            click.echo(("  " + "  ".join(cells)).rstrip())
+            _say(("  " + "  ".join(cells)).rstrip())
     for metric in report.metrics:
         if metric.note:
-            click.echo(f"  not tested: {metric.name} ({metric.note})")
+            _say(f"  not tested: {metric.name} ({metric.note})")
         if metric.detail.get("direction_ignored"):
-            click.echo(
+            _say(
                 f"  direction ignored: {metric.name}; a label's shares have no better or "
                 "worse way to move"
             )
         if metric.detail.get("definition_changed"):
-            click.echo(
+            _say(
                 f"  changed rule: {metric.name}; its definition differs between the runs, so "
                 "the two pass rates check different things"
             )
         if metric.verdict == INCONCLUSIVE and metric.pairs_to_decide:
-            click.echo(
+            _say(
                 f"  inconclusive: {metric.name}; about {metric.pairs_to_decide} pairs would "
                 "decide it at the spread seen"
             )
     for item in report.skipped:
-        click.echo(f"  not measured: {item['name']} ({item['reason']})")
+        _say(f"  not measured: {item['name']} ({item['reason']})")
+
+
+def _say(text: str = "") -> None:
+    click.echo(printable(text))
 
 
 def changed(pairs: list[Pair]) -> bool:

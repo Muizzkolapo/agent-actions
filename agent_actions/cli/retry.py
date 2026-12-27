@@ -243,10 +243,15 @@ class RetryCommand:
         """What this command calls itself in a sentence: a retry, or a filtered rerun."""
         return self._noun.lower()
 
-    @property
-    def _continue_with(self) -> str:
-        """The command that collects a batch this command paused for: the same command."""
-        return "run" if self._record_filter is not None else "retry"
+    def _continue_with(self, workflow: Any) -> str:
+        """The command that collects a batch this command paused for: the same command, but
+        with other failures open a retry starts at those, and is refused over the batch."""
+        if self._record_filter is not None:
+            return "run"
+        if workflow is None:
+            return "retry"
+        backend = workflow.services.core.action_runner.storage_backend
+        return "run" if self._find_failures(backend, workflow.execution_order) else "retry"
 
     @property
     def _again(self) -> str:
@@ -808,7 +813,7 @@ class RetryCommand:
             then = (
                 "Waiting for them to be collected."
                 if self.args.collected_after
-                else f"Collect them with: agac {self._continue_with} -w "
+                else f"Collect them with: agac {self._continue_with(workflow)} -w "
                 f"{self.agent_name}{sandbox.run_flags()}"
             )
             self.console.print(

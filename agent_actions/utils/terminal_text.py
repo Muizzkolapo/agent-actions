@@ -11,3 +11,9 @@ _PICTURES = {
 def printable(text: str) -> str:
     """*text* with each control character as a symbol, so it moves no cursor and sends no code."""
     return text.translate(_PICTURES)
+
+
+def printable_json(document: str) -> str:
+    """*document*, a JSON text, with the control characters that JSON lets stand written as
+    escapes: a parser reads the same values."""
+    return document.translate({code: f"\\u{code:04x}" for code in range(0x7F, 0xA0)})

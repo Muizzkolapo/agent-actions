@@ -346,3 +346,17 @@ def test_a_retry_of_a_named_record_does_not_run_the_workflow(tmp_path, provider,
     retried = run_agac(root, "retry", "-w", WORKFLOW, *option, env=api.env)
     assert "Nothing to retry" in retried.stdout, retried.stdout + retried.stderr
     assert set(_records(root)) == {"deferred"}
+
+
+def test_a_request_not_reached_is_no_rule_that_failed(tmp_path, provider):
+    """`on_exhausted: raise` is for a rule that failed; the rest is sent by the next run."""
+    more = REPAIRED.replace("min: 5", "min: 1").replace(
+        "repair: auto\n", "repair: auto\n      on_exhausted: raise\n"
+    )
+    root, api = _project(tmp_path, more=more), provider(("expired", 3))
+    ended = [_Pass(root, api) for _ in range(2)][-1]
+    assert ended.code == 1, ended.output
+    assert "before it answered 1 of 4 requests" in " ".join(ended.output.split())
+    assert _until_done(root, api)[-1] == 0
+    assert api.pages_sent() == [PAGES, ["p4"]]
+    assert set(_records(root)) == {"success"}

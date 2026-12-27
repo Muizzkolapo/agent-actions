@@ -93,8 +93,9 @@ Thus the count of open failures can stay the same from one pass to the next. The
 - A pass left the same open failures as an earlier pass. One more pass would not change them.
 - The command made `--max-passes` passes.
 - A pass submitted a batch. The records of that pass wait for the batch, and no retry runs while a batch
-  is not collected. The exit code is `4`. Run `retry --all` again: it collects the batch, as `agac run` does, and
-  then goes on with its passes. The collection is not a pass, so `--max-passes` does not count it.
+  is not collected. The exit code is `4`. The command prints the command that collects the batch. With no other
+  open failure, run `retry --all` again: it collects the batch, as `agac run` does, and then goes on with its
+  passes. With other open failures, run `agac run` first, and then `retry --all`. The collection is not a pass, so `--max-passes` does not count it.
 - A pass stopped before every action ended, with no open batch. The exit code is `4`.
 - A provider answered that its [quota is at its limit](./run.md#quota-stop). The exit code is `5`.
 - The [failure limit](./run.md#failure-limit) of an action stopped a pass. The exit code is `1`.

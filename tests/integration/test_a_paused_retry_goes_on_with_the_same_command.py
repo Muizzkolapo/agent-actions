@@ -77,3 +77,24 @@ def test_a_retry_says_that_the_batch_is_still_out(root):
     assert (code, "Nothing to retry" in said) == (4, False), said
     assert _agac(root, "retry")[0] == 0
     assert _answers(root) == 3
+
+
+def test_a_retry_that_pauses_beside_another_failure_names_agac_run(root):
+    """Given again, the retry would start at the other failure and be refused."""
+    config = root / "agent_workflow/facts/agent_config/facts.yml"
+    whole = yaml.safe_load(config.read_text())
+    whole["actions"].append({**whole["actions"][0], "name": "side", "run_mode": "online"})
+    config.write_text(yaml.safe_dump(whole, sort_keys=False))
+    error = "errors: {rate: 1, kinds: [server_error]"
+    (root / "sandbox.yml").write_text(
+        f"actions: {{extract: {{{error}, heal_on_attempt: 2}}}}, side: {{{error}}}}}}}\n"
+    )
+    code = 4
+    while code == 4:
+        code, said = _agac(root, "run")
+
+    code, said = _agac(root, "retry", "--from", "extract")
+    assert code == 4, said
+    assert "Collect them with: agac run -w facts --sandbox" in said
+    _agac(root, "run")
+    assert _answers(root) == 3
