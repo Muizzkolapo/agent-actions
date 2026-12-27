@@ -38,11 +38,12 @@ _QUOTED_OR_COMMENT_ESCAPED = re.compile(
     re.DOTALL,
 )
 _BACKSLASH_ESCAPES = frozenset({"mysql", "bigquery", "databricks"})
-# A read starting with SELECT or WITH can still write, in four places only: a statement
-# that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT), SELECT ... INTO,
-# a row lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as
-# DROP or GRANT can only start a statement, which the first-word and one-statement checks
-# already refuse; matched anywhere, it would refuse a column named copy or merge.
+# A read starting with SELECT or WITH can still write, in five places only: a statement
+# that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT) or after the
+# last one of a WITH (WITH x AS (...) DELETE), SELECT ... INTO, a row lock (FOR UPDATE,
+# FOR SHARE) and a sequence call (setval, nextval). A word such as DROP or GRANT can only
+# start a statement, which the first-word and one-statement checks already refuse;
+# matched anywhere, it would refuse a column named copy or merge.
 # A statement keyword after "(" counts only in its statement's shape (DELETE FROM,
 # UPDATE t SET, INSERT INTO), so COUNT(copy) or COALESCE(update, 0) still reads. A quoted
 # name is blanked out before the match, so a table name is optional in the shape.
@@ -51,6 +52,8 @@ _WRITING_WORD = re.compile(
     r"\(\s*(?P<dml>insert\s+into|delete\s+from|merge\s+into|upsert\s+into"
     rf"|update{_NAME}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
     r"|call\s+[\w.]+\s*\(|exec(?:ute)?\s+[\w.]+)\b"
+    # After the parenthesis that closes a WITH, the statement itself writes.
+    rf"|\)\s*(?P<main>delete\s+from|update{_NAME}\s+set)\b"
     r"|\b(?P<into>into)\b"
     r"|\b(?P<lock>for\s+(?:no\s+key\s+update|key\s+share|update|share))\b"
     r"|\b(?P<sequence>setval|nextval)\s*\(",
@@ -162,7 +165,9 @@ def refuse_a_statement_that_writes(query: str, kind: str | None = None) -> None:
     if writing:
         found = next(group for group in writing.groups() if group)
         # A statement shape is named by its keyword: DELETE, not DELETE FROM topics.
-        word = (found.split()[0] if writing.group("dml") else " ".join(found.split())).upper()
+        word = (
+            found.split()[0] if writing["dml"] or writing["main"] else " ".join(found.split())
+        ).upper()
         raise ConfigurationError(
             f"A database data source's sql must be a SELECT that only reads; it holds "
             f"{word!r}, which can change data",

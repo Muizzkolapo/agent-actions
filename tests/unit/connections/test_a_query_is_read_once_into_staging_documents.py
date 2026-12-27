@@ -314,6 +314,8 @@ def test_a_semicolon_that_ends_the_statement_or_sits_in_a_text_is_accepted(proje
         ("SELECT id FROM topics FOR SHARE", "'FOR SHARE'"),
         ("SELECT * FROM (\n  insert INTO topics VALUES (9, 'x') RETURNING *)", "'INSERT'"),
         ("WITH u AS (UPDATE topics SET topic = 'x' RETURNING id) SELECT * FROM u", "'UPDATE'"),
+        ("WITH gone AS (SELECT 1) DELETE FROM topics", "'DELETE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics SET topic = 'x'", "'UPDATE'"),
         ('WITH u AS (UPDATE "topics" SET topic = 1 RETURNING id) SELECT * FROM u', "'UPDATE'"),
     ],
 )
