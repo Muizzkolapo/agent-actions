@@ -1,23 +1,23 @@
 /* ============================================================
    agac blog — the essay journal look
-   The colours and the frame of custom.css; Inter titles,
-   Source Serif 4 body, JetBrains Mono code; one 700px column.
+   The colour pattern of custom.css; Geist titles,
+   Source Serif 4 body, Geist Mono code; one 700px column.
    Every rule is scoped to blog pages (html.blog-wrapper), so the
    docs keep their own look.
    ============================================================ */
 
 html.blog-wrapper {
-  --blog-bg: var(--g-bg);
-  --blog-ink: var(--g-text);
-  --blog-mute: var(--g-text-2);
-  --blog-line: var(--g-border);
-  --blog-soft: var(--g-tint);
+  --blog-bg: #ffffff;
+  --blog-ink: #16171a;
+  --blog-mute: #6e7076;
+  --blog-line: #e3e4ea;
+  --blog-soft: #f6f6f9;
   --blog-acc: var(--g-link);
-  --blog-code: var(--g-surface);
+  --blog-code: #f4f4f2;
   --blog-num: var(--blog-mute);
-  --blog-sans: 'Inter', system-ui, sans-serif;
+  --blog-sans: 'Geist', system-ui, sans-serif;
   --blog-serif: 'Source Serif 4', Georgia, serif;
-  --blog-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --blog-mono: 'Geist Mono', ui-monospace, monospace;
 
   --ifm-background-color: var(--blog-bg);
   --ifm-background-surface-color: var(--blog-bg);
@@ -31,6 +31,30 @@ html.blog-wrapper {
   --ifm-toc-border-color: var(--blog-line);
   --ifm-hr-background-color: var(--blog-line);
   --ifm-table-border-color: var(--blog-line);
+  --ifm-navbar-background-color: color-mix(in srgb, var(--blog-bg) 92%, transparent);
+  --ifm-navbar-shadow: inset 0 -1px 0 var(--blog-line);
+  --ifm-footer-background-color: var(--blog-bg);
+}
+
+html.blog-wrapper[data-theme='dark'] {
+  --blog-bg: #121314;
+  --blog-ink: #e9e9e7;
+  --blog-mute: #a3a3a0;
+  --blog-line: #2c2d2f;
+  --blog-soft: #1b1c1e;
+  --blog-code: #1a1b1d;
+}
+
+/* the docs' blueprint grid and grain are not part of the essay page */
+html.blog-wrapper body::before,
+html.blog-wrapper body::after {
+  display: none;
+}
+
+/* the essay page stays on plain paper, not the docs' page gradient */
+html.blog-wrapper,
+html.blog-wrapper body {
+  background: var(--blog-bg);
 }
 
 html.blog-wrapper .main-wrapper {

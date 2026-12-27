@@ -15,7 +15,6 @@ const IC = {
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
-  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 };
 
 function InstallButton() {
@@ -35,37 +34,37 @@ function InstallButton() {
   );
 }
 
-type Kind = 'write' | 'run' | 'person';
+type Kind = 'model' | 'tool' | 'person';
 
-/** The actions of examples/contract_reviewer, in run order. You write a prompt for a model; a tool runs your code. */
+/** The actions of examples/contract_reviewer, in run order. */
 const ACTIONS: {name: string; kind: Kind; text: string; code: string}[] = [
   {
-    name: 'find_clauses', kind: 'write',
+    name: 'find_clauses', kind: 'model',
     text: 'A model quotes the clauses in the contract.',
     code: '- name: find_clauses\n  prompt: $contract_reviewer.Find_Clauses\n  schema: clause_findings',
   },
   {
-    name: 'check_quotes', kind: 'run',
+    name: 'check_quotes', kind: 'tool',
     text: 'Python drops each quote that is not in the text.',
     code: '- name: check_quotes\n  dependencies: [find_clauses]\n  kind: tool\n  impl: check_quotes',
   },
   {
-    name: 'confirm_clauses', kind: 'write',
+    name: 'confirm_clauses', kind: 'model',
     text: 'A model confirms each quote. No quotes, no call.',
     code: "- name: confirm_clauses\n  dependencies: [check_quotes]\n  guard:\n    condition: 'check_quotes.kept_count > 0'\n    on_false: skip",
   },
   {
-    name: 'assemble_contract', kind: 'run',
+    name: 'assemble_contract', kind: 'tool',
     text: 'Python joins the parts and sets the flags.',
     code: '- name: assemble_contract\n  dependencies: [confirm_clauses]\n  kind: tool\n  impl: assemble_contract\n  granularity: file',
   },
   {
-    name: 'write_memo', kind: 'write',
+    name: 'write_memo', kind: 'model',
     text: 'A model writes a memo. A bad one goes back for repair.',
     code: '- name: write_memo\n  dependencies: [assemble_contract]\n  expect:\n    repair: auto',
   },
   {
-    name: 'golden_check', kind: 'run',
+    name: 'golden_check', kind: 'tool',
     text: 'Python compares each review with a known answer.',
     code: '- name: golden_check\n  dependencies: [assemble_contract]\n  kind: tool\n  impl: golden_check',
   },
@@ -88,18 +87,18 @@ const pose = (degrees: number) => {
 };
 
 const START = [
-  {t: 'Installation', kind: 'run', to: '/docs/installation'},
-  {t: 'Your first workflow', kind: 'write', to: '/docs/tutorials/'},
-  {t: 'Design patterns', kind: 'read', to: '/docs/guides/design-patterns'},
-  {t: 'Look up a setting', kind: 'read', to: '/lookup'},
+  {t: 'Installation', to: '/docs/installation'},
+  {t: 'Your first workflow', to: '/docs/tutorials/'},
+  {t: 'Design patterns', to: '/docs/guides/design-patterns'},
+  {t: 'Look up a setting', to: '/lookup'},
 ];
 
 export default function Home(): React.JSX.Element {
-  const [selected, setSelected] = useState(ACTIONS.length - 1);
+  const [selected, setSelected] = useState(0);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
 
-  // The run plays once on its own, so the page shows its result without a click.
+  // The run plays once on its own, so the page shows what a run does without a click.
   useEffect(() => {
     const start = setTimeout(() => setRunning(true), 900);
     return () => clearTimeout(start);
@@ -110,13 +109,7 @@ export default function Home(): React.JSX.Element {
     return () => clearTimeout(next);
   }, [running, done]);
 
-  const finished = done === ACTIONS.length;
-  const resultOf = (i: number) => {
-    if (i >= done) return undefined;
-    return ACTIONS[i].kind === 'person' ? 'review' : 'ok';
-  };
   const action = ACTIONS[selected];
-  const result = resultOf(selected);
   return (
     <Layout title="agent-actions" description="YAML-native multi-agent DAG workflows with schema-first validation">
       <main className="agac-home">
@@ -130,45 +123,34 @@ export default function Home(): React.JSX.Element {
             </div>
           </div>
         </section>
-        <section className="agac-stage" aria-label="The contract_reviewer example">
-          <div className="agac-stage-head">
-            <span role="status">{finished ? '6 of 7 passed. The last one needs you.' : '7 actions'}</span>
-            <button type="button" onClick={() => { setDone(0); setRunning(!running); }}>
-              {running ? 'Stand them up' : 'Push the first one'}
-            </button>
+        <div className="agac-floor">
+          <div className="agac-dominoes" role="group" aria-label="Actions of the contract_reviewer example">
+            {ACTIONS.map((a, i) => (
+              <button
+                type="button"
+                key={a.name}
+                data-kind={a.kind}
+                aria-pressed={i === selected}
+                onClick={() => setSelected(i)}
+                style={{transform: pose((i < done ? FALLEN : STANDING)[i])}}>
+                <span>{a.name}</span>
+              </button>
+            ))}
           </div>
-          <div className="agac-lane">
-            <div className="agac-floor">
-              <div className="agac-dominoes" role="group" aria-label="Actions">
-                {ACTIONS.map((a, i) => (
-                  <button
-                    type="button"
-                    key={a.name}
-                    data-result={resultOf(i)}
-                    aria-pressed={i === selected}
-                    onClick={() => setSelected(i)}
-                    style={{transform: pose((i < done ? FALLEN : STANDING)[i])}}>
-                    <span>{a.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-        <section className="agac-action" aria-label="Selected action">
+        </div>
+        <section className="agac-action" aria-label="Selected action" aria-live="polite">
           <div>
             <h2>{action.name}</h2>
-            <span className="g-label" data-result={result}>
-              {result && I(result === 'review' ? IC.person : IC.check)}
-              {!result ? 'Queued' : result === 'review' ? 'Needs review' : 'Passed'}
-            </span>
             <p>{action.text}</p>
+            <button type="button" className="agac-btn" onClick={() => { setDone(0); setRunning(!running); }}>
+              {running ? 'Stand them up' : 'Push the first one'}
+            </button>
           </div>
           <pre data-kind={action.kind}>{action.code}</pre>
         </section>
         <nav className="agac-next" aria-label="Where to go next">
           {START.map((c) => (
-            <Link key={c.to} to={c.to} data-kind={c.kind}>{c.t} {I(IC.arrow)}</Link>
+            <Link key={c.to} to={c.to}>{c.t} {I(IC.arrow)}</Link>
           ))}
         </nav>
       </main>
