@@ -35,37 +35,37 @@ function InstallButton() {
   );
 }
 
-type Kind = 'model' | 'tool' | 'person';
+type Kind = 'write' | 'run' | 'person';
 
-/** The actions of examples/contract_reviewer, in run order. */
+/** The actions of examples/contract_reviewer, in run order. You write a prompt for a model; a tool runs your code. */
 const ACTIONS: {name: string; kind: Kind; text: string; code: string}[] = [
   {
-    name: 'find_clauses', kind: 'model',
+    name: 'find_clauses', kind: 'write',
     text: 'A model quotes the clauses in the contract.',
     code: '- name: find_clauses\n  prompt: $contract_reviewer.Find_Clauses\n  schema: clause_findings',
   },
   {
-    name: 'check_quotes', kind: 'tool',
+    name: 'check_quotes', kind: 'run',
     text: 'Python drops each quote that is not in the text.',
     code: '- name: check_quotes\n  dependencies: [find_clauses]\n  kind: tool\n  impl: check_quotes',
   },
   {
-    name: 'confirm_clauses', kind: 'model',
+    name: 'confirm_clauses', kind: 'write',
     text: 'A model confirms each quote. No quotes, no call.',
     code: "- name: confirm_clauses\n  dependencies: [check_quotes]\n  guard:\n    condition: 'check_quotes.kept_count > 0'\n    on_false: skip",
   },
   {
-    name: 'assemble_contract', kind: 'tool',
+    name: 'assemble_contract', kind: 'run',
     text: 'Python joins the parts and sets the flags.',
     code: '- name: assemble_contract\n  dependencies: [confirm_clauses]\n  kind: tool\n  impl: assemble_contract\n  granularity: file',
   },
   {
-    name: 'write_memo', kind: 'model',
+    name: 'write_memo', kind: 'write',
     text: 'A model writes a memo. A bad one goes back for repair.',
     code: '- name: write_memo\n  dependencies: [assemble_contract]\n  expect:\n    repair: auto',
   },
   {
-    name: 'golden_check', kind: 'tool',
+    name: 'golden_check', kind: 'run',
     text: 'Python compares each review with a known answer.',
     code: '- name: golden_check\n  dependencies: [assemble_contract]\n  kind: tool\n  impl: golden_check',
   },
@@ -82,10 +82,10 @@ const STANDING = [15, 7, 2, 0, 0, 0, 0];
 const FALLEN = [61, 61, 61, 61, 62, 64, 90];
 
 const START = [
-  {t: 'Installation', to: '/docs/installation'},
-  {t: 'Your first workflow', to: '/docs/tutorials/'},
-  {t: 'Design patterns', to: '/docs/guides/design-patterns'},
-  {t: 'Look up a setting', to: '/lookup'},
+  {t: 'Installation', kind: 'run', to: '/docs/installation'},
+  {t: 'Your first workflow', kind: 'write', to: '/docs/tutorials/'},
+  {t: 'Design patterns', kind: 'read', to: '/docs/guides/design-patterns'},
+  {t: 'Look up a setting', kind: 'read', to: '/lookup'},
 ];
 
 export default function Home(): React.JSX.Element {
@@ -158,11 +158,11 @@ export default function Home(): React.JSX.Element {
             </span>
             <p>{action.text}</p>
           </div>
-          <pre>{action.code}</pre>
+          <pre data-kind={action.kind}>{action.code}</pre>
         </section>
         <nav className="agac-next" aria-label="Where to go next">
           {START.map((c) => (
-            <Link key={c.to} to={c.to}>{c.t} {I(IC.arrow)}</Link>
+            <Link key={c.to} to={c.to} data-kind={c.kind}>{c.t} {I(IC.arrow)}</Link>
           ))}
         </nav>
       </main>

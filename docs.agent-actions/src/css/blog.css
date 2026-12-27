@@ -12,7 +12,7 @@ html.blog-wrapper {
   --blog-mute: var(--g-text-2);
   --blog-line: var(--g-border);
   --blog-soft: var(--g-tint);
-  --blog-acc: var(--g-text);
+  --blog-acc: var(--g-link);
   --blog-code: var(--g-surface);
   --blog-num: var(--blog-mute);
   --blog-sans: 'Inter', system-ui, sans-serif;

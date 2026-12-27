@@ -26,9 +26,9 @@ This command generates static content into the `build` directory and can be serv
 
 ## Style
 
-The site uses the design system of Agent Actions Cloud: a dark frame around the page, Inter and JetBrains Mono, and ink and grey for everything that is not a result.
+The site uses the design system of Agent Actions Cloud: a navy frame around the page, Inter and JetBrains Mono, and quiet colours.
 
-Colour is only for a result, and a word always stands beside it:
+A clear colour is for a result, and a word always stands beside it:
 
 | Token | Meaning | Used for |
 |-------|---------|----------|
@@ -37,10 +37,18 @@ Colour is only for a result, and a word always stands beside it:
 | `--bad` | It failed | Problems and danger notes |
 | `--review` | A person must decide | A human review |
 
-- Do not add a colour. If a new thing is not a result, use ink or grey.
-- Do not write a colour value in a component. Set `data-result` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
+A pale tint is for the kind of a thing:
+
+| Token | Kind | Used for |
+|-------|------|----------|
+| `--write` (blue) | What you write | Models, settings |
+| `--run` (sand) | What runs | Tools, commands |
+| `--read` (lilac) | What you read | Guides, the index |
+
+- Do not add a colour. If a new thing is not a result or one of these kinds, use ink or grey.
+- Do not write a colour value in a component. Set `data-result` or `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
 - Use one filled button on a page: the most likely next step.
-- In a Mermaid diagram, use `fill:#262830,stroke:#77787b,color:#ffffff` for a model and `fill:#e9eaeb,stroke:#77787b,color:#1b1c1e` for a tool. Mermaid cannot read the tokens.
+- In a Mermaid diagram, use `fill:#e5edfa,stroke:#7f9acb,color:#1b1c1e` for a model and `fill:#f8ebdf,stroke:#c69a70,color:#1b1c1e` for a tool. Mermaid cannot read the tokens.
 
 ## Look up page
 

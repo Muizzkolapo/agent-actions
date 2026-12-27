@@ -15,7 +15,7 @@ const codeTheme: PrismTheme = {
   styles: [
     {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: 'var(--g-text-3)', fontStyle: 'italic'}},
     {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: 'var(--g-text-2)'}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-text)', fontWeight: '600'}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-link)', fontWeight: '600'}},
     {types: ['deleted'], style: {color: 'var(--g-text-3)', textDecorationLine: 'line-through'}},
   ],
 };

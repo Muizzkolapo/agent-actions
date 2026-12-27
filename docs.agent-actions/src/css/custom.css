@@ -1,24 +1,28 @@
 /* ============================================================
    agac docs theme, on the design system of Agent Actions Cloud
 
-   Colour is only for a result, and a word always stands beside it:
+   A clear colour is for a result, and a word always stands beside it:
      ok      it passed
      wait    look at it
      bad     it failed
      review  a person must decide
-   Everything else is ink and grey: links are underlined, and the open item is grey.
+   A pale tint is for the kind of a thing:
+     write   what you write: models, settings
+     run     what runs: tools, commands
+     read    what you read: guides, the index
+   Links are blue and underlined. Everything else is ink, navy and grey.
    Do not add a colour, and do not write a colour value outside this token block.
 
-   A dark frame (bar, sidebar, footer) holds the page. One filled button on a page.
+   A navy frame (bar, sidebar, footer) holds the page. One filled button on a page.
    blog.css changes the type of the blog and uses the same colours.
    Fonts load from docusaurus.config.ts.
    ============================================================ */
 
 :root {
-  --frame: #17181c;
+  --frame: #161c2c;
   --frame-text: #ffffff;
-  --frame-muted: #b4bac4;
-  --frame-open: #34363e;
+  --frame-muted: #b3bccf;
+  --frame-open: #2d3853;
   --g-bg: #ffffff;
   --g-surface: #ffffff;
   --g-tint: #f4f5f7;
@@ -30,8 +34,9 @@
   --g-text: #1b1c1e;
   --g-text-2: #505155;
   --g-text-3: #606165;
-  --g-fill: #262830;
-  --g-fill-hover: #3d4552;
+  --g-link: #2f4f93;
+  --g-fill: #202b47;
+  --g-fill-hover: #35446b;
   --g-on-fill: #ffffff;
   --ok: #2b6b14;
   --ok-bg: #e4f5d9;
@@ -43,6 +48,16 @@
   --review-bg: #d3eef1;
   --off: #4d4e51;
   --off-bg: #e9eaeb;
+  --write: #e5edfa;
+  --run: #f8ebdf;
+  --read: #eee9f9;
+  --stage: #202b47;
+  --stage-line: #8390ad;
+  --stage-off: #4b587b;
+  --stage-ok: #cdebbb;
+  --stage-ok-text: #1f4f0e;
+  --stage-review: #8adfe3;
+  --stage-review-text: #063f46;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.12), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 10px;
   --g-r-lg: 12px;
@@ -50,10 +65,10 @@
 }
 
 [data-theme='dark'] {
-  --frame: #0a0b0d;
+  --frame: #0b0e17;
   --frame-text: #eceef1;
   --frame-muted: #a4abb6;
-  --frame-open: #2c2e36;
+  --frame-open: #242d44;
   --g-bg: #15171b;
   --g-surface: #1b1d22;
   --g-tint: #1f2126;
@@ -65,6 +80,7 @@
   --g-text: #e7e7e9;
   --g-text-2: #b6b7ba;
   --g-text-3: #a3a4a9;
+  --g-link: #a9bfec;
   --g-fill: #eceef1;
   --g-fill-hover: #d0d4db;
   --g-on-fill: #17181c;
@@ -78,6 +94,9 @@
   --review-bg: #10363a;
   --off: #b6b7ba;
   --off-bg: #2c2e33;
+  --write: #1f2b42;
+  --run: #38291d;
+  --read: #2e2843;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -105,8 +124,8 @@ html:root {
   --ifm-color-emphasis-100: var(--g-hover);
   --ifm-color-emphasis-200: var(--g-border);
   --ifm-color-emphasis-300: var(--g-border-strong);
-  --ifm-link-color: var(--g-text);
-  --ifm-link-hover-color: var(--g-text);
+  --ifm-link-color: var(--g-link);
+  --ifm-link-hover-color: var(--g-link);
   --ifm-global-radius: var(--g-r-md);
   --ifm-navbar-height: 60px;
   --ifm-navbar-background-color: var(--frame);
@@ -269,7 +288,7 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .theme-doc-toc-mobile .table-of-contents__link { color: var(--g-text-2); }
 .table-of-contents::before { content: 'On this page'; display: block; margin-bottom: 8px; padding-left: 10px; font-weight: 600; color: var(--g-text); }
 .table-of-contents__link:hover, .table-of-contents__link:hover code { color: var(--g-text); text-decoration: underline; }
-.table-of-contents__link--active, .table-of-contents__link--active code { color: var(--g-text); font-weight: 500; }
+.table-of-contents__link--active, .table-of-contents__link--active code { color: var(--g-link); font-weight: 500; }
 .breadcrumbs { --ifm-breadcrumb-size-multiplier: 0.875; }
 .breadcrumbs__item--active .breadcrumbs__link { background: none; color: var(--g-text-2); }
 .pagination-nav__link { border-color: var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
@@ -288,6 +307,12 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 [data-result='bad'] { --r: var(--bad); --r-bg: var(--bad-bg); }
 [data-result='review'] { --r: var(--review); --r-bg: var(--review-bg); }
 .g-label[data-result] { background: var(--r-bg); color: var(--r); }
+
+/* ---------- kind: a pale tint ---------- */
+[data-kind='write'] { --tint: var(--write); }
+[data-kind='run'] { --tint: var(--run); }
+[data-kind='read'] { --tint: var(--read); }
+[data-kind='person'] { --tint: var(--review-bg); }
 
 /* ---------- views (used by the Guards control and the Look up page) ---------- */
 .g-segment { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-tint); }
@@ -319,17 +344,17 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-btn-install { font-family: var(--ifm-font-family-monospace); font-size: 13px; }
 
 /* Dark in both themes. Every size is a share of the floor, so the dominoes meet at any width. */
-.agac-stage { overflow: hidden; border-radius: var(--g-r-page); background: #262830; }
+.agac-stage { overflow: hidden; border-radius: var(--g-r-page); background: var(--stage); }
 .agac-stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 20px 32px 0; color: #ffffff; font-size: 15px; font-weight: 500; }
-.agac-stage-head button { min-height: 44px; padding: 0 14px; border: 1px solid #82838a; border-radius: var(--g-r-md); background: none; color: inherit; font: 500 14px var(--ifm-font-family-base); cursor: pointer; }
-.agac-stage-head button:hover { background: #3d4552; }
+.agac-stage-head button { min-height: 44px; padding: 0 14px; border: 1px solid var(--stage-line); border-radius: var(--g-r-md); background: none; color: inherit; font: 500 14px var(--ifm-font-family-base); cursor: pointer; }
+.agac-stage-head button:hover { background: var(--stage-off); }
 .agac-stage-head button:focus-visible { outline-color: #ffffff; }
 .agac-lane { overflow-x: auto; overflow-y: hidden; padding: 8px 32px 32px; }
 .agac-floor { container-type: inline-size; min-width: 760px; }
-.agac-dominoes { display: grid; grid-template-columns: repeat(7, 11.4cqw); align-items: end; height: 26cqw; border-bottom: 2px solid #82838a; }
-.agac-dominoes button { position: relative; width: 5.7cqw; height: 24.7cqw; padding: 0; border: 0; border-radius: 0.8cqw 0.8cqw 0 0; box-shadow: 0 0 0 2px #262830; background: #4a4e59; color: #ffffff; transform-origin: 100% 100%; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6), background-color 0.3s 0.25s, color 0.3s 0.25s; cursor: pointer; }
-.agac-dominoes button[data-result='ok'] { background: #cdebbb; color: #1f4f0e; }
-.agac-dominoes button[data-result='review'] { background: #8adfe3; color: #063f46; }
+.agac-dominoes { display: grid; grid-template-columns: repeat(7, 11.4cqw); align-items: end; height: 26cqw; border-bottom: 2px solid var(--stage-line); }
+.agac-dominoes button { position: relative; width: 5.7cqw; height: 24.7cqw; padding: 0; border: 0; border-radius: 0.8cqw 0.8cqw 0 0; box-shadow: 0 0 0 2px var(--stage); background: var(--stage-off); color: #ffffff; transform-origin: 100% 100%; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6), background-color 0.3s 0.25s, color 0.3s 0.25s; cursor: pointer; }
+.agac-dominoes button[data-result='ok'] { background: var(--stage-ok); color: var(--stage-ok-text); }
+.agac-dominoes button[data-result='review'] { background: var(--stage-review); color: var(--stage-review-text); }
 .agac-dominoes button:hover { filter: brightness(1.06); }
 .agac-dominoes button[aria-pressed='true'] span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .agac-dominoes button:focus-visible { outline: 3px solid currentColor; outline-offset: -6px; }
@@ -340,10 +365,10 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-action .g-label { vertical-align: 3px; }
 .agac-action p { margin: 8px 0 0; font-size: 16px; line-height: 25px; color: var(--g-text-2); }
 /* Five lines of code: the longest action, so a new selection does not move the page. */
-.agac-action pre { min-height: 138px; margin: 0; padding: 14px 16px; border-radius: var(--g-r-md); background: var(--g-tint); font-size: 13px; line-height: 22px; }
+.agac-action pre { min-height: 138px; margin: 0; padding: 14px 16px; border-radius: var(--g-r-md); background: var(--tint); font-size: 13px; line-height: 22px; transition: background-color 0.2s; }
 .agac-next { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.agac-next a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 0 20px; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); color: var(--g-text); font-size: 15px; font-weight: 600; }
-.agac-next a:hover { background: var(--g-hover); text-decoration: none; }
+.agac-next a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 0 20px; border-radius: var(--g-r-lg); background: var(--tint); color: var(--g-text); font-size: 15px; font-weight: 600; }
+.agac-next a:hover { color: var(--g-text); text-decoration: underline; text-underline-offset: 3px; }
 .agac-next svg { flex: none; color: var(--g-text-2); }
 @media (max-width: 996px) {
   .agac-home { padding: 32px 16px 48px; }
