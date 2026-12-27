@@ -22,7 +22,7 @@ from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.record.state import CASCADE_BLOCKING_STATES, RecordState
 from agent_actions.storage import get_storage_backend
-from agent_actions.utils.terminal_text import printable
+from agent_actions.utils.terminal_text import printable, printable_json
 
 _TOMBSTONE_STATES: frozenset[str] = frozenset(
     s.value for s in CASCADE_BLOCKING_STATES | {RecordState.GUARD_SKIPPED}
@@ -261,7 +261,7 @@ class PreviewCommand:
         self.console.print(syntax)
 
     def _show_raw(self, records: list) -> None:
-        click.echo(json.dumps(records, ensure_ascii=False))
+        click.echo(printable_json(json.dumps(records, ensure_ascii=False)))
 
 
 @click.command()

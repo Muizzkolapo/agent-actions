@@ -50,8 +50,11 @@ def _sql_like(left: Any, right: Any = None) -> bool:
     escaped = re.escape(pattern)
     regex_pattern = escaped.replace("\x00", ".*").replace("\x01", ".")
     try:
-        # A line break is a character of the text as any other: it ends no match.
-        return re.fullmatch(regex_pattern, text, re.IGNORECASE | re.DOTALL) is not None
+        # A line break is a character of the text as any other: it ends no match. A model
+        # often ends its text with one, so the pattern may leave the last one out.
+        return (
+            re.fullmatch(rf"(?:{regex_pattern})\n?", text, re.IGNORECASE | re.DOTALL) is not None
+        )
     except re.error:
         return False
 

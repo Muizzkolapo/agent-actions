@@ -804,10 +804,7 @@ def _metric_values(
         scored: list[tuple[int, Any, Any]] = []
         for i, (left, right) in indexed:
             try:
-                a, b = (
-                    user.measure(copy.deepcopy({"answer": side.answer, "context": side.context()}))
-                    for side in (left, right)
-                )
+                a, b = (user.measure(_metric_record(side)) for side in (left, right))
             except Exception:
                 logger.debug("Metric %s raised on pair %d", name, i, exc_info=True)
                 continue

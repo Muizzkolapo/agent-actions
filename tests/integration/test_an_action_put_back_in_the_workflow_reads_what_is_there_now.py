@@ -57,6 +57,12 @@ class _Project:
         assert ran.returncode == 0, self.said
         return copied.read_text().strip() if copied.exists() else ""
 
+    def agac(self, *args: str) -> str:
+        ran = run_agac(self.root, *args)
+        self.said = " ".join((ran.stdout + ran.stderr).split())
+        assert ran.returncode == 0, self.said
+        return ran.stdout
+
     def rows(self) -> list[int]:
         read = json.loads(run_agac(self.root, "records", "-w", "w").stdout)
         return [r["content"]["copy"]["size"] for r in read if r["_action"] == "copy"]
@@ -104,3 +110,28 @@ def test_the_run_says_that_its_rows_stay_and_fresh_removes_them(project):
     assert project.rows() == [1, 2]
     project.run(READ, 1, 2, args=("--fresh",))
     assert project.rows() == []
+
+
+def test_it_answers_the_new_records_when_a_filtered_rerun_ran_first(project):
+    project.run(READ, 1, 3)
+    project.run(READ + COPY, 1, 3, args=("--rerun", "read", "--where", "source.size == 1"))
+
+    assert project.run(READ + COPY, 1, 3) == "3"
+    assert project.rows() == [1, 3]
+    assert project.run(READ + COPY, 1, 3) == ""
+
+
+def test_it_answers_again_a_record_that_a_filtered_rerun_changed_while_it_was_out(project):
+    project.run(READ, 1, 2)
+    project.run(READ, 1, 2, args=("--rerun", "read", "--where", "source.size == 2"), add=10)
+
+    assert project.run(READ + COPY, 1, 2, add=10) == "12"
+    assert project.rows() == [1, 12]
+
+
+def test_the_workflow_reads_as_finished_after_a_rerun_above_a_removed_action(project):
+    project.run(READ, 1, 2, args=("--rerun", "read"), add=10)
+
+    status = json.loads(project.agac("status", "-w", "w", "--json"))
+    assert status["run_status"] == "SUCCESS"
+    assert [action["name"] for action in status["actions"]] == ["read"]

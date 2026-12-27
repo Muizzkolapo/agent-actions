@@ -27,6 +27,12 @@ def test_like_matches_over_a_line_break(pattern, matches):
     assert result.should_execute is matches
 
 
+@pytest.mark.parametrize("text", ["it is done\n", "it is\ndone", "it is done"])
+def test_like_accepts_the_line_break_that_ends_a_text(text):
+    guard = {"clause": 'a.text LIKE "%done"', "behavior": "filter"}
+    assert GuardEvaluator().evaluate({"a": {"text": text}}, guard).should_execute
+
+
 def test_a_value_with_braces_is_not_read_as_a_reference():
     fields = {"a": {"text": "{b.name}"}, "b": {"name": "B"}}
     assert FieldReferenceResolver().substitute("{a.text} {b.name}", fields) == "{b.name} B"
@@ -71,6 +77,11 @@ def test_a_printed_trace_shows_its_text_with_symbols(capsys):
     traces._print_trace(row)
     out = capsys.readouterr().out
     assert "\u241b[31mred" in out and "\x1b" not in out
+
+
+def test_a_raw_preview_holds_no_control_character(capsys):
+    PreviewCommand("w", "a", 10, 0, "raw", False)._show_raw([{"content": "\x9b2J"}])
+    assert "\x9b" not in capsys.readouterr().out
 
 
 def test_printed_json_holds_the_same_values_and_no_control_character():

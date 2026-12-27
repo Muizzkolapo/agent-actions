@@ -19,7 +19,7 @@ from agent_actions.cli.cli_decorators import (
 from agent_actions.cli.exit_codes import run_status as status_of_the_run
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
-from agent_actions.utils.terminal_text import printable
+from agent_actions.utils.terminal_text import printable, printable_json
 from agent_actions.workflow.managers.state import (
     COMPLETED_STATUSES,
     TERMINAL_STATUSES,
@@ -103,7 +103,7 @@ class StatusCommand:
         if self.args.as_json:
             if report["run_status"] is None:
                 click.echo(self._never_ran(), err=True)
-            click.echo(json.dumps(report, indent=2, ensure_ascii=False))
+            click.echo(printable_json(json.dumps(report, indent=2, ensure_ascii=False)))
             return
         if report["run_status"] is None:
             self.console.print(f"[yellow]{self._never_ran()}[/yellow]")

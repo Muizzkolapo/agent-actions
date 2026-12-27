@@ -1221,7 +1221,7 @@ class ActionExecutor:
             if not gone:
                 return
             readers = self.readers_of(action_name)
-            left = self._readers_left_out_of_the_workflow(action_name)
+            left = self.readers_left_out_of_the_workflow(action_name)
             for name in [action_name, *readers, *left]:
                 backend.clear_dispositions_batch(name, gone)
                 backend.clear_checkpoint_records(name, source_guids=gone)
@@ -1299,21 +1299,21 @@ class ActionExecutor:
                 action_name,
                 ", ".join(readers),
             )
-        left = self._readers_left_out_of_the_workflow(action_name)
+        repairing = getattr(self.deps.action_runner, "retried_records", ())
+        left = [] if repairing else self.readers_left_out_of_the_workflow(action_name)
         for name in [*readers, *left]:
             self._forget_what_it_did(name)
         if left:
-            self.deps.state_manager.reopen(left)
+            # No run of this workflow would end a status put back to pending.
+            self.deps.state_manager.forget(left)
         return readers
 
-    def _readers_left_out_of_the_workflow(self, action_name: str) -> list[str]:
+    def readers_left_out_of_the_workflow(self, action_name: str) -> list[str]:
         """The actions that read *action_name* until an edit took them out of the workflow.
 
         They hold their rows, and serve them again once they are back.
         """
         runner = self.deps.action_runner
-        if getattr(runner, "retried_records", ()):
-            return []
         graph = stored_ancestors(getattr(runner, "storage_backend", None)) or {}
         configs = getattr(runner, "action_configs", None) or {}
         return [

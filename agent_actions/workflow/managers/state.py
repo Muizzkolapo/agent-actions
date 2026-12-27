@@ -197,6 +197,13 @@ class ActionStateManager:
                 details.pop(INPUT_CHANGED_WHILE_IT_WAITED, None)
             self._save_status()
 
+    def forget(self, action_names: Iterable[str]) -> None:
+        """Drop the entries of actions that are not in the workflow any more."""
+        with self._lock:
+            for name in action_names:
+                self.action_status.pop(name, None)
+            self._save_status()
+
     def mark_input_changed_while_it_waited(self, action_names: Iterable[str]) -> None:
         with self._lock:
             for name in action_names:

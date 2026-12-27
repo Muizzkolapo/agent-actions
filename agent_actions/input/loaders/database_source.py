@@ -38,12 +38,12 @@ _QUOTED_OR_COMMENT_ESCAPED = re.compile(
     re.DOTALL,
 )
 _BACKSLASH_ESCAPES = frozenset({"mysql", "bigquery", "databricks"})
-# A read starting with SELECT or WITH can still write, in five places only: a statement
+# A read starting with SELECT or WITH can still write, in six places only: a statement
 # that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT) or after the
-# last one of a WITH (WITH x AS (...) DELETE), SELECT ... INTO, a row lock (FOR UPDATE,
-# FOR SHARE) and a sequence call (setval, nextval). A word such as DROP or GRANT can only
-# start a statement, which the first-word and one-statement checks already refuse;
-# matched anywhere, it would refuse a column named copy or merge.
+# last one of a WITH (WITH x AS (...) DELETE), INSERT OVERWRITE, SELECT ... INTO, a row
+# lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as DROP
+# or GRANT can only start a statement, which the first-word and one-statement checks already
+# refuse; matched anywhere, it would refuse a column named copy or merge.
 # A statement keyword after "(" counts only in its statement's shape (DELETE FROM,
 # UPDATE t SET, INSERT INTO), so COUNT(copy) or COALESCE(update, 0) still reads. A quoted
 # name is blanked out before the match, so a table name is optional in the shape.
@@ -56,7 +56,9 @@ _WRITING_WORD = re.compile(
     r"|call\s+[\w.]+\s*\(|exec(?:ute)?\s+[\w.]+)\b"
     # After the parenthesis that closes a WITH, the statement itself writes. No SELECT has
     # these words there, so they count in any shape: an alias, a join, ONLY.
-    r"|\)\s*(?P<main>delete|update)\b"
+    r"|\)\s*(?P<main>delete|update|insert|merge)\b"
+    # Spark: it replaces the rows of a table, and has no INTO.
+    r"|\b(?P<overwrite>insert\s+overwrite)\b"
     r"|\b(?P<into>into)\b"
     r"|\b(?P<lock>for\s+(?:no\s+key\s+update|key\s+share|update|share))\b"
     r"|\b(?P<sequence>setval|nextval)\s*\(",

@@ -344,7 +344,9 @@ def test_a_retry_of_a_named_record_does_not_run_the_workflow(tmp_path, provider,
     root, api = _project(tmp_path), provider()
     assert _Pass(root, api).code == 4
     retried = run_agac(root, "retry", "-w", WORKFLOW, *option, env=api.env)
-    assert "Nothing to retry" in retried.stdout, retried.stdout + retried.stderr
+    said = " ".join((retried.stdout + retried.stderr).split())
+    assert retried.returncode == 4, said
+    assert "Nothing to retry, but batch job(s) are still open for: label" in said
     assert set(_records(root)) == {"deferred"}
 
 

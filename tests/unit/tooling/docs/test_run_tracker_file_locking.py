@@ -81,3 +81,15 @@ class TestAKilledProcess:
             defaults.ATOMIC_LOCK_TIMEOUT_SECONDS = 0.1
             assert tracker.start_workflow_run(workflow_id="wf-1", **start)
         assert stop.value.code == 130
+
+
+def test_a_history_that_cannot_be_opened_is_left_as_it_is(tmp_path):
+    from agent_actions.tooling.docs.run_tracker import RunTracker
+
+    tracker = RunTracker(artefact_dir=tmp_path)
+    tracker.start_workflow_run(workflow_id="w", workflow_name="w", actions_total=1)
+    before = tracker.runs_file.read_bytes()
+    with patch.object(Path, "read_text", side_effect=PermissionError("no")):
+        with pytest.raises(PermissionError):
+            tracker.start_workflow_run(workflow_id="w", workflow_name="w", actions_total=1)
+    assert tracker.runs_file.read_bytes() == before

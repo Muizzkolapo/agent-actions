@@ -11,6 +11,7 @@ from typing import Any
 import click
 
 from agent_actions.cli.cli_decorators import handles_user_errors, requires_project
+from agent_actions.utils.terminal_text import printable_json
 
 logger = logging.getLogger(__name__)
 
@@ -262,7 +263,7 @@ def search(
         max_per_origin=None,
     )
     if as_json:
-        click.echo(json.dumps(result, indent=2, ensure_ascii=False))
+        click.echo(printable_json(json.dumps(result, indent=2, ensure_ascii=False)))
         return
     click.echo(f"query: {result['query']}  index: {result['index']}  count: {result['count']}")
     for match in result["matches"]:

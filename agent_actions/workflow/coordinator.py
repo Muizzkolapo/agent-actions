@@ -64,9 +64,24 @@ from agent_actions.workflow.service_init import initialize_services, initialize_
 
 logger = logging.getLogger(__name__)
 
+# The actions that a repair ran first after an edit put them back, as stored metadata.
+_PUT_BACK = "put_back_unwalked"
+
+
+def _stored_names(backend: Any, key: str) -> list[str]:
+    """The action names stored as the metadata *key*; empty when there are none to read."""
+    try:
+        names = json.loads(backend.load_metadata(key) or "[]")
+    except (TypeError, ValueError):
+        return []
+    return names if isinstance(names, list) else []
+
 
 class AgentWorkflow:
     """Orchestrates multi-agent workflow execution."""
+
+    # Whether this load walked what an edit put back, or cleared everything there was.
+    walked_what_was_put_back = False
 
     def __init__(self, config: WorkflowRuntimeConfig, *, read_only: bool = False):
         """Initialize workflow with configuration and dependencies.
@@ -159,6 +174,7 @@ class AgentWorkflow:
         """Reset persisted state for the coming run; a read-only load mutates nothing."""
         if self.config.fresh and not read_only:
             self._clear_for_fresh_run()
+            self.walked_what_was_put_back = True
             return
         self.services.core.state_manager.refuse_an_entry_that_is_not_an_object()
         if read_only:
@@ -185,11 +201,14 @@ class AgentWorkflow:
         """An action that the last run did not have can hold rows from a run before it."""
         if sandbox.is_isolated():
             return  # It may load only some actions of the workflow.
-        ran = self.storage_backend.load_metadata("execution_order")
-        last = json.loads(ran) if ran else self.execution_order
+        last = _stored_names(self.storage_backend, "execution_order") or self.execution_order
+        noted = _stored_names(self.storage_backend, _PUT_BACK)
         self.services.core.action_executor.answer_what_changed_while_it_was_out(
-            name for name in self.execution_order if name not in last
+            name for name in self.execution_order if name not in last or name in noted
         )
+        # Named by the order alone from here on, which this run stores.
+        self.storage_backend.save_metadata(_PUT_BACK, "[]")
+        self.walked_what_was_put_back = True
         for name, count in self._rows_left_out_of_the_workflow().items():
             logger.warning(
                 "%s is not in the workflow any more: the %d row(s) that it stored stay as they "
@@ -197,6 +216,18 @@ class AgentWorkflow:
                 name,
                 count,
             )
+
+    def _note_what_an_edit_put_back(self, backend: Any) -> None:
+        """Name, for the next plain run to walk, what a repair is the first run to have again.
+
+        A repair answers only the records it names, and the order it stores would hide that
+        the actions were out.
+        """
+        last = _stored_names(backend, "execution_order") or self.execution_order
+        noted = _stored_names(backend, _PUT_BACK)
+        put_back = [name for name in self.execution_order if name not in last]
+        if put_back:
+            backend.save_metadata(_PUT_BACK, json.dumps(sorted({*noted, *put_back})))
 
     def _rows_left_out_of_the_workflow(self) -> dict[str, int]:
         """How many rows the store holds of each action that an edit took out."""
@@ -602,6 +633,8 @@ class AgentWorkflow:
         backend = getattr(self, "storage_backend", None)
         if backend is None:
             return
+        if not self.walked_what_was_put_back and not sandbox.is_isolated():
+            self._note_what_an_edit_put_back(backend)
         backend.save_metadata("execution_order", json.dumps(self.execution_order))
         orchestrator = self.services.core.action_level_orchestrator
         graph = orchestrator.upstream_actions(levels)

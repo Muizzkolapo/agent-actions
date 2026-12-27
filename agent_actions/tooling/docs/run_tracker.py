@@ -161,11 +161,11 @@ class RunTracker:
 
     def _load(self, *, context: str) -> dict[str, Any]:
         """The run history; an empty one, with a warning that names *context*, when the file
-        is gone or cannot be read."""
+        is gone or holds no JSON. One that cannot be opened raises: its runs may be whole."""
         try:
             data: dict[str, Any] = json.loads(self.runs_file.read_text(encoding="utf-8"))
             return data
-        except (OSError, ValueError):
+        except (FileNotFoundError, ValueError):
             logger.warning("runs.json is empty or corrupted; resetting (%s)", context)
             runs_data = _empty_runs_data(extended=True)
             self._save(runs_data)
