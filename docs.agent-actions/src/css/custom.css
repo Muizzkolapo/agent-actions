@@ -5,6 +5,7 @@
      teal    what you write or choose: models, settings, links, the open item
      yellow  what runs: tools, commands; and "take care"
      red     what needs a person: reviews, problems, danger
+   Code blocks have their own colours, the --c-* tokens.
    Do not add a colour, and do not write a colour value outside this token
    block. Use `data-kind` on an element, or a token.
 
@@ -38,6 +39,20 @@
   --k-red: #f2452d;
   --k-on-teal: #ffffff;
   --k-on-light: #0f1f1e;
+  /* Code only: the dark colours of VS Code. The dark theme has its own shades below. */
+  --c-bg: #1f1f1f;
+  --c-border: #1f1f1f;
+  --c-hover: #343434;
+  --c-text: #d4d4d4;
+  --c-dim: #9d9d9d;
+  --c-comment: #7ca668;
+  --c-key: #9cdcfe;
+  --c-keyword: #569cd6;
+  --c-control: #c586c0;
+  --c-string: #ce9178;
+  --c-number: #b5cea8;
+  --c-type: #4ec9b0;
+  --c-run: #dcdcaa;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 6px;
   --g-r-lg: 10px;
@@ -62,6 +77,20 @@
   --g-link: #8adfe3;
   --k-teal: #8adfe3;
   --k-on-teal: #0f1f1e;
+  /* Cooler and brighter than in the light theme, to stand out from the black page. */
+  --c-bg: #1b1c21;
+  --c-border: #2e3038;
+  --c-hover: #2e3038;
+  --c-text: #e1e1e6;
+  --c-dim: #a3a4ad;
+  --c-comment: #8ab17a;
+  --c-key: #a5defe;
+  --c-keyword: #6fb1ea;
+  --c-control: #d59bd0;
+  --c-string: #e2a58c;
+  --c-number: #c0d8b4;
+  --c-type: #5fd3bb;
+  --c-run: #e6e6b4;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -125,7 +154,7 @@ html:root {
   --ifm-footer-link-hover-color: var(--g-text);
   --ifm-footer-title-color: var(--g-text);
   --ifm-pagination-nav-color-hover: var(--g-text);
-  --docusaurus-highlighted-code-line-bg: var(--g-selected);
+  --docusaurus-highlighted-code-line-bg: var(--c-hover);
 }
 
 /* ---------- page ---------- */
@@ -206,15 +235,27 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .markdown table code { white-space: nowrap; }
 
 /* ---------- code blocks (src/theme/CodeBlock/Layout) ---------- */
-.cb-instrument { max-width: 100%; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface) !important; box-shadow: none; }
-.cb-head { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--g-border); }
-.cb-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--g-text-2); }
-.cb-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--g-text-2); font: 500 13px var(--ifm-font-family-base); cursor: pointer; }
-.cb-head-btn:hover { background: var(--g-hover); color: var(--g-text); }
-.cb-head-btn--copied { color: var(--g-link); }
-.cb-instrument pre { margin: 0; background: transparent !important; font-size: 14px; line-height: 22px; }
-.cb-instrument pre code { font-size: inherit; padding: 14px 16px; }
-.theme-code-block-highlighted-line { box-shadow: inset 2px 0 0 var(--g-text); }
+.cb-instrument { max-width: 100%; overflow: hidden; border: 1px solid var(--c-border); border-radius: var(--g-r-lg); background: var(--c-bg) !important; box-shadow: none; }
+.cb-title { padding: 10px 16px; border-bottom: 1px solid var(--c-hover); color: var(--c-dim); font: 500 13px/20px var(--ifm-font-family-monospace); overflow-wrap: anywhere; }
+/* The code scrolls in its own column, so it never runs below the button. */
+.cb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.cb-side { display: flex; align-items: center; gap: 4px; height: 36px; margin: 5px 6px 5px 0; }
+.cb-lang { color: var(--c-dim); font: 400 12px var(--ifm-font-family-base); }
+.cb-copy { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--g-r-md); background: transparent; color: var(--c-dim); cursor: pointer; }
+.cb-copy:hover { background: var(--c-hover); color: var(--c-text); }
+.cb-copy:focus-visible, .cb-instrument pre:focus-visible { outline-color: var(--c-key); outline-offset: -2px; }
+.cb-copy--done, .cb-copy--done:hover { color: var(--c-text); }
+/* A long line fades at the edge. At the end of the scroll the fade covers only the padding. */
+.cb-instrument pre { margin: 0; border-radius: 0; mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); background: transparent !important; color: var(--c-text); font-size: 14px; line-height: 23px; }
+.cb-instrument pre code { font-size: inherit; padding: 12px 16px; }
+/* Prism also marks a decorator as punctuation, and that colour wins without !important. */
+.cb-instrument .token.decorator { color: var(--c-run) !important; }
+.cb-command .token-line::before { content: '$ '; color: var(--c-dim); }
+.theme-code-block-highlighted-line { box-shadow: inset 2px 0 0 var(--c-key); }
+@media (max-width: 700px) {
+  .cb-lang { display: none; }
+  .cb-instrument pre { font-size: 13px; line-height: 21px; }
+}
 
 /* ---------- admonitions: grey, yellow for care, red for danger ---------- */
 .theme-admonition {
