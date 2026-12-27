@@ -6,6 +6,7 @@ comes from a sandbox tuning.
 """
 
 import json
+from unittest.mock import patch
 
 import pytest
 
@@ -104,6 +105,20 @@ def test_accept_twice_is_refused_because_the_block_changed(project):
 
     with pytest.raises(TuneError, match="changed since the tuning"):
         accept(project, folder)
+
+
+def test_an_accept_that_died_after_the_prompt_was_written_ends_the_next_time(project):
+    folder = _propose(project)
+    with (
+        patch("agent_actions.tune.proposal._write_json", side_effect=KeyboardInterrupt),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        accept(project, folder)
+
+    accept(project, folder)
+
+    assert (project / "prompt_store" / "wf.md").read_text() == replace_block(STORE, "Label", TUNED)
+    assert read_proposal(folder)["accepted_at"]
 
 
 @pytest.mark.parametrize(

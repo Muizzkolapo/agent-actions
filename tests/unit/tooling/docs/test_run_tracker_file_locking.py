@@ -1,36 +1,26 @@
-"""RunTracker takes a non-blocking file lock and creates its run file before locking it."""
+"""RunTracker takes a non-blocking lock, and a kill at any moment leaves the history whole."""
 
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import portalocker
 import pytest
 
+from agent_actions.tooling.docs.run_tracker import CUT_OFF
+
 
 class TestRunTrackerLockNB:
     """start_workflow_run uses LOCK_EX | LOCK_NB."""
-
-    def test_lock_nb_flag_present_in_start_workflow_run_source(self):
-        """LOCK_NB must appear in start_workflow_run source."""
-        import inspect
-
-        from agent_actions.tooling.docs.run_tracker import RunTracker
-
-        src = inspect.getsource(RunTracker.start_workflow_run)
-        assert "LOCK_NB" in src, "LOCK_NB flag must be present in start_workflow_run"
 
     def test_start_workflow_run_uses_lock_nb(self, tmp_path):
         """When the file is already exclusively locked, start_workflow_run raises LockException."""
         from agent_actions.tooling.docs.run_tracker import RunTracker
 
         tracker = RunTracker(artefact_dir=tmp_path)
-        tracker.artefact_dir.mkdir(parents=True, exist_ok=True)
-        tracker.runs_file.touch(exist_ok=True)
-        tracker.runs_file.write_text(json.dumps({"metadata": {}, "executions": []}))
-
         with (
             patch("agent_actions.tooling.docs.run_tracker.LockDefaults") as mock_defaults,
-            portalocker.Lock(tracker.runs_file, "r+", flags=portalocker.LOCK_EX),
+            portalocker.Lock(tmp_path / ".runs.lock", "a", flags=portalocker.LOCK_EX),
         ):
             mock_defaults.ATOMIC_LOCK_TIMEOUT_SECONDS = 0.1
             with pytest.raises(portalocker.exceptions.LockException):
@@ -39,40 +29,55 @@ class TestRunTrackerLockNB:
                 )
 
 
-class TestRunTrackerAtomicFileCreation:
-    """start_workflow_run creates the file atomically (touch) before locking."""
-
-    def test_file_created_before_lock_acquired(self, tmp_path):
-        """start_workflow_run must create the file with touch() — not inside the lock — so that
-        portalocker.Lock('r+') can open an already-existing file without race."""
+class TestAKilledProcess:
+    @pytest.fixture
+    def tracker(self, tmp_path):
         from agent_actions.tooling.docs.run_tracker import RunTracker
 
-        tracker = RunTracker(artefact_dir=tmp_path)
+        return RunTracker(artefact_dir=tmp_path)
 
-        # The file must not exist yet
-        assert not tracker.runs_file.exists()
+    def test_a_write_that_dies_keeps_every_earlier_run(self, tracker):
+        """The write is stopped where a kill hurts most: the new text is there, not in place."""
+        start = {"workflow_name": "test", "actions_total": 1}
+        first = tracker.start_workflow_run(workflow_id="wf-1", **start)
+        with (
+            patch.object(Path, "replace", side_effect=KeyboardInterrupt),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            tracker.start_workflow_run(workflow_id="wf-2", **start)
+        second = tracker.start_workflow_run(workflow_id="wf-2", **start)
+        runs = json.loads(tracker.runs_file.read_text())["executions"]
+        assert [run["id"] for run in runs] == [second, first]
 
-        # Calling start_workflow_run should create and populate the file
-        run_id = tracker.start_workflow_run(
-            workflow_id="wf-1", workflow_name="test", actions_total=2
+    def test_the_next_run_of_the_workflow_fails_a_run_whose_process_died(self, tracker):
+        start = {"workflow_name": "test", "actions_total": 1}
+        died = tracker.start_workflow_run(workflow_id="wf-1", **start)
+        tracker.record_action_start(
+            run_id=died, action_name="a", action_type="tool", action_config={}
         )
+        other = tracker.start_workflow_run(workflow_id="wf-2", **start)
+        tracker.start_workflow_run(workflow_id="wf-1", **start)
+        runs = {r["id"]: r for r in json.loads(tracker.runs_file.read_text())["executions"]}
+        assert runs[other]["status"] == "running"
+        assert (runs[died]["status"], runs[died]["error_message"]) == ("FAILED", CUT_OFF)
+        assert runs[died]["ended_at"] and runs[died]["failed_actions"] == 1
+        assert runs[died]["actions"]["a"]["status"] == "failed"
 
-        assert tracker.runs_file.exists()
-        data = json.loads(tracker.runs_file.read_text())
-        runs = [r for r in data["executions"] if r["id"] == run_id]
-        assert len(runs) == 1
-        assert runs[0]["status"] == "running"
+    def test_a_signal_the_moment_the_lock_is_taken_leaves_it_free(self, tracker, monkeypatch):
+        """The end of the run writes the history too: it must not wait for its own lock."""
+        take = portalocker.lock
 
-    def test_no_toctou_pattern_in_source(self):
-        """Verify the old TOCTOU pattern (if not exists: open) is not present in the source."""
-        import inspect
+        def interrupted(*args):
+            take(*args)
+            monkeypatch.undo()
+            raise SystemExit(130)
 
-        from agent_actions.tooling.docs.run_tracker import RunTracker
-
-        src = inspect.getsource(RunTracker.start_workflow_run)
-        # The old pattern was `if not self.runs_file.exists(): with open(...)`
-        assert "if not self.runs_file.exists()" not in src, (
-            "F-4: TOCTOU pattern still present in start_workflow_run"
-        )
-        # The new pattern uses touch()
-        assert "touch" in src, "F-4: atomic touch() not present in start_workflow_run"
+        monkeypatch.setattr(portalocker, "lock", interrupted)
+        monkeypatch.setattr(portalocker.portalocker, "lock", interrupted)
+        start = {"workflow_name": "test", "actions_total": 1}
+        with pytest.raises(SystemExit) as stop:
+            tracker.start_workflow_run(workflow_id="wf-1", **start)
+        with patch("agent_actions.tooling.docs.run_tracker.LockDefaults") as defaults:
+            defaults.ATOMIC_LOCK_TIMEOUT_SECONDS = 0.1
+            assert tracker.start_workflow_run(workflow_id="wf-1", **start)
+        assert stop.value.code == 130

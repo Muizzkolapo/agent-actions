@@ -445,6 +445,12 @@ The server saves each decision to a state file under the output directory of the
 2. **Check the state file.** Make sure that it exists and holds your decisions.
 3. **Check the run log** for `HITL state file record count mismatch ... starting fresh`. The server discards a state file if its record count is different from the count of the current records.
 
+### Saved Decisions After a Stop {/* #saved-decisions */}
+
+If the review stops before you submit (for example, you stop the run or the process is killed), the state file stays. The next `agac run` over the same records shows the decisions again, and you continue the review. The server does not use the state file if the records changed.
+
+`agac run --fresh` deletes the state files of each action of the workflow. The review then starts with each record pending. A submit, an approve or a reject of the whole file also deletes the state file of that file.
+
 ### Port Conflicts
 
 If the configured port is busy, HITL shows this message:

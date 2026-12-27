@@ -24,10 +24,11 @@ from agent_actions.input.loaders.data_source import (
 from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
 from agent_actions.utils.file_handler import FileHandler
 from agent_actions.workflow.runner_file_processing import (
-    process_files as _process_files,
+    StagedInput,
+    staged_input_fingerprint,
 )
 from agent_actions.workflow.runner_file_processing import (
-    staged_input_fingerprint,
+    process_files as _process_files,
 )
 from agent_actions.workflow.strategies import (
     ActionStrategy,
@@ -288,7 +289,7 @@ class ActionRunner:
 
     def staged_input_fingerprint(
         self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
+    ) -> StagedInput | None:
         """The input files a first stage reads, or None for an action reading another.
 
         None for an API source too: resolving one can fetch, and this is asked on every

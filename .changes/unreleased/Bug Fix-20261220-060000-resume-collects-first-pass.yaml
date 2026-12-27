@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A run with no status file (resumed on another machine from the store, or after a soft reset) collects a batch already out on its first pass; it used to pause once more without polling the batch"
+time: 2026-12-20T06:00:00Z

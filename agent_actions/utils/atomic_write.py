@@ -1,4 +1,4 @@
-"""Atomic JSON file writes — temp file, fsync, rename.
+"""Atomic file writes — temp file, fsync, rename.
 
 Prevents crash-corrupted state files by ensuring the target path
 is either the old content or the new content, never a partial write.
@@ -6,11 +6,61 @@ is either the old content or the new content, never a partial write.
 
 import json
 import os
+import shutil
 import tempfile
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from agent_actions.utils import deep_json
+
+# A temporary file this old belongs to a process that died: a write takes much less.
+LEFT_OVER_SECONDS = 600
+
+
+@contextmanager
+def atomic_file(
+    path: Path, mode: str = "w", *, newline: str | None = None, fsync: bool = True
+) -> Iterator[IO[Any]]:
+    """A file to write, which takes the place of *path* when the block ends without an error.
+
+    What *path* is keeps its permissions, and a link stays a link. A pipe or a device is
+    written directly.
+    """
+    encoding = None if "b" in mode else "utf-8"
+    if str(path).startswith("/dev/") or (path.exists() and not path.is_file()):
+        with open(path, mode, encoding=encoding, newline=newline) as file:
+            yield file
+        return
+    target = path.resolve()
+    written = target.with_name(f"{target.stem}_{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        with open(written, mode.replace("w", "x"), encoding=encoding, newline=newline) as file:
+            yield file
+            if fsync:
+                file.flush()
+                os.fsync(file.fileno())
+        if target.exists():
+            shutil.copymode(target, written)
+        written.replace(target)
+    except BaseException:
+        written.unlink(missing_ok=True)
+        raise
+
+
+def atomic_text_write(path: Path, text: str, *, fsync: bool = True) -> None:
+    with atomic_file(path, fsync=fsync) as file:
+        file.write(text)
+
+
+def remove_left_over_writes(folder: Path) -> None:
+    """Remove the temporary files that writes into *folder* left when their process died."""
+    for path in folder.glob("*.tmp"):
+        if time.time() - path.stat().st_mtime > LEFT_OVER_SECONDS:
+            path.unlink(missing_ok=True)
 
 
 def atomic_json_write(

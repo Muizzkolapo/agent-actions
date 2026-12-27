@@ -296,10 +296,18 @@ class BatchResultStrategy:
     # -- Batch result processing -----------------------------------------------
 
     def _process_batch_results(self, ctx: BatchProcessingContext) -> list[ProcessingResult]:
-        """Process all batch results, returning one ProcessingResult per result."""
+        """Process all batch results, returning one ProcessingResult per result.
+
+        In the order of the input, as online: a provider answers in any order, and a retried
+        record's answer comes last.
+        """
         results: list[ProcessingResult] = []
 
-        for batch_result in ctx.batch_results:
+        def place(answer: BatchResult) -> tuple[bool, int]:
+            index = ctx.reconciler.get_record_index(answer.custom_id)
+            return index < 0, index  # An answer of no known record goes to the end.
+
+        for batch_result in sorted(ctx.batch_results, key=place):
             custom_id = str(batch_result.custom_id)
 
             if BatchResultReconciler.is_answered(batch_result):

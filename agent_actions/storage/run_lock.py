@@ -10,6 +10,7 @@ from pathlib import Path
 import portalocker
 
 from agent_actions.errors import RunInProgressError
+from agent_actions.utils.atomic_write import remove_left_over_writes
 
 
 def run_lock_path(io_dir: Path, workflow_name: str) -> Path:
@@ -50,6 +51,8 @@ def hold_run_lock(io_dir: Path, workflow_name: str) -> Iterator[None]:
             handle.truncate()
             handle.write(str(os.getpid()))
             handle.flush()
+            for folder in (io_dir, io_dir / "logs"):
+                remove_left_over_writes(folder)
             yield
         finally:
             # Cleared first, so a refusal never names a holder that has gone.

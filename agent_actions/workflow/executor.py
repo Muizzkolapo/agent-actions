@@ -87,7 +87,12 @@ from agent_actions.workflow.managers.state import (
     KEPT_ANSWERS_UNDER,
     ActionStatus,
 )
-from agent_actions.workflow.runner_file_processing import NoInputFilesError
+from agent_actions.workflow.runner_file_processing import (
+    NoInputFilesError,
+    StagedInput,
+    same_staged_file,
+    same_staged_input,
+)
 
 if TYPE_CHECKING:
     from agent_actions.knowledge.action_corpus import CorpusIndex
@@ -853,18 +858,16 @@ class ActionExecutor:
 
     def _staged_input(
         self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
-        fingerprint: dict[str, list[int]] | None = (
-            self.deps.action_runner.staged_input_fingerprint(action_name, action_config)
+    ) -> StagedInput | None:
+        fingerprint: StagedInput | None = self.deps.action_runner.staged_input_fingerprint(
+            action_name, action_config
         )
         return fingerprint
 
-    def _input_read(
-        self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
+    def _input_read(self, action_name: str, action_config: ActionConfigDict) -> StagedInput | None:
         details = self.deps.state_manager.get_status_details(action_name)
         if INPUT_AT_START in details:
-            read: dict[str, list[int]] | None = details[INPUT_AT_START]
+            read: StagedInput | None = details[INPUT_AT_START]
             return read
         return self._staged_input(action_name, action_config)
 
@@ -922,7 +925,9 @@ class ActionExecutor:
         current_input = (
             self._staged_input(action_name, action_config) if stored_input is not None else None
         )
-        input_changed = stored_input is not None and stored_input != current_input
+        input_changed = stored_input is not None and not same_staged_input(
+            stored_input, current_input
+        )
         if input_changed:
             current_input = current_input or {}
             added = sorted(set(current_input) - set(stored_input))
@@ -930,7 +935,7 @@ class ActionExecutor:
             changed = sorted(
                 k
                 for k in set(current_input) & set(stored_input)
-                if current_input[k] != stored_input[k]
+                if not same_staged_file(stored_input[k], current_input[k])
             )
             logger.warning(
                 "The input files of %s changed since it completed (added: %s; removed: %s; "
@@ -1089,7 +1094,7 @@ class ActionExecutor:
             stored_input is None
             or action_config.get("dependencies")
             or state.input_changed_while_it_waited(action_name)
-            or stored_input == self._staged_input(action_name, action_config)
+            or same_staged_input(stored_input, self._staged_input(action_name, action_config))
         ):
             return
         logger.warning(

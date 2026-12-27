@@ -1,13 +1,19 @@
 """Tests for atomic_json_write utility."""
 
 import json
+import os
 import threading
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.atomic_write import (
+    atomic_file,
+    atomic_json_write,
+    atomic_text_write,
+    remove_left_over_writes,
+)
 
 
 class TestAtomicJsonWrite:
@@ -194,3 +200,41 @@ class TestAtomicJsonWriteConcurrency:
         # All temp paths must be unique (mkstemp guarantees this)
         assert len(observed_temps) == 5
         assert len(set(observed_temps)) == 5
+
+
+class TestAtomicFile:
+    def test_a_write_that_ends_early_leaves_the_old_text_and_nothing_else(self, tmp_path):
+        target = tmp_path / "prompts.md"
+        target.write_text("old")
+        with pytest.raises(KeyboardInterrupt), atomic_file(target) as file:
+            file.write("half")
+            raise KeyboardInterrupt
+        assert (target.read_text(), os.listdir(tmp_path)) == ("old", ["prompts.md"])
+
+    def test_the_permissions_and_a_link_are_kept(self, tmp_path):
+        target, link = tmp_path / "real", tmp_path / "link"
+        target.write_text("old")
+        target.chmod(0o640)
+        link.symlink_to(target)
+        atomic_text_write(link, "new")
+        assert link.is_symlink() and target.read_text() == "new"
+        assert target.stat().st_mode & 0o777 == 0o640
+
+    def test_a_pipe_is_written_and_not_replaced(self, tmp_path):
+        pipe = tmp_path / "pipe"
+        os.mkfifo(pipe)
+        said: list[str] = []
+        reader = threading.Thread(target=lambda: said.append(pipe.read_text()))
+        reader.start()
+        atomic_text_write(pipe, "text")
+        reader.join(timeout=10)
+        assert said == ["text"] and pipe.is_fifo()
+
+    def test_what_a_dead_process_left_is_removed_and_a_write_in_progress_is_not(self, tmp_path):
+        left, now, own = (tmp_path / name for name in ("a_1.tmp", "a_2.tmp", "a.json"))
+        for path in (left, now, own):
+            path.write_text("{")
+        for path in (left, own):
+            os.utime(path, (1700000000, 1700000000))
+        remove_left_over_writes(tmp_path)
+        assert sorted(os.listdir(tmp_path)) == ["a.json", "a_2.tmp"]

@@ -202,6 +202,7 @@ def main() -> None:
     request = _serve(listener, parent, os.path.dirname(socket_path))
 
     _become_agac(request, set_at_import)
+    exec(compile(request.get("stand_in", ""), "<stand-in>", "exec"), {"__name__": "stand_in"})
     module_name, function_name = request.get("entry", "agent_actions.cli.main:main").split(":")
     sys.exit(getattr(importlib.import_module(module_name), function_name)())
 

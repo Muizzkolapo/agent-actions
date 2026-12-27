@@ -9,6 +9,7 @@ in tests (e.g. test_runner_merge.py) continues to work.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import logging
 import sqlite3
@@ -225,19 +226,36 @@ def _walk_files(root: Path, unreadable: list[tuple[Path, OSError]]) -> list[Path
     return walk_files(root, _note)
 
 
+# One staged file: [size, mtime_ns, "sha256:<hex>"]; [-1, -1] when unreadable. A
+# fingerprint stored before content digests holds [size, mtime_ns] alone.
+StagedInput = dict[str, list[int | str]]
+
+
+@functools.lru_cache(maxsize=4096)
+def _content_digest(path: str, size: int, mtime_ns: int, ctime_ns: int, inode: int) -> str:
+    """The sha256 of a staged file, cached while the file stays the same one, untouched:
+    a write changes its ctime, which no one can set back."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return f"sha256:{digest.hexdigest()}"
+
+
 def staged_input_fingerprint(
     directories: list[Path], file_type_filter: set[str] | None
-) -> dict[str, list[int]]:
-    """Size and mtime of every file a first stage would read, keyed by path.
+) -> StagedInput:
+    """Size, mtime and content digest of every file a first stage would read, by path.
 
     Selected by the same rules the walk applies, so a file the walk skips cannot
-    read as new input.
+    read as new input. The digest decides: the same files copied to another machine,
+    with new times, are the same input.
     """
 
     def _note(exc: OSError) -> None:
         logger.debug("Could not list a directory while fingerprinting staged input: %s", exc)
 
-    fingerprint: dict[str, list[int]] = {}
+    fingerprint: StagedInput = {}
     for directory in directories:
         if not directory.is_dir():
             continue
@@ -247,12 +265,31 @@ def staged_input_fingerprint(
                 if should_skip_item(item, directory, set(), file_type_filter):
                     continue
                 info = item.stat()
+                digest = _content_digest(
+                    str(item), info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino
+                )
             except OSError:
                 # Unreadable now: it differs from any readable state, so it still counts.
                 fingerprint[key] = [-1, -1]
                 continue
-            fingerprint[key] = [info.st_size, info.st_mtime_ns]
+            fingerprint[key] = [info.st_size, info.st_mtime_ns, digest]
     return dict(sorted(fingerprint.items()))
+
+
+def same_staged_file(stored: list[int | str], current: list[int | str]) -> bool:
+    """Whether a staged file is unchanged: by size and digest when both hold a digest,
+    else (a fingerprint stored before digests, or an unreadable file) by size and time."""
+    if len(stored) == 3 and len(current) == 3:
+        return stored[0] == current[0] and stored[2] == current[2]
+    return stored[:2] == current[:2]
+
+
+def same_staged_input(stored: StagedInput | None, current: StagedInput | None) -> bool:
+    if stored is None or current is None:
+        return stored is current
+    return stored.keys() == current.keys() and all(
+        same_staged_file(stored[key], current[key]) for key in stored
+    )
 
 
 def _log_processing_errors(

@@ -10,7 +10,7 @@ import re
 import shutil
 import threading
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import IO, Any
@@ -216,12 +216,15 @@ def snapshot_query(
         partial = snapshot_dir.with_name(f"{snapshot_dir.name}.partial")
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)
+        save: Callable[[], None] | None = None
         try:
             total = _write_documents(connector, query, partial, files)
         except BaseException:
             shutil.rmtree(partial, ignore_errors=True)
             raise
         _swap_in(partial, snapshot_dir)
+        if save is not None:
+            save()
         _mark_read(snapshot_dir)
         _remove_other_snapshots(snapshot_dir)
     logger.info("Read %d rows into %s", total, snapshot_dir)
@@ -284,6 +287,14 @@ def _copy_snapshot(source: Path, target: Path) -> None:
 
 
 def _swap_in(partial: Path, snapshot_dir: Path) -> None:
+    """Put *partial* in the place of *snapshot_dir*.
+
+    The cursor is saved after this, never before: a process that dies in between leaves the
+    new rows with the old cursor, which reads some of them again. The other way round, the
+    next read would start above rows that no snapshot holds.
+    """
+    for stale in snapshot_dir.parent.glob(f"{snapshot_dir.name}.stale-*"):
+        shutil.rmtree(stale, ignore_errors=True)
     if not snapshot_dir.exists():
         os.replace(partial, snapshot_dir)
         return

@@ -120,10 +120,11 @@ def test_the_actions_a_step_keeps_are_recorded_in_one_write(tmp_path):
     tracker, run_id = _tracker(tmp_path)
     executor = _executor(tracker, run_id)
 
-    with patch.object(run_tracker.json, "dump", wraps=json.dump) as dump:
+    write = run_tracker.atomic_text_write
+    with patch.object(run_tracker, "atomic_text_write", wraps=write) as written:
         executor.track_kept("facts", "format", "approve")
 
-    assert dump.call_count == 1
+    assert written.call_count == 1
     assert set(_run(tracker)["actions"]) == {"facts", "format", "approve"}
 
 

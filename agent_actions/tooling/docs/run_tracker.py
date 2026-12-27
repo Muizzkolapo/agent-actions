@@ -5,7 +5,8 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,12 +17,16 @@ import portalocker
 from agent_actions.config.defaults import LockDefaults
 from agent_actions.config.path_config import resolve_project_root
 from agent_actions.llm.providers.usage_tracker import USAGE_FIELDS, totals
+from agent_actions.utils.atomic_write import atomic_text_write
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
 
 logger = logging.getLogger(__name__)
 
 # The skip_reason of an action a run did not run because an earlier run completed it.
 KEPT_FROM_EARLIER_RUN = "already completed"
+
+# The error of a run whose process was killed, or whose machine stopped.
+CUT_OFF = "The run was cut off: its process ended before the run did."
 
 
 def _empty_runs_data(*, extended: bool = False) -> dict[str, Any]:
@@ -135,31 +140,39 @@ class RunTracker:
         self.artefact_dir = artefact_dir or resolve_project_root(project_root) / "artefact"
         self.runs_file = self.artefact_dir / "runs.json"
 
-    def _load_or_repair(self, f, *, context: str) -> dict[str, Any]:
-        """Load runs data from a locked file handle, repairing on corruption.
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Hold the history's lock: a file of its own, as each write replaces runs.json."""
+        self.artefact_dir.mkdir(parents=True, exist_ok=True)
+        give_up = time.monotonic() + LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS
+        # The end of `with open` frees the lock, also when Ctrl-C or SIGTERM comes the moment
+        # it is taken or given back. portalocker.Lock then keeps it, and the end of the run
+        # waits for it.
+        with open(self.artefact_dir / ".runs.lock", "a", encoding="utf-8") as held:
+            while True:
+                try:
+                    portalocker.lock(held, portalocker.LOCK_EX | portalocker.LOCK_NB)
+                    break
+                except portalocker.exceptions.LockException:
+                    if time.monotonic() >= give_up:
+                        raise
+                    time.sleep(0.1)
+            yield
 
-        On empty or corrupted file: log a warning naming ``context``, reset the
-        file to ``_empty_runs_data(extended=True)`` so subsequent calls see a
-        valid structure, and return that structure. Returning a usable dict
-        (rather than ``None`` + early-exit) lets callers continue with the
-        normal "search for run_id" loop, which becomes a no-op against an
-        empty ``executions`` list. Matches the recovery semantics of
-        ``start_workflow_run``.
-        """
+    def _load(self, *, context: str) -> dict[str, Any]:
+        """The run history; an empty one, with a warning that names *context*, when the file
+        is gone or cannot be read."""
         try:
-            f.seek(0)
-            data: dict[str, Any] = json.load(f)
+            data: dict[str, Any] = json.loads(self.runs_file.read_text(encoding="utf-8"))
             return data
-        except (OSError, json.JSONDecodeError):
-            logger.warning(
-                "runs.json is empty or corrupted; resetting (%s)",
-                context,
-            )
+        except (OSError, ValueError):
+            logger.warning("runs.json is empty or corrupted; resetting (%s)", context)
             runs_data = _empty_runs_data(extended=True)
-            f.seek(0)
-            f.truncate()
-            json.dump(runs_data, f, indent=2)
+            self._save(runs_data)
             return runs_data
+
+    def _save(self, runs_data: dict[str, Any]) -> None:
+        atomic_text_write(self.runs_file, json.dumps(runs_data, indent=2))
 
     def _calculate_duration(self, started_at: str, ended_at: str) -> float:
         """Calculate duration between timestamps."""
@@ -170,6 +183,25 @@ class RunTracker:
         except (ValueError, AttributeError):
             return 0
 
+    def _end_cut_off_runs(
+        self, runs_data: dict[str, Any], workflow_id: str, run_id: str | None
+    ) -> None:
+        """Fail the workflow's other runs that still read as running: the caller holds the
+        workflow's run lock, so the process of each has ended without a word."""
+        for run in runs_data["executions"]:
+            if (
+                run["workflow_id"] != workflow_id
+                or run["id"] == run_id
+                or run["status"] != "running"
+            ):
+                continue
+            now = datetime.now(UTC).isoformat()
+            run.update(status="FAILED", ended_at=now, error_message=CUT_OFF)
+            for action in run.get("actions", {}).values():
+                if action["status"] == "running":
+                    action.update(status="failed", ended_at=now, error=CUT_OFF)
+            _count_actions(run)
+
     def start_workflow_run(
         self,
         *,
@@ -179,29 +211,19 @@ class RunTracker:
         label: str | None = None,
     ) -> str:
         """Start tracking a new workflow run with action-level metrics."""
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-
-        # Create file atomically before acquiring the lock — avoids TOCTOU race
-        self.runs_file.touch(exist_ok=True)
-
         try:
-            with portalocker.Lock(
-                self.runs_file,
-                "r+",
-                timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-                flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-            ) as f:
-                try:
-                    f.seek(0)
-                    runs_data = json.load(f)
-                except (OSError, json.JSONDecodeError):
-                    # File is empty or corrupted, create new structure
-                    runs_data = _empty_runs_data(extended=True)
+            with self._locked():
+                runs_data = (
+                    self._load(context=f"cannot read the runs before this one of {workflow_name}")
+                    if self.runs_file.exists()
+                    else _empty_runs_data(extended=True)
+                )
 
                 if "workflow_metrics" not in runs_data:
                     runs_data["workflow_metrics"] = {}
 
                 run_id = f"run_{workflow_id}_{uuid.uuid4().hex[:8]}"
+                self._end_cut_off_runs(runs_data, workflow_id, run_id)
 
                 run_record: dict[str, Any] = {
                     "id": run_id,
@@ -230,9 +252,7 @@ class RunTracker:
                 runs_data["metadata"]["generated_at"] = datetime.now(UTC).isoformat()
                 runs_data["metadata"]["total_runs"] = len(runs_data["executions"])
 
-                f.seek(0)
-                f.truncate()
-                json.dump(runs_data, f, indent=2)
+                self._save(runs_data)
 
         except portalocker.exceptions.LockException:
             logger.warning("Could not acquire lock on %s within timeout", self.runs_file)
@@ -245,20 +265,8 @@ class RunTracker:
         self, *, run_id: str, action_name: str, action_type: str, action_config: dict[str, Any]
     ) -> None:
         """Record when an action starts executing."""
-        # Touch first so portalocker.Lock("r+") does not raise FileNotFoundError
-        # if runs.json was removed mid-workflow — that error is NOT in the
-        # retry decorator's exception list and would crash the workflow thread.
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_file.touch(exist_ok=True)
-        with portalocker.Lock(
-            self.runs_file,
-            "r+",
-            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-        ) as f:
-            runs_data = self._load_or_repair(
-                f, context=f"cannot record action start for {action_name}"
-            )
+        with self._locked():
+            runs_data = self._load(context=f"cannot record action start for {action_name}")
 
             for run in runs_data["executions"]:
                 if run["id"] == run_id:
@@ -267,9 +275,7 @@ class RunTracker:
                     )
                     _count_actions(run)
 
-                    f.seek(0)
-                    f.truncate()
-                    json.dump(runs_data, f, indent=2)
+                    self._save(runs_data)
                     return
 
             return
@@ -277,16 +283,9 @@ class RunTracker:
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
     def record_action_complete(self, *, config: ActionCompleteConfig) -> None:
         """Record when an action completes."""
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_file.touch(exist_ok=True)
-        with portalocker.Lock(
-            self.runs_file,
-            "r+",
-            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-        ) as f:
-            runs_data = self._load_or_repair(
-                f, context=f"cannot record action complete for {config.action_name}"
+        with self._locked():
+            runs_data = self._load(
+                context=f"cannot record action complete for {config.action_name}"
             )
 
             for run in runs_data["executions"]:
@@ -294,9 +293,7 @@ class RunTracker:
                     self._update_action_entry(run, config)
                     _count_actions(run)
 
-                    f.seek(0)
-                    f.truncate()
-                    json.dump(runs_data, f, indent=2)
+                    self._save(runs_data)
                     return
 
             return
@@ -341,17 +338,8 @@ class RunTracker:
         action's whole sum each time. ``total_tokens`` and the run's ``usage`` are
         recomputed from the actions rather than added to.
         """
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_file.touch(exist_ok=True)
-        with portalocker.Lock(
-            self.runs_file,
-            "r+",
-            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-        ) as f:
-            runs_data = self._load_or_repair(
-                f, context=f"cannot record the usage of {action_name}"
-            )
+        with self._locked():
+            runs_data = self._load(context=f"cannot record the usage of {action_name}")
 
             for run in runs_data["executions"]:
                 if run["id"] != run_id or action_name not in run.get("actions", {}):
@@ -366,9 +354,7 @@ class RunTracker:
                     (entry.get("tokens") or {}).get("total_tokens", 0) for entry in entries
                 )
 
-                f.seek(0)
-                f.truncate()
-                json.dump(runs_data, f, indent=2)
+                self._save(runs_data)
                 return
 
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
@@ -383,15 +369,8 @@ class RunTracker:
         """
         if not entries:
             return
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_file.touch(exist_ok=True)
-        with portalocker.Lock(
-            self.runs_file,
-            "r+",
-            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-        ) as f:
-            runs_data = self._load_or_repair(f, context="cannot record kept actions")
+        with self._locked():
+            runs_data = self._load(context="cannot record kept actions")
 
             for run in runs_data["executions"]:
                 if run["id"] != run_id:
@@ -411,9 +390,7 @@ class RunTracker:
 
                 if new:
                     _count_actions(run)
-                    f.seek(0)
-                    f.truncate()
-                    json.dump(runs_data, f, indent=2)
+                    self._save(runs_data)
                 return
 
     @retry(max_attempts=3, backoff=2.0, exceptions=(portalocker.exceptions.LockException,))
@@ -421,15 +398,8 @@ class RunTracker:
         self, *, run_id: str, status: str, error_message: str | None = None
     ) -> None:
         """Finalize workflow run when it completes or fails."""
-        self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_file.touch(exist_ok=True)
-        with portalocker.Lock(
-            self.runs_file,
-            "r+",
-            timeout=LockDefaults.ATOMIC_LOCK_TIMEOUT_SECONDS,
-            flags=portalocker.LOCK_EX | portalocker.LOCK_NB,
-        ) as f:
-            runs_data = self._load_or_repair(f, context=f"cannot finalize run {run_id}")
+        with self._locked():
+            runs_data = self._load(context=f"cannot finalize run {run_id}")
 
             for run in runs_data["executions"]:
                 if run["id"] == run_id:
@@ -444,9 +414,7 @@ class RunTracker:
 
                     runs_data["workflow_metrics"] = self._calculate_workflow_metrics(runs_data)
 
-                    f.seek(0)
-                    f.truncate()
-                    json.dump(runs_data, f, indent=2)
+                    self._save(runs_data)
                     return
 
             return

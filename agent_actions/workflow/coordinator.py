@@ -162,6 +162,7 @@ class AgentWorkflow:
         self.services.core.state_manager.refuse_an_entry_that_is_not_an_object()
         if read_only:
             return
+        self._wait_on_the_batches_the_store_holds()
         if not self.config.rerun:
             self._reset_retryable_actions()
             return
@@ -281,6 +282,19 @@ class AgentWorkflow:
                         except OSError:
                             logger.debug("Could not delete batch artifact: %s", f)
 
+            # A local review that stopped before its submit left its decisions here
+            # (`.hitl_reviews_*.json`, and a `.hitl_tmp_*.json` if killed mid-write);
+            # the next server over the same records would restore them.
+            action_dir = target_dir / action_name
+            if action_dir.is_dir():
+                for f in action_dir.rglob(".hitl_*.json"):
+                    if f.parent.name != "hitl":
+                        continue
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError as e:
+                        logger.warning("Failed to clear saved HITL review %s: %s", f, e)
+
         # Not per action: a half-written record names no batch, so it belongs to
         # no action either. Reports rather than raises, like every clear above.
         discard_partial_batch_records()
@@ -349,6 +363,23 @@ class AgentWorkflow:
                 for batch_id in BatchRegistryManager.batch_ids(self.storage_backend, action_name)
             ]
         )
+
+    def _wait_on_the_batches_the_store_holds(self) -> None:
+        """Mark a pending action with a batch out in the store as waiting on it.
+
+        The status file may be gone (another machine resumes the run from the store, or
+        a soft reset removed it). Left pending, the action's pass would find its records
+        in flight, send nothing and pause again, without polling the batch.
+        """
+        from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+
+        state_mgr = self.services.core.state_manager
+        for name in state_mgr.execution_order:
+            if state_mgr.get_status(name) != ActionStatus.PENDING:
+                continue
+            if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, name):
+                logger.info("%s has a batch out in the store: collecting it", name)
+                state_mgr.update_status(name, ActionStatus.BATCH_SUBMITTED)
 
     def _reset_retryable_actions(self, about_to_rerun: Container[str] = ()) -> None:
         """Put failed, skipped and stopped actions back to pending so this run retries them.

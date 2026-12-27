@@ -425,35 +425,26 @@ def test_server_startup_failure_signals_error(monkeypatch):
     assert "failed to start" in server.response["user_comment"].lower()
 
 
-def _pick_safe_ephemeral_port(headroom=6):
-    """Return an ephemeral port low enough that port + headroom <= 65535."""
+def _hold_consecutive_ports(count, headroom):
+    """Listen on ``count`` consecutive ports from an ephemeral base; the sockets and the base.
+
+    Another xdist worker may own a port next to the kernel's pick, so a base whose
+    ports cannot all be held is given up for another.
+    """
     import socket
 
     for _ in range(20):
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+        base_port = probe.getsockname()[1]
         probe.close()
-        if port + headroom <= 65535:
-            return port
-    raise RuntimeError(f"Could not find ephemeral port below {65535 - headroom} after 20 attempts")
-
-
-def _listen_on_consecutive_ports(count):
-    """The first of *count* consecutive ports on 127.0.0.1, and a listening socket on each.
-
-    The ephemeral range is shared with every process on the machine, parallel test workers
-    included, so a port can be taken between choosing the first and binding the rest: a
-    first port whose run is not free is given up for another. Each socket must listen() to
-    truly occupy its port (bind-only with SO_REUSEADDR is not enough).
-    """
-    import socket
-
-    for _ in range(50):
-        base = _pick_safe_ephemeral_port(headroom=count + 1)
+        if base_port + headroom > 65535:
+            continue
         held = []
         try:
-            for port in range(base, base + count):
+            for port in range(base_port, base_port + count):
+                # Must listen() to truly occupy it: a bind-only socket with
+                # SO_REUSEADDR does not stop another SO_REUSEADDR bind.
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 held.append(sock)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -463,13 +454,13 @@ def _listen_on_consecutive_ports(count):
             for sock in held:
                 sock.close()
             continue
-        return base, held
-    raise RuntimeError(f"Could not listen on {count} consecutive ports after 50 attempts")
+        return held, base_port
+    raise RuntimeError(f"Could not hold {count} consecutive ports after 20 attempts")
 
 
 def test_find_available_port_with_collision():
     """Test port search finds alternative when primary is occupied."""
-    base_port, blockers = _listen_on_consecutive_ports(1)
+    blockers, base_port = _hold_consecutive_ports(1, headroom=2)
 
     try:
         server = HitlServer(
@@ -492,8 +483,8 @@ def test_find_available_port_with_collision():
 
 def test_find_available_port_exhaustion_raises_network_error():
     """Test port search raises NetworkError when all ports are occupied."""
-    # Block 5 consecutive ports: the max_attempts range.
-    base_port, blocker_sockets = _listen_on_consecutive_ports(5)
+    # Block the 5 ports of the search (its max_attempts).
+    blockers, base_port = _hold_consecutive_ports(5, headroom=6)
 
     try:
         server = HitlServer(
@@ -509,14 +500,14 @@ def test_find_available_port_exhaustion_raises_network_error():
         assert "attempted_ports" in exc_info.value.context
 
     finally:
-        for sock in blocker_sockets:
+        for sock in blockers:
             sock.close()
 
 
 def test_shutdown_server_stops_serving():
     """Server thread should exit after _shutdown_server is called."""
     server = HitlServer(
-        port=3099,
+        port=0,
         instructions="Test shutdown",
         context_data={"value": 1},
         timeout=30,
@@ -524,7 +515,7 @@ def test_shutdown_server_stops_serving():
 
     server_thread = threading.Thread(
         target=server._run_server,
-        args=(3099,),
+        args=(0,),
         daemon=True,
     )
     server_thread.start()
@@ -683,7 +674,7 @@ def test_make_terminal_response_ignores_duplicate():
 def test_start_and_wait_timeout_returns_timeout_status():
     """start_and_wait with short timeout should return timeout status."""
     server = HitlServer(
-        port=3098,
+        port=0,
         instructions="Test timeout",
         context_data={"value": 1},
         timeout=1,
