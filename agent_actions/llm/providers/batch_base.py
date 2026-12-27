@@ -313,8 +313,9 @@ class BaseBatchClient(ABC):
                 raise ProcessingError(
                     f"The provider does not know batch {batch_id}: it was deleted there, or it "
                     "was sent with the API key of another account. Give the key that sent it. If "
-                    "the batch is deleted, start a new run: it sends the requests again, and "
-                    f"they are paid again ({e})"
+                    "the batch is deleted, start over with agac run --fresh "
+                    "--abandon-in-flight: it clears every stored result of the workflow and "
+                    f"sends all requests again, and they are paid again ({e})"
                 ) from e
             raise
 

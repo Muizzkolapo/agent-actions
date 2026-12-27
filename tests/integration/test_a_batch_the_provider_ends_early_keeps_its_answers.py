@@ -285,3 +285,64 @@ def test_results_that_the_provider_deleted_are_said_to_be_gone(
     assert _Pass(root, api).code == 4
     assert api.pages_sent() == [PAGES, PAGES]
     assert _Pass(root, api).code == 0
+
+
+REPAIRED = (
+    "    expect:\n      repair: auto\n      max_iterations: 2\n      expectations:\n"
+    "        - id: sized\n          type: word_count_between\n          field: label\n"
+    "          params: { min: 5, max: 9 }\n"
+)
+
+
+def _until_done(root, api, limit: int = 8) -> list[int]:
+    codes: list[int] = []
+    while len(codes) < limit and (not codes or codes[-1] not in (0, 3)):
+        codes.append(_Pass(root, api).code)
+    return codes
+
+
+def test_a_repair_batch_whose_results_are_gone_holds_nothing_up(tmp_path, provider):
+    """Its round counts as spent, and the answers of the main batch are stored."""
+    root, api = _project(tmp_path, more=REPAIRED), provider()
+    assert [_Pass(root, api).code for _ in range(2)] == [4, 4]
+    api.deleted.add("out-1")
+
+    gone = _Pass(root, api)
+    assert gone.code == 1, gone.output
+    assert "no longer has the results of batch batch-1" in " ".join(gone.output.split())
+    assert _until_done(root, api)[-1] == 0
+    assert len(_records(root)["success"]) == 4
+    assert len(api.sent) == 2
+
+
+def test_a_retry_batch_whose_results_are_gone_is_sent_again(tmp_path, provider):
+    more = "    retry: { enabled: true, max_attempts: 3 }\n"
+    root, api = _project(tmp_path, more=more), provider(("expired", 3))
+    assert [_Pass(root, api).code for _ in range(2)] == [4, 4]
+    api.deleted.add("out-1")
+
+    assert _Pass(root, api).code == 1
+    assert _until_done(root, api)[-1] == 0
+    assert api.pages_sent() == [PAGES, ["p4"], ["p4"]]
+    assert len(_records(root)["success"]) == 4
+
+
+def test_a_file_that_no_batch_holds_is_sent_once_the_status_is_lost(tmp_path, provider):
+    root, api = _project(tmp_path), provider()
+    assert _Pass(root, api).code == 4
+    io_dir = root / "agent_workflow" / WORKFLOW / "agent_io"
+    (io_dir / ".agent_status.json").unlink()
+    (io_dir / "staging" / "more.json").write_text(json.dumps([{"page": "p7"}, {"page": "p8"}]))
+
+    assert _until_done(root, api)[-1] == 0
+    assert api.pages_sent() == [PAGES, ["p7", "p8"]]
+    assert {name: len(ids) for name, ids in _records(root).items()} == {"success": 6}
+
+
+@pytest.mark.parametrize("option", [("--record", "r1"), ("--from", "label")])
+def test_a_retry_of_a_named_record_does_not_run_the_workflow(tmp_path, provider, option):
+    root, api = _project(tmp_path), provider()
+    assert _Pass(root, api).code == 4
+    retried = run_agac(root, "retry", "-w", WORKFLOW, *option, env=api.env)
+    assert "Nothing to retry" in retried.stdout, retried.stdout + retried.stderr
+    assert set(_records(root)) == {"deferred"}

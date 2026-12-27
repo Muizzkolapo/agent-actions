@@ -492,7 +492,15 @@ class BatchProcessingService:
                         processed_files.append(output_file)
                 except Exception as e:
                     # No later pass can read it, so waiting would hold the action for good.
-                    if isinstance(e, BatchGoneError) and entry.recovery_type is None:
+                    if isinstance(e, BatchGoneError):
+                        if entry.recovery_type is not None:
+                            # Dropped, it hands back the parent it superseded, whose answers
+                            # are kept: the next pass sends a retry again, and counts a repair
+                            # round as spent, as for one that the provider failed.
+                            manager.remove_batch_job(file_name)
+                            release_local_batch_record(batch_id)
+                            park_halt(parked, e)
+                            continue
                         if self._fail_unreadable_batch(
                             file_name,
                             entry,

@@ -231,10 +231,14 @@ class TestAtomicFile:
         assert said == ["text"] and pipe.is_fifo()
 
     def test_what_a_dead_process_left_is_removed_and_a_write_in_progress_is_not(self, tmp_path):
-        left, now, own = (tmp_path / name for name in ("a_1.tmp", "a_2.tmp", "a.json"))
-        for path in (left, now, own):
+        names = ("a_1234abcd.tmp", "a_5678abcd.tmp", "a.json", "notes.tmp")
+        left, now, own, users = (tmp_path / name for name in names)
+        for path in (left, now, own, users):
             path.write_text("{")
-        for path in (left, own):
+        folder = tmp_path / "a_folder12.tmp"
+        folder.mkdir()
+        for path in (left, own, users, folder):
             os.utime(path, (1700000000, 1700000000))
-        remove_left_over_writes(tmp_path)
-        assert sorted(os.listdir(tmp_path)) == ["a.json", "a_2.tmp"]
+        remove_left_over_writes(own)
+        kept = ["a.json", "a_5678abcd.tmp", "a_folder12.tmp", "notes.tmp"]
+        assert sorted(os.listdir(tmp_path)) == kept

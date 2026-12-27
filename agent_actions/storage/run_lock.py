@@ -12,6 +12,9 @@ import portalocker
 from agent_actions.errors import RunInProgressError
 from agent_actions.utils.atomic_write import remove_left_over_writes
 
+# The files of agent_io that each write replaces whole, through a temporary file beside them.
+_WRITTEN_WHOLE = (".agent_status.json", "logs/.manifest.json", "logs/run_results.json")
+
 
 def run_lock_path(io_dir: Path, workflow_name: str) -> Path:
     """The lock file, beside the database `get_storage_backend` opens."""
@@ -51,8 +54,8 @@ def hold_run_lock(io_dir: Path, workflow_name: str) -> Iterator[None]:
             handle.truncate()
             handle.write(str(os.getpid()))
             handle.flush()
-            for folder in (io_dir, io_dir / "logs"):
-                remove_left_over_writes(folder)
+            for name in _WRITTEN_WHOLE:
+                remove_left_over_writes(io_dir / name)
             yield
         finally:
             # Cleared first, so a refusal never names a holder that has gone.

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
+from agent_actions.processing.disposition_gate import answered_by_repair
 from agent_actions.utils.atomic_write import atomic_json_write
 
 if TYPE_CHECKING:
@@ -177,6 +178,13 @@ def drop_rows_built_on_rows_gone_above(
     stale = [row for row in stored if _built_on(row, gone)]
     # A record that the guard filtered holds an outcome and no row.
     forgotten = (_identities(stale) | gone) - offered
+    # Nor one that another file of the action still holds, or that this repair answered there.
+    forgotten -= answered_by_repair(storage_backend, action_name)
+    if forgotten:
+        others = [p for p in storage_backend.list_target_files(action_name) if p != relative_path]
+        forgotten -= {
+            guid for guid, _ in storage_backend.target_row_identities(action_name, others)
+        }
     if forgotten:
         storage_backend.clear_dispositions_batch(action_name, sorted(forgotten))
     if not stale:

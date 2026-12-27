@@ -5,6 +5,7 @@ is either the old content or the new content, never a partial write.
 """
 
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import IO, Any
 
 from agent_actions.utils import deep_json
+
+logger = logging.getLogger(__name__)
 
 # A temporary file this old belongs to a process that died: a write takes much less.
 LEFT_OVER_SECONDS = 600
@@ -56,11 +59,14 @@ def atomic_text_write(path: Path, text: str, *, fsync: bool = True) -> None:
         file.write(text)
 
 
-def remove_left_over_writes(folder: Path) -> None:
-    """Remove the temporary files that writes into *folder* left when their process died."""
-    for path in folder.glob("*.tmp"):
-        if time.time() - path.stat().st_mtime > LEFT_OVER_SECONDS:
-            path.unlink(missing_ok=True)
+def remove_left_over_writes(target: Path) -> None:
+    """Remove the temporary files that writes of *target* left when their process died."""
+    for path in target.parent.glob(f"{target.stem}_????????.tmp"):
+        try:
+            if path.is_file() and time.time() - path.stat().st_mtime > LEFT_OVER_SECONDS:
+                path.unlink()
+        except OSError as error:
+            logger.debug("Could not remove the left-over file %s: %s", path, error)
 
 
 def atomic_json_write(

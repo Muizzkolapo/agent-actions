@@ -48,12 +48,15 @@ _BACKSLASH_ESCAPES = frozenset({"mysql", "bigquery", "databricks"})
 # UPDATE t SET, INSERT INTO), so COUNT(copy) or COALESCE(update, 0) still reads. A quoted
 # name is blanked out before the match, so a table name is optional in the shape.
 _NAME = r"(?:\s+[\w.\[\]]+)?"
+# What stands between UPDATE and SET: [ONLY] table [AS] [alias].
+_TARGET = r"(?:\s+[\w.\[\]]+){0,4}"
 _WRITING_WORD = re.compile(
     r"\(\s*(?P<dml>insert\s+into|delete\s+from|merge\s+into|upsert\s+into"
-    rf"|update{_NAME}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
+    rf"|update{_TARGET}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
     r"|call\s+[\w.]+\s*\(|exec(?:ute)?\s+[\w.]+)\b"
-    # After the parenthesis that closes a WITH, the statement itself writes.
-    rf"|\)\s*(?P<main>delete\s+from|update{_NAME}\s+set)\b"
+    # After the parenthesis that closes a WITH, the statement itself writes. No SELECT has
+    # these words there, so they count in any shape: an alias, a join, ONLY.
+    r"|\)\s*(?P<main>delete|update)\b"
     r"|\b(?P<into>into)\b"
     r"|\b(?P<lock>for\s+(?:no\s+key\s+update|key\s+share|update|share))\b"
     r"|\b(?P<sequence>setval|nextval)\s*\(",

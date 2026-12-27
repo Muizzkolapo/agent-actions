@@ -316,6 +316,11 @@ def test_a_semicolon_that_ends_the_statement_or_sits_in_a_text_is_accepted(proje
         ("WITH u AS (UPDATE topics SET topic = 'x' RETURNING id) SELECT * FROM u", "'UPDATE'"),
         ("WITH gone AS (SELECT 1) DELETE FROM topics", "'DELETE'"),
         ("WITH u AS (SELECT 1) UPDATE topics SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics AS t SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE ONLY topics SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics a JOIN u b ON 1 SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) DELETE t FROM topics t JOIN u ON 1", "'DELETE'"),
+        ("WITH u AS (UPDATE topics AS t SET topic = 1 RETURNING id) SELECT 1", "'UPDATE'"),
         ('WITH u AS (UPDATE "topics" SET topic = 1 RETURNING id) SELECT * FROM u', "'UPDATE'"),
     ],
 )

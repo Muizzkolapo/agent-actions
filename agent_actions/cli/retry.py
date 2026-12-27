@@ -465,7 +465,7 @@ class RetryCommand:
                 return None
             if not found:
                 open_actions = batches_still_open(paths.io_dir, self.agent_name)
-                if open_actions:
+                if open_actions and not (self.args.record or self.args.from_action):
                     return self._collect_open_batches(paths, project_root, open_actions)
                 self.console.print(
                     "[green]No failed or exhausted records found. Nothing to retry.[/green]"

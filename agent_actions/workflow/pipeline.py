@@ -945,17 +945,23 @@ class ProcessingPipeline:
             and self.config.storage_backend is not None
         ):
             below = actions_below(self.config.storage_backend, self.config.action_name)
-            if below:
+            # An action that an edit took out of the workflow has no config, so what its rows
+            # name is cleared whole: on its own, or the live readers would answer it all again.
+            configs = self.config.action_configs
+            left_out = [name for name in below if configs and name not in configs]
+            for readers in ([name for name in below if name not in left_out], left_out):
+                if not readers:
+                    continue
                 _forget_answers_below(
                     self.config.storage_backend,
-                    below,
+                    readers,
                     context.target_relative_path,
                     stored_here,
                     offered_to_repair,
                     unchanged,
-                    whole_file_readers=_whole_file_readers(below, self.config.action_configs),
+                    whole_file_readers=_whole_file_readers(readers, configs),
                     replacement=output,
-                    file_tools_run_again=_file_tools_run_again(below, self.config.action_configs),
+                    file_tools_run_again=_file_tools_run_again(readers, configs),
                 )
 
         elif self.is_tool_action and not self._repairing and context.target_relative_path:

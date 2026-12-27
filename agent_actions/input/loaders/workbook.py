@@ -54,10 +54,14 @@ def _refuse_a_formula_without_a_result(path: str | Path, written_empty: set[int]
     book = openpyxl.load_workbook(path, read_only=True)
     results = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
-        sheets = (one.worksheets[0].iter_rows() for one in (book, results))
-        for line, (written, held) in enumerate(zip(*sheets, strict=False), 1):
+        sheets = [one.worksheets[0] for one in (book, results)]
+        for sheet in sheets:
+            sheet.reset_dimensions()
+        lines = zip(*(sheet.iter_rows() for sheet in sheets), strict=False)
+        for line, (written, held) in enumerate(lines, 1):
             if line in written_empty and any(
-                cell.data_type == "f" and result.value is None
+                # A result of the type `str` with no value is an empty text.
+                cell.data_type == "f" and result.value is None and result.data_type != "str"
                 for cell, result in zip(written, held, strict=False)
             ):
                 raise ValueError(
