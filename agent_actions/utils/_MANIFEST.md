@@ -39,6 +39,7 @@ pathways.
 | `lineage.py` | Module | `LineageBuilder`: lineage chain building and ancestry propagation. | `lineage` |
 | `path_utils.py` | Module | Convenience path helpers (ensure dirs, mirror target-to-source, resolve absolute paths, find project root) backed by `PathManager`. Thread-safe global singleton with double-checked locking. `set_path_manager()` allows explicit DI of a scoped instance. | `config.paths`, `file_io` |
 | `safe_format.py` | Module | Robust exception formatting (safe formatting, root cause extraction, chain formatting). | `logging`, `errors` |
+| `terminal_text.py` | Module | `printable()`: a text with each control character as a symbol, so the text of a record moves no cursor and sends a terminal no code. | `logging`, `cli` |
 | `tools_resolver.py` | Module | `resolve_tools_path` gives the first `tool_path` entry of an agent config (a string or a list), anchored to the project root. `parse_udf_call` splits a `dispatch_task(...)` argument string. | `configuration`, `validation` |
 | `error_handler.py` | Module | Error handling utilities for configuration and validation errors. | `errors`, `logging` |
 | `error_wrap.py` | Module | Decorator for wrapping validation errors with additional context. | `errors`, `validation` |

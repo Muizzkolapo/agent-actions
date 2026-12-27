@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from agent_actions.logging.core._compat import RICH_AVAILABLE, Console
 from agent_actions.logging.core.events import LEVEL_SEVERITY, EventLevel
+from agent_actions.utils.terminal_text import printable
 
 if TYPE_CHECKING:
     from agent_actions.logging.core.events import BaseEvent
@@ -65,11 +66,12 @@ class ConsoleEventHandler:
         self._write(self.formatter(event) if self.formatter else self._default_format(event))
 
     def _write(self, message: str) -> None:
-        """Emit one already-formatted line."""
+        """Emit one already-formatted line, with each control character of a record as text."""
+        message = printable(str(message))
         if self._use_rich and self._console:
             self._console.print(message, highlight=False)
         else:
-            sys.stderr.write(str(message) + "\n")
+            sys.stderr.write(message + "\n")
 
     def flush(self) -> None:
         """Flush console output."""

@@ -40,6 +40,7 @@ from agent_actions.storage.backend import (
 )
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.storage.disposition_counts import record_counts, sent_elsewhere
+from agent_actions.utils.terminal_text import printable
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +237,7 @@ class DispositionsCommand:
             table.add_row(
                 step["name"],
                 shown,
-                Text("" if step["reason"] == state else (step["reason"] or "")[:80]),
+                Text(printable("" if step["reason"] == state else (step["reason"] or "")[:80])),
                 Text(step["guard"] or ""),
             )
         print_whole(self.console, table)
@@ -344,7 +345,7 @@ class DispositionsCommand:
             if row.get("detail") == HALTED_ON_EXHAUSTED:
                 state = f"{state} (halted)"
                 halted = True
-            table.add_row(action, state, Text((row.get("reason") or "")[:100]))
+            table.add_row(action, state, Text(printable((row.get("reason") or "")[:100])))
 
         print_whole(self.console, table)
         if halted:
@@ -372,9 +373,9 @@ class DispositionsCommand:
                 found += 1
                 table.add_row(
                     action,
-                    row.get("record_id", "?"),
+                    Text(printable(row.get("record_id", "?"))),
                     row.get("disposition", "?"),
-                    Text((row.get("reason") or "")[:60]),
+                    Text(printable((row.get("reason") or "")[:60])),
                 )
 
         action_level = self._action_level_rows(backend, actions)

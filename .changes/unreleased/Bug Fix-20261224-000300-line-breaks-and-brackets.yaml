@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`LIKE` in a guard matches a text with line breaks, `agac status` shows an error with square brackets, and a control character of a record shows as a symbol in the terminal"
+time: 2026-12-24T00:03:00.000000Z

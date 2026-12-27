@@ -22,6 +22,7 @@ from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.record.state import CASCADE_BLOCKING_STATES, RecordState
 from agent_actions.storage import get_storage_backend
+from agent_actions.utils.terminal_text import printable
 
 _TOMBSTONE_STATES: frozenset[str] = frozenset(
     s.value for s in CASCADE_BLOCKING_STATES | {RecordState.GUARD_SKIPPED}
@@ -228,7 +229,7 @@ class PreviewCommand:
         table = Table(show_lines=True)
         table.add_column("#", style="dim", justify="right")
         for key in display_keys:
-            table.add_column(Text(key), overflow="fold", max_width=40)
+            table.add_column(Text(printable(key)), overflow="fold", max_width=40)
 
         for idx, record in enumerate(records, self.offset + 1):
             if isinstance(record, dict):
@@ -239,7 +240,7 @@ class PreviewCommand:
                     table.add_row(*values)
                     continue
                 data = record["content"] if isinstance(record.get("content"), dict) else record
-                values = [str(idx)]
+                cells: list[str | Text] = [str(idx)]
                 for key in display_keys:
                     val = data.get(key, "")
                     if isinstance(val, dict | list):
@@ -247,16 +248,16 @@ class PreviewCommand:
                         val = serialized[:100] + "..." if len(serialized) > 100 else serialized
                     else:
                         val = str(val)[:100] + "..." if len(str(val)) > 100 else str(val)
-                    values.append(rich_escape(val))
-                table.add_row(*values)
+                    cells.append(Text(printable(val)))
+                table.add_row(*cells)
             else:
-                table.add_row(str(idx), rich_escape(str(record)[:100]))
+                table.add_row(str(idx), Text(printable(str(record)[:100])))
 
         self.console.print(table)
 
     def _show_json(self, records: list) -> None:
         json_str = json.dumps(records, indent=2, ensure_ascii=False)
-        syntax = Syntax(json_str, "json", theme="monokai", line_numbers=True)
+        syntax = Syntax(printable(json_str), "json", theme="monokai", line_numbers=True)
         self.console.print(syntax)
 
     def _show_raw(self, records: list) -> None:

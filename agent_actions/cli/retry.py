@@ -78,6 +78,7 @@ from agent_actions.storage.backend import (
 )
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.terminal_text import printable
 from agent_actions.workflow.failure_limit import failure_limit_breach
 
 logger = logging.getLogger(__name__)
@@ -1677,7 +1678,7 @@ class RetryCommand:
         self.console.print(f"  From action: [cyan]{from_action}[/cyan]")
         self.console.print(f"  Actions to re-run: {' → '.join(downstream)}")
         for row in action_rows:
-            reason = (row.get("reason") or "")[:120]
+            reason = printable((row.get("reason") or "")[:120])
             self.console.print(
                 Text(f"  Action status: {row.get('disposition', '?')}")
                 + Text(f" — {reason}" if reason else "", style="dim")
@@ -1704,9 +1705,9 @@ class RetryCommand:
 
         for record in records:
             table.add_row(
-                record.get("record_id", "?"),
+                Text(printable(record.get("record_id", "?"))),
                 record.get("disposition", "?"),
-                Text((record.get("reason") or "")[:60]),
+                Text(printable((record.get("reason") or "")[:60])),
             )
 
         self.console.print(table)
