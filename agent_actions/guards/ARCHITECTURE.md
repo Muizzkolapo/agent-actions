@@ -239,11 +239,15 @@ Unsupported behaviors (`write_to`, `reprocess`) are recognized during config loa
 
 ## Error Classification
 
-Guard evaluation errors fall into three categories, each with different handling:
+Guard evaluation errors fall into four categories, each with different handling:
 
 ```
+UNREADABLE  The condition does not parse. The check before a run refuses it;
+            met in a run, it raises GuardNotAppliedError and stops the
+            action, so no record passes unjudged.
+
 SEMANTIC    The condition itself is broken (unquoted string literal,
-            syntax error, invalid operator). Bypasses passthrough_on_error
+            invalid operator). Bypasses passthrough_on_error
             — the guard behavior always applies. Circuit-breaker caches
             these so the same broken condition is not re-evaluated.
 

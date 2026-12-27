@@ -1,6 +1,7 @@
 """WHERE clause parser using pyparsing with AST construction and LRU caching."""
 
 import logging
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -50,6 +51,10 @@ from .ast_nodes import (
 from .operators import list_operators
 
 logger = logging.getLogger(__name__)
+
+# pyparsing changes a grammar while it prepares it at the first parse: a thread that parsed
+# at that moment refused a valid clause.
+_PARSE_LOCK = threading.Lock()
 
 # Unified operator lookup: maps both enum name ("NE") and symbol/value ("!=")
 # to ComparisonOperator members. Derived from the enum — single source of truth.
@@ -453,7 +458,8 @@ class WhereClauseParser:
             raise RuntimeError(
                 "WhereClauseParser._grammar is None; _build_grammar() must complete before parsing"
             )
-        parsed = self._grammar.parse_string(where_clause, parse_all=True)
+        with _PARSE_LOCK:
+            parsed = self._grammar.parse_string(where_clause, parse_all=True)
 
         if not parsed:
             return ParseResult(

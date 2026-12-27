@@ -303,6 +303,7 @@ GuardEvaluator.evaluate(item, guard_config, context)
   |    success + !matched  skip        skipped (passthrough)
   |    success + !matched  filter      filtered (exclude)
   |    success + !matched  warn        warned (execute + log)
+  |    condition unreadable  any       GuardNotAppliedError (stops the action)
   |    error (SEMANTIC)    any         behavior applies (bypasses passthrough_on_error)
   |    error (DATA)        poe=True    passed (execute anyway)
   |    error (DATA)        poe=False   behavior applies
