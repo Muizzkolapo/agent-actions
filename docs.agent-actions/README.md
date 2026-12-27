@@ -26,17 +26,21 @@ This command generates static content into the `build` directory and can be serv
 
 ## Style
 
-The site is ink on white, with three colours. Each colour has one meaning on every page:
+The site uses the design system of Agent Actions Cloud: a dark frame around the page, Inter and JetBrains Mono, and ink and grey for everything that is not a result.
 
-| Colour | Token | Meaning | Used for |
-|--------|-------|---------|----------|
-| Blue | `--k-blue`, `--g-link` for text | What you write or choose | Models, settings, links, the open item |
-| Yellow | `--k-yellow` | What runs | Tools, commands, and warning notes |
-| Red | `--k-red` | What needs a person | Reviews, problems, and danger notes |
+Colour is only for a result, and a word always stands beside it:
 
-- Do not add a colour. If a new thing does not fit a meaning, use ink or grey.
-- Do not write a colour value in a component. Set `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
-- In a Mermaid diagram, use `fill:#2b50f0,color:#ffffff` for a model and `fill:#ffbe0b,color:#16161a` for a tool. Mermaid cannot read the tokens.
+| Token | Meaning | Used for |
+|-------|---------|----------|
+| `--ok` | It passed | A finished action |
+| `--wait` | Look at it | Warning and caution notes |
+| `--bad` | It failed | Problems and danger notes |
+| `--review` | A person must decide | A human review |
+
+- Do not add a colour. If a new thing is not a result, use ink or grey.
+- Do not write a colour value in a component. Set `data-result` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
+- Use one filled button on a page: the most likely next step.
+- In a Mermaid diagram, use `fill:#262830,stroke:#77787b,color:#ffffff` for a model and `fill:#e9eaeb,stroke:#77787b,color:#1b1c1e` for a tool. Mermaid cannot read the tokens.
 
 ## Look up page
 

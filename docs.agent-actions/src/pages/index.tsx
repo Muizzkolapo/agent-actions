@@ -1,8 +1,8 @@
 /**
  * The home page at "/": what agent-actions is, how to install it, and where to go next.
- * The styles are under `.agac-home` in src/css/custom.css. The docs are under "/docs/".
+ * The styles are under "home page" in src/css/custom.css. The docs are under "/docs/".
  */
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 
@@ -15,6 +15,8 @@ const IC = {
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
 };
 
 function InstallButton() {
@@ -80,11 +82,12 @@ const ACTIONS: {name: string; kind: Kind; text: string; code: string}[] = [
 const STANDING = [15, 7, 2, 0, 0, 0, 0];
 const FALLEN = [61, 61, 61, 61, 62, 64, 90];
 
-const KINDS: {kind: Kind; title: string; text: string; link: string; to: string}[] = [
-  {kind: 'model', title: 'Models', text: 'Send a prompt to a hosted or a local model. The schema checks the answer.', link: 'Write a prompt', to: '/docs/reference/prompts/prompt-store'},
-  {kind: 'tool', title: 'Tools', text: 'Run your own Python function where the work needs no model.', link: 'Add a tool', to: '/docs/guides/custom-tools'},
-  {kind: 'person', title: 'People', text: 'Stop the run until a person approves or rejects the data.', link: 'Add a review', to: '/docs/guides/human-in-the-loop'},
+const KINDS: {kind: Kind; label: string; title: string; text: string; link: string; to: string}[] = [
+  {kind: 'model', label: 'LLM', title: 'Models', text: 'A hosted or a local model. The schema checks the answer.', link: 'Write a prompt', to: '/docs/reference/prompts/prompt-store'},
+  {kind: 'tool', label: 'Tool', title: 'Tools', text: 'Your own Python function, where the work needs no model.', link: 'Add a tool', to: '/docs/guides/custom-tools'},
+  {kind: 'person', label: 'Human review', title: 'People', text: 'The run stops until a person approves or rejects the data.', link: 'Add a review', to: '/docs/guides/human-in-the-loop'},
 ];
+const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!;
 
 const START = [
   {t: 'Installation', d: 'Install agent-actions and set your API key.', to: '/docs/installation'},
@@ -95,14 +98,31 @@ const START = [
 ];
 
 export default function Home(): React.JSX.Element {
-  const [selected, setSelected] = useState(0);
-  const [fallen, setFallen] = useState(false);
-  const action = ACTIONS[selected];
+  const [selected, setSelected] = useState(ACTIONS.length - 1);
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(0);
+
+  // The run plays once on its own, so the page shows its result without a click.
+  useEffect(() => {
+    const start = setTimeout(() => setRunning(true), 900);
+    return () => clearTimeout(start);
+  }, []);
+  useEffect(() => {
+    if (!running || done === ACTIONS.length) return undefined;
+    const next = setTimeout(() => setDone(done + 1), 130);
+    return () => clearTimeout(next);
+  }, [running, done]);
+
+  const finished = done === ACTIONS.length;
+  const resultOf = (i: number) => {
+    if (i >= done) return undefined;
+    return ACTIONS[i].kind === 'person' ? 'review' : 'ok';
+  };
   return (
     <Layout title="agent-actions" description="YAML-native multi-agent DAG workflows with schema-first validation">
       <main className="agac-home">
-        <section className="agac-hero agac-wrap">
-          <h1>One action falls. The rest cascade.</h1>
+        <section className="agac-hero">
+          <h1>One action falls. <br />The rest cascade.</h1>
           <div>
             <p>
               agent-actions is an agentic workflow engine that runs in your terminal.
@@ -111,59 +131,79 @@ export default function Home(): React.JSX.Element {
             </p>
             <div className="agac-actions">
               <Link className="agac-btn agac-btn-primary" to="/docs/">Get started {I(IC.arrow)}</Link>
-              <button type="button" className="agac-btn" onClick={() => setFallen(!fallen)}>
-                {fallen ? 'Stand them up' : 'Push the first one'}
+              <button type="button" className="agac-btn" onClick={() => { setDone(0); setRunning(!running); }}>
+                {running ? 'Stand them up' : 'Push the first one'}
               </button>
             </div>
           </div>
         </section>
-        <div className="agac-wrap">
-          <div className="agac-lane">
-            <div className="agac-floor">
-              <div className="agac-dominoes" role="group" aria-label="Actions of the contract_reviewer example">
-                {ACTIONS.map((a, i) => (
-                  <button
-                    type="button"
-                    key={a.name}
-                    data-kind={a.kind}
-                    aria-pressed={i === selected}
-                    onClick={() => setSelected(i)}
-                    style={{
-                      transform: `rotate(${(fallen ? FALLEN : STANDING)[i]}deg)`,
-                      transitionDelay: `${(fallen ? i : ACTIONS.length - 1 - i) * 0.13}s`,
-                    }}>
-                    <span>{a.name}</span>
-                  </button>
-                ))}
-              </div>
+        <div className="agac-lane">
+          <div className="agac-floor">
+            <div className="agac-dominoes" role="group" aria-label="Actions of the contract_reviewer example">
+              {ACTIONS.map((a, i) => (
+                <button
+                  type="button"
+                  key={a.name}
+                  data-result={resultOf(i)}
+                  aria-pressed={i === selected}
+                  onClick={() => setSelected(i)}
+                  style={{transform: `rotate(${(i < done ? FALLEN : STANDING)[i]}deg)`}}>
+                  <span>{a.name}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
-        <section className="agac-action agac-wrap" aria-label="Selected action" aria-live="polite">
-          <div>
-            <h2>{action.name}</h2>
-            <p>{action.text}</p>
-            <p className="agac-hint">Select a domino to read its action. This is the contract_reviewer example.</p>
-          </div>
-          <pre data-kind={action.kind}>{action.code}</pre>
-        </section>
-        <section className="agac-kinds" aria-label="Kinds of action">
-          {KINDS.map((k) => (
-            <div key={k.kind} data-kind={k.kind}>
-              <h2>{k.title}</h2>
-              <p>{k.text}</p>
-              <Link to={k.to}>{k.link}</Link>
+        <div className="agac-run">
+          <section aria-labelledby="actions">
+            <div className="agac-head">
+              <h2 id="actions">Actions</h2>
+              <p>The contract_reviewer example. Select an action to read it.</p>
             </div>
-          ))}
-        </section>
-        <section className="agac-start agac-wrap">
-          <div className="agac-start-head">
+            <ol className="agac-list">
+              {ACTIONS.map((a, i) => (
+                <li key={a.name}>
+                  <button type="button" className="agac-step" aria-expanded={i === selected} onClick={() => setSelected(i)}>
+                    <b>{a.name}</b>
+                    <span>{kindOf(a.kind).label}</span>
+                    <span className="g-label" data-result={resultOf(i)}>
+                      {i < done && I(a.kind === 'person' ? IC.person : IC.check)}
+                      {i >= done ? 'Queued' : a.kind === 'person' ? 'Needs review' : 'Passed'}
+                    </span>
+                  </button>
+                  {i === selected && (
+                    <div className="agac-open">
+                      <p>{a.text}</p>
+                      <pre>{a.code}</pre>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+          <aside className="agac-side" aria-label="Result">
+            <div className="agac-outcome" data-result={finished ? 'review' : undefined} role="status">
+              <strong>{finished ? '6 of 7 passed' : '7 actions'}</strong>
+              <span>{finished ? 'The last one waits for a person' : 'One file of YAML'}</span>
+            </div>
+            <dl>
+              {KINDS.map((k) => (
+                <div key={k.kind}>
+                  <dt>{k.title}</dt>
+                  <dd>{k.text} <Link to={k.to}>{k.link}</Link></dd>
+                </div>
+              ))}
+            </dl>
+          </aside>
+        </div>
+        <section className="agac-next">
+          <div className="agac-head">
             <h2>Where to go next</h2>
             <InstallButton />
           </div>
-          <ul>
+          <ul className="agac-list">
             {START.map((c) => (
-              <li key={c.to}><Link to={c.to}><b>{c.t}</b><span>{c.d}</span></Link></li>
+              <li key={c.to}><Link to={c.to}><span><b>{c.t}</b>{c.d}</span>{I(IC.next)}</Link></li>
             ))}
           </ul>
         </section>

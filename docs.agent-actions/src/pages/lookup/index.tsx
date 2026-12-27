@@ -39,7 +39,7 @@ function search(query: string): LookupEntry[] {
 function Detail({entry, onPick}: {entry: LookupEntry; onPick: (name: string) => void}) {
   return (
     <>
-      <div className={styles.head} data-kind={entry.kind}>
+      <div className={styles.head} data-result={entry.kind === 'problem' ? 'bad' : undefined}>
         <div>{entry.where}</div>
         <h2 className={styles.name}>{entry.name}</h2>
       </div>
@@ -110,9 +110,9 @@ export default function Lookup(): React.JSX.Element {
             aria-label="Search the index"
             placeholder="Try: spam, timeout, cost, retry"
           />
-          <div className={styles.kinds} role="group" aria-label="Show">
+          <div className="g-segment" role="group" aria-label="Show">
             {KINDS.map(({id, label}) => (
-              <button type="button" key={id} data-kind={id} aria-pressed={id === kind} onClick={() => setKind(id)}>
+              <button type="button" key={id} aria-pressed={id === kind} onClick={() => setKind(id)}>
                 {label} <span>{id === 'all' ? hits.length : hits.filter((e) => e.kind === id).length}</span>
               </button>
             ))}
@@ -124,7 +124,7 @@ export default function Lookup(): React.JSX.Element {
               <ul>
                 {rows.map((e) => (
                   <li key={e.name}>
-                    <button type="button" data-kind={e.kind} aria-pressed={e === current} onClick={() => pick(e.name)}>
+                    <button type="button" aria-pressed={e === current} onClick={() => pick(e.name)}>
                       <span className={styles.rowName}>{e.name}</span>
                       <span className={styles.rowSummary}>{e.summary}</span>
                     </button>

@@ -15,7 +15,7 @@ const codeTheme: PrismTheme = {
   styles: [
     {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: 'var(--g-text-3)', fontStyle: 'italic'}},
     {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: 'var(--g-text-2)'}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-link)', fontWeight: '500'}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-text)', fontWeight: '600'}},
     {types: ['deleted'], style: {color: 'var(--g-text-3)', textDecorationLine: 'line-through'}},
   ],
 };
@@ -59,12 +59,12 @@ const config: Config = {
   ],
   stylesheets: [
     {
-      // agac fonts: Geist for headings and text, Geist Mono for code
-      href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap',
+      // The fonts of Agent Actions Cloud: Inter for text, JetBrains Mono for code
+      href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap',
       type: 'text/css',
     },
     {
-      // blog essay body: Source Serif 4 (titles and code use Geist, loaded above)
+      // blog essay body: Source Serif 4 (titles and code use the fonts above)
       href: 'https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap',
       type: 'text/css',
     },
@@ -265,7 +265,7 @@ const config: Config = {
         dark: 'dark',
       },
       options: {
-        fontFamily: '"Geist", system-ui, sans-serif',
+        fontFamily: '"Inter", system-ui, sans-serif',
         fontSize: 15,
         flowchart: {
           curve: 'basis',
