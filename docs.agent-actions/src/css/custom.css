@@ -310,7 +310,7 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-home { width: 100%; max-width: 1240px; margin: 0 auto; padding: 56px 32px 72px; }
 .agac-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px 64px; align-items: end; margin-bottom: 40px; }
 .agac-hero h1 { margin: 0; font-size: clamp(36px, 4.8vw, 60px); line-height: 1.04; letter-spacing: -0.04em; font-weight: 700; }
-.agac-hero p { margin: 0 0 20px; font-size: 16px; line-height: 26px; color: var(--g-text-2); }
+.agac-hero p { margin: 0 0 20px; font-size: 18px; line-height: 27px; color: var(--g-text-2); }
 .agac-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agac-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--g-border-strong); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font: 500 15px var(--ifm-font-family-base); cursor: pointer; }
 .agac-btn:hover { background: var(--g-hover); color: var(--g-text); text-decoration: none; }
@@ -319,7 +319,12 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-btn-install { font-family: var(--ifm-font-family-monospace); font-size: 13px; }
 
 /* Dark in both themes. Every size is a share of the floor, so the dominoes meet at any width. */
-.agac-lane { overflow-x: auto; overflow-y: hidden; padding: 28px 32px 32px; border-radius: var(--g-r-page); background: #262830; }
+.agac-stage { overflow: hidden; border-radius: var(--g-r-page); background: #262830; }
+.agac-stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 20px 32px 0; color: #ffffff; font-size: 15px; font-weight: 500; }
+.agac-stage-head button { min-height: 44px; padding: 0 14px; border: 1px solid #82838a; border-radius: var(--g-r-md); background: none; color: inherit; font: 500 14px var(--ifm-font-family-base); cursor: pointer; }
+.agac-stage-head button:hover { background: #3d4552; }
+.agac-stage-head button:focus-visible { outline-color: #ffffff; }
+.agac-lane { overflow-x: auto; overflow-y: hidden; padding: 8px 32px 32px; }
 .agac-floor { container-type: inline-size; min-width: 760px; }
 .agac-dominoes { display: grid; grid-template-columns: repeat(7, 11.4cqw); align-items: end; height: 26cqw; border-bottom: 2px solid #82838a; }
 .agac-dominoes button { position: relative; width: 5.7cqw; height: 24.7cqw; padding: 0; border: 0; border-radius: 0.8cqw 0.8cqw 0 0; box-shadow: 0 0 0 2px #262830; background: #4a4e59; color: #ffffff; transform-origin: 100% 100%; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6), background-color 0.3s 0.25s, color 0.3s 0.25s; cursor: pointer; }
@@ -330,41 +335,28 @@ code, pre, kbd, button, input { font-variant-ligatures: none; }
 .agac-dominoes button:focus-visible { outline: 3px solid currentColor; outline-offset: -6px; }
 .agac-dominoes span { position: absolute; left: 50%; top: 1.6cqw; transform-origin: 0 0; transform: rotate(-90deg) translate(-100%, -50%); white-space: nowrap; font: 500 1.42cqw/1 var(--ifm-font-family-monospace); }
 
-.agac-run { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; margin-top: 32px; }
-.agac-home h2 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
-.agac-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 12px; }
-.agac-head p { margin: 0; font-size: 14px; color: var(--g-text-2); }
-.agac-list { margin: 0; padding: 0; list-style: none; overflow: hidden; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
-.agac-list > li + li { border-top: 1px solid var(--g-border); }
-.agac-step { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; width: 100%; min-height: 48px; padding: 10px 20px; border: 0; background: none; color: inherit; font: 400 14px/20px var(--ifm-font-family-base); text-align: left; cursor: pointer; }
-.agac-step:hover { background: var(--g-hover); }
-.agac-step:focus-visible { outline-offset: -2px; }
-.agac-step b { font-weight: 600; overflow-wrap: anywhere; }
-.agac-step > span:nth-of-type(1) { flex: 1; color: var(--g-text-2); font-size: 13px; }
-.agac-open { padding: 2px 20px 20px; }
-.agac-open p { margin: 0 0 12px; font-size: 15px; line-height: 23px; }
-.agac-open pre { margin: 0; padding: 14px 16px; border-radius: var(--g-r-md); background: var(--g-tint); font-size: 13px; line-height: 21px; }
-.agac-side { position: sticky; top: calc(var(--ifm-navbar-height) + 16px); overflow: hidden; border-radius: var(--g-r-page); background: var(--g-tint); }
-.agac-outcome { padding: 20px 24px; border-radius: var(--g-r-page); background: var(--r-bg, var(--off-bg)); transition: background-color 0.3s; }
-.agac-outcome strong { display: block; font-size: 20px; line-height: 28px; font-weight: 600; }
-.agac-outcome span { font-size: 15px; }
-.agac-side dl { margin: 0; padding: 4px 24px 12px; }
-.agac-side dl > div { padding: 14px 0; }
-.agac-side dl > div + div { border-top: 1px solid var(--g-border); }
-.agac-side dt { font-size: 14px; font-weight: 600; }
-.agac-side dd { margin: 2px 0 0; font-size: 14px; line-height: 21px; color: var(--g-text-2); }
-.agac-side a { color: var(--g-text); text-decoration: underline; text-underline-offset: 3px; }
-
-.agac-next { margin-top: 56px; }
-.agac-next .agac-head { align-items: center; justify-content: space-between; }
-.agac-next li a { display: flex; align-items: center; gap: 16px; padding: 14px 20px; color: var(--g-text); }
-.agac-next li a:hover { background: var(--g-hover); text-decoration: none; }
-.agac-next li span { flex: 1; font-size: 14px; line-height: 20px; color: var(--g-text-2); }
-.agac-next li b { display: block; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--g-text); }
-.agac-next li svg { flex: none; color: var(--g-text-2); }
+.agac-action { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 48px; padding: 32px; }
+.agac-action h2 { display: inline; margin: 0 12px 0 0; font: 600 20px/28px var(--ifm-font-family-monospace); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.agac-action .g-label { vertical-align: 3px; }
+.agac-action p { margin: 8px 0 0; font-size: 16px; line-height: 25px; color: var(--g-text-2); }
+/* Five lines of code: the longest action, so a new selection does not move the page. */
+.agac-action pre { min-height: 138px; margin: 0; padding: 14px 16px; border-radius: var(--g-r-md); background: var(--g-tint); font-size: 13px; line-height: 22px; }
+.agac-next { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.agac-next a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 0 20px; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); color: var(--g-text); font-size: 15px; font-weight: 600; }
+.agac-next a:hover { background: var(--g-hover); text-decoration: none; }
+.agac-next svg { flex: none; color: var(--g-text-2); }
 @media (max-width: 996px) {
   .agac-home { padding: 32px 16px 48px; }
-  .agac-hero, .agac-run { grid-template-columns: minmax(0, 1fr); }
-  .agac-side { position: static; order: -1; }
-  .agac-lane { padding: 20px; }
+  .agac-hero, .agac-action { grid-template-columns: minmax(0, 1fr); }
+  .agac-next { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agac-stage-head { padding: 16px 20px 0; }
+  .agac-lane { padding: 8px 20px 20px; }
+  .agac-action { padding: 24px 0 32px; }
 }
+/* All seven fit on a phone without their names. The name of the selected one stands below. */
+@media (max-width: 700px) {
+  .agac-floor { min-width: 0; }
+  .agac-dominoes span { clip-path: inset(50%); }
+  .agac-dominoes button[aria-pressed='true'] { outline: 2px solid #ffffff; outline-offset: -2px; }
+}
+@media (max-width: 480px) { .agac-next { grid-template-columns: minmax(0, 1fr); } }
