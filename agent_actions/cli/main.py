@@ -1,5 +1,6 @@
 """Main entry point for the Agent Actions CLI."""
 
+import contextlib
 import importlib
 import logging
 import signal
@@ -198,8 +199,15 @@ class CLI:
 
     def _handle_termination(self, signum: int, _frame) -> None:
         signal_name = signal.Signals(signum).name
-        self.logger.info("Received termination signal: %s", signal_name)
-        click.echo(f"\nOperation interrupted by {signal_name}. Exiting gracefully...", err=True)
+        # No log line: the code that this interrupts may hold the lock of a log, and would
+        # then wait for itself for ever.
+        # The reader of stderr may be gone. Its BrokenPipeError would rise from the provider
+        # call this interrupts, whose client reads it as a network fault and sends again. A
+        # RuntimeError says that the interrupted code was writing to stderr itself.
+        with contextlib.suppress(OSError, RuntimeError):
+            click.echo(
+                f"\nOperation interrupted by {signal_name}. Exiting gracefully...", err=True
+            )
         sys.exit(130)
 
     def _configure_logging(
