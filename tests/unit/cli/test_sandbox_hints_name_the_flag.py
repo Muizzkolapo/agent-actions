@@ -33,7 +33,9 @@ def test_a_paused_retry_names_the_flag_only_in_a_sandbox(outcome, active):
     with sandbox.sandbox_mode(active):
         _retry(buffer)._report(outcome, _Waiting(), ["classify"])
 
-    assert ("agac run -w wf --sandbox" in buffer.getvalue()) is active
+    # A retry paused for a batch goes on with the same command.
+    command = "retry" if outcome is RunOutcome.PAUSED_FOR_BATCH else "run"
+    assert (f"agac {command} -w wf --sandbox" in buffer.getvalue()) is active
 
 
 def test_a_paused_rerun_that_waits_names_no_command_to_run():

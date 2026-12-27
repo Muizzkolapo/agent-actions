@@ -53,6 +53,8 @@ agac retry -w my_workflow --dry-run
 
 Nothing is stuck when there is no failed record, no failed action, and no batch that waits for collection. In this case, the command reports `No failed or exhausted records found. Nothing to retry.`
 
+When no record failed but a batch still waits for collection, the retry collects the batch, as `agac run` does. This is how a retry that exited `4` continues: give the same `agac retry` again. The retry clears nothing and retries no record. If the batch is still out at the provider, the retry exits `4` again. `--dry-run` reports that the retry would collect the batch.
+
 ### Retry from the earliest failure
 
 ```bash
@@ -91,7 +93,8 @@ Thus the count of open failures can stay the same from one pass to the next. The
 - A pass left the same open failures as an earlier pass. One more pass would not change them.
 - The command made `--max-passes` passes.
 - A pass submitted a batch. The records of that pass wait for the batch, and no retry runs while a batch
-  is not collected. The exit code is `4`. Collect the batch with `agac run`. Then run `retry --all` again.
+  is not collected. The exit code is `4`. Run `retry --all` again: it collects the batch, as `agac run` does, and
+  then goes on with its passes. The collection is not a pass, so `--max-passes` does not count it.
 - A pass stopped before every action ended, with no open batch. The exit code is `4`.
 - A provider answered that its [quota is at its limit](./run.md#quota-stop). The exit code is `5`.
 - The [failure limit](./run.md#failure-limit) of an action stopped a pass. The exit code is `1`.
@@ -710,9 +713,9 @@ that `--dry-run` shows counts what a retry would restore.
 
 The retry repairs an action configured with [`run_mode: batch`](../execution/run-modes.md)
 in the same way, with one difference in timing. The retry submits a new batch that holds only
-the records that it named. Then the retry pauses, exits `4` and asks to be run again. The next run
-collects the batch. The records that the retry did not name are not in that batch. Thus
-nothing answers them again.
+the records that it named. Then the retry pauses, exits `4` and asks to be run again. The next
+`agac retry`, or the next `agac run`, collects the batch. The records that the retry did not
+name are not in that batch. Thus nothing answers them again.
 
 A retry discards the list of the batches that the action already collected. These batches
 are spent. If the retry kept them, the repair would get a finished batch. The repair would
