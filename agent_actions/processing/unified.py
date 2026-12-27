@@ -10,11 +10,13 @@ strategy and enter at ``enrich_and_collect``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from agent_actions.errors.processing import ProcessingError
 from agent_actions.processing.cascade_filter import partition_cascade_records
+from agent_actions.processing.disposition_gate import sorted_by_input
 from agent_actions.processing.enrichment import EnrichmentPipeline
 from agent_actions.processing.record_helpers import build_tombstone
 from agent_actions.processing.result_collector import CollectionStats, ResultCollector
@@ -28,6 +30,7 @@ from agent_actions.record.envelope import RecordEnvelope
 from agent_actions.record.reasons import GUARD_PREFILTER_SKIP, GUARD_SKIP
 from agent_actions.record.state import CASCADE_BLOCKING_VALUES
 from agent_actions.utils.id_generation import IDGenerator
+from agent_actions.workflow.merge import split_from
 from agent_actions.workflow.pipeline_file_mode import prefilter_by_guard
 
 if TYPE_CHECKING:
@@ -127,6 +130,8 @@ class UnifiedProcessor:
             for record in records:
                 if isinstance(record, dict) and not record.get("source_guid"):
                     record["source_guid"] = IDGenerator.derive_source_guid(record)
+
+        inputs = [r.get("source_guid") for r in repair_inputs or records if isinstance(r, dict)]
 
         # Above the guard, not below it: the guard writes a disposition for every
         # record it turns away, so a record still in the input when the guard runs
@@ -318,10 +323,8 @@ class UnifiedProcessor:
 
         invocation_results = strategy.invoke(processable, context) if processable else []
 
-        # FILE mode: sequential processing — record N can reference record N-1's output.
-        # RECORD mode: independent — merge order doesn't affect semantics.
-        # This divergence is intentional. Do not unify without verifying FILE-mode
-        # workflows that depend on sequential accumulation (e.g., multi-pass enrichment).
+        # The rows of a FILE tool are in the order that the tool gave them; those of a RECORD
+        # action are put in the order of the input below, once they are enriched.
         if raw_records is not None:
             all_results = (
                 quarantined_results + invocation_results + guard_results + list(refused or [])
@@ -337,6 +340,8 @@ class UnifiedProcessor:
         if carry_results:
             enriched.extend(carry_results)
 
+        if raw_records is None:
+            enriched = in_input_order(enriched, inputs)
         return self._collect(enriched, context)
 
     @staticmethod
@@ -595,6 +600,22 @@ class UnifiedProcessor:
             storage_backend=context.storage_backend,
             context=context,
         )
+
+
+def in_input_order(
+    results: list[ProcessingResult], inputs: Iterable[str | None]
+) -> list[ProcessingResult]:
+    """*results* in the order of the records they are of; those of no such record come last.
+
+    A guard, a kill and a batch each settle some records before the others. A FILE tool below
+    reads the rows in their order, so without this it could keep another record as the first.
+    """
+
+    def names(result: ProcessingResult) -> list[str | None]:
+        row = result.data[0] if result.data and isinstance(result.data[0], dict) else {}
+        return [result.source_guid, row.get("source_guid"), *split_from(row)]
+
+    return sorted_by_input(results, inputs, names)
 
 
 class NoOpStrategy:

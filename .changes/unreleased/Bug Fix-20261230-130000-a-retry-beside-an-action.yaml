@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '`agac retry` does not ask an action again about a record that it answered, when the action reads nothing of the action that is retried. Before, the retry of a record at one action asked each later action about that record again, also a sibling that had answered it. It cost calls, and replaced good answers.'
+time: 2026-12-30T13:00:00.000000Z

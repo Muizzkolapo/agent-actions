@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A repair or retry batch that got every answer no longer warns `expected 12 result(s), answered 3`: it is compared with the requests that it held, not with all records of the file"
+time: 2026-12-27T06:30:00Z

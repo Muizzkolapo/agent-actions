@@ -20,12 +20,13 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable
 from collections.abc import Set as AbstractSet
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 from weakref import WeakKeyDictionary
 
 from agent_actions.errors import mark_action_fatal
 from agent_actions.record.state import RecordState
 from agent_actions.storage.backend import DISPOSITION_SUCCESS
+from agent_actions.workflow.merge import split_from
 
 if TYPE_CHECKING:
     from agent_actions.storage.backend import StorageBackend
@@ -512,27 +513,33 @@ def _answered_records(storage_backend: StorageBackend, action_name: str) -> set[
 
 
 def stored_answers_stand(
-    storage_backend: StorageBackend, action_name: str, relative_path: str
+    storage_backend: StorageBackend,
+    action_name: str,
+    relative_path: str,
 ) -> bool:
     """Whether a run of *relative_path* that failed and answered nothing leaves it as stored.
 
     It does while the action still calls every answer stored there answered: they stand
     over a run that produced only failures. After a reset it calls none of them answered,
     and left in place they would be served as answers to the config the reset replaced,
-    so the run writes the file as one that answered something would. True when nothing
-    is stored for it.
+    so the run writes the file as one that answered something would. It also writes a file
+    that holds no answer yet: a batch does, and the actions below then say what they did
+    not get.
     """
     try:
         stored = storage_backend.read_target_for_rewrite(action_name, relative_path)
         answered = _answered_records(storage_backend, action_name)
     except FileNotFoundError:
-        return True
+        return False
     except (OSError, sqlite3.Error) as e:
         # The store failed, not this file: lost per file, it would stay unwritten over
         # the answers a reset took back.
         mark_action_fatal(e)
         raise
-    return every_answer_vouched_for(stored, answered)
+    kept = (RecordState.PROCESSED.value, RecordState.GUARD_SKIPPED.value)
+    return any(row.get("_state") in kept for row in stored) and every_answer_vouched_for(
+        stored, answered
+    )
 
 
 def nameless_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -641,6 +648,27 @@ def stored_rows_not_reproduced(
     return carry
 
 
+_T = TypeVar("_T")
+
+
+def sorted_by_input(
+    items: Iterable[_T], inputs: Iterable[str | None], names: Callable[[_T], Iterable[str | None]]
+) -> list[_T]:
+    """*items* in the order of *inputs*, each placed by the first of its *names* found there;
+    one with none comes last."""
+    place: dict[str | None, int] = {}
+    for i, guid in enumerate(inputs):
+        place.setdefault(guid, i)
+    return sorted(
+        items,
+        key=lambda item: next((place[n] for n in names(item) if n and n in place), len(place)),
+    )
+
+
+def _names(row: dict[str, Any]) -> list[str | None]:
+    return [row.get("source_guid"), *split_from(row)]
+
+
 def with_stored_rows_not_reproduced(
     produced: list[dict[str, Any]],
     action_name: str,
@@ -650,7 +678,8 @@ def with_stored_rows_not_reproduced(
     batch_inputs: Collection[str] = (),
     filtered: Collection[str] = (),
 ) -> list[dict[str, Any]]:
-    """*produced* followed by every stored row it does not replace: the file to write.
+    """*produced* and every stored row it does not replace, in the order of the input: the
+    file to write. A repair names no inputs, so its rows take the places of the stored ones.
 
     *relative_path* is the file being written and the only file read: the rows go
     straight to the write, so gathering them across the action's other files puts those
@@ -699,7 +728,8 @@ def with_stored_rows_not_reproduced(
     # No `_delta_mode` stamp: `read_target_for_rewrite` marks the rows stored whole, so
     # a row round-trips into the mode it had. Stamping "full" would re-store every
     # carried row whole, rewriting rows this run never reprocessed.
-    return kept + carry_records + unnamed
+    order: Iterable[str | None] = batch_inputs or [name for row in stored for name in _names(row)]
+    return sorted_by_input(kept + carry_records, order, _names) + unnamed
 
 
 def answered_since_stored(

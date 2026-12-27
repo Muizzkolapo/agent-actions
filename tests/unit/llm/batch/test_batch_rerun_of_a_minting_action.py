@@ -152,7 +152,7 @@ class TestMintedIdentitiesAreNotCarriedBesideTheirReplacements:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["n3", "m1", "m2"], (
+        assert [r["source_guid"] for r in result] == ["m1", "m2", "n3"], (
             f"i2's stale row was carried beside its replacement: {result}"
         )
 
@@ -232,8 +232,8 @@ class TestAFailureDoesNotDeleteTheAnswersItCouldNotReplace:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["i2", "m1", "m2"]
-        assert [r.get("answer") for r in result[1:]] == ["answer-for-m1", "answer-for-m2"]
+        assert [r["source_guid"] for r in result] == ["m1", "m2", "i2"]
+        assert [r.get("answer") for r in result[:2]] == ["answer-for-m1", "answer-for-m2"]
 
     @pytest.mark.parametrize("reset", [False, True], ids=["without_a_reset", "after_a_reset"])
     @pytest.mark.parametrize("unanswered", [_failed, _exhausted], ids=["failed", "exhausted"])
@@ -310,7 +310,7 @@ class TestAFailureDoesNotDeleteTheAnswersItCouldNotReplace:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["n1", "m1", "m2"], (
+        assert [r["source_guid"] for r in result] == ["m1", "n1", "m2"], (
             f"a row stamped {state} deleted the answers it did not replace: {result}"
         )
 
@@ -362,7 +362,7 @@ class TestIdentityCarryingActionsAreUnchanged:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["r3", "r1", "r2"]
+        assert [r["source_guid"] for r in result] == ["r1", "r2", "r3"]
 
     def test_the_only_row_is_replaced_not_duplicated(self, tmp_path):
         result = _rerun(tmp_path, [_row("r1")], [_row("r1")])
@@ -382,8 +382,8 @@ class TestPartlyReproducedRowsAreNotDropped:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["n1", "m1"]
-        assert result[1]["answer"] == "answer-for-m1", "i2's half of the row was dropped"
+        assert [r["source_guid"] for r in result] == ["m1", "n1"]
+        assert result[0]["answer"] == "answer-for-m1", "i2's half of the row was dropped"
 
 
 class TestOnlyASettledAnswerCounts:
@@ -406,7 +406,7 @@ class TestOnlyASettledAnswerCounts:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["i1", "m1", "m2"], (
+        assert [r["source_guid"] for r in result] == ["m1", "i1", "m2"], (
             f"a guard skip deleted the answers it did not replace: {result}"
         )
 
@@ -423,8 +423,8 @@ class TestOnlyASettledAnswerCounts:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["n1", "m1"]
-        assert result[1]["answer"] == "answer-for-m1"
+        assert [r["source_guid"] for r in result] == ["m1", "n1"]
+        assert result[0]["answer"] == "answer-for-m1"
 
 
 class TestACarriedRowNeverSharesAnIdentityWithAProducedOne:
@@ -577,7 +577,7 @@ class TestTheRowShapesTheseTestsRelyOn:
 
         result = _rerun(tmp_path, stored, produced)
 
-        assert [r["source_guid"] for r in result] == ["i1", "m1", "m2"]
+        assert [r["source_guid"] for r in result] == ["m1", "i1", "m2"]
 
     def test_the_rows_handed_to_the_write_still_carry_their_state(self):
         """The seam the whole rule rests on, and the one test that can see it.

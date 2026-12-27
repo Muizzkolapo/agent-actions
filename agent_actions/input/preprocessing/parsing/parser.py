@@ -2,6 +2,7 @@
 
 import logging
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -74,6 +75,10 @@ _POSTFIX_REFUSAL = (
     "only one of IS NULL, IS NOT NULL or BETWEEN a AND b can follow an operand: "
     "put the first in parentheses to compare its result"
 )
+_CHAIN_REFUSAL = (
+    "a comparison takes two sides: write `1 < x < 5` as `1 < x AND x < 5`, or put the first "
+    "comparison in parentheses to compare its result"
+)
 _RANGE_REFUSAL = (
     "BETWEEN takes a range of two numbers or two strings: "
     "write `x BETWEEN a AND b` or `x BETWEEN [a, b]`"
@@ -122,6 +127,16 @@ class ParseResult:
     ast: WhereClauseAST | None = None
     error: ParseError | None = None
     warnings: list[str] | None = None
+
+
+def _joined(operator: LogicalOperator, parts: Sequence[ASTNode]) -> ASTNode:
+    """*parts* in their order, as a tree of equal halves: one part inside the next, a clause of
+    1,000 parts is too deep for the functions that read it."""
+    if len(parts) == 1:
+        return parts[0]
+    half = (len(parts) + 1) // 2
+    left, right = _joined(operator, parts[:half]), _joined(operator, parts[half:])
+    return LogicalNode(operator, left, right)
 
 
 class WhereClauseParser:
@@ -244,7 +259,8 @@ class WhereClauseParser:
         )
 
         self._grammar = where_expr
-        ParserElement.enable_packrat()
+        # Without a limit: each level of parentheses past pyparsing's own limit tripled the time.
+        ParserElement.enable_packrat(None)
 
     def _collect_comparison_operators(self):
         """Collect binary comparison operators sorted longest-first to avoid partial matches."""
@@ -259,7 +275,7 @@ class WhereClauseParser:
     def _create_operator_literal(self, symbol: str):
         """Create a pyparsing literal for a single operator."""
         op_literal: ParserElement
-        if " " in symbol:
+        if symbol[0].isalpha():
             words = symbol.split()
             op_literal = CaselessKeyword(words[0])
             for word in words[1:]:
@@ -359,7 +375,11 @@ class WhereClauseParser:
         return self._range_comparison(left, suffix)
 
     def _parse_comparison(self, tokens):
-        """Parse comparison operations with unified operator lookup."""
+        """Parse a comparison with unified operator lookup.
+
+        A second one in a row would compare the first one's boolean: `1 < x < 5` would hold
+        for every record.
+        """
         result = tokens[0][0]
         items = tokens[0]
 
@@ -403,34 +423,18 @@ class WhereClauseParser:
             else:
                 # Unary operator (IS NULL, IS NOT NULL)
                 result = ComparisonNode(result, operator_enum)
+            if i < len(items):
+                raise ParseFatalException(_CHAIN_REFUSAL)
 
         return result
 
     def _parse_and(self, tokens):
         """Parse AND operations."""
-        result = tokens[0][0]
-        i = 1
-        while i < len(tokens[0]):
-            if i + 1 < len(tokens[0]):
-                right = tokens[0][i + 1]
-                result = LogicalNode(LogicalOperator.AND, result, right)
-                i += 2
-            else:
-                break
-        return result
+        return _joined(LogicalOperator.AND, tokens[0][::2])
 
     def _parse_or(self, tokens):
         """Parse OR operations."""
-        result = tokens[0][0]
-        i = 1
-        while i < len(tokens[0]):
-            if i + 1 < len(tokens[0]):
-                right = tokens[0][i + 1]
-                result = LogicalNode(LogicalOperator.OR, result, right)
-                i += 2
-            else:
-                break
-        return result
+        return _joined(LogicalOperator.OR, tokens[0][::2])
 
     @lru_cache(maxsize=1000)  # noqa: B019
     def parse_cached(self, where_clause: str) -> ParseResult:
@@ -485,6 +489,9 @@ class WhereClauseParser:
                 success=False,
                 error=ParseError(f"Parse error: {e.msg}", e.lineno, e.column, "ParseException"),
             )
+        except RecursionError:
+            nested = "parentheses go too deep: about 10 levels can be read"
+            return ParseResult(success=False, error=ParseError(nested, 1, 1, "TooDeep"))
         except (ValueError, TypeError, AttributeError, KeyError) as e:
             logger.debug("Unexpected error parsing WHERE clause: %s", e, exc_info=True)
             return ParseResult(

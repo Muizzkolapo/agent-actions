@@ -30,6 +30,7 @@ from agent_actions.errors import (
 from agent_actions.errors.processing import SerializationError
 from agent_actions.llm.providers.tools.builtin import builtin_tool
 from agent_actions.logging.diagnostics import DIAGNOSTIC
+from agent_actions.processing.repair_lineage import actions_below
 from agent_actions.record.elsewhere import gathers, sends_elsewhere
 from agent_actions.record.reasons import SENT_ELSEWHERE
 from agent_actions.storage.backend import (
@@ -956,7 +957,7 @@ def _resolve_upstream_root(file_path: Path, upstream_data_dirs: list[str]) -> Pa
     return file_path.parent
 
 
-def _stored_ancestors(storage_backend: Any) -> dict[str, list[str]] | None:
+def stored_ancestors(storage_backend: Any) -> dict[str, list[str]] | None:
     """The stored dependency graph: each action's transitive upstream actions."""
     try:
         raw = storage_backend.load_metadata("dependency_graph")
@@ -984,7 +985,7 @@ def _ancestor_action_names(
     include parallel peers and could drop records that are legitimately live on
     an independent branch.
     """
-    graph = _stored_ancestors(storage_backend)
+    graph = stored_ancestors(storage_backend)
     if graph is not None and isinstance(graph.get(action_name), list):
         return [a for a in graph[action_name] if a != "staging"]
     return [Path(d).name for d in upstream_data_dirs if Path(d).name != "staging"]
@@ -1055,7 +1056,7 @@ def _collect_upstream_filtered_guids(
     """
     found = _DeadRecords()
     ancestors = _ancestor_action_names(storage_backend, action_name, upstream_data_dirs)
-    graph = _stored_ancestors(storage_backend) or {}
+    graph = stored_ancestors(storage_backend) or {}
     gathered = _gathered_above(graph, action_name, ancestors, action_configs)
     senders = {name for name in gathered if sends_elsewhere(action_configs.get(name))}
     inputs = [Path(d).name for d in upstream_data_dirs]
@@ -1373,7 +1374,7 @@ def forget_files_of_inputs_gone(
     *,
     forget_their_records: bool = False,
     inputs: set[str] | None = None,
-) -> None:
+) -> set[str]:
     """Delete *gone*, files an action stores from input that is gone, and their batch state.
 
     The batch state goes first, each file on its own. Batch state that cannot be deleted
@@ -1382,7 +1383,7 @@ def forget_files_of_inputs_gone(
     read every input, the records only those files held lose their dispositions and
     checkpoints too; *inputs*, the records the action's input holds now, when known, also
     finds those that hold no row (a record the guard filtered) and keeps those still in it.
-    Raises what the store raises when it deletes the rows.
+    The records it forgot. Raises what the store raises when it deletes the rows.
     """
     gone_set = set(gone)
     held_there: set[str] = set()
@@ -1395,7 +1396,7 @@ def forget_files_of_inputs_gone(
         )
     _forget_batch_state_of_files_gone(storage_backend, action_name, gone_set.__contains__)
     storage_backend.delete_target_files(action_name, gone)
-    _forget_records_only_they_held(storage_backend, action_name, held_there, inputs)
+    forgotten = _forget_records_only_they_held(storage_backend, action_name, held_there, inputs)
     more = len(gone) - _ERROR_SAMPLE_SIZE
     logger.warning(
         "'%s' has no input for %s%s any more, so what it stored for them is deleted. "
@@ -1407,6 +1408,7 @@ def forget_files_of_inputs_gone(
     )
     if more > 0:
         logger.debug("'%s' deleted what it stored for %s", action_name, ", ".join(gone))
+    return forgotten
 
 
 def _identities_held(
@@ -1475,13 +1477,14 @@ def _records_batched(
 
 def _forget_records_only_they_held(
     storage_backend: Any, action_name: str, held_there: set[str], inputs: set[str] | None
-) -> None:
+) -> set[str]:
     """Forget the dispositions and checkpoints of records no longer in the action's input.
 
     A batch collected after its file's input left wrote them. They are the records the gone
     files held and, when *inputs* is known, every record with a disposition and no row (a
     record the guard filtered, in a file whose batch saved no context map). A record a row
     of the action holds, one still in its input, and one still ``deferred`` keep their own.
+    The records whose own are gone.
     """
     try:
         dispositions = storage_backend.get_disposition(action_name, snapshots=False)
@@ -1498,12 +1501,14 @@ def _forget_records_only_they_held(
         if forgotten:
             storage_backend.clear_dispositions_batch(action_name, forgotten)
             storage_backend.clear_checkpoint_records(action_name, source_guids=forgotten)
+        return forgotten
     except Exception as e:
         logger.warning(
             "Could not forget the dispositions of the records of '%s' whose input is gone: %s",
             action_name,
             e,
         )
+        return set()
 
 
 def _current_inputs(storage_backend: Any, params: FileProcessParams) -> set[str] | None:
@@ -1676,7 +1681,7 @@ def _forget_files_no_input_maps_to(
         stored = backend.list_target_files(action_name)
         gone = [name for name in stored if name not in kept]
         if gone:
-            forget_files_of_inputs_gone(
+            forgotten = forget_files_of_inputs_gone(
                 backend,
                 action_name,
                 gone,
@@ -1684,6 +1689,9 @@ def _forget_files_no_input_maps_to(
                 # A file lost partway may hold records the walk did not see.
                 inputs=None if input_lost else _current_inputs(backend, params),
             )
+            # A run killed before an action below stored the file left no file to find there.
+            for reader in actions_below(backend, action_name):
+                _forget_records_only_they_held(backend, reader, forgotten, None)
         # A file sent in a batch is stored only once the batch is collected.
         unstored = set(stored) | kept
         _forget_batch_state_of_files_gone(backend, action_name, lambda path: path not in unstored)

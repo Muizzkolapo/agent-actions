@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'An online run stores the failures of an input file whose records all fail, as a batch run does. Before, the action stored nothing for that file when another file succeeded, so the actions below held no word of its records. Now `agac dispositions` and `agac records` show each of them as `unprocessed` there, with the reason.'
+time: 2026-12-30T09:00:00.000000Z

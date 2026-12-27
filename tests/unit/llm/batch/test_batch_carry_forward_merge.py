@@ -73,7 +73,7 @@ class TestMergeCarryForward:
         result = service._merge_carry_forward("test_action", batch_output, "data.json")
 
         assert len(result) == 10
-        assert result[0]["source_guid"] == "r9"
+        assert result[-1]["source_guid"] == "r9"
         guids = {r["source_guid"] for r in result}
         assert guids == {f"r{i}" for i in range(10)}
 
@@ -187,7 +187,7 @@ class TestCarryForwardEdgeCases:
 
         result = service._merge_carry_forward("test_action", [{"source_guid": "r1"}], "data.json")
 
-        assert [r["source_guid"] for r in result] == ["r1", "r0"]
+        assert [r["source_guid"] for r in result] == ["r0", "r1"]
         backend.get_terminal_record_ids.assert_not_called()
 
     def test_a_corrupt_store_is_not_swallowed_into_row_loss(self):
@@ -310,7 +310,7 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
             "data.json",
         )
 
-        assert [r["source_guid"] for r in result] == ["n0", "m0", "invented"]
+        assert [r["source_guid"] for r in result] == ["m0", "invented", "n0"]
 
     def test_a_row_only_partly_reprocessed_is_still_carried(self):
         """A collapse names every input it consumed. With one of them reprocessed and
@@ -336,7 +336,7 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
             "data.json",
         )
 
-        assert [r["source_guid"] for r in result] == ["n0", "m0"]
+        assert [r["source_guid"] for r in result] == ["m0", "n0"]
 
     def test_an_expansion_that_returns_one_row_this_run_replaces_the_pair(self):
         """Which field names the input turns on the row count: one row out keeps the
@@ -412,7 +412,7 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
 
             result = service._merge_carry_forward("test_action", batch, "data.json")
 
-            assert [r["source_guid"] for r in result] == ["n0", "t0"], (
+            assert [r["source_guid"] for r in result] == ["t0", "n0"], (
                 f"the identity was dropped on one row's account: {order}"
             )
 
@@ -429,10 +429,10 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
         backward = _make_service(storage_backend=self._backend(list(reversed(rows))))
 
         assert (
-            forward._merge_carry_forward("test_action", batch, "data.json")[1]["gen"] == "second"
+            forward._merge_carry_forward("test_action", batch, "data.json")[0]["gen"] == "second"
         )
         assert (
-            backward._merge_carry_forward("test_action", batch, "data.json")[1]["gen"] == "first"
+            backward._merge_carry_forward("test_action", batch, "data.json")[0]["gen"] == "first"
         )
 
     def test_an_input_the_batch_carried_but_did_not_answer_for_keeps_its_row(self):
@@ -455,8 +455,8 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
             "data.json",
         )
 
-        assert [r["source_guid"] for r in result] == ["in1", "in2", "in0"]
-        assert result[2]["gen"] == "TOTAL", "the row's own content was deleted"
+        assert [r["source_guid"] for r in result] == ["in0", "in1", "in2"]
+        assert result[0]["gen"] == "TOTAL", "the row's own content was deleted"
 
     def test_a_row_naming_a_producer_this_run_left_alone_keeps_both(self):
         """The identity being named is not enough on its own: the row also holds what
@@ -480,7 +480,7 @@ class TestAStoredRowIsNotResurrectedBesideItsReplacement:
             "data.json",
         )
 
-        assert [r["source_guid"] for r in result] == ["n0", "p0"], "i9's content was deleted"
+        assert [r["source_guid"] for r in result] == ["p0", "n0"], "i9's content was deleted"
 
 
 class TestRowsWithNoSourceGuid:

@@ -32,7 +32,7 @@ actions:
 
 ## Record Granularity (Default)
 
-The action processes each record independently. Thus the records can run in parallel.
+The action processes each record independently. Thus the records can run in parallel. The output keeps the order of the input, online and in a batch, also when a guard skips a record or when a stopped run continues.
 
 ```yaml
 - name: validate_email
@@ -194,7 +194,7 @@ A FILE tool processes its whole file at one time. Thus the framework records a f
   - The refused output names several inputs, or no input (`source_index: None`).
   - A dropped output also answers another record.
 
-The action ends `completed_with_failures`. When no record succeeds, the action ends `failed`. `agac retry` runs the tool again over each file that holds a failed record, on the whole file. After `agac run --rerun` resets the action, the framework stores a file whose records all fail, with those failures. Thus the framework keeps no row from before the reset.
+The action ends `completed_with_failures`. When no record succeeds, the action ends `failed`. `agac retry` runs the tool again over each file that holds a failed record, on the whole file. The framework stores a file whose records all fail, with those failures. Thus each action below says which records it did not get. A retry in which each record fails again keeps the answers that the file holds. After `agac run --rerun` resets the action, the framework keeps no row from before the reset.
 
 ### When a Retry Reaches a FILE Tool
 

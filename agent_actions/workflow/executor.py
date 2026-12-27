@@ -92,6 +92,7 @@ from agent_actions.workflow.runner_file_processing import (
     StagedInput,
     same_staged_file,
     same_staged_input,
+    stored_ancestors,
 )
 
 if TYPE_CHECKING:
@@ -1118,8 +1119,37 @@ class ActionExecutor:
         logger.info(
             "%s collected its batch and runs again to answer its changed input", action_name
         )
+        self._forget_records_that_left_while_it_waited(action_name)
         self._reopen_keeping_answers(action_name)
         return True
+
+    def _forget_records_that_left_while_it_waited(self, action_name: str) -> None:
+        """Forget the staged records that the batch answered and no first stage holds now.
+
+        They were forgotten here before the batch wrote their outcomes.
+        """
+        backend = getattr(self.deps.action_runner, "storage_backend", None)
+        configs = getattr(self.deps.action_runner, "action_configs", None) or {}
+        first = [
+            name
+            for name, config in configs.items()
+            if not config.get("dependencies") and action_name in self.readers_of(name)
+        ]
+        if backend is None or not first:
+            return
+        try:
+            answered, *held = (
+                {row["record_id"] for row in backend.get_disposition(name, snapshots=False)}
+                for name in [action_name, *first]
+            )
+            gone = backend.source_guids_among(answered.difference(*held))
+            if gone:
+                backend.clear_dispositions_batch(action_name, gone)
+                backend.clear_checkpoint_records(action_name, source_guids=gone)
+        except Exception as e:
+            logger.warning(
+                "Could not forget the records no longer staged for %s: %s", action_name, e
+            )
 
     def _reopen_keeping_answers(self, action_name: str) -> None:
         """Put *action_name* and what reads it back to pending, keeping every answer held.
@@ -1191,7 +1221,8 @@ class ActionExecutor:
             if not gone:
                 return
             readers = self.readers_of(action_name)
-            for name in [action_name, *readers]:
+            left = self._readers_left_out_of_the_workflow(action_name)
+            for name in [action_name, *readers, *left]:
                 backend.clear_dispositions_batch(name, gone)
                 backend.clear_checkpoint_records(name, source_guids=gone)
                 sandbox.forget_attempts(backend, name, records=gone)
@@ -1268,9 +1299,36 @@ class ActionExecutor:
                 action_name,
                 ", ".join(readers),
             )
-        for name in readers:
+        left = self._readers_left_out_of_the_workflow(action_name)
+        for name in [*readers, *left]:
             self._forget_what_it_did(name)
+        if left:
+            self.deps.state_manager.reopen(left)
         return readers
+
+    def _readers_left_out_of_the_workflow(self, action_name: str) -> list[str]:
+        """The actions that read *action_name* until an edit took them out of the workflow.
+
+        They hold their rows, and serve them again once they are back.
+        """
+        runner = self.deps.action_runner
+        if getattr(runner, "retried_records", ()):
+            return []
+        graph = stored_ancestors(getattr(runner, "storage_backend", None)) or {}
+        configs = getattr(runner, "action_configs", None) or {}
+        return [
+            name for name, above in graph.items() if name not in configs and action_name in above
+        ]
+
+    def answer_what_changed_while_it_was_out(self, action_names: Iterable[str]) -> None:
+        """Walk these actions again: an edit put them back in the workflow, and what they read
+        can hold other records now. What they answered stands."""
+        state = self.deps.state_manager
+        for name in action_names:
+            if self._waits_on_a_batch(name, state.get_status(name)):
+                state.mark_input_changed_while_it_waited([name])
+            elif state.get_status(name) in COMPLETED_STATUSES:
+                self._reopen_keeping_answers(name)
 
     def readers_of(self, action_name: str) -> list[str]:
         """Every action that reads, directly or through others, what *action_name* writes."""

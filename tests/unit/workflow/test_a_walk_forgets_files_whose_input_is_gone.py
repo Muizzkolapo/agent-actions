@@ -219,7 +219,7 @@ class TestAStagingWalk:
         with caplog.at_level(logging.WARNING, logger=runner_file_processing.__name__):
             process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
 
-        [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        [warning] = [r for r in caplog.records if r.name == runner_file_processing.__name__]
         assert "gone.json" in warning.getMessage()
         assert "pages.json" not in warning.getMessage()
 
@@ -232,7 +232,7 @@ class TestAStagingWalk:
         with caplog.at_level(logging.WARNING, logger=runner_file_processing.__name__):
             process_files(_runner(backend), _params([_staged(tmp_path, "pages.json")]))
 
-        [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        [warning] = [r for r in caplog.records if r.name == runner_file_processing.__name__]
         assert "gone_0.json, gone_1.json, gone_2.json (and 2 more)" in warning.getMessage()
         assert "gone_3.json" not in warning.getMessage()
         assert _held(backend) == ["pages.json"]

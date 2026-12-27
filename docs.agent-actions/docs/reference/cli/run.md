@@ -107,10 +107,9 @@ A process can end without a word: `kill -9`, no memory, a machine that stops. Ru
 
 - A record that has an answer is not asked again. The online calls that were out when the process ended are sent
   again, and you pay for them again: one call for each request that ran at that time.
-- A batch that the provider took is not sent again, also when the process ended before it could store the ID of the
-  batch. The provider must list its batches for this: OpenAI, Groq, Gemini and Anthropic do. For a batch of Ollama,
-  and with a key that may not list batches, the requests are sent again.
-- A table gets the same rows as from a run that was not killed. See [the write modes](../data-io/databases.md#modes).
+- A batch that the run noted is not sent again: the next run waits for it, or reads its answers. If the process ended
+  after the provider took the batch and before the run noted its ID, the requests are sent again, and you pay for
+  them again.
 - In `artefact/runs.json` and in the catalog, the killed run shows `running` until the next run of the workflow
   starts. Then it shows `FAILED` with the error `The run was cut off: its process ended before the run did.`
 
@@ -614,6 +613,17 @@ The run collects the batch as it was sent:
 classify was edited since its batch was sent (model): the batch is collected as it was sent.
 Run again with --rerun classify to answer every record under the edit
 ```
+
+If you take an action out of the workflow, the rows that it stored stay. Each run names them:
+
+```
+classify is not in the workflow any more: the 12 row(s) that it stored stay as they were.
+--fresh removes them, with every other result
+```
+
+If you put the action back, the next run gives it the records that are there now. It keeps the answers of
+the records that did not change, answers the new records and forgets the records that are gone. If `--rerun`
+answered an action above it in the meantime, it answers each record again.
 
 Under a file limit, `--rerun` gets to only the files that the walk opens. The run warns that
 the files that it does not get to keep output from an earlier run. The action still shows as

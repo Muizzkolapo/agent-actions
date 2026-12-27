@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '**Can change your results:** `CONTAINS` on a list needs an item that is equal, in a guard, a `--where` and a rule of `expect:`. Before, it looked for the text in the printed list, so `["unimportant"]` passed for `tags CONTAINS "important"`, and `[10]` for `CONTAINS 1`. Now both are false, and `["important", "new"]` is true. To get the old meaning, write `tags LIKE "%important%"`, which also ignores case. `CONTAINS` on a text finds a part of the text, as before.'
+time: 2026-12-28T10:10:00.000000Z

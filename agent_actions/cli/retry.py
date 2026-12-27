@@ -73,6 +73,7 @@ from agent_actions.storage.backend import (
     DISPOSITION_FAILED,
     DISPOSITION_FILTERED,
     DISPOSITION_SKIPPED,
+    DISPOSITION_SUCCESS,
     FAILURE_DISPOSITIONS,
     NODE_LEVEL_RECORD_ID,
 )
@@ -487,6 +488,7 @@ class RetryCommand:
 
         from_idx = execution_order.index(from_action)
         downstream_actions = execution_order[from_idx:]
+        made_below: set[str] = set()
         if self._selection is not None:
             # Only what reads the action: a branch beside it holds the same records
             # and would answer them again for nothing.
@@ -496,6 +498,14 @@ class RetryCommand:
             self._file_tools = self._file_tools_something_reads(
                 downstream_actions, workflow.services.core.action_runner.action_configs or {}
             )
+            self._selection.add_splits_beside(
+                row
+                for action in execution_order
+                if action not in downstream_actions
+                and set(downstream_actions) & set(actions_below(backend, action))
+                for row in _stored_rows(backend, action)
+            )
+            made_below = set(self._selection.made_from)
         self._display_retry_plan(
             from_action, target_records, execution_order, failures, downstream_actions
         )
@@ -504,7 +514,7 @@ class RetryCommand:
             workflow.services.core.action_runner.action_configs or {},
             lambda action: actions_below(backend, action),
         )
-        record_ids = {r["record_id"] for r in target_records}
+        record_ids = {r["record_id"] for r in target_records} | made_below
         above_limit = [a for a in execution_order if _over_failure_limit(workflow, backend, a)]
         breached = next((a for a in above_limit if a in downstream_actions), None)
         # A failure limit stopped the run at one of them, so the actions after it may hold
@@ -589,7 +599,13 @@ class RetryCommand:
         resume_notes(runner_backend, notes_to_resume, never_run_since)
         keep_notes_at(runner_backend, _notes_path(manifest_file), created_at)
 
-        cleared = self._clear_for_the_rerun(backend, downstream_actions, record_ids, repairing)
+        cleared = self._clear_for_the_rerun(
+            backend,
+            downstream_actions,
+            record_ids,
+            repairing,
+            beside=self._beside(workflow, from_action, downstream_actions),
+        )
 
         self.console.print(
             f"\n[cyan]Cleared {cleared} disposition(s) for "
@@ -752,21 +768,39 @@ class RetryCommand:
             else:
                 self.console.print("\n[green]Retry complete.[/green]")
 
+    def _beside(self, workflow, from_action: str, downstream_actions: list[str]) -> set[str]:
+        """The later actions that read nothing of what the retry answers again."""
+        starts = {from_action, *(self._selection.starts if self._selection is not None else ())}
+        core = workflow.services.core
+        below = {name for start in starts for name in core.action_executor.readers_of(start)}
+        return {name for name in downstream_actions if name not in starts | below}
+
     @staticmethod
     def _clear_for_the_rerun(
-        backend, downstream_actions: list[str], record_ids: set[str], repairing: set[str]
+        backend,
+        downstream_actions: list[str],
+        record_ids: set[str],
+        repairing: set[str],
+        beside: Container[str] = (),
     ) -> int:
         """Forget, at each action the retry runs, what it is asked to decide again.
 
         The checkpoint rows cleared are those of the records whose dispositions are: a
         record keeping its `success` keeps the row that says it was answered after its
         stored file, or that is its only answer where none was stored. Clearing it carried
-        the stored row an edit had replaced, or asked the record again.
+        the stored row an edit had replaced, or asked the record again. An action *beside*
+        the retry keeps its answers too: nothing that it reads changes.
         """
         cleared = 0
-        forgetting = (record_ids | repairing) - {NODE_LEVEL_RECORD_ID}
         for action in downstream_actions:
-            for record_id in record_ids:
+            kept: set[str] = set()
+            if action in beside:
+                answered = backend.get_disposition(
+                    action, disposition=DISPOSITION_SUCCESS, snapshots=False
+                )
+                kept = {row["record_id"] for row in answered}
+            forgetting = (record_ids | repairing) - {NODE_LEVEL_RECORD_ID} - kept
+            for record_id in record_ids - kept:
                 cleared += backend.clear_disposition(action, record_id=record_id)
             # Clear node-level disposition so the executor doesn't see a
             # stale action-level FAILED/SKIPPED signal.
@@ -809,6 +843,8 @@ class RetryCommand:
             return decided | answered_by_repair(runner_backend, action)
 
         never_answered = cleared_ids - settled(from_action) - {NODE_LEVEL_RECORD_ID}
+        if self._selection is not None:
+            never_answered = self._selection.with_rows_of(never_answered)
         if not never_answered:
             return
         put_back: list[dict] = []
@@ -889,6 +925,8 @@ class RetryCommand:
                 f"'{from_action}' again on every record it holds no stored answer for.",
             )
             return
+        if self._selection is not None:
+            never_answered -= self._selection.made_from.keys()
         found = found_by_repair(runner_backend, from_action)
         self._say_unrepaired(
             from_action,

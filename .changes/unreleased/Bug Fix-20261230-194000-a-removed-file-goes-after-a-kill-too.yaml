@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "When a run was killed after an answer and before the action stored its file, and the input file was then removed, `agac dispositions` and the counts no longer tell of its records"
+time: 2026-12-30T19:40:00.000000Z

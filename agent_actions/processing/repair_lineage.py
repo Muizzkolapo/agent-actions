@@ -168,13 +168,17 @@ def drop_rows_built_on_rows_gone_above(
     try:
         stored = storage_backend.read_target_for_rewrite(action_name, relative_path)
     except FileNotFoundError:
-        return []
+        stored = []  # Its guard may have filtered every record of the file.
     gone = gone_above(storage_backend, action_name)
     if not gone:
         return stored
     offered = _identities(inputs if isinstance(inputs, list) else [])
     gone = gone - (offered - frozenset(repairing))
     stale = [row for row in stored if _built_on(row, gone)]
+    # A record that the guard filtered holds an outcome and no row.
+    forgotten = (_identities(stale) | gone) - offered
+    if forgotten:
+        storage_backend.clear_dispositions_batch(action_name, sorted(forgotten))
     if not stale:
         return stored
     logger.info(
@@ -186,9 +190,6 @@ def drop_rows_built_on_rows_gone_above(
     )
     kept = [row for row in stored if not _built_on(row, gone)]
     storage_backend.write_target(action_name, relative_path, kept)
-    forgotten = (_identities(stale) | gone) - offered
-    if forgotten:
-        storage_backend.clear_dispositions_batch(action_name, sorted(forgotten))
     return stored
 
 

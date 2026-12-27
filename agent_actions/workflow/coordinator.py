@@ -59,6 +59,7 @@ from agent_actions.workflow.models import (
     WorkflowRuntimeConfig,
     WorkflowState,
 )
+from agent_actions.workflow.runner_file_processing import stored_ancestors
 from agent_actions.workflow.service_init import initialize_services, initialize_storage_backend
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,7 @@ class AgentWorkflow:
         if read_only:
             return
         self._wait_on_the_batches_the_store_holds()
+        self._walk_what_an_edit_put_back()
         if not self.config.rerun:
             self._reset_retryable_actions()
             return
@@ -178,6 +180,28 @@ class AgentWorkflow:
         self._reset_retryable_actions(about_to_rerun)
         reopened = self.services.core.action_executor.rerun(self._rerun_actions())
         logger.info("--rerun: %s answer every record again", ", ".join(reopened))
+
+    def _walk_what_an_edit_put_back(self) -> None:
+        """An action that the last run did not have can hold rows from a run before it."""
+        if sandbox.is_isolated():
+            return  # It may load only some actions of the workflow.
+        ran = self.storage_backend.load_metadata("execution_order")
+        last = json.loads(ran) if ran else self.execution_order
+        self.services.core.action_executor.answer_what_changed_while_it_was_out(
+            name for name in self.execution_order if name not in last
+        )
+        for name, count in self._rows_left_out_of_the_workflow().items():
+            logger.warning(
+                "%s is not in the workflow any more: the %d row(s) that it stored stay as they "
+                "were. --fresh removes them, with every other result",
+                name,
+                count,
+            )
+
+    def _rows_left_out_of_the_workflow(self) -> dict[str, int]:
+        """How many rows the store holds of each action that an edit took out."""
+        rows = self.storage_backend.get_storage_stats().get("nodes", {})
+        return {n: count for n, count in rows.items() if count and n not in self.execution_order}
 
     def _refuse_a_rerun_a_kept_failure_limit_stops(self, about_to_rerun: Container[str]) -> None:
         """Refuse ``--rerun`` before it clears anything when an action it keeps is over its
@@ -234,7 +258,7 @@ class AgentWorkflow:
         """Clear stored results, dispositions, status, and event logs for a fresh run."""
         io_dir = Path(self.services.core.action_runner.get_action_folder(self.agent_name))
         target_dir = sandbox.run_dir(io_dir) / "target"
-        for action_name in self.execution_order:
+        for action_name in [*self.execution_order, *self._rows_left_out_of_the_workflow()]:
             for op_name, op_call in [
                 ("target", lambda a=action_name: self.storage_backend.delete_target(a)),
                 ("dispositions", lambda a=action_name: self.storage_backend.clear_disposition(a)),
@@ -570,14 +594,16 @@ class AgentWorkflow:
 
         Readers take the graph as exactly what is upstream of an action: the storage
         walk drops what a guard filtered there, and delta storage rejoins its namespaces.
+        An action that an edit took out keeps its entry, as it keeps its rows.
         """
         backend = getattr(self, "storage_backend", None)
         if backend is None:
             return
         backend.save_metadata("execution_order", json.dumps(self.execution_order))
         orchestrator = self.services.core.action_level_orchestrator
+        graph = orchestrator.upstream_actions(levels)
         backend.save_metadata(
-            "dependency_graph", json.dumps(orchestrator.upstream_actions(levels))
+            "dependency_graph", json.dumps((stored_ancestors(backend) or {}) | graph)
         )
 
     async def async_run(self, concurrency_limit: int = 5):

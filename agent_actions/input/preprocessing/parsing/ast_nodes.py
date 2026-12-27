@@ -236,8 +236,8 @@ class ComparisonOperator(Enum):
     GE = ">="  # Greater than or equal
     IN = "IN"  # In array
     NOT_IN = "NOT IN"  # Not in array
-    CONTAINS = "CONTAINS"  # String contains
-    NOT_CONTAINS = "NOT CONTAINS"  # String does not contain
+    CONTAINS = "CONTAINS"  # A text holds a part, a list an item
+    NOT_CONTAINS = "NOT CONTAINS"  # The opposite
     LIKE = "LIKE"  # SQL-like pattern matching
     NOT_LIKE = "NOT LIKE"  # SQL-like pattern not matching
     BETWEEN = "BETWEEN"  # Between two values

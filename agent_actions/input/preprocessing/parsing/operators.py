@@ -56,6 +56,15 @@ def _sql_like(left: Any, right: Any = None) -> bool:
         return False
 
 
+def _contains(left: Any, right: Any) -> bool:
+    """Whether a list holds *right* as one of its items, or a text holds it as a part.
+
+    The text of a list would also match a part of an item ("unimportant" for "important"),
+    and the quotes and commas between the items.
+    """
+    return right in left if isinstance(left, list | tuple) else str(right) in str(left)
+
+
 def _validate_range(range_val: Any) -> bool:
     return isinstance(range_val, list | tuple) and len(range_val) == 2
 
@@ -77,9 +86,9 @@ OPERATORS: dict[str, Any] = {
         left not in right if isinstance(right, list | tuple | set) else False
     ),
     # String
-    "CONTAINS": lambda left, right=None: str(right) in str(left) if left is not None else False,
+    "CONTAINS": lambda left, right=None: _contains(left, right) if left is not None else False,
     "NOT_CONTAINS": lambda left, right=None: (
-        str(right) not in str(left) if left is not None else False
+        not _contains(left, right) if left is not None else False
     ),
     # Pattern
     "LIKE": _sql_like,
@@ -157,7 +166,7 @@ OPERATOR_INFO: dict[str, OperatorInfo] = {
         "NOT_IN", "NOT IN", OperatorType.COMPARISON, 7, "left", 2, "Not in array/list"
     ),
     "CONTAINS": OperatorInfo(
-        "CONTAINS", "CONTAINS", OperatorType.COMPARISON, 7, "left", 2, "String contains"
+        "CONTAINS", "CONTAINS", OperatorType.COMPARISON, 7, "left", 2, "Text or list contains"
     ),
     "NOT_CONTAINS": OperatorInfo(
         "NOT_CONTAINS",
@@ -166,7 +175,7 @@ OPERATOR_INFO: dict[str, OperatorInfo] = {
         7,
         "left",
         2,
-        "String not contains",
+        "Text or list does not contain",
     ),
     "LIKE": OperatorInfo(
         "LIKE", "LIKE", OperatorType.COMPARISON, 7, "left", 2, "SQL LIKE pattern matching"

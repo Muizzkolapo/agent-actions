@@ -107,5 +107,5 @@ def test_an_input_the_batch_carried_keeps_its_row_through_the_store(backend, ser
         RELATIVE,
     )
 
-    assert [r["source_guid"] for r in merged] == ["in1", "in2", "in0"]
-    assert merged[2]["generation"] == "first", "the row's own content was deleted"
+    assert [r["source_guid"] for r in merged] == ["in0", "in1", "in2"]
+    assert merged[0]["generation"] == "first", "the row's own content was deleted"

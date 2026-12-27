@@ -60,7 +60,8 @@ agac retry -w my_workflow
 ```
 
 A retry starts at one action. A failure of a different record in another action stays, for example in
-a sibling action that does not read the output of the first action. The plan names these actions:
+a sibling action that does not read the output of the first action. That action keeps its answers: the retry
+asks it again only about a record that failed there too. The plan names these actions:
 
 ```
 Note: failures also exist at: verify_b. Run 'retry' again after this completes to address them, or use --all.
@@ -184,9 +185,9 @@ Error: Nothing was filtered:
 
 A filter stays until the action is reset. `agac run --fresh` answers the record again.
 
-If each record of the input file of the record failed at that action, the action never
-wrote the file. Thus the action holds no row to carry. The filter still applies to a retry
-of other records. But a run that processes that file again answers the record again.
+If each record of the input file of the record failed at that action in an online run of
+agac 5.1 or earlier, the action did not write the file. Thus the action holds no row to
+carry. The filter still applies to a retry of other records. But a run that processes that file again answers the record again.
 `agac run` and `agac retry` do this while the action is failed as a whole. In this case,
 `--filter` shows a warning. To exclude the record permanently, remove the record from the
 input in `agent_io/staging/`.

@@ -197,7 +197,7 @@ class TestAnExpansionBelowAnExpansion:
 
         result = _finalize(tmp_path, stored, produced, submitted=["a2"], run_inputs=["a1", "a2"])
 
-        assert _guids(result) == ["b5", "b1", "b2"], (
+        assert _guids(result) == ["b1", "b2", "b5"], (
             f"the rows of an input the gate carried were deleted: {_guids(result)}"
         )
 
@@ -213,7 +213,7 @@ class TestAnExpansionBelowAnExpansion:
 
         result = _finalize(tmp_path, stored, produced, submitted=["a3"], run_inputs=None)
 
-        assert _guids(result) == ["b5", "b1", "b2"], (
+        assert _guids(result) == ["b1", "b5", "b2"], (
             f"rows were deleted on an input set that says nothing: {_guids(result)}"
         )
 

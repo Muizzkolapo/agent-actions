@@ -5,6 +5,15 @@ from typing import Any
 from agent_actions.errors import AgentActionsError, SchemaValidationError
 from agent_actions.utils.safe_format import safe_format_error
 
+# What agac exits with on a signal, whose handler raises SystemExit in the code it stops.
+_EXIT_INTERRUPTED = 130
+
+
+def interrupted(error: BaseException) -> bool:
+    """Whether *error*, raised by a user's code, stops agac. Any other exit is a mistake of
+    that code: agac must not end with a code that says something else of the run."""
+    return isinstance(error, SystemExit) and error.code == _EXIT_INTERRUPTED
+
 
 def execute_user_defined_function(
     udf_name: str,
@@ -44,7 +53,9 @@ def execute_user_defined_function(
 
     try:
         result = udf(input_data, **{**kwargs, **(udf_kwargs or {})})
-    except Exception as e:
+    except (Exception, SystemExit) as e:
+        if interrupted(e):
+            raise
         raise AgentActionsError(
             # The type too: a KeyError's message is only the key it missed.
             f"Error executing UDF '{udf_name}': {type(e).__name__}: {safe_format_error(e)}",
@@ -53,7 +64,7 @@ def execute_user_defined_function(
                 "operation": "execute_udf",
                 "granularity": granularity.value,
             },
-            cause=e,
+            cause=e if isinstance(e, Exception) else None,
         ) from e
 
     if validate_output and json_output_schema is not None:

@@ -157,7 +157,7 @@ def _decisions(root: Path) -> tuple[dict[str, str], dict[str, str]]:
             row["content"]["source"]["text"]: row["content"][ACTION]["hitl_status"]
             for name in backend.list_target_files(ACTION)
             for row in backend.read_target(ACTION, name)
-            if ACTION in row.get("content", {})
+            if row.get("content", {}).get(ACTION)  # A failed record has none.
         }
         dispositions = {
             row["record_id"]: row["disposition"] for row in backend.get_disposition(ACTION)

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Below a fan-in over a branch that splits its records, an action again reads the fields of the branch that did not split. The store kept such a record without them: a guard on such a field then filtered every record while the run reported success, `agac records` did not show the field, and an action that used it in its prompt failed. A run made before keeps its old rows; run the fan-in again with `--fresh`."
+time: 2026-12-28T11:00:00.000000Z

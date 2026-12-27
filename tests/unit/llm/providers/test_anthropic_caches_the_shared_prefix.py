@@ -34,6 +34,7 @@ TOOLS = [
 ]
 SHARED = f"\n<|begin_of_user_instruction|>: {PROMPT}"
 CLOSE = " :<|end_of_user_instruction|>\n"
+USE_THE_TOOL = "Give the answer by calling the tool `out`. Do not write the answer as text.\n"
 
 _BATCH_CREATED = {
     "id": "msgbatch_1",
@@ -49,8 +50,9 @@ _BATCH_CREATED = {
 }
 
 
-def _record_text(page: str) -> str:
-    return f'<|begin_of_text|>: {{"page": "{page}"}} :<|end_of_text|>\n'
+def _record_text(page: str, json_mode: bool = True) -> str:
+    text = f'<|begin_of_text|>: {{"page": "{page}"}} :<|end_of_text|>\n'
+    return text + USE_THE_TOOL if json_mode else text
 
 
 def _marks(value: Any) -> list[Any]:
@@ -135,7 +137,7 @@ def _batch(tmp_path: Path, caching: bool, prompt: str = PROMPT) -> list[dict[str
     agent_config = {
         "model_name": MODEL,
         "json_mode": True,
-        "compiled_schema": {"type": "object", "properties": {"a": {"type": "string"}}},
+        "compiled_schema": TOOLS,
     }
     client.submit_batch(client.prepare_tasks(rows, agent_config), "pages", str(tmp_path))
     (request,) = sent
@@ -157,7 +159,7 @@ class TestOnline:
                 "role": "user",
                 "content": [
                     {"type": "text", "text": SHARED, "cache_control": MARK},
-                    {"type": "text", "text": CLOSE + _record_text("alpha")},
+                    {"type": "text", "text": CLOSE + _record_text("alpha", json_mode)},
                 ],
             }
         ]
@@ -173,7 +175,7 @@ class TestOnline:
         on = _online(True, "alpha", json_mode=json_mode)["messages"][0]["content"]
         off = _online(False, "alpha", json_mode=json_mode)["messages"][0]["content"]
 
-        assert off == SHARED + CLOSE + _record_text("alpha")
+        assert off == SHARED + CLOSE + _record_text("alpha", json_mode)
         assert _texts(on) == off
 
     def test_caching_on_sends_one_mark_and_caching_off_sends_none(self, json_mode):

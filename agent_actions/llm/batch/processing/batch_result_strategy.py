@@ -38,6 +38,7 @@ from agent_actions.processing.types import (
     RecoveryMetadata,
     RetryMetadata,
 )
+from agent_actions.processing.unified import in_input_order
 from agent_actions.record.envelope import (
     _PERSISTENT_FIELDS,
     RecordEnvelope,
@@ -240,6 +241,9 @@ class BatchResultStrategy:
 
         results = self._process_batch_results(ctx)
         results.extend(self._reconcile_passthroughs(ctx))
+        results = in_input_order(
+            results, [ctx.reconciler.get_source_guid(custom_id) for custom_id in ctx.context_map]
+        )
 
         success_count = sum(1 for r in results if r.status == ProcessingStatus.SUCCESS)
         error_count = sum(

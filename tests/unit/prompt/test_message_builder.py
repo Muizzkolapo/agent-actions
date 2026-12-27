@@ -144,11 +144,21 @@ class TestStringEquivalence:
     """Verify builder output is byte-identical to original f-string + dedent."""
 
     def test_anthropic_json(self):
-        expected = _original_anthropic(PROMPT, CONTEXT_STR)
         env = MessageBuilder.build(
-            "anthropic", PROMPT, CONTEXT_STR, json_mode=True, schema=SCHEMA_DICT
+            "anthropic",
+            PROMPT,
+            CONTEXT_STR,
+            json_mode=True,
+            schema=[{"name": "reply", "input_schema": SCHEMA_DICT}],
         )
-        assert env.messages[0].content == expected
+        assert env.messages[0].content == (
+            _original_anthropic(PROMPT, CONTEXT_STR)
+            + "Give the answer by calling the tool `reply`. Do not write the answer as text.\n"
+        )
+
+    def test_anthropic_json_without_a_schema_names_no_tool(self):
+        env = MessageBuilder.build("anthropic", PROMPT, CONTEXT_STR, json_mode=True)
+        assert env.messages[0].content == _original_anthropic(PROMPT, CONTEXT_STR)
 
     @pytest.mark.parametrize(
         ("provider", "original"),

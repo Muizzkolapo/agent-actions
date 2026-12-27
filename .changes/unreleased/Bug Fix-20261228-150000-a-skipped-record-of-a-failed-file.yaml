@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'A record that a guard with `on_false: skip` skipped goes on to the actions below, also when every other record of its input file failed. Before, the action stored nothing for that file, so the skipped record was in no action below, and the run named only the failed ones.'
+time: 2026-12-28T15:00:00.000000Z

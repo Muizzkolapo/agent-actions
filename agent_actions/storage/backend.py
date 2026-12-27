@@ -80,6 +80,14 @@ DispositionRow = tuple[str, str, str, str | None, str | None, str | None, str | 
 """(action_name, record_id, disposition, reason, relative_path, input_snapshot, detail)."""
 
 
+def _same(one: Any, other: Any) -> bool:
+    """Whether two values are equal; a value too deep to compare is not."""
+    try:
+        return bool(one == other)
+    except RecursionError:
+        return False
+
+
 class StorageBackend(ABC):
     """Abstract interface for pluggable storage backends (SQLite, S3, DuckDB, etc.).
 
@@ -244,25 +252,22 @@ class StorageBackend(ABC):
                 execution_order = self._get_execution_order()
                 is_first_action = bool(execution_order) and execution_order[0] == action_name
 
-            # Read once for the batch, and only if some row might be stored as a
-            # delta: a write whose every row is already marked whole — an
-            # expansion, a FILE tool's invented rows — pays nothing for the check.
-            upstream_guids: set[str] | None = None
-            delta_records = []
-            for record in data:
-                if record.get("_delta_mode") == "full":
-                    delta_records.append(record)
-                else:
-                    if upstream_guids is None:
-                        upstream_guids = self._joinable_identities(action_name, relative_path)
-                    delta_records.append(
-                        self._extract_delta(
-                            record,
-                            action_name,
-                            is_first_action=is_first_action,
-                            upstream_guids=upstream_guids,
-                        )
-                    )
+            # Only the rows that might be stored as a delta: a write whose every row is
+            # already marked whole — an expansion, a FILE tool's invented rows — pays
+            # nothing for the check.
+            checked = [r for r in data if r.get("_delta_mode") != "full"]
+            rejoined = iter(self._rejoin_whole(action_name, relative_path, checked))
+            delta_records = [
+                record
+                if record.get("_delta_mode") == "full"
+                else self._extract_delta(
+                    record,
+                    action_name,
+                    is_first_action=is_first_action,
+                    rejoins=next(rejoined),
+                )
+                for record in data
+            ]
 
         # Refuse to persist namespaces that are the compiled JSON Schema instead of
         # LLM output — the carry-forward / resume path bypasses the live-LLM guard.
@@ -467,34 +472,72 @@ class StorageBackend(ABC):
         """
         raise NotImplementedError(f"{type(self).__name__} must implement list_metadata_prefix()")
 
-    def _joinable_identities(self, action_name: str, relative_path: str) -> set[str]:
-        """Identities the upstream actions hold for this file.
+    def _rejoin_whole(
+        self, action_name: str, relative_path: str, records: list[dict[str, Any]]
+    ) -> list[bool]:
+        """Whether each record's other namespaces come back when its delta is read.
 
-        Measures at write time what :meth:`_reconstruct_from_deltas` will try to
-        rejoin at read time, over the same actions and the same file. An action
-        with no upstream returns the empty set, which is the same answer as an
-        upstream holding nothing: either way a delta would rejoin nothing.
-
-        A missing upstream file counts as holding nothing rather than raising —
-        it is what reconstruction will find too.
+        Asks at write time what :meth:`_reconstruct_from_deltas` will do at read time, over
+        the same actions and the same file. The identity alone does not say it: below a
+        fan-in, a row that one branch split holds the namespace of a branch that knows only
+        the row it was split from, and a read would leave that namespace out.
         """
-        upstream_actions = self._get_upstream_actions(action_name)
-        if not upstream_actions:
-            return set()
+        upstream_actions = self._get_upstream_actions(action_name) if records else []
+        rows_of: dict[str, list[int]] = {}
+        for i, record in enumerate(records):
+            if record.get("source_guid") and isinstance(record.get("content"), dict):
+                rows_of.setdefault(record["source_guid"], []).append(i)
 
-        identities: set[str] = set()
-        for _act, records in self._each_upstream_raw(upstream_actions, relative_path):
-            for record in records:
-                if isinstance(record, dict):
-                    guid = record.get("source_guid")
-                    content = record.get("content")
-                    # Content, not just the identity: a row stored without usable
-                    # content is rejoined as nothing, so counting its identity
-                    # would call a row joinable that rejoins an empty namespace.
-                    if guid and isinstance(content, dict) and content:
-                        identities.add(guid)
-            del records
-        return identities
+        # For each record, by action: the namespaces a read would take from the action's row,
+        # and whether each one is what the record holds. Not the values, which weigh more.
+        given: list[dict[str, dict[str, bool]]] = [{} for _ in records]
+        boundary: dict[str, str] = {}
+        for act, rows in self._each_upstream_raw(upstream_actions, relative_path):
+            for row in rows:
+                guid = row.get("source_guid") if isinstance(row, dict) else None
+                if guid not in rows_of:
+                    continue
+                for i in rows_of[guid]:
+                    held = records[i]["content"]
+                    given[i][act] = {
+                        name: name in held and _same(held[name], value)
+                        for name, value in (row.get("content") or {}).items()
+                    }
+                if row.get("_delta_mode") == "full":
+                    self._bound(boundary, guid, act, upstream_actions)
+            del rows
+
+        def rejoins(record: dict[str, Any], by_action: dict[str, dict[str, bool]]) -> bool:
+            same: dict[str, bool] = {}
+            for act in self._merged_actions(boundary.get(record["source_guid"]), upstream_actions):
+                same.update(by_action.get(act, {}))
+            others = record["content"].keys() - {action_name}
+            return same.keys() - {action_name} == others and all(same[name] for name in others)
+
+        return [bool(found) and rejoins(records[i], found) for i, found in enumerate(given)]
+
+    @staticmethod
+    def _bound(boundary: dict[str, str], guid: str, act: str, upstream_actions: list[str]) -> None:
+        """Make *act* the boundary of *guid* if it is the shallowest that stores it whole.
+
+        Storage hands the actions back in no defined order, and which one is chosen decides
+        what the merge drops, so choose by the graph rather than by arrival.
+        """
+        held = boundary.get(guid)
+        if held is None or upstream_actions.index(act) < upstream_actions.index(held):
+            boundary[guid] = act
+
+    def _merged_actions(self, boundary: str | None, upstream_actions: list[str]) -> list[str]:
+        """The upstream actions whose rows are merged for an identity, in order.
+
+        A whole row carries everything above the action that stored it, so its ancestors are
+        superseded. Its peers are not above it and hold namespaces it never carried, so they
+        still merge.
+        """
+        if boundary is None:
+            return upstream_actions
+        superseded = set(self._get_upstream_actions(boundary)) - {boundary}
+        return [act for act in upstream_actions if act not in superseded]
 
     def _each_upstream_raw(
         self, action_names: list[str], relative_path: str
@@ -514,14 +557,13 @@ class StorageBackend(ABC):
         action_name: str,
         *,
         is_first_action: bool = False,
-        upstream_guids: set[str],
+        rejoins: bool,
     ) -> dict[str, Any]:
         """Extract delta: preserve entire envelope, strip content to this action's namespace.
 
-        ``upstream_guids`` is required because whether a row is storable as a
-        delta is not a property of the row: storing one discards every namespace
-        above this action, and only the identities upstream holds say whether
-        reconstruction could put them back.
+        ``rejoins`` is required because whether a row is storable as a delta is not a
+        property of the row: storing one discards every namespace above this action, and
+        only what upstream holds says whether reconstruction could put them back.
         """
         content = record.get("content")
         if not isinstance(content, dict):
@@ -539,9 +581,7 @@ class StorageBackend(ABC):
                 delta_content["source"] = content["source"]
             delta_content[action_name] = content[action_name]
             mode = "first"
-        elif record["source_guid"] not in upstream_guids:
-            # Dropping the other namespaces promises they can be rejoined under
-            # this identity, and nothing upstream holds it to rejoin them from.
+        elif not rejoins:
             return {**record, "_delta_mode": "full"}
         else:
             delta_content = {action_name: content[action_name]}
@@ -575,7 +615,6 @@ class StorageBackend(ABC):
         # position in this list is not proof of being an ancestor.
         upstream: dict[str, dict[str, dict[str, Any]]] = {}
         full_boundary_guids: dict[str, str] = {}  # guid → action that has full record
-        position = {act: i for i, act in enumerate(upstream_actions)}
         for act, records in self._each_upstream_raw(upstream_actions, relative_path):
             guid_map: dict[str, dict[str, Any]] = {}
             for rec in records:
@@ -587,12 +626,7 @@ class StorageBackend(ABC):
                         rec_content = {}
                     guid_map[guid] = rec_content
                     if rec.get("_delta_mode") == "full":
-                        held = full_boundary_guids.get(guid)
-                        # Storage hands these back in no defined order, and which
-                        # one is chosen decides what the merge drops, so choose by
-                        # the graph rather than by arrival.
-                        if held is None or position.get(act, 0) < position.get(held, 0):
-                            full_boundary_guids[guid] = act
+                        self._bound(full_boundary_guids, guid, act, upstream_actions)
             upstream[act] = guid_map
             del records
 
@@ -609,16 +643,8 @@ class StorageBackend(ABC):
 
             guid = record.get("source_guid")
 
-            # A whole row carries everything above the action that stored it, so
-            # its ancestors are superseded. Its peers are not above it and hold
-            # namespaces it never carried, so they still merge.
             boundary_action = full_boundary_guids.get(guid) if guid else None
-            if boundary_action and boundary_action in upstream_actions:
-                superseded = set(self._get_upstream_actions(boundary_action))
-                superseded.discard(boundary_action)
-                merge_actions = [a for a in upstream_actions if a not in superseded]
-            else:
-                merge_actions = upstream_actions
+            merge_actions = self._merged_actions(boundary_action, upstream_actions)
 
             full_content: dict[str, Any] = {}
             for act in merge_actions:

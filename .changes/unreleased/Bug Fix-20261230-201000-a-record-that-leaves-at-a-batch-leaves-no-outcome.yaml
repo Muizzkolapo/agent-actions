@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A record that leaves the staged input while an action further down has it in a batch no longer keeps an outcome at that action"
+time: 2026-12-30T20:10:00.000000Z

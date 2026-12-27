@@ -84,6 +84,8 @@ class GuardFilter:
                 error_category=ErrorCategory.SEMANTIC,
             )
 
+        # The first record would pay for the parse, and a long condition takes seconds.
+        self._cached_parse(request.condition)
         started = threading.Event()
 
         def evaluate() -> bool:

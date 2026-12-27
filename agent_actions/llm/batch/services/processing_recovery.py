@@ -402,7 +402,7 @@ def finalize_batch_output(
     )
     # Not the context map: the gate narrows before the map is built, so the map holds
     # only what was submitted and reading it deletes the rows of everything it carried.
-    batch_inputs: set[str] | None = None
+    batch_inputs: list[str] | None = None
     takes_no_input = False
     if service._storage_backend and identity.file_name:
         batch_inputs = BatchContextManager.load_batch_inputs(

@@ -42,6 +42,7 @@ from agent_actions.processing.types import ProcessingContext, ProcessingResult
 from agent_actions.processing.unified import ProcessingStrategy, UnifiedProcessor, refused_failure
 from agent_actions.prompt.context.scope_application import apply_context_scope_for_records
 from agent_actions.record.state import RecordState
+from agent_actions.storage.backend import DISPOSITION_UNPROCESSED
 from agent_actions.utils.constants import MODEL_VENDOR_KEY
 from agent_actions.utils.limits import record_indices_to_process
 from agent_actions.utils.safe_format import safe_format_error
@@ -234,6 +235,39 @@ def _forget_answers_below(
         gone = stale | stale_at.get(action, set())
         if gone:
             storage_backend.clear_dispositions_batch(action, sorted(gone))
+
+
+def _forget_what_a_split_took_away(
+    storage_backend: Optional["StorageBackend"],
+    action_name: str,
+    relative_path: str,
+    replacement: list[dict[str, Any]],
+) -> None:
+    """Clear what the actions below hold for rows that *replacement* no longer has.
+
+    A repair notes them for the actions it runs. A batch pauses the repair, and the plain
+    run that finishes it splits the record again with no notes: the actions below then
+    kept a disposition for each record that is gone.
+    """
+    if storage_backend is None:
+        return
+    gone = _own_identities(_stored_rows(storage_backend, action_name, relative_path))
+    gone -= _own_identities(replacement)
+    if not gone:
+        return
+    others = [
+        path for path in storage_backend.list_target_files(action_name) if path != relative_path
+    ]
+    gone -= {guid for guid, _ in storage_backend.target_row_identities(action_name, others)}
+    for action in actions_below(storage_backend, action_name) if gone else ():
+        storage_backend.clear_dispositions_batch(action, sorted(gone))
+
+
+def _unprocessed(storage_backend: Any, action_name: str) -> set[str | None]:
+    rows = storage_backend.get_disposition(
+        action_name, disposition=DISPOSITION_UNPROCESSED, snapshots=False
+    )
+    return {row["record_id"] for row in rows}
 
 
 @dataclass
@@ -856,12 +890,18 @@ class ProcessingPipeline:
             # A row the tool did not write again is gone with the file it was replaced
             # in, and so is what vouched for it. Not an input's own disposition, which
             # this run decides wherever it reaches the input.
-            replaced -= {row.get("source_guid") for row in output}
             replaced -= {
                 record.get("source_guid")
                 for record in (offered_to_repair if isinstance(offered_to_repair, list) else [])
                 if isinstance(record, dict)
             }
+            if whole_file and stored_here:
+                # A roll-up names no input: one that was `unprocessed` until now is in it.
+                handed = {record.get("source_guid") for record in data}
+                replaced |= handed & _unprocessed(
+                    self.config.storage_backend, self.config.action_name
+                )
+            replaced -= {row.get("source_guid") for row in output}
         else:
             unchanged = frozenset()
             # RECORD mode — UnifiedProcessor handles guard + invoke + enrich + collect
@@ -917,6 +957,14 @@ class ProcessingPipeline:
                     replacement=output,
                     file_tools_run_again=_file_tools_run_again(below, self.config.action_configs),
                 )
+
+        elif self.is_tool_action and not self._repairing and context.target_relative_path:
+            _forget_what_a_split_took_away(
+                self.config.storage_backend,
+                self.config.action_name,
+                context.target_relative_path,
+                output,
+            )
 
         self.output_handler.save_main_output(output, file_path, base_directory, output_directory)
         # Only now that the file holds the rows they vouch for.

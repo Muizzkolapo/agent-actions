@@ -1,7 +1,7 @@
 """A file whose every record fails on a rerun keeps no answer from before it.
 
-A run that answers nothing of a file and fails some of it does not write that file, yet a
-`--rerun` reset relies on each file being written again. The answers the edit replaced
+A run that answers nothing of a file and fails some of it leaves the answers stored there, yet
+a `--rerun` reset relies on each file being written again. The answers the edit replaced
 must not survive it: otherwise the action reads partly complete with exit 0 over them, a
 reader reset with it runs on them, and no later plain run asks for them again. Only the
 provider's answers for one file's pages are stood in for: answers that do not parse, or
@@ -199,26 +199,40 @@ def test_a_batch_file_whose_every_answer_fails_on_a_rerun_keeps_no_answer_from_b
     )
 
 
-def _stored_files(root, action):
+def _states(root, action):
     backend = _backend(root)
     try:
-        return sorted(backend.list_target_files(action))
+        return {
+            name: [row["_state"] for row in backend.read_target(action, name)]
+            for name in backend.list_target_files(action)
+        }
     finally:
         backend.close()
 
 
-def test_a_first_run_whose_every_answer_for_a_file_fails_stores_nothing_for_it(
-    online,  # noqa: F811
-):
-    """Nothing was stored for it, so nothing could be served from before."""
-    _with_a_reader(online)
-    with _unparsed():
+@pytest.mark.parametrize("batch", [False, True], ids=["online", "batch"])
+def test_a_first_run_whose_every_answer_for_a_file_fails_stores_its_failures(batch, request):
+    """The reader says of each record of that file that it did not get it. An online run stored
+    nothing for the file, so the reader held no word of its records."""
+    root = request.getfixturevalue("project" if batch else "online")
+    _with_a_reader(root)
+    with _batch_answers_unparsed() if batch else _unparsed():
         result = _run("--fresh")
+        if batch:
+            assert result.exit_code == EXIT_PAUSED
+            result = _run()
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
-    assert _status(online) == "completed_with_failures"
-    assert _stored_files(online, ACTION) == ["pages2.json"]
-    assert _stored_files(online, READER) == ["pages2.json"]
+    assert _status(root) == "completed_with_failures"
+    pages = len(PAGES[FAILING])
+    assert _states(root, ACTION)[FAILING] == ["failed"] * pages
+    assert _states(root, READER)[FAILING] == ["cascade_skipped"] * pages
+    backend = _backend(root)
+    try:
+        told = backend.get_disposition(READER, disposition="unprocessed", snapshots=False)
+    finally:
+        backend.close()
+    assert len(told) == pages
 
 
 def test_a_retry_answers_the_file_again_and_its_reader_with_it(

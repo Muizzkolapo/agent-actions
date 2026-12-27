@@ -101,6 +101,12 @@ def gather_right(data: list[dict], **kwargs) -> FileUDFResult:
 
 
 @udf_tool
+def count_branches(data: Any, *args) -> list[dict]:
+    held = [side for side in ("one", "two") if data[side]["joined"]]
+    return [{"joined": f"{len(held)} branches"}]
+
+
+@udf_tool
 def join_three(data: Any, *args) -> list[dict]:
     tags = (_find(data, "left_tag"), _find(data, "mid_tag"), _find(data, "right_tag"))
     return [{"joined": "|".join(str(tag) for tag in tags if tag is not None)}]
@@ -231,6 +237,70 @@ def test_a_split_branch_read_through_a_later_action_is_paired_too(tmp_path):
     assert _joined(root) == sorted(
         f"L-{item}|R-{item.upper()}-{n}" for item in ("a", "b", "c") for n in (1, 2)
     )
+
+
+def test_an_action_below_the_fan_in_still_reads_the_branch_that_did_not_split(tmp_path):
+    """The store left the other branch out of each split record. A guard below that read it
+    then filtered every record, and the run reported success."""
+    below = (
+        "  - name: below\n"
+        "    kind: tool\n"
+        '    intent: "reads both branches again"\n'
+        "    impl: join_tags\n"
+        "    schema: join_out\n"
+        "    dependencies: [join]\n"
+        "    guard: { condition: 'left.left_tag LIKE \"L-%\"', on_false: filter }\n"
+        "    context_scope: { observe: [left.left_tag, right.right_tag, join.joined] }\n"
+    )
+    root = _project(tmp_path, _config("left, right") + below)
+
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(row["joined"] for row in _rows(root, "below")) == PAIRED
+
+
+def _versions_and_their_merge(side: str) -> str:
+    return (
+        f"  - name: {side}s\n"
+        "    kind: tool\n"
+        '    intent: "two versions of one branch"\n'
+        "    impl: tag_left\n"
+        "    schema: left_out\n"
+        "    versions: { range: [1, 2] }\n"
+        "    context_scope: { observe: [source.item_id] }\n"
+        f"  - name: {side}\n"
+        "    kind: tool\n"
+        '    intent: "reads the versions"\n'
+        "    impl: join_tags\n"
+        "    schema: join_out\n"
+        f"    dependencies: [{side}s]\n"
+        f"    version_consumption: {{ source: {side}s, pattern: merge }}\n"
+        f"    context_scope: {{ observe: [{side}s.*] }}\n"
+    )
+
+
+def test_two_branches_that_each_merge_versions_pair_by_their_source(tmp_path):
+    """The merges gave a record two correlation ids: the fan-in ran on it once for each
+    branch, with the other branch empty, and the run reported success."""
+    root = _project(
+        tmp_path,
+        HEADER
+        + _versions_and_their_merge("one")
+        + _versions_and_their_merge("two")
+        + "  - name: join\n"
+        "    kind: tool\n"
+        '    intent: "fan-in"\n'
+        "    impl: count_branches\n"
+        "    schema: join_out\n"
+        "    dependencies: [one, two]\n"
+        "    context_scope: { observe: [one.joined, two.joined] }\n",
+    )
+
+    result = run_agac(root, "run", "-w", WORKFLOW, "--fresh")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [row["joined"] for row in _rows(root, "join")] == ["2 branches"] * 3
 
 
 def test_two_branches_split_from_one_record_fail_the_fan_in(tmp_path):

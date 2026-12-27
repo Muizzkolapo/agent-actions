@@ -89,7 +89,8 @@ def retrieve_and_reconcile(
     )
     BatchResultReconciler.log_batch_reconciliation(
         batch_id=batch_id,
-        expected_count=len(expected) or record_count or 0,
+        # A recovery batch holds only some of the file's records.
+        expected_count=record_count or len(expected),
         answered_count=len(answered),
         file_name=file_name,
     )

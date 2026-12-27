@@ -44,12 +44,35 @@ class Selection:
     starts: list[str] = field(default_factory=list)
     matched: list[str] = field(default_factory=list)
     named: set[str] = field(default_factory=set)
+    # Rows below the action's input, each with the named records it was made from: those the
+    # action made itself, and those of a split beside it, which a fan-in below reads.
+    made_from: dict[str, set[str]] = field(default_factory=dict)
     unevaluated: int = 0
     first_error: str | None = None
 
     @property
     def kept(self) -> int:
         return self.considered - len(self.matched)
+
+    def add_splits_beside(self, rows: Iterable[dict[str, Any]]) -> None:
+        """Add those of *rows*, a parent before its children, that a named record became.
+
+        A fan-in pairs each with the new answer of its record under the row's own id, so a
+        rerun that names the record alone leaves the old answers there.
+        """
+        from agent_actions.workflow.merge import split_from
+
+        for row in rows:
+            of: set[str] = set()
+            for parent in split_from(row):
+                of |= self.made_from.get(parent) or {parent} & self.named
+            if of and row["source_guid"] not in self.named:
+                self.made_from[row["source_guid"]] = of
+
+    def with_rows_of(self, records: set[str]) -> set[str]:
+        """*records* without the rows made from others, but with those made from them."""
+        own = records - self.made_from.keys()
+        return own | {row for row, of in self.made_from.items() if of & own}
 
     def as_plan_rows(self) -> list[dict[str, Any]]:
         why = f"selected for rerun from {self.action}"
@@ -157,6 +180,7 @@ def select_records(
         if producers and set(producers) <= in_input:
             selection.named.update(producers)
             selection.named.add(guid)
+            selection.made_from[guid] = set(producers)
         else:
             unresolved.append(guid)
     if unresolved:
