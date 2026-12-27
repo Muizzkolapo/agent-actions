@@ -1,15 +1,8 @@
 /**
  * Swizzled: @theme/CodeBlock/Layout
  *
- * Replaces the default code block layout with a structured header bar
- * matching the agac "code instrument" reference design:
- *
- *   [ traffic-lights | filename / label  ...  copy btn ]
- *   [ ─────────────────────────────────────────────────────────── ]
- *   [ code content                                                ]
- *
- * All existing Docusaurus functionality (copy, word-wrap, line highlighting,
- * title, Prism highlighting) is preserved — we only restructure the chrome.
+ * Puts the file name or language and a copy button in a header row above the code.
+ * The Docusaurus title, highlighting and line highlighting work as usual.
  */
 import React, {
   useCallback,
@@ -125,7 +118,6 @@ function HeaderCopyButton(): ReactNode {
   );
 }
 
-/* ── main layout ── */
 export default function CodeBlockLayout({className}: Props): ReactNode {
   const {metadata} = useCodeBlockContext();
   const {language, title} = metadata;
@@ -137,19 +129,10 @@ export default function CodeBlockLayout({className}: Props): ReactNode {
     <Container
       as="div"
       className={clsx(className, metadata.className, 'cb-instrument')}>
-      {/* ── structured header bar ── */}
       <div className="cb-head">
-        <div className="cb-lights" aria-hidden="true">
-          <span className="cb-light cb-light--red" />
-          <span className="cb-light cb-light--amber" />
-          <span className="cb-light cb-light--green" />
-        </div>
         <span className="cb-head-name">{displayName}</span>
-        <div className="cb-head-right">
-          <HeaderCopyButton />
-        </div>
+        <HeaderCopyButton />
       </div>
-      {/* ── code content (Prism highlighting + line numbers) ── */}
       <div className="cb-body-wrap">
         <Content />
       </div>

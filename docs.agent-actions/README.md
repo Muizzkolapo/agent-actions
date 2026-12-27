@@ -24,9 +24,30 @@ npm run build
 
 This command generates static content into the `build` directory and can be served using any static contents hosting service.
 
+## Style
+
+The site is ink on white, with three colours. Each colour has one meaning on every page:
+
+| Colour | Token | Meaning | Used for |
+|--------|-------|---------|----------|
+| Teal | `--k-teal`, `--g-link` for text | What you write or choose | Models, settings, links, the open item |
+| Yellow | `--k-yellow` | What runs | Tools, commands, and warning notes |
+| Red | `--k-red` | What needs a person | Reviews, problems, and danger notes |
+
+- Do not add a colour. If a new thing does not fit a meaning, use ink or grey.
+- Do not write a colour value in a component. Set `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
+- In a Mermaid diagram, use `fill:#07565f,color:#ffffff` for a model and `fill:#ffbe0b,color:#0f1f1e` for a tool. Mermaid cannot read the tokens.
+- Use ink (`--g-text`) for headings and names, `--g-body` for text to read, `--g-text-2` for labels, and `--g-text-3` for hints.
+- Use weight 400 to read, 500 to click or to name, and 600 for a heading. Do not use another weight.
+- Use one size for each part: 44px high controls (`--g-control`) with `--g-r-md` corners, panels with `--g-r-lg` corners, 1px borders, and 1200px of content on full-width pages.
+
+## Look up page
+
+The index at `/lookup` reads its entries from `src/data/lookup.ts`. When you add or change a setting, a command or a common error in the docs, update its entry there. Each entry links to a docs page. The build fails if that page does not exist.
+
 ## Blog
 
-The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own essay design. The styles are in `src/css/blog.css`, and each rule applies only to blog pages (`html.blog-wrapper`), so the docs pages do not change.
+The blog is at `/blog` (https://docs.runagac.com/blog). Its pages use their own essay type, with the colours of the docs. The styles are in `src/css/blog.css`, and each rule applies only to blog pages (`html.blog-wrapper`), so the docs pages do not change.
 
 ### Write a post
 
