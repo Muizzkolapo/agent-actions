@@ -211,7 +211,7 @@ class HitlServer:
             instructions=self.instructions,
             require_comment_on_reject=self.require_comment_on_reject,
             csp_nonce=nonce,
-            metadata_keys=json.dumps(sorted(METADATA_KEYS)),
+            metadata_keys=sorted(METADATA_KEYS),
             rejection_reasons=json.dumps(self.rejection_reasons),
             hitl_timeout=self.timeout,
             hitl_session=self.session_id,

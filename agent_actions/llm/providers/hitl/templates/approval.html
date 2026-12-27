@@ -1795,18 +1795,20 @@ h4.md-heading { font-size: 13.5px; }
                 reviewerNote.focus();
                 return;
             }
-            var prev = recordDecisions[currentIndex];
+            /* The reviewer can move to another record while this one is saved. */
+            var index = currentIndex;
+            var prev = recordDecisions[index];
             var next = { hitl_status: status, user_comment: comment };
-            recordDecisions[currentIndex] = next;
+            recordDecisions[index] = next;
             renderAll();
 
             isPersisting = true;
             btnApprove.disabled = true;
             btnReject.disabled = true;
             try {
-                await persistRecordDecision(currentIndex, next);
+                await persistRecordDecision(index, next);
             } catch(error) {
-                recordDecisions[currentIndex] = prev;
+                recordDecisions[index] = prev;
                 renderAll();
                 if (error.staleSession) {
                     _hitlWaitForNextFile('This file\'s review has ended. Loading the file under review now…');
@@ -1827,8 +1829,9 @@ h4.md-heading { font-size: 13.5px; }
             pendingReason = null;
             reviewerNote.value = '';
             if (records.length === 1) { submitReviews(); return; }
-            /* Auto-advance */
+            /* Auto-advance, unless the reviewer has moved to another record meanwhile */
             setTimeout(function() {
+                if (currentIndex !== index) return;
                 if (currentIndex < records.length - 1) goTo(currentIndex + 1);
                 else skipToUnreviewed();
             }, 120);

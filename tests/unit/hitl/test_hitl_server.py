@@ -1,11 +1,13 @@
 """Tests for HITL approval server API behavior."""
 
+import json
 import threading
 
 import pytest
 
 from agent_actions.errors import NetworkError
 from agent_actions.llm.providers.hitl.server import SESSION_HEADER, HitlServer
+from agent_actions.tooling.rendering.data_card import METADATA_KEYS
 
 
 def _post(client, url, server, **kwargs):
@@ -715,3 +717,13 @@ def test_submit_endpoint_preserves_top_level_comment():
     assert response.status_code == 200
     assert server.response is not None
     assert server.response["user_comment"] == "Everything looks correct"
+
+
+def test_index_hands_the_metadata_keys_to_the_page_as_a_list():
+    """A JSON string made the page hide each field named in its text, such as `meta` or `id`."""
+    server = HitlServer(port=3001, instructions="Review", context_data={"value": 1})
+
+    html = _get(server.app.test_client(), "/", server).get_data(as_text=True)
+
+    shown = html.split("var METADATA_KEYS = ", 1)[1].split(";\n", 1)[0]
+    assert json.loads(shown) == sorted(METADATA_KEYS)
