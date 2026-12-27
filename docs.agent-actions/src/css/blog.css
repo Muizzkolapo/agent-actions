@@ -125,7 +125,7 @@ html.blog-wrapper .agac-lede {
   border-bottom: 1px solid var(--blog-line);
 }
 .agac-blog-hero__in {
-  max-width: 1180px;
+  max-width: 1200px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
@@ -186,7 +186,7 @@ html.blog-wrapper .agac-lede {
 }
 .agac-blog-posts {
   width: 100%;
-  max-width: calc(1180px + 2 * max(5vw, 16px));
+  max-width: calc(1200px + 2 * max(5vw, 16px));
   margin: 0 auto;
 }
 .agac-section-label {

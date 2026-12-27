@@ -40,8 +40,8 @@ function Detail({entry, onPick}: {entry: LookupEntry; onPick: (name: string) => 
   return (
     <>
       <div className={styles.head} data-kind={entry.kind}>
-        <div>{entry.where}</div>
         <h2 className={styles.name}>{entry.name}</h2>
+        <div>{entry.where}</div>
       </div>
       <p className={styles.text}>{entry.text}</p>
       <dl className={styles.facts}>
