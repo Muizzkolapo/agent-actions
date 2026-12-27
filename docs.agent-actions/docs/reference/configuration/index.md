@@ -16,7 +16,7 @@ flowchart TB
     P[Project: agent_actions.yml] --> W[Workflow: defaults block]
     W --> A[Action: inline fields]
 
-    style A fill:#e1f5fe
+    style A fill:#2b50f0,stroke:#2b50f0,color:#ffffff
 ```
 
 The most specific level (the inline fields of the action) has the final decision. Thus you can set sensible defaults for the full project, and still customize an individual action when necessary.

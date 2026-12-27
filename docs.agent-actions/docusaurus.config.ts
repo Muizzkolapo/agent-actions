@@ -9,20 +9,16 @@ const pyproject = fs.readFileSync(path.resolve(__dirname, '../pyproject.toml'), 
 const versionMatch = pyproject.match(/^version\s*=\s*"([^"]+)"/m);
 const AGENT_ACTIONS_VERSION = versionMatch ? versionMatch[1] : '0.0.0';
 
-// Code colours: blue for keys, ink for text, grey for values and comments.
-// prism-react-renderer writes inline styles, so these cannot live in the CSS.
-const codeTheme = (c: Record<'ink' | 'key' | 'value' | 'comment' | 'added' | 'removed', string>): PrismTheme => ({
-  plain: {color: c.ink, backgroundColor: 'transparent'},
+// The code colours are the tokens in src/css/custom.css, so one theme serves light and dark.
+const codeTheme: PrismTheme = {
+  plain: {color: 'var(--g-text)', backgroundColor: 'transparent'},
   styles: [
-    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: c.comment, fontStyle: 'italic'}},
-    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: c.value}},
-    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name'], style: {color: c.key, fontWeight: '500'}},
-    {types: ['inserted'], style: {color: c.added}},
-    {types: ['deleted'], style: {color: c.removed}},
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: 'var(--g-text-3)', fontStyle: 'italic'}},
+    {types: ['string', 'char', 'attr-value', 'regex', 'template-string', 'punctuation', 'operator'], style: {color: 'var(--g-text-2)'}},
+    {types: ['keyword', 'key', 'atrule', 'property', 'tag', 'function', 'class-name', 'inserted'], style: {color: 'var(--g-link)', fontWeight: '500'}},
+    {types: ['deleted'], style: {color: 'var(--g-text-3)', textDecorationLine: 'line-through'}},
   ],
-});
-const lightPrismTheme = codeTheme({ink: '#16161A', key: '#2445D6', value: '#52525B', comment: '#71717A', added: '#15803D', removed: '#B91C1C'});
-const darkPrismTheme = codeTheme({ink: '#F4F4F5', key: '#9DB0FF', value: '#A1A1AA', comment: '#8B8B94', added: '#4ADE80', removed: '#F87171'});
+};
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -257,8 +253,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Agent Actions.`,
     },
     prism: {
-      theme: lightPrismTheme,
-      darkTheme: darkPrismTheme,
+      theme: codeTheme,
+      darkTheme: codeTheme,
       // Load full grammars for languages where prism-react-renderer's built-in
       // subset misses tokens (e.g. bash comments after blank lines)
       additionalLanguages: ['bash', 'python', 'json', 'yaml', 'toml', 'diff'],

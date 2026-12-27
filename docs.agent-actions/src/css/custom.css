@@ -1,10 +1,15 @@
 /* ============================================================
    agac docs theme
-   Ink on white. Colour names the kind of a thing: blue for a model or a
-   setting, yellow for a tool, red for a person or a problem, green for a
-   command. Blue is also the colour of links and of the open page.
+
+   The colour pattern. Ink on white, and three colours. Each has one meaning:
+     blue    what you write or choose: models, settings, links, the open item
+     yellow  what runs: tools, commands; and "take care"
+     red     what needs a person: reviews, problems, danger
+   Do not add a colour, and do not write a colour value outside this token
+   block. Use `data-kind` on an element, or a token.
+
    Borders, not shadows; sentence case.
-   The blog has its own look in blog.css, on top of this file.
+   blog.css changes the type of the blog and uses the same colours.
    Fonts load from docusaurus.config.ts.
    ============================================================ */
 
@@ -21,18 +26,10 @@
   --g-text-3: #71717a;
   --g-primary-hover: #3f3f46;
   --g-on-primary: #ffffff;
-  --g-success: #15803d;
-  --g-warning: #b45309;
-  --g-warning-soft: #fef5e6;
-  --g-warning-border: #f6d9a8;
-  --g-danger: #b91c1c;
-  --g-danger-soft: #fdecec;
-  --g-danger-border: #f5c2c2;
   --g-link: #2445d6;
   --k-blue: #2b50f0;
   --k-yellow: #ffbe0b;
   --k-red: #f2452d;
-  --k-green: #0b7a4b;
   --k-on-dark: #ffffff;
   --k-on-light: #16161a;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
@@ -53,16 +50,8 @@
   --g-text-3: #8b8b94;
   --g-primary-hover: #d4d4d8;
   --g-on-primary: #09090b;
-  --g-success: #4ade80;
-  --g-warning: #fbbf24;
-  --g-warning-soft: #2b2110;
-  --g-warning-border: #5a4415;
-  --g-danger: #f87171;
-  --g-danger-soft: #2e1414;
-  --g-danger-border: #5c2626;
   --g-link: #9db0ff;
   --k-blue: #4263f5;
-  --k-green: #0f8553;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -204,12 +193,12 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .cb-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--g-text-2); }
 .cb-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--g-text-2); font: 500 13px var(--ifm-font-family-base); cursor: pointer; }
 .cb-head-btn:hover { background: var(--g-hover); color: var(--g-text); }
-.cb-head-btn--copied { color: var(--g-success); }
+.cb-head-btn--copied { color: var(--g-link); }
 .cb-instrument pre { margin: 0; background: transparent !important; font-size: 14px; line-height: 22px; }
 .cb-instrument pre code { font-size: inherit; padding: 14px 16px; }
 .theme-code-block-highlighted-line { box-shadow: inset 2px 0 0 var(--g-text); }
 
-/* ---------- admonitions: grey, unless the note is a warning ---------- */
+/* ---------- admonitions: grey, yellow for care, red for danger ---------- */
 .theme-admonition {
   --ifm-alert-background-color: var(--g-surface);
   --ifm-alert-background-color-highlight: var(--g-selected);
@@ -219,20 +208,15 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
   border-radius: var(--g-r-lg);
   box-shadow: none;
 }
-.theme-admonition-warning, .theme-admonition-caution {
-  --ifm-alert-background-color: var(--g-warning-soft);
-  --ifm-alert-background-color-highlight: var(--g-warning-border);
-  --ifm-alert-border-color: var(--g-warning-border);
-}
-.theme-admonition-danger {
-  --ifm-alert-background-color: var(--g-danger-soft);
-  --ifm-alert-background-color-highlight: var(--g-danger-border);
-  --ifm-alert-border-color: var(--g-danger-border);
+.theme-admonition-warning, .theme-admonition-caution { --tone: var(--k-yellow); }
+.theme-admonition-danger { --tone: var(--k-red); }
+.theme-admonition-warning, .theme-admonition-caution, .theme-admonition-danger {
+  --ifm-alert-background-color: color-mix(in srgb, var(--tone) 12%, var(--g-surface));
+  --ifm-alert-background-color-highlight: color-mix(in srgb, var(--tone) 28%, var(--g-surface));
+  --ifm-alert-border-color: var(--tone);
 }
 .theme-admonition [class*='admonitionHeading'] { text-transform: none; font-size: 15px; font-weight: 600; }
 .theme-admonition [class*='admonitionIcon'] svg { fill: currentColor; }
-.theme-admonition-warning [class*='admonitionHeading'], .theme-admonition-caution [class*='admonitionHeading'] { color: var(--g-warning); }
-.theme-admonition-danger [class*='admonitionHeading'] { color: var(--g-danger); }
 
 /* ---------- table of contents, breadcrumbs, pagination ---------- */
 .table-of-contents { font-size: 14px; line-height: 20px; }
@@ -268,9 +252,8 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 /* ---------- kinds: the colour of a model, a tool, a person, a setting, a command, a problem ---------- */
 [data-kind] { --k: var(--g-text); --k-on: var(--g-on-primary); }
 [data-kind='model'], [data-kind='setting'] { --k: var(--k-blue); --k-on: var(--k-on-dark); }
-[data-kind='tool'] { --k: var(--k-yellow); --k-on: var(--k-on-light); }
+[data-kind='tool'], [data-kind='command'] { --k: var(--k-yellow); --k-on: var(--k-on-light); }
 [data-kind='person'], [data-kind='problem'] { --k: var(--k-red); --k-on: var(--k-on-light); }
-[data-kind='command'] { --k: var(--k-green); --k-on: var(--k-on-dark); }
 
 /* ---------- home page (src/pages/index.tsx) ---------- */
 .agac-wrap { max-width: 1400px; margin: 0 auto; padding-inline: 24px; }

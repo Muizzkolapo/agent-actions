@@ -283,9 +283,11 @@ flowchart TD
     P2 --> AGG
     P3 --> AGG
 
-    class AGG highlight
+    class P1,P2,P3 llm
+    class AGG tool
     classDef default rx:8,ry:8
-    classDef highlight fill:#dbeafe,stroke:#93c5fd,stroke-width:1.5px,rx:8,ry:8
+    classDef llm fill:#2b50f0,stroke:#2b50f0,color:#ffffff,rx:8,ry:8
+    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#16161a,rx:8,ry:8
 ```
 
 ```yaml
@@ -927,8 +929,8 @@ flowchart LR
     class B,D,E tool
     class A,C llm
     classDef default rx:8,ry:8
-    classDef tool fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,rx:8,ry:8
-    classDef llm fill:#dbeafe,stroke:#93c5fd,stroke-width:1px,rx:8,ry:8
+    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#16161a,rx:8,ry:8
+    classDef llm fill:#2b50f0,stroke:#2b50f0,color:#ffffff,rx:8,ry:8
 ```
 
 ```yaml
