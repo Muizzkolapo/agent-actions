@@ -60,6 +60,8 @@ class RecoveryState:
     # Repair state (expect: regeneration rounds)
     repair_attempt: int = 0
     repair_submitted_ids: list[str] = field(default_factory=list)
+    # The answers those records had when they were sent, for one the provider never reaches.
+    repair_submitted_results: list[dict[str, Any]] = field(default_factory=list)
     repair_judge_budget_remaining: int | None = None
     repair_max_attempts: int = 1
 

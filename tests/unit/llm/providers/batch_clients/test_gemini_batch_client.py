@@ -205,3 +205,13 @@ def test_the_gemini_batch_client_waits_600_seconds_per_request():
         batch_client.GeminiBatchClient(api_key="k")
 
     assert sdk.call_args.kwargs["http_options"] == {"api_version": "v1alpha", "timeout": 600_000}
+
+
+@pytest.mark.parametrize("name", ["Umsätze.json", "日本.json", "plain.json"])
+def test_the_uploaded_file_has_a_name_that_an_http_header_takes(tmp_path, name):
+    from agent_actions.llm.providers.gemini.batch_client import GeminiBatchClient
+
+    client = GeminiBatchClient.__new__(GeminiBatchClient)
+    path = client._prepare_batch_input_file([{"key": "1"}], tmp_path, name)
+    assert path.name.isascii() and path.name.endswith("_batch_input.json")
+    assert ("plain" in path.name) is (name == "plain.json")

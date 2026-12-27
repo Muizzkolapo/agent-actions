@@ -357,6 +357,14 @@ class VersionOutputCorrelator:
         version_outputs: dict[str, list[dict[str, Any]]],
     ) -> dict[str, Any]:
         """Create a merged record from agent records."""
+        # The base gives the merged record its state: one that failed would stop the consumer
+        # for a record that the other versions answered.
+        agent_records = dict(
+            sorted(
+                agent_records.items(),
+                key=lambda item: item[1].get("_state") in CASCADE_BLOCKING_VALUES,
+            )
+        )
         base_record = next(iter(agent_records.values()))
 
         if base_record.get("source_guid") is None:

@@ -66,6 +66,8 @@ logger = logging.getLogger(__name__)
 
 # The actions that a repair ran first after an edit put them back, as stored metadata.
 _PUT_BACK = "put_back_unwalked"
+# The limits and models that the last plain run was given on its command line, as metadata.
+RUN_OPTIONS = "run_options"
 
 
 def _stored_names(backend: Any, key: str) -> list[str]:
@@ -77,11 +79,24 @@ def _stored_names(backend: Any, key: str) -> list[str]:
     return names if isinstance(names, list) else []
 
 
+def options_of_the_last_run(backend: Any) -> dict[str, Any]:
+    """The limits and models of the last run, as ``load_workflow`` takes them; empty for none."""
+    try:
+        options = json.loads(backend.load_metadata(RUN_OPTIONS) or "{}")
+        return {
+            **options,
+            "model_overrides": [tuple(entry) for entry in options.get("model_overrides", ())],
+        }
+    except (AttributeError, TypeError, ValueError):
+        return {}
+
+
 class AgentWorkflow:
     """Orchestrates multi-agent workflow execution."""
 
     # Whether this load walked what an edit put back, or cleared everything there was.
     walked_what_was_put_back = False
+    read_only = False
 
     def __init__(self, config: WorkflowRuntimeConfig, *, read_only: bool = False):
         """Initialize workflow with configuration and dependencies.
@@ -91,6 +106,7 @@ class AgentWorkflow:
         dispositions and statuses they were opened to read.
         """
         self.config = config
+        self.read_only = read_only
         self.runtime = RuntimeContext(state=WorkflowState(), console=Console(stderr=True))
         self.failure_limit_breach: FailureLimitBreach | None = None
 
@@ -124,6 +140,13 @@ class AgentWorkflow:
         )
 
         self._prepare_state(read_only=read_only)
+        if not read_only:
+            options = {
+                "record_limit": config.record_limit,
+                "file_limit": config.file_limit,
+                "model_overrides": config.model_overrides,
+            }
+            self.storage_backend.save_metadata(RUN_OPTIONS, json.dumps(options))
 
         # Session
         self.workflow_session_id = self._generate_workflow_session_id()
@@ -210,6 +233,8 @@ class AgentWorkflow:
         self.storage_backend.save_metadata(_PUT_BACK, "[]")
         self.walked_what_was_put_back = True
         for name, count in self._rows_left_out_of_the_workflow().items():
+            if name in self.action_configs:
+                continue  # It is only switched off (`is_operational: false`).
             logger.warning(
                 "%s is not in the workflow any more: the %d row(s) that it stored stay as they "
                 "were. --fresh removes them, with every other result",
@@ -230,7 +255,7 @@ class AgentWorkflow:
             backend.save_metadata(_PUT_BACK, json.dumps(sorted({*noted, *put_back})))
 
     def _rows_left_out_of_the_workflow(self) -> dict[str, int]:
-        """How many rows the store holds of each action that an edit took out."""
+        """How many rows the store holds of each action that no run of the workflow does."""
         rows = self.storage_backend.get_storage_stats().get("nodes", {})
         return {n: count for n, count in rows.items() if count and n not in self.execution_order}
 
@@ -289,7 +314,13 @@ class AgentWorkflow:
         """Clear stored results, dispositions, status, and event logs for a fresh run."""
         io_dir = Path(self.services.core.action_runner.get_action_folder(self.agent_name))
         target_dir = sandbox.run_dir(io_dir) / "target"
-        for action_name in [*self.execution_order, *self._rows_left_out_of_the_workflow()]:
+        left_out = self._rows_left_out_of_the_workflow()
+        for name in left_out:
+            if name in self.action_configs:
+                # Switched off, it keeps its rows, and answers again once it is back.
+                self.services.core.action_executor.forget_what_it_did(name)
+        gone = [name for name in left_out if name not in self.action_configs]
+        for action_name in [*self.execution_order, *gone]:
             for op_name, op_call in [
                 ("target", lambda a=action_name: self.storage_backend.delete_target(a)),
                 ("dispositions", lambda a=action_name: self.storage_backend.clear_disposition(a)),
@@ -636,6 +667,9 @@ class AgentWorkflow:
             return
         if not self.walked_what_was_put_back and not sandbox.is_isolated():
             self._note_what_an_edit_put_back(backend)
+        if self.read_only and (options := options_of_the_last_run(backend)):
+            # A repair answers under the config's models, and so does what follows it.
+            backend.save_metadata(RUN_OPTIONS, json.dumps({**options, "model_overrides": []}))
         backend.save_metadata("execution_order", json.dumps(self.execution_order))
         orchestrator = self.services.core.action_level_orchestrator
         graph = orchestrator.upstream_actions(levels)

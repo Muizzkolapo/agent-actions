@@ -1243,11 +1243,11 @@ class ActionExecutor:
         """Forget what *action_name* and everything reading it hold, and put them all back
         to pending, about to answer everything again. Returns the names put back."""
         reopened = [*self._reset_readers(action_name), action_name]
-        self._forget_what_it_did(action_name)
+        self.forget_what_it_did(action_name)
         self.deps.state_manager.reopen(reopened)
         return reopened
 
-    def _forget_what_it_did(self, action_name: str) -> None:
+    def forget_what_it_did(self, action_name: str) -> None:
         """Clear what an action about to run again called done. Its status is not touched."""
         storage_backend = getattr(self.deps.action_runner, "storage_backend", None)
         if storage_backend is None:
@@ -1303,14 +1303,15 @@ class ActionExecutor:
         repairing = getattr(self.deps.action_runner, "retried_records", ())
         left = [] if repairing else self.readers_left_out_of_the_workflow(action_name)
         for name in [*readers, *left]:
-            self._forget_what_it_did(name)
+            self.forget_what_it_did(name)
         if left:
             # No run of this workflow would end a status put back to pending.
             self.deps.state_manager.forget(left)
         return readers
 
     def readers_left_out_of_the_workflow(self, action_name: str) -> list[str]:
-        """The actions that read *action_name* until an edit took them out of the workflow.
+        """The actions that read *action_name* until an edit took them out of the workflow, or
+        switched them off (``is_operational: false``).
 
         They hold their rows, and serve them again once they are back.
         """
@@ -1318,7 +1319,10 @@ class ActionExecutor:
         graph = stored_ancestors(getattr(runner, "storage_backend", None)) or {}
         configs = getattr(runner, "action_configs", None) or {}
         return [
-            name for name, above in graph.items() if name not in configs and action_name in above
+            name
+            for name, above in graph.items()
+            if action_name in above
+            and not (name in configs and configs[name].get("is_operational", True))
         ]
 
     def answer_what_changed_while_it_was_out(self, action_names: Iterable[str]) -> None:
@@ -2304,7 +2308,7 @@ class ActionExecutor:
         try:
             # Dispositions and checkpoints first: with the rows gone, carry-forward
             # falls back to checkpoint records and would serve them again.
-            self._forget_what_it_did(action_name)
+            self.forget_what_it_did(action_name)
             deleted = storage_backend.delete_target(action_name)
         except Exception as e:
             logger.warning(

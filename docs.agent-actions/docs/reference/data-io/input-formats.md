@@ -129,6 +129,11 @@ If two columns have the same name, the second one gets a number: `note`, `note.1
 column that holds values and has no name in the header is `Unnamed: 2`. The number is its
 position, counted from 0.
 
+The identity of a record comes from its values. Up to version 5.1.1, a number column
+with an empty cell was read with decimals: `5.0`, not `5`. When you change a staged
+`.xlsx` file after the upgrade, each record with other values than before is new. A run
+answers it again, and you pay for it again.
+
 A row with no value in any cell is not a record. A spreadsheet program stores the
 result of each formula when it saves the file. A file from a script can hold a
 formula with no result. The run then stops and names the line.

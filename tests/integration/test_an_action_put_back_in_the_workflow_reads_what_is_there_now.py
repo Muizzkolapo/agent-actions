@@ -135,3 +135,21 @@ def test_the_workflow_reads_as_finished_after_a_rerun_above_a_removed_action(pro
     status = json.loads(project.agac("status", "-w", "w", "--json"))
     assert status["run_status"] == "SUCCESS"
     assert [action["name"] for action in status["actions"]] == ["read"]
+
+
+OFF = COPY.replace("intent: x", "intent: x, is_operational: false")
+
+
+def test_an_action_that_is_switched_off_reads_what_is_there_once_it_is_back(project):
+    project.run(READ + OFF, 1, 2, args=("--rerun", "read"), add=10)
+
+    assert "not in the workflow any more" not in project.said
+    assert project.run(READ + COPY, 1, 2, add=10) == "11 12"
+    assert project.rows() == [11, 12]
+
+
+def test_fresh_keeps_the_rows_of_an_action_that_is_switched_off(project):
+    project.run(READ + OFF, 1, 2, args=("--fresh",), add=10)
+
+    assert project.rows() == [1, 2]
+    assert project.run(READ + COPY, 1, 2, add=10) == "11 12"

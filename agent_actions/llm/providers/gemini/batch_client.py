@@ -2,6 +2,7 @@
 Gemini Batch API client implementation.
 """
 
+import hashlib
 import json
 import logging
 import math
@@ -257,7 +258,11 @@ class GeminiBatchClient(BaseBatchClient):
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str
     ) -> Path:
         """Write tasks to JSONL file for Gemini."""
-        file_name = f"{Path(batch_name).stem}_batch_input.json"
+        stem = Path(batch_name).stem
+        if not stem.isascii():
+            # The SDK sends the file's name in an HTTP header, which takes ASCII alone.
+            stem = hashlib.sha256(stem.encode()).hexdigest()[:16]
+        file_name = f"{stem}_batch_input.json"
         file_path = batch_dir / file_name
         with open(file_path, "w", encoding="utf-8") as file:
             for task in tasks:

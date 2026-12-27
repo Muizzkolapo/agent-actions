@@ -469,21 +469,7 @@ class RetryCommand:
             if found is None:
                 return None
             if not found:
-                open_actions = batches_still_open(paths.io_dir, self.agent_name)
-                if open_actions and (self.args.record or self.args.from_action):
-                    # Collecting goes on with the whole workflow, which these do not ask for.
-                    self.console.print(
-                        "[yellow]No failed or exhausted records found. Nothing to retry, but "
-                        f"batch job(s) are still open for: {', '.join(open_actions)}. Collect "
-                        f"them with: agac retry -w {self.agent_name}{sandbox.run_flags()}[/yellow]"
-                    )
-                    return None if self.args.dry_run else RunOutcome.PAUSED_FOR_BATCH
-                if open_actions:
-                    return self._collect_open_batches(paths, project_root, open_actions)
-                self.console.print(
-                    "[green]No failed or exhausted records found. Nothing to retry.[/green]"
-                )
-                return None
+                return self._nothing_failed(paths, project_root, backend, execution_order)
             failures = found
         self._open_before = _open_pairs(failures)
 
@@ -748,14 +734,54 @@ class RetryCommand:
             else None
         )
 
+    def _nothing_failed(
+        self,
+        paths: ProjectPaths,
+        project_root: Path | None,
+        backend: Any,
+        execution_order: list[str],
+    ) -> RunOutcome | None:
+        """With no failure to retry: collect what is still out, or say that nothing is."""
+        still_open = batches_still_open(paths.io_dir, self.agent_name)
+        open_actions = [name for name in still_open if name in execution_order]
+        if left := [name for name in still_open if name not in execution_order]:
+            self.console.print(
+                f"[yellow]Batch job(s) are open for {', '.join(left)}, which this "
+                "workflow does not run any more. Put the action back to collect them, or "
+                "give them up with agac run --fresh --abandon-in-flight.[/yellow]"
+            )
+        if open_actions and (self.args.record or self.args.from_action):
+            # Collecting goes on with the whole workflow, which these do not ask for.
+            self.console.print(
+                "[yellow]No failed or exhausted records found. Nothing to retry, but "
+                f"batch job(s) are still open for: {', '.join(open_actions)}. Collect "
+                f"them with: agac retry -w {self.agent_name}{sandbox.run_flags()}[/yellow]"
+            )
+            return None if self.args.dry_run else RunOutcome.PAUSED_FOR_BATCH
+        if open_actions:
+            from agent_actions.workflow.coordinator import options_of_the_last_run
+
+            return self._collect_open_batches(
+                paths, project_root, open_actions, options_of_the_last_run(backend)
+            )
+        self.console.print(
+            "[green]No failed or exhausted records found. Nothing to retry.[/green]"
+        )
+        return None
+
     def _collect_open_batches(
-        self, paths: ProjectPaths, project_root: Path | None, open_actions: list[str]
+        self,
+        paths: ProjectPaths,
+        project_root: Path | None,
+        open_actions: list[str],
+        options: dict[str, Any],
     ) -> RunOutcome | None:
         """Go on with a run paused for a batch, as `agac run` does: collect what came back.
 
         This is how a retry that exited 4 goes on when it is given again, as the exit code
         promises. Nothing is cleared and no record is retried; a batch still out pauses
-        the pass again.
+        the pass again. *options* are the limits and models of the run that sent it: under
+        others, its actions would be reset and the batch given up.
         """
         listing = ", ".join(open_actions)
         if self.args.dry_run:
@@ -768,7 +794,9 @@ class RetryCommand:
             f"[cyan]No failed or exhausted records found. Batch job(s) are still open for: "
             f"{listing}. Collecting them, as agac run does.[/cyan]"
         )
-        workflow = load_workflow(self.agent_name, paths, project_root, sends_requests=True)
+        workflow = load_workflow(
+            self.agent_name, paths, project_root, sends_requests=True, **options
+        )
         outcome = self._run_tracked(workflow, project_root)
         order = list(workflow.execution_order)
         self._report(outcome, workflow.services.core.state_manager, order, workflow)

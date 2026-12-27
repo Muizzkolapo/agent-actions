@@ -362,3 +362,60 @@ def test_a_request_not_reached_is_no_rule_that_failed(tmp_path, provider):
     assert _until_done(root, api)[-1] == 0
     assert api.pages_sent() == [PAGES, ["p4"]]
     assert set(_records(root)) == {"success"}
+
+
+def test_a_repair_batch_that_ends_early_takes_no_answer_away(tmp_path, provider):
+    root = _project(tmp_path, more=REPAIRED)
+    api = provider(("completed", 4), ("expired", 2))
+    codes = [_Pass(root, api) for _ in range(3)]
+    assert [done.code for done in codes] == [4, 4, 0], codes[-1].output
+    assert len(api.sent) == 2
+    assert len(_records(root)["success"]) == 4
+    shown = run_agac(root, "records", "-w", WORKFLOW, "--field", "content.label.label")
+    assert json.loads(shown.stdout) == ["ok"] * 4
+
+
+def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider):
+    root, api = _project(tmp_path), provider()
+    (root / "tools").mkdir()
+    (root / "tools" / "read.py").write_text(
+        "from agent_actions import udf_tool\n\n\n@udf_tool()\ndef read(data):\n"
+        '    return {"page": data["source"]["page"]}\n'
+    )
+    project = root / "agent_actions.yml"
+    project.write_text(project.read_text() + "tool_path: [tools]\n")
+    config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    read = (
+        "actions:\n  - name: read\n    intent: Read\n    kind: tool\n    impl: read\n"
+        "    schema: { page: string }\n    context_scope: { observe: [source.page] }\n"
+    )
+    batch = config.read_text().replace("source.page", "read.page")
+    batch = batch.replace("    intent: Label\n", "    intent: Label\n    dependencies: [read]\n")
+    config.write_text(batch.replace("actions:\n", read))
+    limited = run_agac(root, "run", "-w", WORKFLOW, "--record-limit", "2", env=api.env)
+    assert limited.returncode == 4, limited.stdout + limited.stderr
+
+    retried = run_agac(root, "retry", "-w", WORKFLOW, env=api.env)
+    assert retried.returncode == 0, retried.stdout + retried.stderr
+    assert api.pages_sent() == [["p1", "p2"]]
+    assert len(_records(root)["success"]) == 2
+
+
+def test_a_retry_names_an_open_batch_of_an_action_that_was_removed(tmp_path, provider):
+    more = (
+        "  - name: other\n    intent: Label\n    run_mode: batch\n"
+        '    prompt: "Other {{ source.page }}: page {{ source.page }}"\n'
+        "    schema: { label: string }\n    context_scope: { observe: [source.page] }\n"
+    )
+    root, api = _project(tmp_path, more=more), provider()
+    assert _Pass(root, api).code == 4
+    config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(config.read_text().replace(more, ""))
+    assert _Pass(root, api).code == 0
+
+    for option in ((), ("--from", "label")):
+        retried = run_agac(root, "retry", "-w", WORKFLOW, *option, env=api.env)
+        said = " ".join(retried.stdout.split())
+        assert retried.returncode == 0, said + retried.stderr
+        assert "open for other, which this workflow does not run any more" in said
+        assert "Nothing to retry" in said

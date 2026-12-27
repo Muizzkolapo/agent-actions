@@ -787,6 +787,7 @@ def check_and_submit_repair(
         submitted_ids=list(submission.sent_ids),
         judge_budget_remaining=strategy.judge_budget_remaining,
     )
+    state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
     RecoveryStateManager.save(
         context.service._storage_backend,
         context.service._resolve_action_name(context.action_name),
@@ -801,6 +802,49 @@ def check_and_submit_repair(
         len(submission.sent_ids),
     )
     return False
+
+
+def _answers_sent_for_repair(
+    repairable: list[BatchResult], submission: RepairSubmission
+) -> list[dict[str, Any]]:
+    sent = set(submission.sent_ids)
+    return serialize_results([r for r in repairable if str(r.custom_id) in sent])
+
+
+def _with_the_answers_not_reached(
+    context: RecoveryContext,
+    identity: BatchIdentity,
+    state: RecoveryState,
+    returned: list[BatchResult],
+) -> list[BatchResult]:
+    """*returned*, with its last answer for each record of a repair batch that its provider
+    ended before it reached the record."""
+    reached = {str(r.custom_id) for r in returned if not r.cut_short}
+    last = [r for r in state.repair_submitted_results if r["custom_id"] not in reached]
+    state.repair_submitted_results = []
+    if not last or (
+        not any(r.cut_short for r in returned)
+        and _ended_early_as(context.provider, identity.batch_id) is None
+    ):
+        return returned
+    logger.warning(
+        "[%s] The provider ended repair round %d before it reached %d record(s): each keeps "
+        "the answer it had",
+        identity.file_name,
+        state.repair_attempt,
+        len(last),
+    )
+    kept = {r["custom_id"] for r in last}
+    return [r for r in returned if str(r.custom_id) not in kept] + deserialize_results(last)
+
+
+def _ended_early_as(provider: Any, batch_id: str) -> str | None:
+    try:
+        how: str | None = provider.ended_early(batch_id)
+        return how
+    except Exception as error:
+        logger.warning("Batch %s: the provider could not say how it ended (%s)", batch_id, error)
+        return None
 
 
 def handle_repair_recovery(
@@ -821,6 +865,11 @@ def handle_repair_recovery(
         submit_repair_batch,
     )
     from agent_actions.processing.evaluation import EvaluationLoop
+
+    if identity.entry is not None and identity.entry.recovery_type == RecoveryType.REPAIR:
+        recovery_results = _with_the_answers_not_reached(
+            context, identity, state, recovery_results
+        )
 
     strategy = build_repair_strategy(
         context.agent_config,
@@ -932,6 +981,7 @@ def handle_repair_recovery(
             )
             state.repair_attempt = next_attempt
             state.repair_submitted_ids = list(submission.sent_ids)
+            state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
             state.repair_judge_budget_remaining = strategy.judge_budget_remaining
             state.graduated_results = pool_records(
                 state.graduated_results, carried, in_flight=state.repair_submitted_ids

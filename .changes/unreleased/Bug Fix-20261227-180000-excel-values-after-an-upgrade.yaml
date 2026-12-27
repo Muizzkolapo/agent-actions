@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '**Can change your results:** an `.xlsx` file gives other values for some cells than before, for example `5` in place of `5.0` in a number column with an empty cell. The identity of a staged record comes from its values. So the first change to a staged `.xlsx` file after the upgrade can make its records new, and a run answers them, and pays for them, again. A file that you do not change keeps its answers.'
+time: 2026-12-27T18:00:00.000000Z

@@ -947,7 +947,11 @@ class ProcessingPipeline:
             below = actions_below(self.config.storage_backend, self.config.action_name)
             # An action that an edit took out of the workflow has no config, so what its rows
             # name is cleared whole: on its own, or the live readers would answer it all again.
-            configs = self.config.action_configs
+            configs = {
+                name: config
+                for name, config in (self.config.action_configs or {}).items()
+                if config.get("is_operational", True)
+            }
             left_out = [name for name in below if configs and name not in configs]
             for readers in ([name for name in below if name not in left_out], left_out):
                 if not readers:

@@ -58,17 +58,20 @@ def _votes(root: Path, field: str) -> int:
     return sum(value is not None for value in json.loads(done.stdout or "[]"))
 
 
-def test_the_vote_goes_on_without_the_failed_version_and_a_retry_repairs_it(root):
+@pytest.mark.parametrize("failed", ["judge_1", "judge_2", "judge_3"])
+def test_the_vote_goes_on_without_the_failed_version_and_a_retry_repairs_it(root, failed):
+    scenario = (root / "sandbox.yml").read_text()
+    (root / "sandbox.yml").write_text(scenario.replace("judge_2", failed))
     code, said = _agac(root, "run")
     assert code == 3, said
     assert "Could not align versions" not in said
     assert _votes(root, "content.vote.winner") == 3
-    assert _votes(root, "content.judge_2.verdict") == 2
+    assert _votes(root, f"content.{failed}.verdict") == 2
 
     (root / "sandbox.yml").unlink()
     code, said = _agac(root, "retry")
     assert code == 0, said
-    assert _votes(root, "content.vote.winner") == _votes(root, "content.judge_2.verdict") == 3
+    assert _votes(root, "content.vote.winner") == _votes(root, f"content.{failed}.verdict") == 3
 
 
 @pytest.mark.parametrize("failed_at_score", ["one", "two"])
