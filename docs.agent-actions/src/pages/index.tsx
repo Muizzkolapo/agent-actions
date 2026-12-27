@@ -81,10 +81,10 @@ const ACTIONS: {name: string; kind: Kind; text: string; code: string}[] = [
 const STANDING = [15, 7, 2, 0, 0, 0, 0];
 const FALLEN = [61, 61, 61, 61, 62, 64, 90];
 
-/** A turned tile stands on its round corner, so it goes down to touch the floor. The corner is 1.1cqw. */
+/** A turned tile stands on its round corner, so it goes down to touch the floor. The corner is 0.7cqw. */
 const pose = (degrees: number) => {
   const turn = (degrees * Math.PI) / 180;
-  return `translateY(${(1.1 * (Math.cos(turn) + Math.sin(turn) - 1)).toFixed(3)}cqw) rotate(${degrees}deg)`;
+  return `translateY(${(0.7 * (Math.cos(turn) + Math.sin(turn) - 1)).toFixed(3)}cqw) rotate(${degrees}deg)`;
 };
 
 const START = [
@@ -130,7 +130,7 @@ export default function Home(): React.JSX.Element {
             </div>
           </div>
         </section>
-        <section className="agac-stage" data-finished={finished} aria-label="The contract_reviewer example">
+        <section className="agac-stage" aria-label="The contract_reviewer example">
           <div className="agac-stage-head">
             <span role="status">{finished ? '6 of 7 passed. The last one needs you.' : '7 actions'}</span>
             <button type="button" onClick={() => { setDone(0); setRunning(!running); }}>
