@@ -39,7 +39,7 @@
   --k-red: #f2452d;
   --k-on-teal: #ffffff;
   --k-on-light: #0f1f1e;
-  /* Code only: the dark colours of VS Code, in both themes. */
+  /* Code only: the dark colours of VS Code. The dark theme has its own shades below. */
   --c-bg: #1f1f1f;
   --c-border: #1f1f1f;
   --c-hover: #343434;
@@ -77,7 +77,20 @@
   --g-link: #8adfe3;
   --k-teal: #8adfe3;
   --k-on-teal: #0f1f1e;
-  --c-border: #333333;
+  /* Cooler and brighter than in the light theme, to stand out from the black page. */
+  --c-bg: #1b1c21;
+  --c-border: #2e3038;
+  --c-hover: #2e3038;
+  --c-text: #e1e1e6;
+  --c-dim: #a3a4ad;
+  --c-comment: #8ab17a;
+  --c-key: #a5defe;
+  --c-keyword: #6fb1ea;
+  --c-control: #d59bd0;
+  --c-string: #e2a58c;
+  --c-number: #c0d8b4;
+  --c-type: #5fd3bb;
+  --c-run: #e6e6b4;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
