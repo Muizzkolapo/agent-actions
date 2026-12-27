@@ -36,7 +36,9 @@ The site is ink on white, with three colours. Each colour has one meaning on eve
 
 - Do not add a colour. If a new thing does not fit a meaning, use ink or grey.
 - Do not write a colour value in a component. Set `data-kind` on the element, or use a token. The tokens are at the top of `src/css/custom.css`.
-- In a Mermaid diagram, use `fill:#07565f,color:#ffffff` for a model and `fill:#ffbe0b,color:#16161a` for a tool. Mermaid cannot read the tokens.
+- In a Mermaid diagram, use `fill:#07565f,color:#ffffff` for a model and `fill:#ffbe0b,color:#0f1f1e` for a tool. Mermaid cannot read the tokens.
+- Use ink (`--g-text`) for headings and names, `--g-body` for text to read, `--g-text-2` for labels, and `--g-text-3` for hints.
+- Use weight 400 to read, 500 to click or to name, and 600 for a heading. Do not use another weight.
 - Use one size for each part: 44px high controls (`--g-control`) with `--g-r-md` corners, panels with `--g-r-lg` corners, 1px borders, and 1200px of content on full-width pages.
 
 ## Look up page

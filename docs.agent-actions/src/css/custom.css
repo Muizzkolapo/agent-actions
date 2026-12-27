@@ -8,6 +8,10 @@
    Do not add a colour, and do not write a colour value outside this token
    block. Use `data-kind` on an element, or a token.
 
+   Text. Ink for headings and names, --g-body to read, --g-text-2 for labels,
+   --g-text-3 for hints. Weights: 400 to read, 500 to click or to name, 600 for
+   a heading. No other weight.
+
    One of each: controls are 44px high with --g-r-md corners, panels have
    --g-r-lg corners, and every border is 1px. No shadows; sentence case.
    blog.css changes the type of the blog and uses the same colours.
@@ -22,17 +26,18 @@
   --g-border: #e4e4e7;
   --g-border-strong: #d4d4d8;
   --g-border-input: #8e8e97;
-  --g-text: #16161a;
-  --g-text-2: #52525b;
-  --g-text-3: #71717a;
-  --g-primary-hover: #3f3f46;
+  --g-text: #0f1f1e;
+  --g-body: #2d3c3b;
+  --g-text-2: #4e5e5c;
+  --g-text-3: #647371;
+  --g-primary-hover: #2f4442;
   --g-on-primary: #ffffff;
   --g-link: #07565f;
   --k-teal: #07565f;
   --k-yellow: #ffbe0b;
   --k-red: #f2452d;
   --k-on-teal: #ffffff;
-  --k-on-light: #16161a;
+  --k-on-light: #0f1f1e;
   --g-shadow-popover: 0 8px 24px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.06);
   --g-r-md: 6px;
   --g-r-lg: 10px;
@@ -48,14 +53,15 @@
   --g-border: #27272a;
   --g-border-strong: #3f3f46;
   --g-border-input: #63636b;
-  --g-text: #f4f4f5;
-  --g-text-2: #a1a1aa;
-  --g-text-3: #8b8b94;
-  --g-primary-hover: #d4d4d8;
+  --g-text: #f0f5f4;
+  --g-body: #ccd6d5;
+  --g-text-2: #a0aeac;
+  --g-text-3: #8a9896;
+  --g-primary-hover: #ccd6d5;
   --g-on-primary: #09090b;
   --g-link: #8adfe3;
   --k-teal: #8adfe3;
-  --k-on-teal: #16161a;
+  --k-on-teal: #0f1f1e;
   --g-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -73,11 +79,13 @@ html:root {
   --ifm-font-family-base: 'Geist', ui-sans-serif, system-ui, sans-serif;
   --ifm-heading-font-family: var(--ifm-font-family-base);
   --ifm-font-family-monospace: 'Geist Mono', ui-monospace, Menlo, monospace;
-  --ifm-font-color-base: var(--g-text);
+  --ifm-font-color-base: var(--g-body);
+  --ifm-font-weight-semibold: 500;
+  --ifm-font-weight-bold: 600;
   --ifm-font-color-secondary: var(--g-text-2);
   --ifm-heading-color: var(--g-text);
   --ifm-heading-font-weight: 600;
-  --ifm-color-content: var(--g-text);
+  --ifm-color-content: var(--g-body);
   --ifm-color-content-secondary: var(--g-text-2);
   --ifm-color-emphasis-100: var(--g-hover);
   --ifm-color-emphasis-200: var(--g-border);
@@ -132,7 +140,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 /* ---------- navbar ---------- */
 /* The blog's bar is translucent. Desktop only: on a phone the filter puts the menu behind the page. */
 @media (min-width: 997px) { .navbar { backdrop-filter: blur(14px); } }
-.navbar__title { font-weight: 600; font-size: 16px; white-space: nowrap; }
+.navbar__title { color: var(--g-text); font-weight: 600; font-size: 16px; white-space: nowrap; }
 .navbar__link { font-size: 15px; font-weight: 500; }
 .navbar__link--active { color: var(--g-text); }
 .navbar__logo { height: 22px; }
@@ -146,7 +154,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 
 /* ---------- sidebar ---------- */
 .menu { padding: 20px 14px 48px 16px !important; font-size: 14px; }
-.menu__link { padding: 6px 10px; line-height: 20px; }
+.menu__link { padding: 6px 10px; line-height: 20px; font-weight: 400; }
 .menu__list-item:not(:first-child) { margin-top: 2px; }
 .menu__link--active:not(.menu__link--sublist) { font-weight: 500; }
 .menu__link--active:not(.menu__link--sublist):hover { background: var(--k-teal); color: var(--k-on-teal); }
@@ -165,13 +173,15 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .markdown h2 { font-size: 24px; line-height: 30px; margin: 36px 0 12px; padding-top: 28px; border-top: 1px solid var(--g-border); }
 .markdown h3 { font-size: 18px; line-height: 26px; margin: 28px 0 8px; }
 .markdown p { max-width: 70ch; line-height: 1.6; }
-.markdown a:not(.button) { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.markdown a:not(.button) { font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
 .markdown a:not(.button):hover { text-decoration-color: currentColor; }
 .markdown a.hash-link { text-decoration: none; }
 .markdown li { line-height: 1.6; }
 .markdown li + li { margin-top: 6px; }
 .markdown li::marker { color: var(--g-text-3); }
 .markdown blockquote { box-shadow: none; }
+.markdown strong, .markdown td:first-child { color: var(--g-text); }
+:not(pre):not(a) > code { color: var(--g-text); }
 :not(pre) > code { border: 0; padding: 0.1em 0.35em; }
 
 /* ---------- tables ---------- */
@@ -244,6 +254,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 /* ---------- footer ---------- */
 .footer { border-top: 1px solid var(--g-border-strong); font-size: 14px; }
 .footer > .container { max-width: var(--g-page); padding-inline: 24px; }
+.footer__title { font-size: 15px; font-weight: 600; }
 .footer__copyright { color: var(--g-text-2); }
 
 /* ---------- guard outcomes (src/components/GuardOutcomes.tsx) ---------- */
@@ -255,7 +266,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .g-outcomes dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-border); }
 .g-outcomes dl > div { padding: 14px 16px; background: var(--g-surface); }
 .g-outcomes dt { font-size: 14px; font-weight: 400; color: var(--g-text-2); }
-.g-outcomes dd { margin: 4px 0 0; font-size: 17px; line-height: 24px; font-weight: 500; }
+.g-outcomes dd { color: var(--g-text); margin: 4px 0 0; font-size: 17px; line-height: 24px; font-weight: 500; }
 
 /* ---------- kinds: the colour of a model, a tool, a person, a setting, a command, a problem ---------- */
 [data-kind] { --k: var(--g-text); --k-on: var(--g-on-primary); }
@@ -266,7 +277,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 /* ---------- home page (src/pages/index.tsx) ---------- */
 .agac-home { width: 100%; max-width: var(--g-page); margin: 0 auto; padding: 44px 24px 56px; }
 .agac-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; align-items: end; margin-bottom: 20px; }
-.agac-hero h1 { margin: 0; font-size: clamp(40px, 5.4vw, 72px); line-height: 1; letter-spacing: -0.04em; font-weight: 700; }
+.agac-hero h1 { margin: 0; font-size: clamp(40px, 5.4vw, 72px); line-height: 1; letter-spacing: -0.04em; font-weight: 600; }
 .agac-hero p { margin: 0 0 16px; max-width: 30em; font-size: 18px; line-height: 27px; }
 .agac-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agac-btn { display: inline-flex; align-items: center; gap: 10px; min-height: var(--g-control); padding: 0 16px; border: 1px solid var(--g-border-input); border-radius: var(--g-r-md); background: var(--g-bg); color: var(--g-text); font: 500 15px var(--ifm-font-family-base); cursor: pointer; }

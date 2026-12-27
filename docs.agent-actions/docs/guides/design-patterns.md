@@ -287,7 +287,7 @@ flowchart TD
     class AGG tool
     classDef default rx:8,ry:8
     classDef llm fill:#07565f,stroke:#07565f,color:#ffffff,rx:8,ry:8
-    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#16161a,rx:8,ry:8
+    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#0f1f1e,rx:8,ry:8
 ```
 
 ```yaml
@@ -929,7 +929,7 @@ flowchart LR
     class B,D,E tool
     class A,C llm
     classDef default rx:8,ry:8
-    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#16161a,rx:8,ry:8
+    classDef tool fill:#ffbe0b,stroke:#ffbe0b,color:#0f1f1e,rx:8,ry:8
     classDef llm fill:#07565f,stroke:#07565f,color:#ffffff,rx:8,ry:8
 ```
 
