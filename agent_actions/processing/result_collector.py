@@ -52,6 +52,7 @@ from agent_actions.storage.backend import (
     DispositionRow,
 )
 from agent_actions.utils import deep_json
+from agent_actions.utils.correlation import VersionIdGenerator
 from agent_actions.utils.json_safety import not_json, whole_characters
 from agent_actions.utils.schema_echo import is_schema_echo
 
@@ -716,7 +717,9 @@ def _collect_exhausted(acc: _Collection, idx: int, result: ProcessingResult) -> 
         )
 
 
-def _collect_failed(acc: _Collection, idx: int, result: ProcessingResult) -> None:
+def _collect_failed(
+    acc: _Collection, idx: int, result: ProcessingResult, agent_config: dict[str, Any]
+) -> None:
     action_name = acc.action_name
     reason = result.error or "processing_error"
     # The cause leads: `agac dispositions` truncates a reason at 60
@@ -743,6 +746,11 @@ def _collect_failed(acc: _Collection, idx: int, result: ProcessingResult) -> Non
         tombstone = _build_failed_tombstone(
             action_name, result.source_guid, result.input_record, result.error
         )
+        # Enrichment had no row to give it to; without it the merge of the versions fails.
+        if not tombstone.get("version_correlation_id"):
+            tombstone = VersionIdGenerator.add_version_correlation_id(
+                tombstone, agent_config, record_index=idx
+            )
         acc.output.append(tombstone)
 
     acc.collected(idx, "failed")
@@ -994,7 +1002,7 @@ def collect_results_from_processing_results(
         elif status == ProcessingStatus.EXHAUSTED:
             _collect_exhausted(acc, idx, result)
         elif status == ProcessingStatus.FAILED:
-            _collect_failed(acc, idx, result)
+            _collect_failed(acc, idx, result, effective_config)
         elif status == ProcessingStatus.FILTERED:
             _collect_filtered(acc, idx, result, status_key, effective_config)
         elif status == ProcessingStatus.UNPROCESSED:
