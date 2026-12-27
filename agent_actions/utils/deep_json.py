@@ -18,14 +18,35 @@ _WHITESPACE = re.compile(r"[ \t\n\r]*")
 _scanstring: Callable[[str, int, bool], tuple[str, int]] = json.decoder.scanstring  # type: ignore[attr-defined]
 
 
-def loads(text: str | bytes | bytearray) -> Any:
-    """``json.loads(text)``, for a document nested deeper than the C decoder can go."""
+def loads(text: str | bytes | bytearray, repeated: dict[str, None] | None = None) -> Any:
+    """``json.loads(text)``, for a document nested deeper than the C decoder can go.
+
+    *repeated* takes each key that one object of the document names more than once."""
+    hook = None if repeated is None else last_of_equal_keys(repeated)
     try:
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=hook)
     except RecursionError:
         if isinstance(text, (bytes, bytearray)):
             text = text.decode(json.detect_encoding(text), "surrogatepass")
-        return _loads_without_recursion(text)
+        return _loads_without_recursion(text, repeated)
+
+
+def last_of_equal_keys(
+    repeated: dict[str, None],
+) -> Callable[[list[tuple[str, Any]]], dict[str, Any]]:
+    """An ``object_pairs_hook`` that builds what json builds and notes each repeated key."""
+
+    def build(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        built = dict(pairs)
+        if len(built) != len(pairs):
+            seen: set[str] = set()
+            for key, _ in pairs:
+                if key in seen:
+                    repeated[key] = None
+                seen.add(key)
+        return built
+
+    return build
 
 
 def dumps(
@@ -187,7 +208,7 @@ def _skip(text: str, index: int) -> int:
     return match.end() if match else index
 
 
-def _loads_without_recursion(text: str) -> Any:
+def _loads_without_recursion(text: str, repeated: dict[str, None] | None = None) -> Any:
     stack: list[tuple[dict[str, Any] | list[Any], str]] = []
     index = _skip(text, 0)
     while True:
@@ -219,6 +240,8 @@ def _loads_without_recursion(text: str) -> Any:
                 return value
             container, key = stack[-1]
             if isinstance(container, dict):
+                if repeated is not None and key in container:
+                    repeated[key] = None
                 container[key] = value
             else:
                 container.append(value)

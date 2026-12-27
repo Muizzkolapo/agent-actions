@@ -40,6 +40,7 @@ from agent_actions.output.response.expander_validation import (
 )
 from agent_actions.prompt.aliases import with_alias_header
 from agent_actions.utils.constants import RESERVED_AGENT_NAMES, SPECIAL_NAMESPACES
+from agent_actions.utils.repeated_keys import load_yaml
 
 INCLUDE_KEYS = ("include", "as", "inputs", "defaults", "override", "remove")
 BRANCH_KEYS = ("branch", "description", "inputs", "outputs", "actions")
@@ -1494,7 +1495,7 @@ def _included_names(data: Any) -> list[str]:
 def _read_branch_file(folder: Path, name: str, workflow_file: str) -> Any:
     path = folder / f"{name}.yml"
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"), f"branches/{path.name}")
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""

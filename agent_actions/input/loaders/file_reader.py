@@ -10,8 +10,8 @@ from docx import Document
 
 from agent_actions.errors import AgentActionsError
 from agent_actions.input.loaders.workbook import read_workbook
-from agent_actions.processing.error_handling import ProcessorErrorHandlerMixin
-from agent_actions.utils import deep_json
+from agent_actions.processing.error_handling import ProcessorErrorHandlerMixin, in_the_project
+from agent_actions.utils.repeated_keys import loads_file
 
 
 class FileReader(ProcessorErrorHandlerMixin):
@@ -62,7 +62,7 @@ class FileReader(ProcessorErrorHandlerMixin):
 
     def _read_json(self):
         with open(self.file_path, encoding="utf-8-sig") as file:
-            return deep_json.loads(file.read())
+            return loads_file(file.read(), in_the_project(self.file_path))
 
     def _read_text(self):
         with open(self.file_path, encoding="utf-8") as file:

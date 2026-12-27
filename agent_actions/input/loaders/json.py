@@ -7,7 +7,9 @@ from typing import Any
 
 from agent_actions.errors import FileLoadError, ValidationError
 from agent_actions.input.loaders.base import BaseLoader
+from agent_actions.processing.error_handling import in_the_project
 from agent_actions.utils import deep_json
+from agent_actions.utils.repeated_keys import loads_file
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +27,9 @@ class JsonLoader(BaseLoader[dict[str, Any] | list[dict[str, Any]]]):
             # A byte order mark is not part of the document, as FileReader reads it.
             if file_path:
                 content_str = self.load_file(file_path).removeprefix("\ufeff")
-                result: dict[str, Any] | list[dict[str, Any]] = deep_json.loads(content_str)
+                result: dict[str, Any] | list[dict[str, Any]] = loads_file(
+                    content_str, in_the_project(file_path)
+                )
                 return result
             if content:
                 if isinstance(content, str):

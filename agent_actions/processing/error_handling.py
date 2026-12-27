@@ -30,6 +30,12 @@ _PARSE_ERROR_MAP = {
 }
 
 
+def in_the_project(path: str | Path) -> str:
+    """*path* from its ``agent_io`` folder on: what leads there is this machine's."""
+    parts = Path(path).parts
+    return str(Path(*parts[parts.index("agent_io") :])) if "agent_io" in parts else str(path)
+
+
 class ProcessorErrorHandlerMixin:
     """Mixin providing standardized error handling and logging for processors."""
 

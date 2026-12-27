@@ -2,7 +2,6 @@
 
 import copy
 import functools
-import io
 import logging
 import os
 import time
@@ -16,6 +15,7 @@ import yaml
 from agent_actions.errors import ConfigurationError, ConfigValidationError
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events import ConfigLoadEvent, ConfigLoadStartEvent
+from agent_actions.utils.repeated_keys import load_yaml
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +30,7 @@ _PROJECT_CONFIG_NAMES = (
 @functools.lru_cache(maxsize=32)
 def _parse_project_yaml(name: str, text: str) -> Any:
     """*text* parsed, once per distinct text; the result is shared and must not be written to."""
-    stream = io.StringIO(text)
-    # A parse error names the file, as it does when the file itself is the stream.
-    stream.name = name
-    return yaml.safe_load(stream)
+    return load_yaml(text, name)
 
 
 def project_config_file(project_root: Path) -> Path | None:

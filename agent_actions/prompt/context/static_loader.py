@@ -24,6 +24,7 @@ from agent_actions.logging.events.cache_events import (
 )
 from agent_actions.prompt.context.seed_entry import SeedSelectionError, parse_seed_entry
 from agent_actions.utils.readonly import readonly_view
+from agent_actions.utils.repeated_keys import load_yaml, loads_file
 
 logger = logging.getLogger(__name__)
 
@@ -289,7 +290,7 @@ class StaticDataLoader:
         """Load and parse JSON file."""
         try:
             with open(file_path, encoding="utf-8") as f:
-                return json.load(f)
+                return loads_file(f.read(), f"Seed file {file_path.name}")
         except json.JSONDecodeError as e:
             logger.error("JSON parse error in field '%s': %s", field_name, e)
             raise StaticDataLoadError(
@@ -322,7 +323,7 @@ class StaticDataLoader:
         """Load and parse YAML file."""
         try:
             with open(file_path, encoding="utf-8") as f:
-                return yaml.safe_load(f)
+                return load_yaml(f.read(), f"Seed file {file_path.name}", str(file_path))
         except yaml.YAMLError as e:
             logger.error("YAML parse error in field '%s': %s", field_name, e)
             raise StaticDataLoadError(

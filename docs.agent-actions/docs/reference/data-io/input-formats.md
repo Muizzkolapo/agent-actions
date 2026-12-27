@@ -56,6 +56,11 @@ A number keeps its digits when it is a whole number, or a fraction that a 64-bit
 float holds (about 15 digits). Write an amount with more digits as text. `NaN`,
 `Infinity` and a number above 1.8e308 are not JSON.
 
+Give each key of an object once. If an object holds one key twice, the last value
+counts, as in most JSON readers. The run goes on and names the file and the key in a
+warning, once for each file. An answer of a model with a key twice gives a warning
+too, once for each action.
+
 A record may nest to any depth. These parts all read and write a nested field
 without a depth limit:
 
