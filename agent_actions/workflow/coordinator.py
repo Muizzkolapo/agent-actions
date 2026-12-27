@@ -435,9 +435,10 @@ class AgentWorkflow:
             if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, name):
                 logger.info("%s has a batch out in the store: collecting it", name)
                 state_mgr.update_status(name, ActionStatus.BATCH_SUBMITTED)
-                # A file that no batch holds was never sent: the action walks its input
-                # again once the batch is collected.
-                state_mgr.mark_input_changed_while_it_waited([name])
+                if self.services.core.action_executor.has_an_input_file_never_sent(name):
+                    # It walks its input again once the batch is collected. With every file
+                    # sent, that would only pay again for the requests that failed.
+                    state_mgr.mark_input_changed_while_it_waited([name])
 
     def _reset_retryable_actions(self, about_to_rerun: Container[str] = ()) -> None:
         """Put failed, skipped and stopped actions back to pending so this run retries them.

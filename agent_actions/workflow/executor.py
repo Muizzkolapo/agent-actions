@@ -25,6 +25,7 @@ from agent_actions.errors import (
     raised_by_terminal_failure,
 )
 from agent_actions.errors.processing import EmptyOutputError
+from agent_actions.llm.batch.infrastructure.context import batch_output_name
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.config.endpoints import project_endpoint
 from agent_actions.llm.config.vendor import effective_run_mode, runs_in_batch
@@ -1329,6 +1330,36 @@ class ActionExecutor:
                 state.mark_input_changed_while_it_waited([name])
             elif state.get_status(name) in COMPLETED_STATUSES:
                 self._reopen_keeping_answers(name)
+
+    def has_an_input_file_never_sent(self, action_name: str) -> bool:
+        """Whether an input file of a batch action has no batch, no stored file and no outcome:
+        the run that sent the others stopped before it, or it was staged later."""
+        runner = self.deps.action_runner
+        backend, configs = runner.storage_backend, runner.action_configs
+        config = configs[action_name]
+        if config.get("dependencies"):
+            names = {
+                file
+                for source in self._collect_upstream_deps(action_name, config)
+                for file in backend.list_target_files(source)
+            }
+        else:
+            # Each key starts with the name of the folder that is read.
+            names = {
+                key.split("/", 1)[-1] for key in self._staged_input(action_name, config) or ()
+            }
+        reached = {
+            *BatchRegistryManager(backend, action_name).get_all_jobs(),
+            *backend.list_target_files(action_name),
+            *(
+                row["relative_path"]
+                for row in backend.get_disposition(action_name, snapshots=False)
+                if row.get("relative_path")
+            ),
+        }
+        return not {batch_output_name(name) for name in names} <= {
+            batch_output_name(name) for name in reached
+        }
 
     def readers_of(self, action_name: str) -> list[str]:
         """Every action that reads, directly or through others, what *action_name* writes."""
