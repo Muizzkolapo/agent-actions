@@ -96,12 +96,12 @@ html:root {
   --ifm-navbar-height: 60px;
   --ifm-navbar-background-color: var(--g-bg);
   --ifm-navbar-shadow: inset 0 -1px 0 var(--g-border-strong);
-  --ifm-navbar-link-color: var(--g-text-2);
+  --ifm-navbar-link-color: var(--g-body);
   --ifm-navbar-link-hover-color: var(--g-text);
   --ifm-navbar-search-input-background-color: var(--g-surface);
   --ifm-navbar-search-input-color: var(--g-text);
   --ifm-navbar-search-input-placeholder-color: var(--g-text-3);
-  --ifm-menu-color: var(--g-text-2);
+  --ifm-menu-color: var(--g-body);
   --ifm-menu-color-active: var(--k-on-teal);
   --ifm-menu-color-background-active: var(--k-teal);
   --ifm-menu-color-background-hover: var(--g-hover);
@@ -142,7 +142,8 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 @media (min-width: 997px) { .navbar { backdrop-filter: blur(14px); } }
 .navbar__title { color: var(--g-text); font-weight: 600; font-size: 16px; white-space: nowrap; }
 .navbar__link { font-size: 15px; font-weight: 500; }
-.navbar__link--active { color: var(--g-text); }
+.navbar__link--active { position: relative; color: var(--g-link); }
+.navbar__link--active::after { content: ''; position: absolute; inset-inline: var(--ifm-navbar-item-padding-horizontal); bottom: calc((100% - var(--ifm-navbar-height)) / 2); height: 2px; background: var(--g-link); }
 .navbar__logo { height: 22px; }
 [data-theme='light'] .navbar__logo img { filter: grayscale(1) contrast(1.4); }
 [data-theme='dark'] .navbar__logo img { filter: grayscale(1); }
@@ -164,6 +165,7 @@ h1, h2, h3, h4 { letter-spacing: -0.015em; }
 .menu__link--sublist-caret::after, .menu__caret::before { opacity: 0.6; }
 .menu__list-item.theme-doc-sidebar-item-category-level-1 { margin-top: 18px; }
 .theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link { color: var(--g-text); font-weight: 600; }
+.navbar-sidebar__back { background: var(--g-hover); color: var(--g-text); font-weight: 500; }
 
 /* ---------- text ---------- */
 @media (min-width: 997px) { .main-wrapper [class*='docMainContainer'] > .container { padding-inline: 32px; } }
