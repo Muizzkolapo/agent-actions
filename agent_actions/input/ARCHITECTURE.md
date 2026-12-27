@@ -103,7 +103,7 @@ FileReader(file_path)
   |
   +-- .json  --> deep_json.loads    --> dict | list[dict]   (utf-8-sig: a BOM is dropped)
   +-- .csv   --> csv.reader()       --> list[list[str]]
-  +-- .xlsx  --> pandas read_excel  --> list[dict]
+  +-- .xlsx  --> openpyxl         --> list[dict]
   +-- .xml   --> defusedxml parse   --> (tree, root) tuple
   +-- .pdf   --> pypdf extract_text --> str
   +-- .docx  --> python-docx        --> str (paragraphs joined)
@@ -464,7 +464,7 @@ The resolver (`resolver.py`) and validator (`validator.py`) use parsed reference
 
 - **CSV**: `FileReader` returns `list[list[str]]` (raw rows), not `list[dict]`. The `TabularLoader` handles dict conversion using the first row as headers. The initial pipeline passes `content=None` and `file_path` to `TabularLoader` so it reads the file itself.
 - **XML**: `FileReader` returns a `(tree, root)` tuple, not a string. XML is refused as first-stage input.
-- **XLSX**: `FileReader` returns `list[dict]` via pandas, which means XLSX is the only tabular format where `FileReader` does the full conversion. CSV and XML do not.
+- **XLSX**: `FileReader` returns `list[dict]` via openpyxl (`workbook.read_workbook`), which means XLSX is the only tabular format where `FileReader` does the full conversion. CSV and XML do not.
 
 ### source_guid assignment timing
 

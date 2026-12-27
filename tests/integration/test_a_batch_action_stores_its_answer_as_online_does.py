@@ -21,6 +21,7 @@ from agent_actions.llm.providers.agac.client import AgacClient
 from agent_actions.llm.providers.agac.fake_data import FakeDataGenerator
 from agent_actions.output.response.response_builder import ResponseBuilder
 from agent_actions.storage import get_storage_backend
+from tests.helpers.store import stored_rows
 
 SOURCE = Path(__file__).parent / "fixtures" / "expectation_authors"
 WORKFLOW = "answers_both_ways"
@@ -216,3 +217,23 @@ def test_batch_retrieve_warns_and_writes_raw_answers_when_a_limit_variable_is_ba
     assert "AGAC_RECORD_LIMIT" in result.output
     results_file = Path(result.output.strip().splitlines()[-1])
     assert results_file.is_file()
+
+
+@pytest.mark.parametrize("written", ['{"label": NaN}', '{"label": "a \\ud83d"}'])
+def test_an_answer_that_no_store_takes_fails_its_record(project, monkeypatch, written):
+    answer = FakeDataGenerator.generate_openai_response.__func__
+
+    def batch_reply(cls, custom_id, schema, prompt=None, attempt=1, **kwargs):
+        response = answer(cls, custom_id, schema, prompt, attempt, **kwargs)
+        response["choices"][0]["message"]["content"] = written
+        return response
+
+    monkeypatch.setattr(FakeDataGenerator, "generate_openai_response", classmethod(batch_reply))
+    _run(project, run_mode="batch", json_mode=True)
+
+    (db,) = project.rglob("store/*.db")
+    assert stored_rows(
+        db,
+        "SELECT disposition, reason FROM record_disposition "
+        "WHERE action_name = 'summarize' AND record_id != '__node__'",
+    ) == [("failed", "parse_error")]

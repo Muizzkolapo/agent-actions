@@ -374,7 +374,7 @@ class TestValidation:
             pytest.param("../evil", "file.json", "Path traversal", id="traversal-action"),
             pytest.param("node_1", "   ", "Empty", id="whitespace-only-path"),
             pytest.param(" ", "file.json", "Empty", id="whitespace-only-action"),
-            pytest.param("node_1", "file;name.json", "Invalid characters", id="invalid-character"),
+            pytest.param("node_1", "file#name.json", "Invalid characters", id="invalid-character"),
         ],
     )
     def test_write_target_rejects_unsafe_name(self, backend, action, path, match):
@@ -386,6 +386,7 @@ class TestValidation:
         [
             pytest.param("node_1", "file.v2.json", id="dots-without-traversal"),
             pytest.param("node_1", "my file.json", id="space-in-path"),
+            pytest.param("node_1", "Umsätze (1) & 売上; 100%.json", id="name-of-a-person"),
             pytest.param("node_1", " file.json ", id="leading-trailing-spaces-in-path"),
             pytest.param("node 1", "file.json", id="space-in-action"),
         ],

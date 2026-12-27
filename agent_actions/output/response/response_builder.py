@@ -125,8 +125,11 @@ class ResponseBuilder:
         """Wrap plain-text LLM output in the configured output field.
 
         Replaces the identical ``[{output_field: content}]`` pattern
-        duplicated across all provider ``call_non_json()`` methods.
+        duplicated across all provider ``call_non_json()`` methods. A blank text is no
+        answer: an empty list, which the action's ``on_empty`` decides.
         """
+        if isinstance(content, str) and not content.strip():
+            return []
         output_field: str = agent_config.get("output_field", get_default("output_field"))
         return [{output_field: content}]
 

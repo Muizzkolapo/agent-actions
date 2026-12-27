@@ -234,3 +234,19 @@ class TestAJsonAnswerCutOffMidway:
 
         assert record["raw_response"] == CUT_OFF_JSON
         assert "stop_reason=MAX_TOKENS" in record["_parse_error"]
+
+
+@pytest.mark.parametrize("text", ["", " \n\t "], ids=["empty", "only spaces"])
+@pytest.mark.parametrize("vendor", ["openai", "groq", "gemini", "anthropic", "ollama_local"])
+def test_a_blank_text_answer_is_an_empty_one(vendor, text):
+    """It was stored as a good record with some providers, whatever ``on_empty`` asked."""
+    body = {
+        "openai": lambda: chat_completion(text),
+        "groq": lambda: chat_completion(text),
+        "gemini": lambda: gemini_response([{"text": text}], "STOP"),
+        "anthropic": lambda: anthropic_message([{"type": "text", "text": text}]),
+        "ollama_local": lambda: ollama_response(text),
+    }[vendor]()
+
+    assert online_end(vendor, body, json_mode=False) == End(empty=True)
+    assert batch_end(vendor, body, json_mode=False) == End(empty=True)

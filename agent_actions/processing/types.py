@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from agent_actions.config.types import ActionConfigDict, RunMode
 from agent_actions.record import reasons
+from agent_actions.utils.json_safety import whole_characters
 
 if TYPE_CHECKING:
     from agent_actions.storage.backend import DispositionRow, StorageBackend
@@ -168,6 +169,11 @@ class ProcessingResult:
     # many-to-one output, or split across rows each minted an identity. On an expansion
     # every row is re-keyed, so an input that mapped 1:1 belongs here too.
     collapse_contributor_guids: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        # A failure quotes what a tool or a model said, and it is stored with the others.
+        if self.error:
+            self.error = whole_characters(self.error)
 
     @classmethod
     def success(

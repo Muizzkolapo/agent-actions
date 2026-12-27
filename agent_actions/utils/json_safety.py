@@ -16,7 +16,47 @@ from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
 
+from agent_actions.utils import deep_json
+
 logger = logging.getLogger(__name__)
+
+
+def whole_characters(text: str) -> str:
+    """The text with each half of a character (a lone surrogate) as U+FFFD, so it is UTF-8."""
+    if text.isascii():
+        return text
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+HALF_A_CHARACTER = "half a character (a lone surrogate)"
+
+
+def not_json(value: Any) -> tuple[str, str] | None:
+    """Where *value* holds what strict JSON has no form for, and what it is; None without one.
+
+    ``json`` writes and reads half a character, NaN and Infinity (which ``1e400`` becomes).
+    No store, database, provider or browser takes them.
+    """
+    text = deep_json.dumps(value, ensure_ascii=False, default=str)
+    if whole_characters(text) == text and "NaN" not in text and "Infinity" not in text:
+        return None
+    stack: list[tuple[str, Any]] = [("", value)]
+    while stack:
+        path, held = stack.pop()
+        if isinstance(held, str) and whole_characters(held) != held:
+            return whole_characters(path), HALF_A_CHARACTER
+        if isinstance(held, float) and not math.isfinite(held):
+            what = "NaN" if math.isnan(held) else "Infinity or a number above 1.8e308"
+            return whole_characters(path), f"{what}, which is no number in JSON"
+        if isinstance(held, dict):
+            half = [str(key) for key in held if whole_characters(str(key)) != str(key)]
+            if half:
+                return whole_characters(".".join(filter(None, (path, half[0])))), HALF_A_CHARACTER
+            members = [(".".join(filter(None, (path, str(k)))), v) for k, v in held.items()]
+            stack.extend(reversed(members))
+        elif isinstance(held, (list, tuple)):
+            stack.extend((f"{path}[{i}]", v) for i, v in reversed(list(enumerate(held))))
+    return None
 
 
 def ensure_json_safe(obj: Any) -> Any:

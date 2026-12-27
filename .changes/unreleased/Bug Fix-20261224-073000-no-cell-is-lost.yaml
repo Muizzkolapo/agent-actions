@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'A CSV or Excel file gives each cell as it is written, or the run stops and names the line. Before, a second column of one name, and all rows below a quote that nothing closes, were lost without a word. In a workbook the text 00123 became 123, and NULL became NaN'
+time: 2026-12-24T07:30:00.000000+00:00

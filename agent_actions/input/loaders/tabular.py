@@ -8,6 +8,7 @@ from typing import Any
 
 from agent_actions.errors import AgentActionsError, ValidationError
 from agent_actions.input.loaders.base import BaseLoader
+from agent_actions.input.loaders.table_rows import read_delimited
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +24,10 @@ class TabularLoader(BaseLoader[list[dict[str, Any]]]):
                 # newline="" lets the csv module see a line break inside a quoted cell;
                 # utf-8-sig drops a byte order mark so it is not part of the first column.
                 with open(file_path, encoding="utf-8-sig", newline="") as handle:
-                    return list(csv.DictReader(handle, delimiter=delimiter))
+                    return read_delimited(handle, delimiter)
             elif content:
                 text = io.StringIO(str(content).removeprefix("\ufeff"), newline="")
-                return list(csv.DictReader(text, delimiter=delimiter))
+                return read_delimited(text, delimiter)
             else:
                 error_context: dict[str, Any] = {
                     "agent_name": self.agent_name,

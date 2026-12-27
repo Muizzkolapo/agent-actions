@@ -4,12 +4,12 @@ import csv
 from pathlib import Path
 
 import defusedxml.ElementTree as DefusedET  # type: ignore[import-untyped]
-import pandas as pd
 import pypdf
 from bs4 import BeautifulSoup
 from docx import Document
 
 from agent_actions.errors import AgentActionsError
+from agent_actions.input.loaders.workbook import read_workbook
 from agent_actions.processing.error_handling import ProcessorErrorHandlerMixin
 from agent_actions.utils import deep_json
 
@@ -91,8 +91,7 @@ class FileReader(ProcessorErrorHandlerMixin):
         return "\n".join([para.text for para in doc.paragraphs])
 
     def _read_xlsx(self):
-        df = pd.read_excel(self.file_path)
-        return df.to_dict(orient="records")
+        return read_workbook(self.file_path)
 
     def _read_html(self):
         with open(self.file_path, encoding="utf-8") as file:
