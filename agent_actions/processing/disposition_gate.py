@@ -524,7 +524,8 @@ def stored_answers_stand(
     and left in place they would be served as answers to the config the reset replaced,
     so the run writes the file as one that answered something would. It also writes a file
     that holds no answer yet: a batch does, and the actions below then say what they did
-    not get.
+    not get. A record that a guard skipped is no answer: this run put it to the guard
+    again, and its old row would be served over what the run decided.
     """
     try:
         stored = storage_backend.read_target_for_rewrite(action_name, relative_path)
@@ -536,10 +537,8 @@ def stored_answers_stand(
         # the answers a reset took back.
         mark_action_fatal(e)
         raise
-    kept = (RecordState.PROCESSED.value, RecordState.GUARD_SKIPPED.value)
-    return any(row.get("_state") in kept for row in stored) and every_answer_vouched_for(
-        stored, answered
-    )
+    answers = any(row.get("_state") == RecordState.PROCESSED.value for row in stored)
+    return answers and every_answer_vouched_for(stored, answered)
 
 
 def nameless_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:

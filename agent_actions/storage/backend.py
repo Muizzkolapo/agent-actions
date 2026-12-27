@@ -15,6 +15,7 @@ from agent_actions.errors.configuration import StoreFormatError
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.record.lifecycle_read import reset_for_downstream, validate_lifecycle_batch
 from agent_actions.record.reasons import PARSE_ERROR
+from agent_actions.record.state import CASCADE_BLOCKING_VALUES
 from agent_actions.utils.gc_pause import collector_paused
 from agent_actions.utils.readonly import plain_copy
 from agent_actions.utils.schema_echo import is_schema_echo, make_schema_echo_error
@@ -403,6 +404,18 @@ class StorageBackend(ABC):
                     return True
             except FileNotFoundError:
                 continue
+        return False
+
+    def has_answer_rows(self, action_name: str) -> bool:
+        """``has_target_rows``, but not for the rows of records that failed or got no input:
+        a file whose every record failed is stored too."""
+        for relative_path in self.list_target_files(action_name):
+            try:
+                rows = self._read_target_raw(action_name, relative_path)
+            except FileNotFoundError:
+                continue
+            if any(row.get("_state") not in CASCADE_BLOCKING_VALUES for row in rows):
+                return True
         return False
 
     @abstractmethod

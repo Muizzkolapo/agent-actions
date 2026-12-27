@@ -75,6 +75,16 @@ def test_search_prints_the_best_match_first(project):
     assert "Billing > Duplicate charges" in out
 
 
+def test_search_sends_the_terminal_no_code_of_a_document(project):
+    text = "# Odd\x1b[2J\n\nA walrus\x1b]0;title\x07 lives here.\n"
+    (project / "knowledge" / "help" / "odd.md").write_text(text, encoding="utf-8")
+
+    out = _ok(run_agac(project, "knowledge", "search", "help_center", "walrus"))
+
+    assert "walrus\u241b]0;title" in out
+    assert not {"\x1b", "\x07"} & set(out)
+
+
 def test_search_with_json_prints_the_step_output(project):
     out = _ok(
         run_agac(

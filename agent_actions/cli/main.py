@@ -26,6 +26,7 @@ from agent_actions.logging.events import (
 )
 from agent_actions.logging.factory import LoggerFactory
 from agent_actions.utils.safe_format import format_exception_chain_for_debug
+from agent_actions.utils.terminal_text import printable
 
 # name -> ("module:attribute", summary). A command is imported only when it is
 # looked up; `agac --help` lists the others by their summary, which a test holds
@@ -310,7 +311,7 @@ class CLI:
             }
 
             error_message = format_user_error(e, context)
-            click.echo(f"Error: {error_message}", err=True)
+            click.echo(f"Error: {printable(error_message)}", err=True)
 
             if "--debug" in (argv or []):
                 self.logger.exception("CLI execution failed", extra={"error": str(e)})

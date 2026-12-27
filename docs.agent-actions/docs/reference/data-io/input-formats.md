@@ -132,7 +132,8 @@ position, counted from 0.
 The identity of a record comes from its values. Up to version 5.1.1, a number column
 with an empty cell was read with decimals: `5.0`, not `5`. When you change a staged
 `.xlsx` file after the upgrade, each record with other values than before is new. A run
-answers it again, and you pay for it again.
+answers it again, and you pay for it again. `agac retry` does not find a failed record
+of the old values, so repair failed records before the upgrade.
 
 A row with no value in any cell is not a record. A spreadsheet program stores the
 result of each formula when it saves the file. A file from a script can hold a

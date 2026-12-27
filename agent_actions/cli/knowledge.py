@@ -11,7 +11,7 @@ from typing import Any
 import click
 
 from agent_actions.cli.cli_decorators import handles_user_errors, requires_project
-from agent_actions.utils.terminal_text import printable_json
+from agent_actions.utils.terminal_text import printable, printable_json
 
 logger = logging.getLogger(__name__)
 
@@ -265,8 +265,10 @@ def search(
     if as_json:
         click.echo(printable_json(json.dumps(result, indent=2, ensure_ascii=False)))
         return
-    click.echo(f"query: {result['query']}  index: {result['index']}  count: {result['count']}")
+    found = f"query: {result['query']}  index: {result['index']}  count: {result['count']}"
+    click.echo(printable(found))
     for match in result["matches"]:
-        click.echo(f"{match['rank']}. {match['id']}  score {match['score']:.4f}  {match['title']}")
+        line = f"{match['rank']}. {match['id']}  score {match['score']:.4f}  {match['title']}"
+        click.echo(printable(line))
         preview = " ".join(match["text"].split())
-        click.echo(f"   {preview[:160]}{'...' if len(preview) > 160 else ''}")
+        click.echo(printable(f"   {preview[:160]}{'...' if len(preview) > 160 else ''}"))

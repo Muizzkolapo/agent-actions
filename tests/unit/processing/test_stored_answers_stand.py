@@ -48,8 +48,8 @@ def test_a_file_with_nothing_stored_gets_its_failures(backend):
     assert not stored_answers_stand(backend, ACTION, "pages2.json")
 
 
-@pytest.mark.parametrize(("state", "stands"), [("failed", False), ("guard_skipped", True)])
-def test_failures_do_not_stand_over_newer_ones_and_a_skipped_record_does(backend, state, stands):
+@pytest.mark.parametrize(("state", "stands"), [("failed", False), ("guard_skipped", False)])
+def test_a_file_that_holds_no_answer_does_not_stand(backend, state, stands):
     row = {"source_guid": "r2", "_state": state, "_delta_mode": "full"}
     backend._write_target_raw(ACTION, "pages2.json", [row])
 

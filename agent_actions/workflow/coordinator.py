@@ -572,22 +572,22 @@ class AgentWorkflow:
             )
 
     def _holds_answers(self, action_name: str) -> bool:
-        """Whether a stopped action keeps an answer through the reset: a stored row, a
-        verdict that is not a failure, or a batch sent and not yet collected.
+        """Whether a stopped action keeps an answer through the reset: a stored row that
+        holds one, a verdict that is not a failure, or a batch sent and not yet collected.
 
         An answer checkpointed in a file the run never stored is carried only under its
         verdict, so the verdict sees it.
         """
         from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 
-        if self.storage_backend.has_target_rows(action_name):
-            return True
         if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, action_name):
             return True
-        return any(
+        if any(
             row.get("disposition") not in RUNNING_CLEAR_DISPOSITIONS
             for row in self.storage_backend.get_disposition(action_name, snapshots=False)
-        )
+        ):
+            return True
+        return self.storage_backend.has_answer_rows(action_name)
 
     # ── Properties ──────────────────────────────────────────────────────
 
