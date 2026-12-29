@@ -257,3 +257,16 @@ def test_a_file_that_another_process_reads_is_replaced_once_it_is_closed(tmp_pat
     monkeypatch.setattr(Path, "replace", held_open)
     atomic_text_write(target, "{}")
     assert (target.read_text(), list(tmp_path.iterdir())) == ("{}", [target])
+
+
+@pytest.mark.parametrize("write", [atomic_text_write, atomic_json_write])
+def test_a_file_that_a_reader_holds_open_is_written(tmp_path, write):
+    """Windows refuses the replace until the reader closes the file."""
+    target = tmp_path / "runs.json"
+    target.write_text("1")
+    reader = target.open()
+    closing_later = threading.Timer(0.5, reader.close)
+    closing_later.start()
+    write(target, "2")
+    closing_later.join()
+    assert "2" in target.read_text()

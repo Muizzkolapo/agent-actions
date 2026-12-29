@@ -800,6 +800,8 @@ class RetryCommand:
             workflow = load_workflow(
                 self.agent_name, paths, project_root, sends_requests=True, **given
             )
+            # A store of an earlier release does not hold the limits of the environment.
+            workflow.keep_answers_under_any_limit()
             outcome = self._run_tracked(workflow, project_root)
         order = list(workflow.execution_order)
         self._report(outcome, workflow.services.core.state_manager, order, workflow)

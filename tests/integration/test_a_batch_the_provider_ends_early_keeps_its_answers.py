@@ -375,8 +375,9 @@ def test_a_repair_batch_that_ends_early_takes_no_answer_away(tmp_path, provider)
     assert json.loads(shown.stdout) == ["ok"] * 4
 
 
-@pytest.mark.parametrize("flag", [True, False], ids=["flag", "variable"])
-def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider, flag):
+@pytest.mark.parametrize("given", ["flag", "variable", "variable-not-stored"])
+def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider, given):
+    flag = given == "flag"
     root, api = _project(tmp_path), provider()
     (root / "tools").mkdir()
     (root / "tools" / "read.py").write_text(
@@ -397,6 +398,11 @@ def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider, fl
     env = api.env if flag else {**api.env, "AGAC_RECORD_LIMIT": "2"}
     limited = run_agac(root, "run", "-w", WORKFLOW, *options, env=env)
     assert limited.returncode == 4, limited.stdout + limited.stderr
+    if given == "variable-not-stored":
+        db = _io(root) / "store" / f"{WORKFLOW}.db"
+        with closing(SQLiteBackend(str(db), workflow_name=WORKFLOW)) as store:
+            store.initialize()
+            store.delete_metadata("run_options")
 
     retried = run_agac(root, "retry", "-w", WORKFLOW, env=api.env)
     assert retried.returncode == 0, retried.stdout + retried.stderr
