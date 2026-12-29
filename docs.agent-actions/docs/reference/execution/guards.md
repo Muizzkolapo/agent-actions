@@ -138,9 +138,11 @@ The run continues, and the guard decides what occurs to each record.
 
 ### Null and Values of Another Type
 
-A comparison never changes a value into another type: the text `"5"` is not the number `5`.
+A comparison never changes a value into another type: the text `"5"` is not the number `5`, and a field that holds
+`true` is not the number `1`. Thus `x == 1`, `x > 0` and `x IN [1]` are false when `x` is `true`. Write `x == true`. That
+clause also matches the number `1`, because some databases hold a boolean as `1` or `0`.
 
-| Clause | A field that is null | A field of another type, such as `"5"` for `5` |
+| Clause | A field that is null | A field of another type, such as `"5"` or `true` for `5` |
 |--------|----------------------|------------------------------------------------|
 | `x == 5`, `x > 5`, `x BETWEEN 1 AND 9`, `x IN [5]` | false | false |
 | `x != 5`, `x NOT IN [5]`, `x NOT BETWEEN 1 AND 9` | true | true |

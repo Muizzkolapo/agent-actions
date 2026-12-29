@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The text rules of `expect:` read a null value as an empty text; they read the word \"None\", so a null passed `word_count_between` with `min: 1` and `matches_regex` with `\\S`. `accepted_values` no longer takes `true` for `1`"
+time: 2026-12-28T07:07:00Z

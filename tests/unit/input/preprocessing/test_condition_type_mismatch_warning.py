@@ -63,6 +63,13 @@ class TestEqualityTypeMismatchWarns:
         assert "string" in message
         assert "boolean" in message
 
+    def test_boolean_value_vs_number_literal_warns_and_stays_unmatched(self, caplog):
+        with caplog.at_level(logging.WARNING):
+            result = _evaluate({"content": {"review": {"flag": True}}}, "review.flag == 1")
+
+        assert result.should_execute is False
+        assert len(_mismatch_warnings(caplog)) == 1
+
     def test_string_field_hint_suggests_quoting_the_literal(self, caplog):
         with caplog.at_level(logging.WARNING):
             _evaluate(
@@ -130,10 +137,12 @@ class TestCompatibleComparisonsStaySilent:
         assert result.should_execute is should_execute
         assert _mismatch_warnings(caplog) == []
 
-    def test_boolean_value_vs_number_literal_no_warning(self, caplog):
+    def test_number_value_vs_boolean_literal_no_warning(self, caplog):
+        """A database gives 1 for true."""
         with caplog.at_level(logging.WARNING):
-            _evaluate({"content": {"review": {"flag": True}}}, "review.flag == 1")
+            result = _evaluate({"content": {"review": {"flag": 1}}}, "review.flag == true")
 
+        assert result.should_execute is True
         assert _mismatch_warnings(caplog) == []
 
 

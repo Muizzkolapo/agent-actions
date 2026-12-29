@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An `expectations:` list on an action replaces a `suite:` of `defaults:`, and a `suite:` replaces a list; the suite won before, and the rules of the action never ran, with no message"
+time: 2026-12-28T07:02:00Z

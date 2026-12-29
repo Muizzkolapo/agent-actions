@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`no_forbidden_phrases` and `contains_terms_from` find a phrase in each of its Unicode forms: with curly or straight quotes, with a no-break space or a no-break hyphen, with a soft hyphen inside, and with a letter written as one sign or as two. Before, `don’t` passed a rule that forbids `don't`. A stored text can now fail a rule that it passed: `agac expect report` shows the stored verdict until the record runs again"
+time: 2026-12-28T16:05:00Z

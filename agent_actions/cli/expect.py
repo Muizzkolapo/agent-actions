@@ -35,15 +35,9 @@ from agent_actions.expectations.report import (
 )
 from agent_actions.expectations.service import create_expectation_service_from_config
 from agent_actions.expectations.types import Expectation
-from agent_actions.processing.helpers import bypasses_expectations
 from agent_actions.services.workflow_inspector import WorkflowInspector
 from agent_actions.storage import get_storage_backend
 from agent_actions.storage.backend import DISPOSITION_FILTERED
-
-_INERT_REASON = (
-    "these rules will not run: a tool or HITL action at file granularity is "
-    "processed by a strategy that does not evaluate expectations"
-)
 
 
 def _rule_row(expectation: Expectation) -> dict[str, Any]:
@@ -103,13 +97,10 @@ class ExpectListCommand:
         )
         if service is None:
             return None
-        inert = bypasses_expectations(config)
         return {
             "action": name,
             "suite": service.suite.name,
             "repair": service.repair,
-            "executes": not inert,
-            "inert_because": _INERT_REASON if inert else None,
             "rules": [_rule_row(e) for e in service.suite.expectations],
         }
 
@@ -163,8 +154,6 @@ def _heading(entry: dict[str, Any], suffix: str | None = None) -> Text:
     heading = Text(entry["action"], style="bold cyan")
     detail = suffix or f"suite {entry['suite']}"
     heading.append(f"  {detail} · repair {entry['repair']}", style="dim")
-    if entry.get("inert_because"):
-        heading.append(f"\n  ⚠ {entry['inert_because']}", style="yellow")
     return heading
 
 
@@ -274,15 +263,15 @@ class ExpectReportCommand:
         """The actions whose missing verdict would mean something went unchecked.
 
         An action is excluded when no run could ever have written one: it
-        declares nothing, its strategy never evaluates expectations, it is
-        switched off, or it was skipped for every record that reached it.
+        declares nothing, it is switched off, or it was skipped for every
+        record that reached it.
         Gating on those leaves a workflow with no passing configuration.
         """
         operational = set(inspector.execution_order)
         gatable = []
         for name in actions:
             config = inspector.action_configs[name]
-            if config.get("expect") is None or bypasses_expectations(config):
+            if config.get("expect") is None:
                 continue
             if name not in operational:
                 continue
@@ -330,7 +319,7 @@ class ExpectReportCommand:
             click.echo(
                 f"Nothing gated in {scope}: {_named(excluded)} "
                 f"{'was' if len(excluded) == 1 else 'were'} excluded — switched off, "
-                f"processed by a strategy that never evaluates rules, or run for no record.",
+                f"or run for no record.",
                 err=True,
             )
             return

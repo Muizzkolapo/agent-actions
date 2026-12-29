@@ -63,8 +63,17 @@ class TestMergeExpect:
         assert result["expectations"] == [RULE]
 
     def test_a_suite_reference_overrides_an_inherited_rule_list(self):
-        result = merge_expect({"expectations": [RULE]}, {"suite": "shared"})
-        assert result["suite"] == "shared"
+        result = merge_expect({"repair": "none", "expectations": [RULE]}, {"suite": "shared"})
+        assert result == {"repair": "none", "suite": "shared"}
+
+    def test_a_rule_list_replaces_an_inherited_suite(self):
+        """The run reads a suite before a list, so the action's own rules never ran."""
+        result = merge_expect({"repair": "none", "suite": "shared"}, {"expectations": [RULE]})
+        assert result == {"repair": "none", "expectations": [RULE]}
+
+    def test_two_ways_on_one_level_stay_for_the_schema_to_refuse(self):
+        both = {"suite": "shared", "expectations": [RULE]}
+        assert merge_expect({"repair": "none"}, both) == {"repair": "none", **both}
 
     def test_the_merged_block_does_not_alias_either_input(self):
         defaults = {"repair": "auto", "expectations": [RULE]}

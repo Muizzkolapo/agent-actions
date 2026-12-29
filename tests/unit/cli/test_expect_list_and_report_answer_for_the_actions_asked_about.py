@@ -130,7 +130,7 @@ def test_an_action_not_in_the_workflow_is_refused_with_the_actions_it_has(workfl
         _listing(action="c")
 
 
-def test_the_json_listing_marks_rules_that_will_not_run(workflow, capsys):
+def test_the_json_listing_holds_the_rules_of_a_tool_that_takes_a_whole_file(workflow, capsys):
     workflow({"flatten": {"expect": RULES, "kind": "tool", "granularity": "file"}})
 
     ExpectListCommand(agent="flow.yml", action=None, as_json=True).execute()
@@ -138,8 +138,7 @@ def test_the_json_listing_marks_rules_that_will_not_run(workflow, capsys):
     listing = json.loads(capsys.readouterr().out)
     assert listing["workflow"] == "flow"
     (entry,) = listing["actions"]
-    assert entry["executes"] is False
-    assert "will not run" in entry["inert_because"]
+    assert entry.keys() == {"action", "suite", "repair", "rules"}
     assert [rule["id"] for rule in entry["rules"]] == ["has_summary", "pair"]
 
 
@@ -295,12 +294,11 @@ def test_the_gate_passes_when_every_checked_action_clears_the_bar(workflow, stor
 @pytest.mark.parametrize(
     ("configs", "order", "rows", "filtered"),
     [
-        ({"flatten": {"expect": RULES, "kind": "tool", "granularity": "file"}}, None, {}, ()),
         ({"off": {"expect": RULES}}, [], {}, ()),
         ({"skipped": {"expect": RULES}}, None, {"skipped": [{}, {}]}, ()),
         ({"filtered": {"expect": RULES}}, None, {}, ("filtered",)),
     ],
-    ids=["never-evaluated", "switched-off", "skipped-for-every-record", "filtered-entirely"],
+    ids=["switched-off", "skipped-for-every-record", "filtered-entirely"],
 )
 def test_the_gate_says_nothing_was_gated_when_no_run_could_check_an_action(
     workflow, store, tmp_path, capsys, configs, order, rows, filtered

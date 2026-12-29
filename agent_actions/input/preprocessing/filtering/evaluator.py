@@ -32,6 +32,7 @@ from agent_actions.logging.events.validation_events import (
     GuardEvaluationErrorEvent,
     GuardEvaluationTimeoutEvent,
 )
+from agent_actions.record.elsewhere import runs_again
 from agent_actions.utils.constants import RUNTIME_BUS_NAMESPACES
 from agent_actions.utils.readonly import ReadOnlyError
 from agent_actions.utils.safe_format import get_error_chain, safe_format_error
@@ -152,7 +153,23 @@ class GuardResult:
         return cls.passed()
 
 
-def reclassify_missing_field_error(filter_result: FilterResult, clause: str) -> FilterResult:
+# Internal key of a guard: what a clause says of a record that lacks a field it reads.
+_MISSING_KEY = "_matches_when_missing"
+
+
+def guard_of(agent_config: dict[str, Any]) -> dict[str, Any] | None:
+    """The guard of an action, as :meth:`GuardEvaluator.evaluate` takes it.
+
+    The guard of a loop runs a record again unless its ``until`` holds, and ``until`` does
+    not hold when the check gave no value for the field that it reads.
+    """
+    guard: dict[str, Any] | None = agent_config.get("guard")
+    return {**guard, _MISSING_KEY: True} if guard and runs_again(agent_config) else guard
+
+
+def reclassify_missing_field_error(
+    filter_result: FilterResult, clause: str, matches: bool = False
+) -> FilterResult:
     """Reclassify DATA errors for missing fields in namespaced content.
 
     With namespaced content, guard conditions must use dotted paths
@@ -164,7 +181,7 @@ def reclassify_missing_field_error(filter_result: FilterResult, clause: str) -> 
        ``passthrough_on_error``).
     2. **Genuinely missing field** — the field does not exist anywhere.
        Treated as *condition not matched* so the guard behavior applies
-       instead of silently passing.
+       instead of silently passing, or as *matched* with *matches*.
 
     This is a standalone function so it can be called from any guard
     evaluation path.
@@ -197,13 +214,14 @@ def reclassify_missing_field_error(filter_result: FilterResult, clause: str) -> 
 
     # Field genuinely missing → treat as condition not matched
     logger.debug(
-        "Guard: field not found in condition '%s', treating as not matched: %s",
+        "Guard: field not found in condition '%s', treating as %s: %s",
         clause,
+        "matched" if matches else "not matched",
         filter_result.error,
     )
     return FilterResult(
         success=True,
-        matched=False,
+        matched=matches,
         error=filter_result.error,
         execution_time=filter_result.execution_time,
     )
@@ -387,7 +405,9 @@ class GuardEvaluator:
             if filter_result.error_category == ErrorCategory.TIMEOUT:
                 return _out_of_time(clause, behavior, timeout, record_id)
 
-            filter_result = reclassify_missing_field_error(filter_result, clause)
+            filter_result = reclassify_missing_field_error(
+                filter_result, clause, matches=bool(guard_config.get(_MISSING_KEY))
+            )
 
             return GuardResult.from_filter_result(filter_result, behavior, passthrough_on_error)
 

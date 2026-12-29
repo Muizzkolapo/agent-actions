@@ -777,3 +777,26 @@ def test_a_string_terms_is_one_preflight_defect_naming_the_list_it_wants():
             "got str 'source.essay'; params hold literal values, so a field name here is not read"
         ]
     }
+
+
+@pytest.mark.parametrize("kind", ["tool", "llm"])
+def test_a_judge_needs_an_action_with_a_model(kind):
+    """The judge call of a tool action ran the tool itself, on the question of the judge."""
+    rule = {"id": "polite", "type": "llm_judge", "field": "answer", "params": {"rule": "Polite"}}
+    action = {
+        "name": "write_q",
+        "kind": kind,
+        "expect": {"repair": "none", "expectations": [rule]},
+    }
+
+    defects = find_expectation_defects({"write_q": action}, FIELDS)
+
+    if kind == "llm":
+        assert defects == {}
+    else:
+        assert defects == {
+            "write_q": [
+                "polite: an llm_judge rule asks with the model of its action, and a tool action "
+                "has none; put the rule on an LLM action"
+            ]
+        }

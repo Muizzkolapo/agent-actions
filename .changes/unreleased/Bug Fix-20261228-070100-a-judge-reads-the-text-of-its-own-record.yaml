@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An `llm_judge` rule with `context:` judges each record on its own grounding text; two records with the same value and other texts shared the verdict of the first one, so a wrong answer could pass"
+time: 2026-12-28T07:01:00Z

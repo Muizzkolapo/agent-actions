@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The `expect:` rules of a tool at `granularity: file` judge each row that it returns; they did nothing before. The load refuses `expect:` on a `kind: hitl` action, where no rule can run. So each rule that loads runs, and `agac expect list --json` no longer has the keys `executes` and `inert_because`"
+time: 2026-12-28T07:03:00Z

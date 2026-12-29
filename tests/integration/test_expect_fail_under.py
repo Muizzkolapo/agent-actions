@@ -292,13 +292,13 @@ def _as_disabled(text):
     )
 
 
-def test_an_action_whose_rules_can_never_run_does_not_fail_the_gate(tmp_path, monkeypatch):
-    """A file-granularity tool action is routed to a strategy that never
-    evaluates expectations. Gating on it leaves no passing configuration."""
+def test_a_file_tool_without_a_verdict_fails_the_gate(tmp_path, monkeypatch):
+    """Its rules run on each row it returns, so rows without a verdict are not checked."""
     result = _gate_with(
         tmp_path, monkeypatch, {"summarize": [True, True]}, _as_file_tool, "--fail-under", "50"
     )
-    assert result.exit_code == 0, result.stderr
+    assert result.exit_code == 1
+    assert "resummarize" in result.stderr
 
 
 def test_a_disabled_action_does_not_fail_the_gate(tmp_path, monkeypatch):

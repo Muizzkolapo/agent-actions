@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A condition no longer takes `true` for the number 1 or `false` for 0, in a guard, a route, `until`, `only_if`, `rerun --where` and the rule `expression`: `x == 1`, `x > 0` and `x IN [1]` are false for `true`, and a warning names the two types. This changes a workflow that compares a boolean field with a number: write `x == true` in place of `x == 1`. `x == true` still matches the number 1, because some databases hold a boolean as 1"
+time: 2026-12-28T16:04:00Z

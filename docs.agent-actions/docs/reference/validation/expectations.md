@@ -80,7 +80,7 @@ The example above uses observe mode. Observe mode runs the checks, attaches the 
 
 | Key | Type | Default | Purpose |
 |-----|------|---------|---------|
-| `expectations` | list | — | Inline list of expectation entries. You cannot write it beside `suite` in one block. If the merged block holds both keys, Agent Actions reads only the suite. See [Setting it once for a workflow](#setting-it-once-for-a-workflow). If you omit both keys, Agent Actions reads the schema file of the action |
+| `expectations` | list | — | Inline list of expectation entries. You cannot write it beside `suite` in one block. A list on an action replaces a `suite` of `defaults:`. See [Setting it once for a workflow](#setting-it-once-for-a-workflow). If you omit both keys, Agent Actions reads the schema file of the action |
 | `suite` | string | — | The name of a file in the schema path that holds rules. You use it in place of an inline list. The rules are on its fields, in its own `expectations:` block, or in the two places (see [Rules in the schema file](#rules-in-the-schema-file)) |
 | `repair` | string or mapping | `auto` | How the model generates the output again after a **rule** failure: `none` (observe), `retry` (send the original prompt again), `auto` (send it again with composed feedback), or `{prompt: $wf.X}` (an authored template that holds the same failure list) |
 | `structural` | string or mapping | `retry` | How the model generates the output again after a **schema** failure. The values are the same four values, but not `none`. See [Re-roll or steer](#re-roll-or-steer) |
@@ -123,6 +123,12 @@ agac expect list -w my_workflow -A summarize
 | `no_forbidden_phrases` | `phrases` (list) *(required)*, `case_sensitive` (boolean) | The value does not contain any of the substrings in a list |
 | `contains_terms_from` | `terms` (list) *(required)*, `min_matches` (number) | The value contains at least `min_matches` (default 1) terms from a list |
 | `expression` | `condition` (string) *(required)* | A condition in guard syntax. Agent Actions evaluates it against the full record. See [Expressions](#expressions) |
+
+The text rules (`word_count_between`, `word_count_ratio`, `matches_regex`, `match_like_pattern`, `no_forbidden_phrases` and `contains_terms_from`) read a null value as an empty text. Thus `word_count_between` with `min: 1`, or `matches_regex` with `pattern: '\S'`, fails on a null. In `accepted_values`, a boolean is never a number: `values: [0, 1]` does not accept `true`.
+
+`no_forbidden_phrases` and `contains_terms_from` find a phrase in each of its Unicode forms. A phrase with a straight
+quote or a plain hyphen also finds the curly quote and the hyphen that a model can write in their place, and a phrase
+with a space finds a no-break space. A phrase that itself holds such a special sign, for example `…`, finds only that sign.
 
 Each parameter takes the value type that the table shows. Agent Actions refuses a value of another type when it loads the rule.
 This occurs at preflight and at run time, with the same message. Agent Actions also refuses a list parameter that is given as a string.
@@ -241,6 +247,8 @@ Preflight also rejects a constant condition that refers to no record fields, bec
 | `model` (string) | the `model_name` of the action | The model that judges the value, in place of the default |
 | `context` (list) | none | A list of `action.field` references. Agent Actions resolves them with the *same* `context_scope` mechanism as prompts. It sends them to the judge as grounding text. A reference does not take the optional mark `?` (see [Optional Fields](../context/context-scope.md#limits)) |
 
+The judge asks with the vendor and the key of its action. A tool action has no model, so preflight refuses an `llm_judge` rule on it. Put the rule on an LLM action.
+
 A `context:` reference names an upstream action and a field of its declared output. It cannot name `source`. Preflight refuses a reference such as `source.ticket_text` with `context reference 'source.ticket_text' names unknown action 'source'`. To give the judge a staged field, let an upstream action, for example a tool, write the field to its output. Then reference that action. An upstream action that already holds the field also works.
 
 ### Testing a judge offline
@@ -255,8 +263,8 @@ At load time, Agent Actions automatically adds each reference in `context:` to t
 
 ### Caching and budget
 
-- **Cache:** The key of a judge call is `(expectation, resolved value)`. Two records (or two rules) can produce byte-identical content for the same rule. Then Agent Actions gets the second result from the cache, and does not make another real LLM call. The `context:` of the rule is not part of the key. If two records hold the same value with different grounding context, the judge reads only the context of the first record. The second record gets the same verdict. This is the same online and in batch.
-- **Budget:** `judge_budget` on the `expect:` block sets the maximum number of judged values for all the records that the action processes in one run. One value counts one unit, whatever `votes` is: the `votes` calls for that value share the unit. Cache hits do not count. When the budget is exhausted, Agent Actions marks each subsequent judge outcome `skipped`. The message says that the budget is exhausted. A skipped outcome did not pass. Thus a skipped outcome with `error` severity is in **both** the `failed` list and the `skipped` list of the verdict. Agent Actions could not check the rule, and a rule that it could not check is not satisfied.
+- **Cache:** The key of a judge call is the rule, the resolved value and the grounding text of its `context:`. Two records can hold the same value with the same grounding text. Then Agent Actions gets the second verdict from the cache, and does not make another real LLM call. If two records hold the same value with different grounding text, the judge judges each record with its own text. This is the same online and in batch.
+- **Budget:** `judge_budget` on the `expect:` block sets the maximum number of judged values for all the records that the action processes in one run. One value with its grounding text counts one unit, whatever `votes` is: the `votes` calls for that value share the unit. Cache hits do not count. When the budget is exhausted, Agent Actions marks each subsequent judge outcome `skipped`. The message says that the budget is exhausted. A skipped outcome did not pass. Thus a skipped outcome with `error` severity is in **both** the `failed` list and the `skipped` list of the verdict. Agent Actions could not check the rule, and a rule that it could not check is not satisfied.
 - **Failure isolation:** If the LLM call of the judge has an error (network, authentication, rate limit), only that outcome fails. The outcome has the error in its `detail`. The error does not stop the processing of the record. A quota or billing stop at a judge call stops the run (see [quota stop](../cli/run.md#quota-stop)).
 
 ### Judging in batch
@@ -265,7 +273,7 @@ On a `run_mode: batch` action, Agent Actions also sends the judge calls as a bat
 
 - **Same verdicts.** Each vote is one request. Agent Actions reads each reply as it reads an online reply, and takes the majority in the same way: a tie fails closed. A request that fails at the provider fails the judge call, as an online call that has an error does. A vote that the model refuses also fails the judge call. A judge batch that the provider fails or cancels fails each judge call that it held. Agent Actions keeps the failed verdict for the file in this run. It does not send the same value of that file to the judge again. Online, Agent Actions does not keep a failed verdict.
 - **Same grounding context.** A rule with `context:` references sends the judge the same grounding text as an online run. When Agent Actions prepares a record for the batch, it keeps the values that the judged rules of the action reference. It reads these values again for each judge batch, also after a repair round and in a later run. A reference that the action does not observe fails the rule, as it does online.
-- **Cache.** Agent Actions judges a value one time in each file. Online, Agent Actions judges a value one time in each run.
+- **Cache.** Agent Actions judges a value with the same grounding text one time in each file. Online, it does this one time in each run.
 - **Budget.** A judge batch counts one unit of `judge_budget` for each value. The `votes` setting does not change the count. The budget applies to all the judge batches of the run.
 - **Resume.** A run that stops while the provider processes a judge batch reads that batch on the next run. Agent Actions never sends a judge batch again. A run can stop after Agent Actions sends a judge batch and before it saves the state of the file. Then the next run cannot read that batch. Agent Actions then processes the file again from its main batch. The provider bills the batch that the next run cannot read, and the run pays for those judge calls again.
 - **One model for each batch.** Agent Actions judges a rule with its own `model` in a separate judge batch.
@@ -380,12 +388,14 @@ actions:
 
 The two blocks merge **key by key**, and the block of the action wins. Thus you can set the policy where you decide it. The repair policy is usually a choice for the full workflow, but rules belong to one action. An action can add rules and not set `repair`. That action keeps the policy of the workflow. It does not use the default.
 
-The merged block can hold `suite:` from one level and `expectations:` from the other level. Then Agent Actions reads only the rules of the suite. It ignores the inline list, and no message tells you. This is true in the two directions. A `suite:` on the action hides an `expectations:` list in `defaults:`. A `suite:` in `defaults:` hides the `expectations:` list of an action. Preflight also checks only the suite. To use an inline list on an action, do not put `suite:` in `defaults:`.
+`suite:` and `expectations:` are two ways to name the rules, and an action uses one of them. Thus an action that writes one of the two replaces the other one in `defaults:`. An `expectations:` list on an action replaces a `suite:` in `defaults:`, and a `suite:` on an action replaces an `expectations:` list in `defaults:`. The rules of the two levels are never added together. To run the rules of the workflow and one more rule on an action, write all of them on the action, or name a suite that holds all of them.
 
 An inherited block adapts to the action that receives it. Tool actions and file-granularity actions cannot repair. A deterministic tool gives the same output when it runs again, and one file call produces each record. Thus Agent Actions does not apply an inherited repair policy to these actions:
 
 - If the block has rules, the action continues to validate but does not repair.
 - If the block has no rules, Agent Actions drops the block.
+
+A HITL action and a [terminal](../tools/index.md) tool get no inherited block: they store no output that a rule can judge.
 
 A policy that you write **on** the action is your decision. If the action cannot obey it, preflight reports it.
 
@@ -668,8 +678,8 @@ An expectation judges the output of one record against a written rule. Use this 
 ## Current limitations
 
 - **Repair runs in the two modes, but each mode counts iterations differently.** Online, each record loops independently. One record can take three generations while another record passes the first time. Batch loops the full set. Each round submits again the records that still fail. Thus `max_iterations` sets the maximum number of *batches*, not the number of tries that one record gets. A record that fails in round one and passes in round two had two generations in the two modes. The difference is that a batch round waits for its slowest record.
-- **Repair works at record granularity only.** One file-granularity call produces the full file. Thus one failed record would make the model generate all the records again. Preflight refuses `repair` on a `granularity: file` action. Observe mode works there. Agent Actions validates and annotates each record of a response independently. This is the same as for an action whose LLM returns a JSON array.
-- **Tool actions cannot repair.** A deterministic tool gives the same output when it runs again. Thus preflight refuses `repair` on a `kind: tool` action. Observe mode works at record granularity.
-- **A tool or HITL action at file granularity never runs its rules.** A strategy that does not evaluate expectations processes these actions. Preflight does not refuse the combination. Thus an `expect:` block on such an action does nothing, and no message tells you. `kind: hitl` is always file granularity, so this is true of each HITL action. [`agac expect list`](../cli/expect.md#rules-that-will-not-run) marks such an action. It does not show that the rules run.
+- **Repair works at record granularity only.** One file-granularity call produces the full file. Thus one failed record would make the model generate all the records again. Preflight refuses `repair` on a `granularity: file` action. Observe mode works there. Agent Actions validates and annotates each row that a file tool returns independently. This is the same as for an action whose LLM returns a JSON array.
+- **Tool actions cannot repair.** A deterministic tool gives the same output when it runs again. Thus preflight refuses `repair` on a `kind: tool` action. Observe mode works at each granularity.
+- **A HITL action takes no rules.** It stores what a person decides, and no rule judges that. The load refuses an `expect:` block on a `kind: hitl` action. An `expect:` block in `defaults:` does not reach it. Put the rules on the action before the review.
 - **`context:` references have one level only.** Use only `action.field`. Nested paths into a wildcard element are not valid (`action.items[*].text` is not valid inside a `context:` reference).
 - **The budget applies to one run and is not persisted.** `judge_budget` resets each time the workflow runs. It does not track the cost across separate `agac run` invocations.

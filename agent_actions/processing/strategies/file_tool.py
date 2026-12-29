@@ -13,6 +13,7 @@ from agent_actions.errors import (
     mark_action_fatal,
 )
 from agent_actions.errors.processing import EmptyOutputError
+from agent_actions.expectations.service import ExpectationService, attach_verdict
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.logging.events.data_pipeline_events import RecordEmptyOutputEvent
@@ -174,7 +175,23 @@ class FileToolStrategy:
     Conforms to the ``ProcessingStrategy`` protocol so it can be used
     with ``UnifiedProcessor.process()``.  Enrichment is handled by the
     processor, not by this strategy.
+
+    *expectation_service* judges each row that the tool returned, and the row
+    carries its verdict; nothing is repaired, as with a record tool.
     """
+
+    def __init__(self, expectation_service: ExpectationService | None = None) -> None:
+        self._expectation_service = expectation_service
+
+    def _judge_rows(self, rows: list[dict[str, Any]], context: ProcessingContext) -> None:
+        # A sink stores no output of its own to judge.
+        if self._expectation_service is None or context.agent_config.get("terminal"):
+            return
+        for row in rows:
+            content = row["content"]
+            verdict = self._expectation_service.validate(content.get(context.agent_name), content)
+            if verdict is not None:
+                content[context.agent_name] = attach_verdict(content[context.agent_name], verdict)
 
     def invoke(
         self,
@@ -300,6 +317,8 @@ class FileToolStrategy:
                 version_base_name=context.agent_config.get("version_base_name"),
                 seed_payloads=[seed_payload(record, context_scope) for record in records],
             )
+
+            self._judge_rows(structured_data, context)
 
             is_expansion = len(structured_data) > len(answered)
 

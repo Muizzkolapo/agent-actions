@@ -104,8 +104,17 @@ def _value(node: tuple, record: dict) -> tuple[bool, object]:
     return known, {"UPPER": shown.upper(), "LOWER": shown.lower(), "TRIM": shown.strip()}[node[1]]
 
 
+def _written(node: tuple, value: object, other: object) -> object:
+    """*value* as a condition reads it that writes *other*: a boolean is no number of it."""
+    if isinstance(value, bool) and node[0] == "literal":
+        if isinstance(other, int | float) and not isinstance(other, bool):
+            return "a boolean, not a number"
+    return value
+
+
 def _orders(left: object, right: object) -> bool:
-    """Only two numbers, two texts or two lists have an order (a boolean counts as 0 or 1)."""
+    """Only two numbers, two texts or two lists have an order; a boolean counts as 0 or 1
+    beside the number of another field."""
     try:
         left < right  # type: ignore[operator]  # noqa: B015
     except TypeError:
@@ -139,6 +148,19 @@ def holds(node: tuple, record: dict) -> bool | None:
     also_known, right = _value(node[2], record)
     if not (known and also_known):
         return UNKNOWN
+    if kind.endswith("CONTAINS") and isinstance(left, list):
+        left = [_written(node[2], item, right) for item in left]
+    elif not kind.endswith("CONTAINS"):
+        if node[2][0] == "literal":
+            left = _written(node[2], left, right)
+        else:
+            right = _written(node[1], right, left)
+        if isinstance(right, list) and node[2][0] == "literal" and isinstance(left, bool):
+            right = [item for item in right if isinstance(item, bool)]
+            if not right and "BETWEEN" in kind:
+                return kind == "NOT BETWEEN"
+        elif isinstance(right, list) and node[2][0] != "literal":
+            right = [_written(node[1], item, left) for item in right]
     if kind == "==":
         return left == right
     if kind == "!=":
