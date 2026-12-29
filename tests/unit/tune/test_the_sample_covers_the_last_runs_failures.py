@@ -90,3 +90,27 @@ def test_gold_misses_count_as_failures(backend):
 def test_too_few_records_is_refused_with_what_to_lower(backend):
     with pytest.raises(TuneError, match="10 answered record"):
         choose_records(backend, ACTION, 6, 5)
+
+
+def test_a_record_with_the_input_of_a_sampled_one_is_not_held_back(tmp_path):
+    """The tuner reads the sample: its twin would check a prompt on what the prompt was
+    written from."""
+    store = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    store.initialize()
+    rows = [
+        {
+            "source_guid": f"guid-{n}",
+            "content": {"source": {"id": n, "text": f"text {n % 4}"}, ACTION: {"label": "x"}},
+        }
+        for n in range(8)
+    ]
+    store.write_target(ACTION, "a.json", rows, force_full=True)
+    try:
+        for seed in range(20):
+            chosen = choose_records(store, ACTION, 2, 2, seed=seed)
+            sampled = {int(guid[5:]) % 4 for guid in chosen.sample}
+            assert sampled.isdisjoint(int(guid[5:]) % 4 for guid in chosen.holdout)
+        with pytest.raises(TuneError, match="the same source fields but for 'id'"):
+            choose_records(store, ACTION, 5, 3)
+    finally:
+        store.close()

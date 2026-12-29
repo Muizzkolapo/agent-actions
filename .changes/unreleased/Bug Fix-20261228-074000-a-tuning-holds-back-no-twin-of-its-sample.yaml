@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac tune` does not hold back a record with the same source fields as a record of the sample, which the tuner model reads; such a twin made a new prompt look better than it is"
+time: 2026-12-28T07:40:00Z

@@ -32,6 +32,9 @@ class DatabricksConnector(DbApiConnector):
 
     kind = "databricks"
     driver = "databricks.sql"
+    whole_types = frozenset({"tinyint", "smallint", "int", "bigint"})
+    decimal_types = frozenset({"decimal"})
+    float_types = {"float": 24, "double": 53}
 
     dialect = Dialect(
         param_style="named",

@@ -8,6 +8,7 @@ they say how the prompt does on records like the rest.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -56,6 +57,14 @@ def repaired_records(backend: SQLiteBackend, action: str) -> set[str]:
     }
 
 
+def _input_text(row: Mapping[str, Any], key_field: str) -> str:
+    source = row["content"].get("source")
+    if not isinstance(source, dict):
+        return str(row.get("source_guid"))
+    read = {name: value for name, value in source.items() if name != key_field}
+    return json.dumps(read or source, sort_keys=True, default=str)
+
+
 def choose_records(
     backend: SQLiteBackend,
     action: str,
@@ -97,7 +106,16 @@ def choose_records(
         sample.append(pick)
     rest = [guid for guid in order if guid not in sample]
     sample += rest[: sample_size - len(sample)]
-    others = [guid for guid in order if guid not in sample]
+    # The tuner reads the sample, so a twin of one of its records checks nothing.
+    inputs = {guid: _input_text(row, key_field) for guid, row in rows.items()}
+    read = {inputs[guid] for guid in sample}
+    others = [guid for guid in order if guid not in sample and inputs[guid] not in read]
+    if len(others) < holdout_size:
+        raise TuneError(
+            f"--holdout {holdout_size} needs that many records whose input is not in the sample, "
+            f"and '{action}' has {len(others)}: some records have the same source fields but for "
+            f"'{key_field}'. Lower --sample or --holdout, or run more records first."
+        )
     holdout = others[:holdout_size]
     return Selection(
         tuple(sample),

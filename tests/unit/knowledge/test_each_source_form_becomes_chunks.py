@@ -280,3 +280,17 @@ def test_a_database_source_with_no_snapshot_refuses_when_it_may_not_connect(tmp_
 
     assert "this command does not connect to a database" in str(caught.value)
     assert "agac knowledge build kb" in str(caught.value)
+
+
+def test_a_record_with_half_a_character_is_named(tmp_path):
+    root = make_project(
+        tmp_path / "p",
+        {"kb.jsonl": '{"id": "a", "t": "whole"}\n{"id": "b", "t": "cut \\ud83d"}\n'},
+        {"kb": {"sources": [{"path": "kb.jsonl", "text": ["t"], "id": "id"}]}},
+    )
+
+    with pytest.raises(ConfigurationError) as caught:
+        _chunks(root)
+
+    message = "record 2 of kb.jsonl holds half a character (a lone surrogate) in 't'"
+    assert message in str(caught.value)

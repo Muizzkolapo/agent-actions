@@ -33,6 +33,11 @@ class MysqlConnector(DbApiConnector):
 
     kind = "mysql"
     driver = "pymysql"
+    # By field type: tinyint, smallint, int, bigint and mediumint; decimal; float
+    # and double.
+    whole_types = frozenset({"1", "2", "3", "8", "9"})
+    decimal_types = frozenset({"0", "246"})
+    float_types = {"4": 24, "5": 53}
 
     dialect = Dialect(
         quote="`",

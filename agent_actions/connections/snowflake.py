@@ -40,6 +40,9 @@ class SnowflakeConnector(DbApiConnector):
 
     kind = "snowflake"
     driver = "snowflake.connector"
+    # FIXED, the type of each NUMBER.
+    decimal_types = frozenset({"0"})
+    float_types = {"1": 53}
 
     dialect = Dialect(
         fold_upper=True,

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Two commands that read the database source of a knowledge base at the same time wait for each other. Before, the first builds of two runs stopped with a missing file or a JSON error"
+time: 2026-12-29T00:10:00Z

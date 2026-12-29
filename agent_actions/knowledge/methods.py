@@ -8,9 +8,11 @@ Adding a method changes only this module, its tests and one docs row.
 from __future__ import annotations
 
 import functools
+import itertools
 import json
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -20,7 +22,9 @@ from agent_actions.knowledge.chunks import Chunk
 MAX_TERMS = 32
 MAX_TRIGRAMS = 64
 TITLE_WEIGHT = 2.0
-_WORD = re.compile(r"\w+")
+_LETTERS = re.compile(r"\w+")
+# An accent that no single character holds together with its letter, such as the one of "x\u0304".
+_LOOSE_ACCENTS = re.compile("(?<=\\w)[\u0300-\u036f]+")
 
 # English stopwords, and the pieces a contraction leaves (can't -> can, t).
 STOPWORDS = frozenset(
@@ -37,20 +41,54 @@ STOPWORDS = frozenset(
 WORDS_TABLE = "words"
 TRIGRAMS_TABLE = "trigrams"
 TOKENIZERS = {
-    "keyword": "porter unicode61 remove_diacritics 2",
+    # With the marks: a vowel sign of Hindi or Thai is a part of its word.
+    "keyword": "porter unicode61 remove_diacritics 2 categories 'L* N* Co Mn Mc'",
     "fuzzy": "trigram remove_diacritics 1",
 }
+# Changes when `search_form` gives another text.
+SEARCH_FORM = "form 1"
 # What each index kind's digest covers besides the content.
-INDEX_SETTINGS = {**TOKENIZERS, "key": "exact id"}
+INDEX_SETTINGS = {
+    **{kind: f"{tokenizer}; {SEARCH_FORM}" for kind, tokenizer in TOKENIZERS.items()},
+    "key": "exact id",
+}
 _TABLES = {"keyword": WORDS_TABLE, "fuzzy": TRIGRAMS_TABLE}
 
 Where = Sequence[tuple[str, Any]]
 Hit = tuple[str, float]
 
 
+def _plain_letters(word: re.Match[str]) -> str:
+    text = word[0]
+    if unicodedata.is_normalized("NFKC", text):
+        return text
+    # "\u00bd" and "\u00b2" stay: "2\u00bd" would become "21/2".
+    return "".join(
+        c if unicodedata.category(c) == "No" else unicodedata.normalize("NFKC", c) for c in text
+    )
+
+
+def search_form(text: str | None) -> str | None:
+    """*text* as an index holds it and a query is read: one spelling of each letter.
+
+    Unicode writes one letter in several ways: composed or as a letter and its marks (Korean,
+    Japanese, Greek, ...), in full or half width, as a ligature.
+    """
+    if text is None or text.isascii():
+        return text
+    composed = unicodedata.normalize("NFC", _LETTERS.sub(_plain_letters, text))
+    return _LOOSE_ACCENTS.sub("", composed)
+
+
+def _in_a_word(char: str) -> bool:
+    return char.isalnum() or char == "_" or unicodedata.category(char) in ("Mn", "Mc")
+
+
 def _words(text: str) -> list[str]:
     """The lowercase word tokens of *text* that hold a letter or a digit (not ``___``)."""
-    return [w for w in _WORD.findall(text.lower()) if any(ch.isalnum() for ch in w)]
+    lowered = _LOOSE_ACCENTS.sub("", (search_form(text) or "").lower())
+    runs = ("".join(run) for word, run in itertools.groupby(lowered, _in_a_word) if word)
+    return [w for w in runs if any(ch.isalnum() for ch in w)]
 
 
 def terms(text: str, *, keep_stopwords: bool = False) -> list[str]:
@@ -106,24 +144,51 @@ def build_chunks_table(conn: sqlite3.Connection, chunks: Iterable[Chunk]) -> Non
 def _build_fts(kind: str) -> Callable[[sqlite3.Connection], None]:
     def build(conn: sqlite3.Connection) -> None:
         table = _TABLES[kind]
+        conn.create_function("search_form", 1, search_form, deterministic=True)
+        # With no content of its own: it holds the search form of what `chunks` shows.
         conn.execute(
-            f"CREATE VIRTUAL TABLE {table} USING fts5(title, body, "
-            f"content='chunks', content_rowid='rowid', tokenize='{TOKENIZERS[kind]}')"
+            f"CREATE VIRTUAL TABLE {table} USING fts5(title, body, content='', "
+            f'tokenize="{TOKENIZERS[kind]}")'
         )
         conn.execute(
             # `table` is a constant of _TABLES, never user text.
-            f"INSERT INTO {table}(rowid, title, body) SELECT rowid, title, body FROM chunks"  # nosec B608
+            f"INSERT INTO {table}(rowid, title, body) "  # nosec B608
+            "SELECT rowid, search_form(title), search_form(body) FROM chunks"
         )
 
     return build
 
 
-def _where_sql(where: Where) -> tuple[str, list[Any]]:
+def _composed(text: str | None) -> str | None:
+    return text if text is None else unicodedata.normalize("NFC", text)
+
+
+def _equals(conn: sqlite3.Connection, column: str, value: Any) -> tuple[str, Any]:
+    """The SQL that compares *column* with *value* exactly, but for how its letters are written."""
+    if not isinstance(value, str) or value.isascii():
+        return f"{column} = CAST(? AS TEXT)", value
+    conn.create_function("composed", 1, _composed, deterministic=True)
+    return f"composed({column}) = ?", _composed(value)
+
+
+def _past_sqlite(value: Any) -> bool:
+    """Whether *value* is a whole number, or its digits, of more than SQLite's 64 bits."""
+    if isinstance(value, str) and re.fullmatch(r"-?[1-9][0-9]{18,}", value):
+        return not -(2**63) <= int(value[:21]) < 2**63
+    return isinstance(value, int) and not -(2**63) <= value < 2**63
+
+
+def _where_sql(conn: sqlite3.Connection, where: Where) -> tuple[str, list[Any]]:
     clauses = []
     params: list[Any] = []
     for key, value in where:
         # As text on both sides: a CSV value is a string, a JSON value may be a number.
-        clauses.append("CAST(json_extract(c.metadata, ?) AS TEXT) = CAST(? AS TEXT)")
+        column = "CAST(json_extract(c.metadata, ?) AS TEXT)"
+        if _past_sqlite(value):
+            # json_extract rounds such a number; `->` gives the digits as they were written.
+            column, value = "trim(c.metadata -> ?, '\"')", str(value)
+        clause, value = _equals(conn, column, value)
+        clauses.append(clause)
         params.extend(['$."' + key.replace('"', '\\"') + '"', value])
     return "".join(f" AND {clause}" for clause in clauses), params
 
@@ -134,7 +199,7 @@ def _fts_search(kind: str, compile_query: Callable[[str], str]) -> Callable[...,
         if not query:
             return []
         table = _TABLES[kind]
-        extra, params = _where_sql(where)
+        extra, params = _where_sql(conn, where)
         # `table` and TITLE_WEIGHT are constants; `extra` holds only ? placeholders.
         rows = conn.execute(
             f"SELECT c.id, bm25({table}, {TITLE_WEIGHT}, 1.0) AS rank FROM {table} "  # nosec B608
@@ -151,10 +216,11 @@ def _key_search(conn: sqlite3.Connection, text: str, candidates: int, where: Whe
     key = key_query(text)
     if not key:
         return []
-    extra, params = _where_sql(where)
-    # `extra` holds only ? placeholders.
+    extra, params = _where_sql(conn, where)
+    same, key = _equals(conn, "c.id", key)
+    # `same` and `extra` hold only ? placeholders.
     rows = conn.execute(
-        f"SELECT c.id FROM chunks c WHERE c.id = ?{extra} LIMIT ?",  # nosec B608
+        f"SELECT c.id FROM chunks c WHERE {same}{extra} LIMIT ?",  # nosec B608
         [key, *params, candidates],
     ).fetchall()
     return [(row[0], 1.0) for row in rows]

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import logging
 import shutil
 import tempfile
 from collections.abc import Callable, Mapping
@@ -43,7 +44,7 @@ from agent_actions.tune.proposal import (
     find_prompt_source,
 )
 from agent_actions.tune.sample import Selection, choose_records
-from agent_actions.tune.scoring import VERDICT_KEY, answered_rows, stored_rows
+from agent_actions.tune.scoring import VERDICT_KEY, answered_rows, record_key, stored_rows
 from agent_actions.tune.tuner import (
     TUNER_KIND,
     Rewrite,
@@ -53,6 +54,8 @@ from agent_actions.tune.tuner import (
 )
 from agent_actions.tune.tuner import model_asker as tuner_model_asker
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND
+
+logger = logging.getLogger(__name__)
 
 TUNER_MODEL_KEY = "tuner_model"
 HOLDOUT_CURRENT = "holdout-current"
@@ -232,6 +235,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
                 f"'{action}' has no answers in the last run. Run agac run -w {workflow}"
                 f"{sandbox.flag()} first."
             )
+        _refuse_gold_that_checks_nothing(settings, _declared_fields(config), answered, action)
         rules = resolved_rules(expect, config, action)
         rule_count = sum(1 for rule in rules if rule.get("severity", "error") == "error")
         if rule_count == 0:
@@ -285,6 +289,48 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
         tuner_model=str(tuner_model) if tuner_model else None,
         prompt_source=prompt_source,
         written_steps=written_steps,
+    )
+
+
+def _declared_fields(config: Mapping[str, Any]) -> frozenset[str] | None:
+    """The output fields of an action from its schema; None for an action with no schema."""
+    schema = config.get("schema")
+    fields = schema.get("fields") if isinstance(schema, dict) else None
+    if isinstance(fields, list):
+        return frozenset(str(f["id"]) for f in fields if isinstance(f, dict) and f.get("id"))
+    output = config.get("json_output_schema")
+    properties = output.get("properties") if isinstance(output, dict) else None
+    return frozenset(properties) if isinstance(properties, dict) else None
+
+
+def _refuse_gold_that_checks_nothing(
+    settings: TuneSettings,
+    known: frozenset[str] | None,
+    answered: Mapping[str, Mapping[str, Any]],
+    action: str,
+) -> None:
+    """A field the action does not have is a miss with every prompt, and a record that the run
+    did not answer is scored without its labels."""
+    fields = {name for labels in settings.gold.values() for name in labels}
+    if known is not None and (unknown := sorted(fields - known)):
+        raise TuneError(
+            f"--gold gives a value for {', '.join(unknown)}, which '{action}' does not have. "
+            f"Its fields: {', '.join(sorted(known))}."
+        )
+    names = {record_key(row, guid, settings.key_field) for guid, row in answered.items()}
+    unread = sorted(settings.gold.keys() - names - answered.keys())
+    if not unread:
+        return
+    first = ", ".join(unread[:5]) + (f" and {len(unread) - 5} more" if len(unread) > 5 else "")
+    if len(unread) == len(settings.gold):
+        raise TuneError(
+            f"--gold names no record that '{action}' answered in the last run ({first}). A record "
+            f"is named by its source field '{settings.key_field}' (--record-key), else by its id."
+        )
+    logger.warning(
+        "--gold: '%s' answered no record named %s in the last run; its labels are not used",
+        action,
+        first,
     )
 
 

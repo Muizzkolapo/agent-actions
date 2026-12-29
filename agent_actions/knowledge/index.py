@@ -17,20 +17,17 @@ import os
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from pathlib import Path
 
-import portalocker
-
 from agent_actions.errors import ConfigurationError
-from agent_actions.knowledge.chunks import Scan, chunk, knowledge_dir
+from agent_actions.knowledge.chunks import LOCK_FILE, Scan, chunk, file_lock, knowledge_dir
 from agent_actions.knowledge.methods import INDEX_BUILDERS, INDEX_SETTINGS, build_chunks_table
 
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
-LOCK_FILE = ".lock"
 
 
 def index_digest(content_digest: str, kind: str) -> str:
@@ -59,17 +56,9 @@ def combined_digest(digests: dict[str, str]) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
-@contextmanager
-def project_lock(project_root: Path) -> Iterator[None]:
+def project_lock(project_root: Path) -> AbstractContextManager[None]:
     """Hold the project's knowledge lock; waits for another build to finish."""
-    folder = knowledge_dir(project_root)
-    folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / LOCK_FILE, "a+", encoding="utf-8") as handle:
-        portalocker.lock(handle, portalocker.LOCK_EX)
-        try:
-            yield
-        finally:
-            portalocker.unlock(handle)
+    return file_lock(knowledge_dir(project_root) / LOCK_FILE)
 
 
 def _partial(path: Path) -> Path:
@@ -111,6 +100,7 @@ def build_indexes(project_root: Path, found: Scan, kinds: Iterable[str]) -> tupl
     listed = set_path(project_root, found.name, digest)
     complete = len(digests) == 1 or listed.exists()
     if complete and all(path.exists() for path in paths.values()):
+        _warn_of_sources_without_text(project_root, found, next(iter(paths.values())))
         return digest, []
     built: list[str] = []
     with project_lock(project_root):
@@ -132,7 +122,32 @@ def build_indexes(project_root: Path, found: Scan, kinds: Iterable[str]) -> tupl
             digest,
             len(chunks),
         )
+    _warn_of_sources_without_text(project_root, found, next(iter(paths.values())))
     return digest, built
+
+
+# One warning per base and content: a run and `agac knowledge build` ask for several kinds.
+_told: set[tuple[str, str, str]] = set()
+
+
+def _warn_of_sources_without_text(project_root: Path, found: Scan, path: Path) -> None:
+    """Name the sources no search can find: an emptied file, a scanned PDF, a query of no rows."""
+    key = (str(project_root.resolve()), found.name, found.content_digest)
+    if key in _told:
+        return
+    _told.add(key)
+    origins = {row[0] for row in connection(path).execute("SELECT DISTINCT origin FROM chunks")}
+    silent = [file.relpath for file in found.files if file.relpath not in origins]
+    silent += [f"the query of {t.source.connection}" for t in found.tables if not t.rows]
+    if not silent:
+        return
+    named = ", ".join(silent[:5]) + (f" and {len(silent) - 5} more" if len(silent) > 5 else "")
+    logger.warning(
+        "knowledge base '%s': no text in %s, so no search finds it%s",
+        found.name,
+        named,
+        "" if origins else ". The base holds no text at all: each search finds nothing",
+    )
 
 
 _located: dict[tuple[str, str, str], dict[str, Path]] = {}

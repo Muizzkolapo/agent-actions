@@ -133,6 +133,8 @@ Agent Actions reads the source files at the start of `agac run` or `agac retry`,
 - Two chunks with the same `id`.
 - A database source with no snapshot, in a sandbox run. A sandbox run never connects to a database. See [In a sandbox run](#in-a-sandbox-run).
 
+A source that holds no text does not stop the run, because an empty table can be right. Examples are an empty file, a CSV file with only a header, and a PDF file of scanned pages. The run and `agac knowledge build` name each such source in a warning, because no search can find it.
+
 `agac knowledge list` does not stop at a refused source. It prints `not built:` and the reason for that base, and continues with the next base.
 
 ## Retrieve in an Action
@@ -390,6 +392,7 @@ The knowledge base declares its indexes. The action selects a method that one of
 
 These rules apply to the query:
 
+- Each method reads one form of each letter, in the sources and in the query: composed or with separate marks (Korean, Japanese, Greek, Latin accents and others). `keyword`, `all_words`, `phrase` and `fuzzy` also read full and half width as the same letter, and ignore the accents of Latin letters. A match shows the text as the source has it.
 - `keyword`: the search splits the query into lowercase words and removes English stopwords. The query keeps at most 32 words. `all_words` and `phrase` also keep at most 32 words.
 - `fuzzy`: the search removes stopwords. A word of fewer than three letters adds nothing. The query keeps at most 64 groups of three letters. The load checks that the SQLite of your Python has the trigram tokenizer.
 - `key`: a file glob source has no `id:`. Thus a base with a file glob cannot use `key`.
@@ -562,7 +565,7 @@ Old index files stay until `agac knowledge build --prune` removes them. `agac cl
 
 ### A Database Source
 
-The first build reads the rows of a database source and keeps them as a snapshot. Each later build reads the snapshot. Only `agac knowledge build --refresh` reads the database again. Thus a run never sees rows that changed in the middle of the run, and a run does not connect to the database when the snapshot exists.
+The first build reads the rows of a database source and keeps them as a snapshot. Each later build reads the snapshot. Only `agac knowledge build --refresh` reads the database again. Thus a run never sees rows that changed in the middle of the run, and a run does not connect to the database when the snapshot exists. When two commands need the snapshot at the same time, the second one waits for the first one.
 
 ## When a Knowledge Base Changes
 
@@ -577,6 +580,8 @@ The records keep their matches until you search again. This is the same rule as 
 ```bash
 agac run -w support_desk --rerun write_reply__help
 ```
+
+An upgrade of Agent Actions can change how an index is built. Then the next run builds the index again, and each run warns as above for a step with matches from the earlier index, until the rerun.
 
 The rerun also answers again each action that reads the step, for example `write_reply`.
 
@@ -602,6 +607,7 @@ A sandbox run that builds an index writes it to `.agac/knowledge/`, as a real ru
 ## Limits of Keyword Search
 
 - The stopwords and the stems are English. A base in another language gets a worse search: the search removes no stopword of that language, and words do not match their stems.
+- A word ends at a space or a punctuation mark. Chinese, Japanese and Thai write no space between words, so `keyword` finds such a text only by a whole part between two marks. Use `fuzzy` for these languages: it finds each group of three letters. A word of one or two letters is not found.
 - Keyword search finds words, not meanings. "Billed twice" does not find "duplicate charge". Write the query with an LLM action, or put the words of the articles in the `title` field. For an action corpus, see [Find duplicates in other words](#find-duplicates-in-other-words).
 - `fuzzy` finds many typing errors, but not all of them. A word with a very different spelling, for example "Smyth" for "Smith", does not match.
 - `vector` search, which finds the same meaning, comes in a later version.

@@ -33,6 +33,9 @@ class RedshiftConnector(DbApiConnector):
 
     kind = "redshift"
     driver = "redshift_connector"
+    # By type OID: bigint, smallint and integer.
+    whole_types = frozenset({"20", "21", "23"})
+    float_types = {"700": 24, "701": 53}
 
     dialect = Dialect(
         types={

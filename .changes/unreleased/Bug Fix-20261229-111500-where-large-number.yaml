@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A `where` value of `context_scope.retrieve` above 9223372036854775807 finds the records that have it. Before, the record failed with a message of the database, and the same digits as text found nothing."
+time: 2026-12-29T11:15:00Z

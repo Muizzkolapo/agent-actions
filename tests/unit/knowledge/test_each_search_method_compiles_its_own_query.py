@@ -8,6 +8,7 @@ applied inside each search, and a value of None matches nothing.
 from __future__ import annotations
 
 import json
+import unicodedata
 
 import pytest
 
@@ -235,3 +236,22 @@ def test_two_methods_merge_and_report_each_query(root):
 
     assert result["matches"][0]["id"] == "pw"
     assert result["query"].startswith('keyword: "pasword" OR "reset" | fuzzy: ')
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+def test_a_word_is_found_in_whichever_form_its_accents_are_written(tmp_path, form):
+    texts = {"cafe": "Le résumé du café", "termin": "Der Kündigungstermin", "city": "İstanbul"}
+    files = {
+        f"knowledge/{name}.md": unicodedata.normalize("NFD" if name == "cafe" else "NFC", text)
+        for name, text in texts.items()
+    }
+    base = {"sources": ["knowledge/*.md"], "index": ["keyword", "fuzzy"]}
+    root = make_project(tmp_path / "p", files, {"kb": base})
+
+    names = {"résumé": "cafe", "Kündigungstermin": "termin", "İstanbul": "city"}
+    for method in ("keyword", "all_words", "phrase"):
+        for word, name in names.items():
+            asked = unicodedata.normalize(form, word)
+            found = find(root, "kb", {method: 1.0}, asked)["matches"]
+            assert [m["origin"] for m in found] == [f"knowledge/{name}.md"], (method, word)
+    assert keyword_query(unicodedata.normalize("NFD", "résumé")) == keyword_query("résumé")

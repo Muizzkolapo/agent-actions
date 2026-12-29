@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac knowledge build` and a run warn of a knowledge source that holds no text, such as an empty file or a PDF file of scanned pages. Before, a search in it found nothing with no word"
+time: 2026-12-28T23:07:00Z

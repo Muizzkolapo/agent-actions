@@ -207,6 +207,10 @@ fraction to it is held as the database holds a fraction in an integer column
 (SQLite keeps it; most databases round or refuse it). Create the table yourself
 when a column's type must not depend on the first rows.
 
+A column of fractions (`DOUBLE`, `REAL`, `FLOAT`) holds a whole number of 16 digits or more as a
+near one. A write of such a number is refused. A code such as `007` or `1e3` is refused too, also
+for a decimal column. Give the column a type of whole numbers, or a text type.
+
 A carried field that no answered record's source holds is refused, since it is
 more often a misspelling than a column of nulls.
 
@@ -223,8 +227,11 @@ beside `carry: [id]`) are refused, since most databases take them as one column.
 
 A key is compared as text, so it matches whatever type its column holds: an id
 stored as `VARCHAR` matches the number `7`, and a Postgres `UUID` column matches
-the `source_guid` text. Keep keys to ids and text; a timestamp may not read
-back as the same text.
+the `source_guid` text. Keep keys to ids and text. A key column
+that keeps the key as another text is refused by `merge` and `append`, and nothing is written:
+a `DOUBLE` column gives `7` back as `7.0`, a `DECIMAL(10,2)` column as `7.00`, and a timestamp
+column can write a date in another form. No later write would find that row, and each would add
+it again. Databricks and BigQuery have no transactions, so the rows of such a write stay.
 
 `merge` and `append` refuse a row with no value for its key, and a key holding a
 boolean or a fraction, before anything is written: the database reads those

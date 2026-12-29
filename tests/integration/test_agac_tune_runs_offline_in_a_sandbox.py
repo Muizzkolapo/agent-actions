@@ -76,6 +76,36 @@ def test_a_sandbox_tuning_runs_its_rounds_and_keeps_the_current_prompt(project):
     assert "comes from a sandbox tuning" in accepted.stdout + accepted.stderr
 
 
+def test_gold_that_can_check_nothing_is_refused_and_a_record_it_does_not_know_is_named(project):
+    """An unknown field was a miss with every prompt; labels of an unknown record were left
+    out, and the score was then of the rules alone."""
+    records = run_agac(
+        project, "records", "-w", WORKFLOW, "-A", "classify_message", "--sandbox"
+    ).stdout
+    first = json.loads(records)[0]
+    known = first["source_guid"]
+    field = next(name for name in first["content"]["classify_message"] if name != "expect")
+    file = project / "gold.json"
+
+    def tune(gold: dict) -> tuple[int, str]:
+        file.write_text(json.dumps(gold))
+        done = run_agac(
+            project, "tune", "-w", WORKFLOW, "-A", "classify_message", "--sandbox",
+            "--dry-run", "--sample", "2", "--holdout", "2", "--gold", str(file),
+        )  # fmt: skip
+        return done.returncode, " ".join((done.stdout + done.stderr).split())
+
+    code, said = tune({known: {"catgory": "billing"}})
+    assert code == 1
+    assert "--gold gives a value for catgory, which 'classify_message' does not have" in said
+    code, said = tune({"M-404": {field: "x"}})
+    assert code == 1
+    assert "--gold names no record that 'classify_message' answered in the last run" in said
+    code, said = tune({known: {field: "x"}, "M-404": {field: "x"}})
+    assert code == 0, said
+    assert "answered no record named M-404 in the last run; its labels are not used" in said
+
+
 def test_a_tool_action_is_refused(project):
     result = run_agac(project, "tune", "-w", WORKFLOW, "-A", "write_table", "--sandbox")
 
