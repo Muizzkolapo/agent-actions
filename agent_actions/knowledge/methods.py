@@ -141,10 +141,21 @@ def build_chunks_table(conn: sqlite3.Connection, chunks: Iterable[Chunk]) -> Non
     )
 
 
+def _give(conn: sqlite3.Connection, name: str, function: Callable[[Any], Any]) -> None:
+    """Let the SQL of *conn* call *function*.
+
+    Once: SQLite refuses to replace a function while a statement of the connection is open, and
+    some versions leave one open after an insert.
+    """
+    known = conn.execute("SELECT 1 FROM pragma_function_list WHERE name = ?", (name,))
+    if not known.fetchall():
+        conn.create_function(name, 1, function, deterministic=True)
+
+
 def _build_fts(kind: str) -> Callable[[sqlite3.Connection], None]:
     def build(conn: sqlite3.Connection) -> None:
         table = _TABLES[kind]
-        conn.create_function("search_form", 1, search_form, deterministic=True)
+        _give(conn, "search_form", search_form)
         # With no content of its own: it holds the search form of what `chunks` shows.
         conn.execute(
             f"CREATE VIRTUAL TABLE {table} USING fts5(title, body, content='', "
@@ -167,7 +178,7 @@ def _equals(conn: sqlite3.Connection, column: str, value: Any) -> tuple[str, Any
     """The SQL that compares *column* with *value* exactly, but for how its letters are written."""
     if not isinstance(value, str) or value.isascii():
         return f"{column} = CAST(? AS TEXT)", value
-    conn.create_function("composed", 1, _composed, deterministic=True)
+    _give(conn, "composed", _composed)
     return f"composed({column}) = ?", _composed(value)
 
 

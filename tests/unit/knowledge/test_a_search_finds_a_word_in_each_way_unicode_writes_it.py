@@ -7,12 +7,14 @@ and half width. The shown chunk keeps the text as the source wrote it.
 from __future__ import annotations
 
 import json
+import sqlite3
 import unicodedata
 
 import pytest
 
 from agent_actions.knowledge import methods
 from agent_actions.knowledge.api import ensure_indexes
+from agent_actions.knowledge.chunks import Chunk
 from tests.unit.knowledge.conftest import find, make_project
 
 TEXTS = {
@@ -104,3 +106,16 @@ def test_an_index_of_another_form_is_built_again(tmp_path, monkeypatch):
 
     assert result["index"] != old
     assert [m["origin"] for m in result["matches"]] == ["knowledge/korean.md"]
+
+
+def test_a_second_index_is_built_while_a_statement_of_the_connection_is_open():
+    """SQLite 3.45 leaves the insert of the first index open, and replaces no function then."""
+    conn = sqlite3.connect(":memory:")
+    methods.build_chunks_table(conn, [Chunk(i, i, i, i, "a file", {}) for i in "ab"])
+    methods.INDEX_BUILDERS["keyword"](conn)
+    still_open = conn.execute("SELECT search_form(title) FROM chunks")
+    assert still_open.fetchone() == ("a",)
+
+    methods.INDEX_BUILDERS["fuzzy"](conn)
+
+    assert conn.execute("SELECT count(*) FROM chunks").fetchone() == (2,)
