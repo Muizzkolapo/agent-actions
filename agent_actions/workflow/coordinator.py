@@ -791,6 +791,10 @@ class AgentWorkflow:
         """
         self.services.core.action_runner.retried_records = frozenset(record_ids)
 
+    def keep_answers_under_any_limit(self) -> None:
+        """Reset no action for a changed limit in this run: it would give up an open batch."""
+        self.services.core.action_runner.answers_stand_under_any_limit = True
+
     def run(self):
         """Execute workflow sequentially."""
         self._initialize_event_context()

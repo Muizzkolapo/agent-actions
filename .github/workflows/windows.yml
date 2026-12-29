@@ -1,0 +1,21 @@
+name: Windows check
+on:
+  push:
+    branches: [claude/unassociated-issues-triage-ox33e9]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-python
+      - name: With the fix
+        shell: bash
+        run: uv run pytest -v -p no:cacheprovider tests/unit/utils/test_atomic_write.py -k "another_process or holds_open"
+      - name: Without the fix it fails
+        shell: bash
+        run: |
+          sed -i 's/^_REPLACE_ATTEMPTS = 20/_REPLACE_ATTEMPTS = 1/' agent_actions/utils/atomic_write.py
+          if uv run pytest -v -p no:cacheprovider tests/unit/utils/test_atomic_write.py -k holds_open; then exit 1; fi

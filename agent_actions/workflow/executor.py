@@ -918,6 +918,8 @@ class ActionExecutor:
             and not _limit_cannot_reach_the_records(details, record_limit)
         )
         limits_changed = record_limit_changed or details.get("file_limit") != file_limit
+        if getattr(self.deps.action_runner, "answers_stand_under_any_limit", False) is True:
+            limits_changed = False
         stored_input = details.get("staged_input")
         # An action that gained a dependency reads that action now, not the staged files:
         # the edit check names the change, so there is no staged input left to compare.
