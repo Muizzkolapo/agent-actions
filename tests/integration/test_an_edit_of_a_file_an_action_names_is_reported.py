@@ -1,0 +1,129 @@
+"""An edit of a file that an action names without holding it is reported, as any other edit.
+
+The seed file, a module that the tool or the guard imports, the code of a check and the
+rules of a named suite: after an edit of one of them the run said "already complete" and
+nothing more, with the answers from before the edit.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tests._support.agac_cli import run_agac
+
+FLOW = """\
+name: w
+description: "One tool, and the files that it names"
+version: "1.0.0"
+actions:
+  - name: label
+    kind: tool
+    impl: label
+    intent: "Label a record"
+    schema: {word: string}
+    context_scope: {observe: [source.n, seed.words], seed: {words: "$file:words.json"}}
+    expect: {repair: none, suite: rules}
+  - name: after
+    kind: tool
+    impl: after
+    dependencies: [label]
+    guard: {condition: "udf:wanted", on_false: skip}
+    intent: "Read the label"
+    schema: {word: string}
+    context_scope: {observe: [label.word]}
+"""
+HERE = "import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\n"
+FILES = {
+    "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n",
+    "agent_workflow/w/agent_config/w.yml": FLOW,
+    "agent_workflow/w/agent_io/staging/a.json": json.dumps([{"n": 1}]),
+    "agent_workflow/w/seed_data/words.json": '{"1": "one"}',
+    "schema/rules.yml": "expectations:\n  - {id: known, type: known_word, field: word}\n",
+    "tools/label/label.py": f"""{HERE}
+from label_text import text
+from agent_actions import udf_tool
+
+@udf_tool()
+def label(data):
+    return {{"word": text(data)}}
+""",
+    "tools/label/label_text.py": 'def text(data):\n    return data["seed"]["words"]["1"]\n',
+    "tools/after/after.py": f"""{HERE}
+from after_wanted import holds
+from agent_actions import udf_tool
+
+@udf_tool()
+def after(data):
+    return {{"word": data["label"]["word"]}}
+
+@udf_tool()
+def wanted(data):
+    return holds(data)
+""",
+    "tools/after/after_wanted.py": "def holds(data):\n    return True\n",
+    "tools/checks/checks.py": """
+from agent_actions import expectation_check
+
+@expectation_check("known_word")
+def known_word(value, params):
+    return value == "one", "not known"
+""",
+}
+CASES = {
+    "agent_workflow/w/seed_data/words.json": ("one", "uno", "label", "seed data"),
+    "tools/label/label_text.py": ("return ", "return  ", "label", "a file its code uses"),
+    "tools/after/after_wanted.py": ("True", "False", "after", "a file its code uses"),
+    "tools/checks/checks.py": ("one", "uno", "label", "a file its code uses"),
+    "schema/rules.yml": ("id: known", "id: other", "label", "rules of its suite"),
+}
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    for name, text in FILES.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    _run(tmp_path)
+    return tmp_path
+
+
+def _run(project: Path, *args: str) -> str:
+    done = run_agac(project, "run", "-w", "w", *args)
+    said = " ".join((done.stdout + done.stderr).split())
+    assert done.returncode == 0, said
+    return said
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_run_names_the_edit_until_the_rerun(project, name):
+    was, now, action, label = CASES[name]
+    assert "was edited since" not in _run(project)
+    path = project / name
+    before = path.read_text()
+    path.write_text(before.replace(was, now, 1))
+
+    said = _run(project)
+
+    assert f"{action} was edited since it completed ({label})" in said
+    assert said.count("was edited since") == 1, said
+    # An action keeps its answers until somebody asks for new ones, so the next run says it too.
+    assert "was edited since" in _run(project)
+    path.write_text(before)
+    assert "was edited since" not in _run(project)
+    path.write_text(before.replace(was, now, 1))
+    _run(project, "--rerun", action)
+    assert "was edited since" not in _run(project)
+
+
+def test_a_store_from_before_these_stamps_names_no_edit(project):
+    status = project / "agent_workflow/w/agent_io/.agent_status.json"
+    held = json.loads(status.read_text())
+    for details in held.values():
+        for stamp in (details, details.get("answered_under") or {}):
+            for key in ("seed_hash", "code_hash", "suite_hash"):
+                stamp.pop(key, None)
+    status.write_text(json.dumps(held))
+
+    assert "was edited since" not in _run(project)

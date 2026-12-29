@@ -45,7 +45,7 @@ pathways.
 | `error_handler.py` | Module | Error handling utilities for configuration and validation errors. | `errors`, `logging` |
 | `error_wrap.py` | Module | Decorator for wrapping validation errors with additional context. | `errors`, `validation` |
 | `file_handler.py` | Module | `FileHandler` static utility for recursive file/folder discovery. Imports `logging`, `os`, `collections.abc` and `config.path_config`. Moved from `output/`. `walk_files` enumerates a tree the way `Path.rglob` cannot: rglob drops a whole subtree it cannot read and raises nothing, so `walk_files` requires an `on_error` callback — no default, because a default would reinstate that silence. The two staging walks in `workflow/runner_file_processing.py` and the tool scan in `tooling/code_scanner.py` use it; other `rglob` callers in the tree are discovery paths where a missing file surfaces by name and have not been converted. | `file_io` |
-| `project_root.py` | Module | Project root detection utilities (`find_project_root`, `ensure_in_project`). Moved from `cli/`. | `errors` |
+| `project_root.py` | Module | Project root detection utilities (`find_project_root`, `ensure_in_project`). `refused_workflow_name` says why a name that holds a dot is refused (`-w`). Moved from `cli/`. | `errors` |
 
 ## Project Surface
 

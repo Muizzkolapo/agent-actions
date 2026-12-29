@@ -192,15 +192,7 @@ class ActionLevelOrchestrator:
         total_actions = len(self.execution_order)
 
         with get_manager().context(action_name=action_name, action_index=original_idx):
-            fire_event(
-                ActionStartEvent(
-                    action_name=action_name,
-                    action_index=original_idx,
-                    total_actions=total_actions,
-                    mode=effective_run_mode(action_config),
-                )
-            )
-
+            self._fire_start_event(action_name, original_idx, total_actions)
             result = await action_executor.execute_action_async(
                 action_name,
                 action_idx=original_idx,
@@ -245,6 +237,7 @@ class ActionLevelOrchestrator:
             )
             with get_manager().context(action_name=action, action_index=original_idx):
                 async with batch_slot, semaphore:
+                    self._fire_start_event(action, original_idx, total_actions)
                     try:
                         result = await params.action_executor.execute_action_async(
                             action,
@@ -310,6 +303,16 @@ class ActionLevelOrchestrator:
         self.in_flight = [action for action, _ in raised]
         interrupts = [exc for _, exc in raised if not isinstance(exc, Exception)]
         raise (interrupts or [exc for _, exc in raised])[0]
+
+    def _fire_start_event(self, action_name: str, idx: int, total: int) -> None:
+        fire_event(
+            ActionStartEvent(
+                action_name=action_name,
+                action_index=idx,
+                total_actions=total,
+                mode=effective_run_mode(self.action_configs[action_name]),
+            )
+        )
 
     def _fire_action_result_event(
         self, action_name: str, idx: int, total: int, result, run_mode: str = ""

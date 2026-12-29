@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A run names an edit of a seed file, of a project file that a tool, a guard or a check uses, and of a named suite, as it names an edit of a prompt. Before, it said only that the action is complete."
+time: 2026-12-28T07:04:00Z

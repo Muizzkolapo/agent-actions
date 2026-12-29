@@ -21,7 +21,7 @@ from jinja2 import TemplateSyntaxError
 from agent_actions.errors import ConfigurationError
 from agent_actions.input.context.normalizer import DIRECTIVE_REGISTRY
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY, PICK, builtin_tool
-from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
+from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY, loop_guard
 from agent_actions.utils.constants import VERDICT_KEY
 
 LOOP_KEYS = ("loop", "include", "max_iterations", "inputs", "feedback", "until", "result")
@@ -416,7 +416,7 @@ def _entered_from_previous(members: list[dict[str, Any]], settings: Mapping[str,
             continue
         action["dependencies"] = [previous_names[settings["result"]]]
         action["guard"] = {
-            "condition": f"NOT ({condition})",
+            "condition": loop_guard(condition),
             "on_false": "filter",
             "passthrough_on_error": False,
         }

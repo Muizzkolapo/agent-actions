@@ -33,6 +33,7 @@ from agent_actions.prompt.context.scope_inference import expand_version_base_nam
 from agent_actions.storage.backend import RUNNING_CLEAR_DISPOSITIONS
 from agent_actions.utils.limits import limits_of_the_environment
 from agent_actions.workflow.config_pipeline import load_workflow_configs
+from agent_actions.workflow.content import ProjectContent
 from agent_actions.workflow.context_scope_pruning import strip_unreachable_drops
 from agent_actions.workflow.execution_events import (
     WorkflowEventLogger,
@@ -142,6 +143,7 @@ class AgentWorkflow:
             self.metadata, config, self.storage_backend, self.console
         )
 
+        ProjectContent(self.config.resolve_project_root()).read(self.action_configs)
         self._prepare_state(read_only=read_only)
         if not read_only:
             options = {

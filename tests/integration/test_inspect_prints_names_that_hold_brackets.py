@@ -1,8 +1,4 @@
-"""`agac inspect action` and `inspect context` print names that hold brackets as written.
-
-An action name is the author's own string, and so are the fields a schema names; one
-holding a closing tag raised MarkupError out of the consumers, input and context lines.
-"""
+"""`agac inspect` prints a name that holds a closing tag as written, not as markup."""
 
 import shutil
 from pathlib import Path
@@ -15,8 +11,9 @@ from agent_actions.cli.main import cli
 SOURCE = Path(__file__).parent / "fixtures" / "expectation_authors"
 WORKFLOW = "batch_field_rules"
 ODD = "sec[/b]"
+READER = "reads"
 
-EXTRA_ACTION = """  - name: "sec[/b]"
+EXTRA_ACTION = """  - name: "reads"
     dependencies: [summarize]
     intent: "Reads summarize"
     schema: batch_field_rules_output
@@ -44,31 +41,18 @@ def project(tmp_path, monkeypatch):
     return root
 
 
-def test_the_consumers_of_an_action_are_printed_as_written(project):
+def test_an_action_name_with_brackets_is_refused_as_written(project):
+    config = project / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    config.write_text(config.read_text().replace(READER, ODD))
+
     result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, "summarize"])
 
-    assert result.exit_code == 0, result.output
-    assert f"{ODD}  (depends on)" in result.output
-
-
-def test_the_input_of_an_action_that_depends_on_one_with_brackets(project):
-    """The same action read from the other side: its input names `summarize`, and the
-    action under inspection is the odd one."""
-    result = CliRunner().invoke(cli, ["inspect", "action", "-w", WORKFLOW, ODD])
-
-    assert result.exit_code == 0, result.output
-    assert "summarize" in result.output
-
-
-def test_the_context_of_an_action_with_brackets_in_its_name(project):
-    result = CliRunner().invoke(cli, ["inspect", "context", "-w", WORKFLOW, ODD])
-
-    assert result.exit_code == 0, result.output
-    assert "summarize" in result.output
+    assert result.exit_code == 1
+    assert f"Action names the store cannot hold: ['{ODD}']" in result.output
 
 
 def test_a_schema_field_with_a_closing_tag_is_printed_in_the_context(project):
-    result = CliRunner().invoke(cli, ["inspect", "context", "-w", WORKFLOW, ODD])
+    result = CliRunner().invoke(cli, ["inspect", "context", "-w", WORKFLOW, READER])
 
     assert result.exit_code == 0, result.output
     assert "[/x]" in result.output

@@ -18,6 +18,7 @@ from agent_actions.output.writer import FileWriter, target_relative_path
 from agent_actions.processing.disposition_gate import (
     note_answered_by_repair,
     positions_named_by_repair,
+    source_guids_of,
     stored_answers_stand,
 )
 from agent_actions.processing.result_collector import write_dispositions
@@ -999,6 +1000,7 @@ def _process_online_mode_with_record_processor(
             ctx.storage_backend,
             ctx.agent_name,
             target_relative_path(output_file_path, str(output_directory)),
+            offered=None if ctx.retried_records else source_guids_of(data_chunk),
         )
     ):
         # A refused failure write is fatal to the action; the breaker is per file.

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from agent_actions.config.schema import ActionConfig, ActionKind, WorkflowConfig
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 
 
 def _workflow(**overrides):
@@ -37,6 +38,20 @@ class TestToolActionValidation:
 
 
 class TestWorkflowInvariants:
+    @pytest.mark.parametrize("name", ["résumé", " ask", "ask ", "a#b", "../ask", "a\\b", ""])
+    def test_an_action_name_that_the_store_cannot_hold_raises(self, name):
+        actions = [{"name": name, "intent": "a", "kind": "llm"}]
+        with pytest.raises(ValidationError, match="the store cannot hold"):
+            WorkflowConfig(**_workflow(actions=actions))
+
+    @pytest.mark.parametrize("name", ["ask", "a", "Ask-2", "a.b", "a..b", "step one", "a/b", "_x"])
+    def test_an_action_name_that_the_store_takes_passes(self, name, tmp_path):
+        store = SQLiteBackend(str(tmp_path / "w.db"), "w")
+        assert store._validate_identifier(name, "action_name") == name
+        WorkflowConfig(
+            **_workflow(actions=[{"name": name, "intent": "a", "kind": "llm"}]),
+        )
+
     def test_duplicate_action_names_raises(self):
         with pytest.raises(ValidationError, match="Duplicate action names"):
             WorkflowConfig(

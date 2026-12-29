@@ -219,6 +219,14 @@ the purpose of a limit is to decide how much new work to accept, and a repair ac
 work. A record that the retry did not name is not work that this run must do, even if the
 record is far inside the limit.
 
+The input that a limit held back stays for the next run. After a retry of a first run that
+failed, `agac run` with no limit answers it, as it does after a run that did not fail. This is
+also so for the rows that you staged since the failure.
+
+The actions after a failed action never ran. If a guard with `on_false: skip` passed some
+records on beside the failed ones, the retry also gives these records to those actions, and
+says how many there are.
+
 [`file_limit`](../configuration/defaults), `--file-limit` and `AGAC_FILE_LIMIT` also do not
 limit a retry. A retry finds the staged files that hold the records that it named, and
 visits each of these files. The retry does not walk the directory and stop at N.

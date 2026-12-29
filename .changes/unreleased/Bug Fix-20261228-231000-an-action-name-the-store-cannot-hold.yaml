@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A workflow with an action name that the store cannot hold does not load, and the message names the action. A name can have letters from a to z, digits, `_`, `-`, `.`, `/` and spaces between words. Before, the run called and paid the actions above and then failed. The rule is stricter: a name with a space at its start or end, or with a backslash, is also refused now"
+time: 2026-12-28T23:10:00Z

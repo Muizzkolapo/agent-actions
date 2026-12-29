@@ -40,6 +40,9 @@ class _Backend:
     def __init__(self):
         self.written: list[str] = []
 
+    def stored_path(self, relative_path):
+        return relative_path
+
     def write_target(self, action_name, relative_path, data):
         self.written.append(relative_path)
 

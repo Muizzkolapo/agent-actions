@@ -24,6 +24,7 @@ class TestDependencyPatterns:
         """Create ActionRunner instance."""
         runner = ActionRunner.__new__(ActionRunner)
         runner.action_indices = {}
+        runner.action_configs = {}
         runner.manifest_manager = None
         runner.storage_backend = None
         return runner
@@ -95,6 +96,7 @@ class TestResolveDependencyDirectories:
         """Create ActionRunner instance with mocked dependencies."""
         runner = ActionRunner.__new__(ActionRunner)
         runner.action_indices = {"action_A": 0, "action_B": 1, "action_C": 2}
+        runner.action_configs = {}
         runner.manifest_manager = None  # No manifest manager for simple tests
         runner.storage_backend = None
         return runner

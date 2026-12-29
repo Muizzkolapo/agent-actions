@@ -113,7 +113,9 @@ A process can end without a word: `kill -9`, no memory, a machine that stops. Ru
 - In `artefact/runs.json` and in the catalog, the killed run shows `running` until the next run of the workflow
   starts. Then it shows `FAILED` with the error `The run was cut off: its process ended before the run did.`
 
-A file that agac writes is the old file or the new file, not a part of one. Ctrl+C has the same rules.
+A file that agac writes is the old file or the new file, not a part of one. Ctrl+C has the same rules, with one
+difference: agac sends nothing more, and waits for the answers that are on their way and stores them. So nothing
+is sent twice.
 
 ## When the Quota of a Provider Is at Its Limit {/* #quota-stop */}
 
@@ -149,14 +151,14 @@ Each other HTTP 429 is a rate limit. The [retry policy](../execution/retry.md) r
 
 In batch mode, the same rule applies when the provider refuses a batch at submission with one of these answers.
 The run stops at that file. A batch that another file already has at the provider stays, and the next run collects it.
-The rule also applies to the results of a finished batch. If one line of the results has one of these answers,
-the run stops when it collects that batch, and it fails no record of the file. The run forgets each batch of that file,
-also a retry or a repair batch. After you add credits, the next run sends the whole file again: a record that got an
-answer in that batch is sent again and paid for again. A retry, repair or judge batch that the provider refuses with one
-of these answers stops the run in the same way. The other files of the action keep their batches.
-An online call that the run makes while it collects a batch can also get one of these answers, for example a judge with
-`judge_mode: online`. Then the run stops, but it keeps the batch, and the next run collects that batch again.
-It does not send the file again.
+The rule also applies to the results of a finished batch. If some lines of the results have one of these answers,
+the run stores the answers of the other lines and stops. The records of the refused lines are not `failed`. After you
+add credits, the next run sends only those records. If no line of the batch has an answer, the next run sends the
+whole file.
+If the provider refuses a retry, repair or judge batch with one of these answers, or answers none of its lines, the run
+stops and keeps the batch of the file. The next run reads that batch again, then sends the retry, repair or judge batch
+again. The same applies to an online call that the run makes while it collects a batch, for example a judge with
+`judge_mode: online`.
 
 ## Stop the Run When Too Many Records Fail {/* #failure-limit */}
 
@@ -523,7 +525,11 @@ If you edit an action in the configuration, the edit does not run anything again
 - The generation settings that an LLM action sends
   (`temperature`, `max_tokens`, `top_p`, `top_k`, `stop`, `frequency_penalty`, `presence_penalty`, `seed`, `reasoning`,
   `vendor_params`, in the action, in `defaults` or in `default_agent_config`)
-- The code of a tool or a UDF guard: the full file that defines it, but not the modules that the file imports
+- The code of a tool or a UDF guard: the full file that defines it
+- The files that this code uses: the project modules that it imports, and the data files in the folders of these modules.
+  The code of each function that a `dispatch_task` names, and of each [check of your own](../validation/expectations.md#extending-with-your-own-checks) in the rules of the action, is included
+- The [seed files](../context/seed-data) that the action names
+- The rules of the [named suite](../validation/expectations.md) of its `expect:` block
 - The output settings: `granularity`, `on_empty`, the `expect:` block, `terminal`, and for an LLM action `json_mode`,
   `output_field` and `run_mode` (online or batch)
 - The provider endpoint of an LLM action: `base_url`, or the `url` of the declared endpoint that its `model_vendor` names

@@ -232,6 +232,16 @@ def _template_action_names(template: str, names_items: tuple) -> frozenset[str]:
     return frozenset(referenced_actions)
 
 
+@functools.lru_cache(maxsize=256)
+def template_reads_source(template: str) -> bool:
+    """Whether a Jinja2 template that parses reads ``source``."""
+    from jinja2 import Environment, meta
+
+    env = Environment(extensions=PROMPT_EXTENSIONS)  # nosec B701  # prompt text, not HTML
+    ast = env.parse(escape_jinja_in_inline_code(template))
+    return "source" in meta.find_undeclared_variables(ast)
+
+
 def extract_field_value(field_context: dict, action_name: str, field_name: str, default=None):
     """Extract field value from nested field_context structure, returning default if not found."""
     from agent_actions.utils.dict import get_nested_value

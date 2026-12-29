@@ -59,6 +59,7 @@ Key Functions
 | `paths.py` | `PathManager.get_project_root` | Method | Locate the project root (caches only for CWD lookups). |
 | `paths.py` | `PathManager.clean_path` | Method | Remove files/dirs with project-boundary guard. |
 | `path_config.py` | `load_project_config` | Function | Load project-level config from YAML. |
+| `path_config.py` | `unread_project_keys` | Function | The top-level keys of `agent_actions.yml` that nothing reads and that look like a mistake, each with its cure: the key of `PROJECT_KEYS` that it looks like, or `default_agent_config:` for a setting of an action. A key that starts with `x-` is a note. Preflight warns on each. |
 | `path_config.py` | `project_config_file` | Function | The project file `load_project_config` reads (four accepted spellings), or None. |
 | `path_config.py` | `resolve_project_root` | Function | Resolve project root, defaulting to `Path.cwd()`. |
 | `path_config.py` | `get_tool_dirs` | Function | Resolve tool directory names from project config, defaulting to `["tools"]`. |

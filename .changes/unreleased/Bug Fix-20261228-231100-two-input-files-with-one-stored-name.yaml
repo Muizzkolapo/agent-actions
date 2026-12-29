@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A run refuses two input files that the store holds under one name, such as `a/b.json` and `a\\b.json`, or two names that differ only by a space at the start. Before, the records of the second file replaced those of the first, and the run counted both and ended with exit code 0. A project with such files must rename one of them"
+time: 2026-12-28T23:11:00Z

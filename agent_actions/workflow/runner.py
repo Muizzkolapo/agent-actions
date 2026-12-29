@@ -22,6 +22,7 @@ from agent_actions.input.loaders.data_source import (
     resolve_start_node_data_source,
 )
 from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
+from agent_actions.record.elsewhere import gathers
 from agent_actions.utils.file_handler import FileHandler
 from agent_actions.workflow.runner_file_processing import (
     StagedInput,
@@ -201,8 +202,12 @@ class ActionRunner:
             else:
                 missing_dirs.append((dep_name, str(target_dir / dep_name)))
 
-        # Error if any input sources are missing
-        if missing_dirs:
+        # A join or a loop's result reads the branches that hold records; the executor has
+        # stopped it before where a branch failed.
+        reads_what_is_there = bool(resolved_dirs) and gathers(
+            (self.action_configs or {}).get(agent_name)
+        )
+        if missing_dirs and not reads_what_is_there:
             missing_info = [f"'{name}' ({path})" for name, path in missing_dirs]
             raise DependencyError(
                 f"Action '{agent_name}': Input source directories not found: {missing_info}",
@@ -281,7 +286,7 @@ class ActionRunner:
         if simple_path.exists():
             return simple_path
 
-        logger.warning("Dependency directory not found for %s", dep_name)
+        logger.debug("Dependency directory not found for %s", dep_name)
         return None
 
     def _resolve_linear_directory(self, agent_folder: Path, previous_action_type: str) -> Path:

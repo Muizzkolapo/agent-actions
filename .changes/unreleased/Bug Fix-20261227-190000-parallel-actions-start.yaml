@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An action that runs beside others writes its `ActionStartEvent` when it starts, as an action that runs alone does: before, only its end was told, so a reader of the events could not show it at work"
+time: 2026-12-27T19:00:00Z

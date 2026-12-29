@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac retry` of an action that failed on each record it asked also gives the actions after it the records that its guard skipped; these records were missing from the result, with exit code 0 and no message"
+time: 2026-12-28T07:05:00Z

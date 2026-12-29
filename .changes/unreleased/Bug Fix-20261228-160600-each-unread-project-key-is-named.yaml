@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A run warns about a top-level key of `agent_actions.yml` that nothing reads and that looks like a mistake, and says what to do: a misspelled key, such as `required_by_defualt`, and a setting of an action, such as `temperature`, which goes under `default_agent_config:`. A key that starts with `x-` is a note of your own and gives no warning"
+time: 2026-12-28T16:06:00Z

@@ -162,17 +162,6 @@ def replaces_its_file_whole(agent_config: dict[str, Any]) -> bool:
     return granularity == "file" and agent_config.get("kind") == "tool"
 
 
-def bypasses_expectations(agent_config: dict[str, Any]) -> bool:
-    """True when the action's strategy never runs its ``expect:`` block.
-
-    File-granularity tool and HITL actions are routed to strategies that do not
-    compose an expectation service, so rules declared on them are inert. HITL is
-    always file granularity.
-    """
-    granularity = str(agent_config.get("granularity") or "").lower()
-    return granularity == "file" and agent_config.get("kind") in ("tool", "hitl")
-
-
 def _reject_schema_echo_items(response: Any, agent_name: str) -> Any:
     """Replace schema-echo responses with ``_parse_error`` dicts.
 

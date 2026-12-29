@@ -143,6 +143,9 @@ class FileModeChecksMixin:
                 qualify_wildcards,
             )
             qualified |= shadowed
+            if action.get("kind") == "hitl":
+                # A person reads the fields, each beside its step: no code reads the keys.
+                qualified = {ref for ref in qualified if not ref.endswith(".*")}
             if not qualified:
                 continue
 

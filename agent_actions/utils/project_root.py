@@ -24,6 +24,19 @@ def find_project_root(start_path: str | None = None) -> Path | None:
     return None
 
 
+def refused_workflow_name(name: str) -> str | None:
+    """Why *name* may not name a workflow, or None.
+
+    A command takes `report` or `report.yml`, so it reads `report.v2` as the workflow `report`.
+    """
+    if "." not in name.strip("."):
+        return None
+    return (
+        f"a workflow name cannot hold a dot: '{name}'. Rename its folder, its file and its "
+        f"'name:', for example to '{name.replace('.', '_')}'"
+    )
+
+
 def ensure_in_project() -> Path:
     """Return the project root or raise ProjectNotFoundError."""
     project_root = find_project_root()

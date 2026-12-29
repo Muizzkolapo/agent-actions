@@ -198,12 +198,13 @@ class ContextScopeChecksMixin:
 
         For each action, extracts namespace references from the prompt template
         and verifies they appear in context_scope.observe or passthrough.
-        Framework namespaces (version, seed, workflow, loop) and source are
-        always available and not checked.
+        Framework namespaces (version, seed, workflow, loop) are always
+        available and not checked.
         """
         from agent_actions.prompt.context.scope_application import FRAMEWORK_NAMESPACES
         from agent_actions.prompt.context.scope_parsing import (
             extract_action_names_from_template,
+            template_reads_source,
         )
         from agent_actions.prompt.formatter import PromptFormatter
         from agent_actions.validation.dep_observe_validator import upstream_through_dependencies
@@ -239,16 +240,20 @@ class ContextScopeChecksMixin:
                 continue
 
             # Extract non-special namespace references from template
-            # (source, version, seed, workflow, loop are already filtered)
+            # (version, seed, workflow, loop are already filtered)
             try:
                 template_namespaces = extract_action_names_from_template(
                     template, header_names(action)
                 )
+                reads_source = template_reads_source(template)
             except TemplateSyntaxError:
                 continue  # syntax error already recorded in _build_graph via _build_errors
 
             # Also filter FRAMEWORK_NAMESPACES for safety
             template_namespaces -= FRAMEWORK_NAMESPACES
+            # Without a directive the render gives the whole `source`, else what one names of it.
+            if reads_source and context_scope.keys() & {"observe", "passthrough", "drop"}:
+                template_namespaces.add("source")
 
             # Extract namespaces declared in context_scope observe/passthrough
             scoped_namespaces: set[str] = set()

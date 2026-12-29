@@ -64,7 +64,7 @@ actions:
 ## How a Record Goes Through {/* #loop-iterations */}
 
 - Iteration 1 runs the branch on every record.
-- After each iteration, `until` is checked for each record on the output of that iteration. A record for which it holds leaves the loop. A record for which it does not hold runs the next iteration, if one is left.
+- After each iteration, `until` is checked for each record on the output of that iteration. A record for which it holds leaves the loop. A record for which it does not hold runs the next iteration, if one is left. A check that gave no value for a field that `until` reads does not make it hold.
 - The loop name, `round` above, holds one output for each record: the `result` of the last iteration that ran for it. For a record that passed, that is the iteration that passed. For a record that never passed, it is the last iteration (as `on_exhausted: return_last` keeps the last answer of an [`expect` repair](../validation/expectations.md#repairing-instead-of-observing)). Read `until`'s fields from the loop name to tell the two apart.
 - A record that fails inside an iteration (an error, not a check that does not pass) stops there, as a failed record stops anywhere: the loop name holds nothing for it until [`agac retry`](../cli/retry.md) answers it. The retry continues the loop from that iteration.
 

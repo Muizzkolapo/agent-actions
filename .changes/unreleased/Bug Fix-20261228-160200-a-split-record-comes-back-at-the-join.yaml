@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A join takes the records that a tool in a branch split from one record. Before, when one more action of the branch followed, the join dropped them with no message and no disposition"
+time: 2026-12-28T16:02:00Z

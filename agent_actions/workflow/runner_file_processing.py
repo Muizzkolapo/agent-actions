@@ -169,17 +169,25 @@ def _failed_beside_stored_answers(runner: Any, action_name: str, error: Exceptio
 
     A retry narrowed to the files holding its records sends only those, and when
     they fail again the file has nothing succeeded in it. The action still holds
-    the records it did not send, so the file is left as stored and the failures are
-    left on their dispositions, where the action's outcome is read from.
+    the records it did not send, so the failures are left on their dispositions, where
+    the action's outcome is read from. An answer to a record that no file holds now is
+    none of those.
     """
     backend = getattr(runner, "storage_backend", None)
     if backend is None or not raised_by_terminal_failure(error):
         return False
     if is_action_fatal(error) or raised_by_exhaustion_policy(error):
         return False
-    return bool(
-        backend.get_disposition(action_name, disposition=DISPOSITION_SUCCESS, snapshots=False)
-    )
+    answered = {
+        row["record_id"]
+        for row in backend.get_disposition(
+            action_name, disposition=DISPOSITION_SUCCESS, snapshots=False
+        )
+    }
+    staged = backend.records_staged_this_run(action_name)
+    if staged is None or getattr(runner, "retried_records", None):
+        return bool(answered)
+    return not answered.isdisjoint(staged)
 
 
 def _is_regular_file(item: Path) -> bool:
@@ -600,6 +608,7 @@ def warn_no_files_found(params: FileProcessParams) -> None:
 
 
 def _refuse_inputs_sharing_a_stored_name(
+    storage_backend: Any,
     items: list[Path],
     input_path: Path,
     processed_paths: set,
@@ -608,7 +617,8 @@ def _refuse_inputs_sharing_a_stored_name(
     """Raise when two files the walk would take are stored under one name.
 
     Both modes store a staged file under ``batch_output_name``, which drops its
-    suffix, so ``page.csv`` and ``page.json`` would overwrite each other. A file
+    suffix, so ``page.csv`` and ``page.json`` would overwrite each other. So would two
+    names that the store reads as one, such as `` page.json`` and ``page.json``. A file
     the walk cannot classify is left to the walk, which records it as a loss.
     """
     from agent_actions.llm.batch.infrastructure.context import batch_output_name
@@ -621,12 +631,16 @@ def _refuse_inputs_sharing_a_stored_name(
         except OSError:
             continue
         relative = item.relative_to(input_path).as_posix()
-        owners.setdefault(batch_output_name(relative), []).append(relative)
+        stored = batch_output_name(relative)
+        if storage_backend is not None:
+            stored = storage_backend.stored_path(stored)
+        owners.setdefault(stored, []).append(relative)
     shared = {stored: names for stored, names in owners.items() if len(names) > 1}
     if not shared:
         return
     clashes = "; ".join(
-        f"{', '.join(sorted(names))} -> {stored}" for stored, names in sorted(shared.items())
+        f"{', '.join(n if n == n.strip() else repr(n) for n in sorted(names))} -> {stored}"
+        for stored, names in sorted(shared.items())
     )
     raise ConfigurationError(
         f"Staged files in {input_path} would be stored under one name and overwrite "
@@ -710,7 +724,7 @@ def process_directory_files(
     # Same reason the walk above is sorted: `errors` keeps only the first
     # _MAX_TRACKED_ERRORS, so filesystem order would decide which losses are named.
     _refuse_inputs_sharing_a_stored_name(
-        items, input_path, processed_paths, params.file_type_filter
+        runner.storage_backend, items, input_path, processed_paths, params.file_type_filter
     )
     _refuse_staged_files_the_first_stage_would(
         runner,
@@ -773,11 +787,10 @@ def process_directory_files(
             count += 1
         except Exception as e:
             if _failed_beside_stored_answers(runner, params.action_name, e):
-                _lose_file(runner, params.action_name)
                 count += 1
                 logger.warning(
-                    "File %s left as stored: every record sent failed again, and the action "
-                    "holds answers for the rest: %s",
+                    "Every record of %s that was sent failed, and the action holds answers "
+                    "for the rest: %s",
                     relative_path,
                     e,
                 )
@@ -1030,11 +1043,13 @@ class _DeadRecords:
         if not self.elsewhere:
             return self.dead
         came_back = {
-            record.get("source_guid")
+            guid
             for name, rows in sources
             if name in self.carriers and isinstance(rows, list)
             for record in rows
             if isinstance(record, dict)
+            # The branch may have split the record: its parts bring it back.
+            for guid in (record.get("source_guid"), *split_from(record))
         }
         return self.dead | (self.elsewhere - came_back)
 
@@ -1265,11 +1280,10 @@ def process_from_storage_backend(
 
         except Exception as e:
             if _failed_beside_stored_answers(runner, params.action_name, e):
-                _lose_file(runner, params.action_name)
                 files_processed += 1
                 logger.warning(
-                    "Backend entry %s left as stored: every record sent failed again, and the "
-                    "action holds answers for the rest: %s",
+                    "Every record of %s that was sent failed, and the action holds answers "
+                    "for the rest: %s",
                     relative_path,
                     e,
                 )

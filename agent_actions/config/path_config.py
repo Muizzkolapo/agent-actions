@@ -26,6 +26,50 @@ _PROJECT_CONFIG_NAMES = (
     "config/agent_actions.yml",
 )
 
+PROJECT_KEYS = (
+    "project_name",
+    "default_agent_config",
+    "schema_path",
+    "tool_path",
+    "seed_data_path",
+    "seed_data_paths",
+    "connections",
+    "vendors",
+    "endpoints",
+    "mcp_servers",
+    "knowledge",
+    "prices",
+    "tuner_model",
+    "required_by_default",
+    "logging",
+)
+
+
+# The start of a key that a person keeps for themselves, as in other YAML formats.
+OWN_KEY_PREFIX = "x-"
+
+
+def unread_project_keys(config: dict[str, Any]) -> dict[str, str]:
+    """Each top-level key that nothing reads and that looks like a mistake, to its cure.
+
+    A key like no other is not one: it may be a note, or be another program's.
+    """
+    # Here, not at the top: `agac --help` imports this module and loads no model classes.
+    import difflib
+
+    from agent_actions.config.schema import NEAR_MISS_CUTOFF, DefaultsConfig
+
+    found = {}
+    for key in map(str, config):
+        if key in PROJECT_KEYS or key.startswith(OWN_KEY_PREFIX):
+            continue
+        near = difflib.get_close_matches(key, PROJECT_KEYS, n=1, cutoff=NEAR_MISS_CUTOFF)
+        if key in DefaultsConfig.model_fields:
+            found[key] = "write it under 'default_agent_config:' to give it to each action"
+        elif near:
+            found[key] = f"did you mean '{near[0]}'?"
+    return found
+
 
 @functools.lru_cache(maxsize=32)
 def _parse_project_yaml(name: str, text: str) -> Any:

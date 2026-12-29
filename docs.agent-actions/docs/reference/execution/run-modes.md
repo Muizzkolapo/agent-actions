@@ -150,7 +150,7 @@ There is one exception. If the provider refuses a batch because the quota of the
 The run exits with code `5` and fails no record (see [quota stop](../cli/run.md#quota-stop)).
 After you add credits, the next run sends that file and the files after it.
 
-The same applies when a line of the results of a finished batch says that the quota is at its limit. The run stops when it collects that batch, fails no record, and the next run sends that file again.
+The same applies when a line of the results of a finished batch says that the quota is at its limit. The run keeps the answers of the other lines, stops, and fails no record. The next run sends only the records that got no answer.
 
 Run the workflow again. The next run sends again the records of the refused file that have no
 answer yet. The run keeps the records that the action already answered, in that file or in any
@@ -182,8 +182,9 @@ workflow again.
 
 ### When the run cannot read the results of one file
 
-The run can fail while it reads the results of one file. An example is an error from the SDK
-of the provider while the run downloads the results. This error is a failure of that file only.
+The run can fail while it reads the results of one file. An example is a finished batch of which the
+provider kept no result. This error is a failure of that file only. A call that cannot reach the
+provider is not such a failure: the run waits, as the section above says.
 The run marks the records of that file as failed, with the error as the reason. Then the run
 reads the other files.
 

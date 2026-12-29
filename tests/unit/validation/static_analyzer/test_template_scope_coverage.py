@@ -1,8 +1,8 @@
 """Tests for _check_template_scope_coverage() in the static analyzer.
 
 Verifies that template namespace references must be declared in
-context_scope.observe or passthrough. Framework namespaces and source
-are always available and should not trigger errors.
+context_scope.observe or passthrough. Framework namespaces are always
+available and should not trigger errors.
 """
 
 import pytest
@@ -92,8 +92,55 @@ class TestTemplateScopeCoverage:
         ]
         assert len(coverage_errors) == 0
 
-    def test_source_not_flagged(self):
-        """source is a special namespace and should not trigger coverage errors."""
+    @pytest.mark.parametrize(
+        ("prompt", "found"),
+        [
+            ("Check {{ source.text }}", 1),
+            ("{% for line in source.lines %}{{ line }}{% endfor %}", 1),
+            ("Write `source.text` as {{ classify.category }}", 0),
+            ("{% set source = classify %}{{ source.category }}", 0),
+        ],
+    )
+    def test_source_that_no_reference_observes_is_flagged(self, prompt, found):
+        """The render gives no `source` then, and each record fails: 'source' is undefined."""
+        workflow_config = {
+            "actions": [
+                {
+                    "name": "classify",
+                    "context_scope": {"observe": ["source.*"]},
+                    "prompt": "Classify this",
+                    "schema": {"category": "string"},
+                },
+                {
+                    "name": "check",
+                    "context_scope": {"observe": ["classify.category"]},
+                    "prompt": prompt,
+                },
+            ]
+        }
+
+        errors = [
+            e
+            for e in analyze_workflow(workflow_config).errors
+            if "template references namespace 'source'" in e.message
+        ]
+        assert len(errors) == found
+        assert all(e.hint == "Add 'source.*' to context_scope.observe." for e in errors)
+
+    @pytest.mark.parametrize(
+        ("scope", "found"),
+        [({"seed": {"style": "$file:style.json"}}, 0), ({"drop": ["source.id"]}, 1)],
+    )
+    def test_a_scope_without_a_directive_gives_the_whole_source(self, scope, found):
+        action = {"name": "draft", "context_scope": scope, "prompt": "Write {{ source.text }}"}
+        errors = [
+            e
+            for e in analyze_workflow({"actions": [action]}).errors
+            if "template references namespace 'source'" in e.message
+        ]
+        assert len(errors) == found
+
+    def test_an_observed_source_is_not_flagged(self):
         workflow_config = {
             "actions": [
                 {

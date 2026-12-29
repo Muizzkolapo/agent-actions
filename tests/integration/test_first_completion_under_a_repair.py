@@ -204,7 +204,11 @@ class TestAFirstCompletionRecordsTheCapItRanUnder:
         monkeypatch.delenv("AGAC_RECORD_LIMIT", raising=False)
         result = CliRunner().invoke(cli, ["run", "-w", WORKFLOW])
 
-        assert result.exit_code == 0, result.output
+        # The cap held for the repair alone: the first action keeps its seven failures, as it
+        # does after a repair without a cap, and only a repair reaches them.
+        assert result.exit_code == EXIT_RECORD_FAILURES, result.output
+        assert "enrich — already complete" not in result.output
+        assert CliRunner().invoke(cli, ["retry", "-w", WORKFLOW, "--all"]).exit_code == 0
         assert _stored_records(project, SECOND) == RECORDS
 
 

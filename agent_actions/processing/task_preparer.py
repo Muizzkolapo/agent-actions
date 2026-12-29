@@ -112,7 +112,9 @@ class TaskPreparer:
         target_id = existing_target_id or self._generate_target_id()
         field_context = self._field_context(item, content, source_guid, context)
 
-        guard_config = context.agent_config.get("guard")
+        from agent_actions.input.preprocessing.filtering.evaluator import guard_of
+
+        guard_config = guard_of(context.agent_config)
         conditional_clause = context.agent_config.get("conditional_clause")
         conditional_clause_passthrough_on_error = context.agent_config.get(
             "conditional_clause_passthrough_on_error", True
@@ -186,7 +188,9 @@ class TaskPreparer:
         """
         if isinstance(item, dict) and item.get("_state") in CASCADE_BLOCKING_VALUES:
             return GuardStatus.UPSTREAM_UNPROCESSED
-        guard_config = context.agent_config.get("guard")
+        from agent_actions.input.preprocessing.filtering.evaluator import guard_of
+
+        guard_config = guard_of(context.agent_config)
         conditional_clause = context.agent_config.get("conditional_clause")
         if not (guard_config or conditional_clause):
             return GuardStatus.PASSED

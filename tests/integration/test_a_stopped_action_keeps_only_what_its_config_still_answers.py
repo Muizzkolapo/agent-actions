@@ -411,19 +411,20 @@ def _storing_the_first_checkpoint_row_fails(raising):
 
 
 @pytest.mark.parametrize(
-    ("fault", "then_stopped_at_call"),
+    ("fault", "then_stopped_at_call", "asked_again"),
     [
-        pytest.param(KeyboardInterrupt(), None, id="interrupted-as-it-is-stored"),
-        pytest.param(sqlite3.OperationalError("disk I/O error"), 2, id="not-stored"),
+        pytest.param(KeyboardInterrupt(), None, False, id="interrupted-as-it-is-stored"),
+        pytest.param(sqlite3.OperationalError("disk I/O error"), 2, True, id="not-stored"),
     ],
 )
 def test_an_answer_whose_checkpoint_row_was_not_stored_on_a_rerun_is_asked_for_again(
-    online, provider, fault, then_stopped_at_call
+    online, provider, fault, then_stopped_at_call, asked_again
 ):
-    """The --rerun after the edit answers the first page, and its checkpoint row never lands:
-    the run is stopped while storing it, or the write fails and the run is stopped on the
-    next page. That row is all that says the file, stored before the edit, is older than
-    the answer, so the record must not be marked answered without it."""
+    """The --rerun after the edit answers the first page, and storing its checkpoint row
+    fails, or the run is stopped while storing it. A stop stores the answer again and keeps
+    it. After a failed write the run is stopped on the next page: that row is all that says
+    the file, stored before the edit, is older than the answer, so the record must not be
+    marked answered without it."""
     provider.answers()
     assert _run("--fresh").exit_code == 0
     before_the_edit = _stored(online)
@@ -444,7 +445,7 @@ def test_an_answer_whose_checkpoint_row_was_not_stored_on_a_rerun_is_asked_for_a
     rows = _stored_rows(online)
     assert len(rows) == len(EVERY_PAGE), "a record's row is stored twice"
     assert all(row.get("lineage") for row in rows)
-    assert provider.pages() == EVERY_PAGE
+    assert provider.pages() == (EVERY_PAGE if asked_again else EVERY_PAGE[1:])
 
 
 @contextmanager

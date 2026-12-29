@@ -126,9 +126,8 @@ class TestParallelExceptionHandling:
         with pytest.raises(RuntimeError):
             await orchestrator._execute_parallel_actions(params)
 
-        assert mock_fire_event.call_count >= 1
-        event = mock_fire_event.call_args_list[0][0][0]
-        assert event.action_name == "failing_action"
+        started, event = [call[0][0] for call in mock_fire_event.call_args_list[:2]]
+        assert started.action_name == event.action_name == "failing_action"
         assert "kaboom" in event.error_message
 
     @pytest.mark.asyncio

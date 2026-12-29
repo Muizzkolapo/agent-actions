@@ -124,8 +124,9 @@ they were when the run loaded them. `output_settings_hash` covers the settings t
 it is stored: `granularity`, `on_empty`, the `expect:` block and `terminal`, and for an LLM action `json_mode`, `output_field` and
 the run mode that the action runs in. `endpoint_hash` covers where an LLM action sends its requests: its `base_url`, or the
 `url` of the declared endpoint that its `model_vendor` names. It is empty for a tool or hitl action. `args_hash` covers the
-`args` that a tool action passes its function. It is empty when the action sets no `args`. The model and these
-digests are outside `config_hash`.
+`args` that a tool action passes its function. It is empty when the action sets no `args`. `seed_hash` covers the seed
+files, `suite_hash` the rules of a named suite, and `code_hash` each project file that the tool, the guard or a check of
+your own uses. The model and these digests are outside `config_hash`.
 
 A change to one of these items counts as an edit to a completed action:
 
@@ -188,10 +189,10 @@ forgets nothing under a file limit, after a file failed to read, or during `agac
 When an action starts work, it also records the config that the work is answered under.
 This is `answered_under`, which holds the same `config_hash`, `model_name`, `model_vendor`,
 `context_scope_hash`, `dependencies_hash`, `generation_hash`, `udf_source_hash`, `schema_options_hash`,
-`output_settings_hash`, `endpoint_hash`, `knowledge_hash` and `args_hash`. A run can stop partway
+`output_settings_hash`, `endpoint_hash`, `knowledge_hash`, `args_hash`, `seed_hash`, `code_hash` and `suite_hash`. A run can stop partway
 through an action because it is killed, interrupted or stopped by an error. That run leaves the records that it
 finished, and the next run keeps them. Between the two runs, the prompt, schema, guard, model, context scope,
-dependencies, generation settings, tool or guard code, output settings, provider endpoint or tool arguments can be edited. These are the same edits as for a completed action, above.
+dependencies, generation settings, tool or guard code, output settings, provider endpoint, tool arguments, seed files or the rules of a suite can be edited. These are the same edits as for a completed action, above.
 After such an edit, the next run names the edit and answers only the remaining records under it.
 
 If the action kept any
@@ -199,9 +200,9 @@ answer, its stamps stay at the config that those
 answers were given under (`kept_answers_under` in the status file). A batch that was sent and not yet collected counts as a kept answer. Thus each later run names the edit until
 `--rerun` answers each record under it. An action that may hold answers from more than one
 config has a mark (`answers_under_more_than_one_config`). Each run reports the mark, also after
-the edit is undone. The framework does not see a change to a module that a tool imports, or to the contents of
-a seed data file. Thus, after such a change, run `agac run --rerun <action>` or `--fresh` to answer
-all records again.
+the edit is undone. The framework does not see a change outside the project, for example an environment
+variable or the rows of a table that a tool reads. Thus, after such a change, run `agac run --rerun <action>` or
+`--fresh` to answer all records again.
 
 If the edit applies to some records only, add `--where` or `--records` to `--rerun`. The run then
 answers only the matching records under the edit, and the other records keep their answers. The

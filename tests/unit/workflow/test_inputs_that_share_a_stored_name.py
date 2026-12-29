@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent_actions.errors import ConfigurationError
+from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.workflow.runner_file_processing import process_directory_files
 
 ACTION = "extract"
@@ -45,11 +46,11 @@ def _staging(tmp_path, names):
     return input_dir
 
 
-def _walk(tmp_path, names, file_type_filter=None):
+def _walk(tmp_path, names, file_type_filter=None, storage_backend=None):
     input_dir = _staging(tmp_path, names)
     runner = MagicMock()
     runner.retried_records = frozenset()
-    runner.storage_backend = None
+    runner.storage_backend = storage_backend
     processed = []
     runner._process_single_file.side_effect = lambda fp: processed.append(fp)
     result = None
@@ -82,6 +83,22 @@ def test_two_inputs_under_one_stored_name_refuse_the_walk_naming_both(tmp_path, 
     stored = first.rsplit(".", 1)[0] + ".json"
     assert stored in message
     assert processed == [], "no file may be processed once the walk is refused"
+
+
+@pytest.mark.parametrize(
+    ("names", "shown"),
+    [
+        (["a\\b.json", "a/b.json"], "a/b.json, a\\b.json -> a/b.json"),
+        ([" page.json", "page.json"], "' page.json', page.json -> page.json"),
+    ],
+)
+def test_two_names_that_the_store_reads_as_one_refuse_the_walk(tmp_path, names, shown):
+    store = SQLiteBackend(str(tmp_path / "store" / "w.db"), "w")
+
+    _, error, processed = _walk(tmp_path, names, storage_backend=store)
+
+    assert error is not None and shown in str(error)
+    assert processed == []
 
 
 def test_inputs_with_distinct_stored_names_are_all_processed(tmp_path):

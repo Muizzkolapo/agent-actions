@@ -121,6 +121,7 @@ class TestABadRowInALaterFileStopsTheWalkBeforeAnyFile:
         _stage(workflow, {"a.json": GOOD, "b.json": BAD})
         backend = MagicMock()
         backend.claim_source_guid_for_run.return_value = False
+        backend.stored_path = str
         runner = _runner(config, storage_backend=backend)
 
         with pytest.raises(ConfigValidationError):

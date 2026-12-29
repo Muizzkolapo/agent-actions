@@ -553,6 +553,7 @@ def prefilter_by_guard(
     from agent_actions.guards import GuardBehavior
     from agent_actions.input.preprocessing.filtering.evaluator import (
         get_guard_evaluator,
+        guard_of,
     )
     from agent_actions.processing.guard_context import build_guard_context
     from agent_actions.record.elsewhere import sends_elsewhere
@@ -604,7 +605,7 @@ def prefilter_by_guard(
         try:
             result = evaluator.evaluate(
                 item=eval_item,
-                guard_config=guard_config,
+                guard_config=guard_of(agent_config),
                 context=context,
                 conditional_clause=conditional_clause,
                 conditional_clause_passthrough_on_error=conditional_clause_passthrough_on_error,

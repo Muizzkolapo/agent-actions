@@ -512,10 +512,15 @@ def _answered_records(storage_backend: StorageBackend, action_name: str) -> set[
     }
 
 
+def source_guids_of(rows: Iterable[Any]) -> set[Any]:
+    return {row.get("source_guid") for row in rows if isinstance(row, dict)}
+
+
 def stored_answers_stand(
     storage_backend: StorageBackend,
     action_name: str,
     relative_path: str,
+    offered: AbstractSet[Any] | None = None,
 ) -> bool:
     """Whether a run of *relative_path* that failed and answered nothing leaves it as stored.
 
@@ -524,8 +529,11 @@ def stored_answers_stand(
     and left in place they would be served as answers to the config the reset replaced,
     so the run writes the file as one that answered something would. It also writes a file
     that holds no answer yet: a batch does, and the actions below then say what they did
-    not get. A record that a guard skipped is no answer: this run put it to the guard
-    again, and its old row would be served over what the run decided.
+    not get. And one that holds an answer for a record that is not in *offered*, the
+    source_guids of the file's input: it changed or left, and its answer goes with it. A
+    repair, which reads a part of the input, gives None. A record that a guard skipped is
+    no answer: this run put it to the guard again, and its old row would be served over
+    what the run decided.
     """
     try:
         stored = storage_backend.read_target_for_rewrite(action_name, relative_path)
@@ -537,6 +545,19 @@ def stored_answers_stand(
         # the answers a reset took back.
         mark_action_fatal(e)
         raise
+    kept = (RecordState.PROCESSED.value, RecordState.GUARD_SKIPPED.value)
+    if offered is not None and any(
+        row.get("_state") in kept
+        and offered.isdisjoint(
+            [
+                row.get("source_guid"),
+                *split_from(row),
+                *(row.get("producer_source_guids") or ()),
+            ]
+        )
+        for row in stored
+    ):
+        return False
     answers = any(row.get("_state") == RecordState.PROCESSED.value for row in stored)
     return answers and every_answer_vouched_for(stored, answered)
 

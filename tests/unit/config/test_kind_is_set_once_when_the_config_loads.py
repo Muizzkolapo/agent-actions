@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from agent_actions.output.response.expander import ActionExpander
-from agent_actions.processing.helpers import _is_tool_action, bypasses_expectations
+from agent_actions.processing.helpers import _is_tool_action
 
 SCHEMA = {"answer": "string"}
 
@@ -67,7 +67,6 @@ def test_runtime_sites_read_the_expanded_kind():
     )
 
     assert _is_tool_action(agent)
-    assert bypasses_expectations(agent)
 
 
 def test_no_site_outside_the_loader_checks_kind_or_vendor():

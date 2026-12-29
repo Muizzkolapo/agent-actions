@@ -1,6 +1,7 @@
 """Schema definitions for the new workflow format."""
 
 import difflib
+import re
 from enum import Enum
 from typing import Annotated, Any, Literal
 
@@ -29,7 +30,7 @@ from agent_actions.traces.metric_names import metric_name
 # Measured: a transposition or a dropped letter scores 0.667 and above, a
 # spelling belonging to no field 0.600 and below. Distinct names still collide,
 # so a suggestion is a guess offered beside the full list, not a diagnosis.
-_NEAR_MISS_CUTOFF = 0.65
+NEAR_MISS_CUTOFF = 0.65
 _SQLITE_MAX_INT = 2**63 - 1
 
 # Directives that belong under `context_scope:`, mapped to the spelling each is
@@ -112,7 +113,7 @@ def refuse_undeclared_keys(data: Any, model: type[BaseModel], surface: str) -> A
 
     problems = []
     for key in stray:
-        near = difflib.get_close_matches(key, accepted, n=1, cutoff=_NEAR_MISS_CUTOFF)
+        near = difflib.get_close_matches(key, accepted, n=1, cutoff=NEAR_MISS_CUTOFF)
         problems.append(
             f"unknown {surface} key '{key}' — did you mean '{near[0]}'?"
             if near
@@ -322,6 +323,10 @@ class ChunkConfig(BaseModel):
                 "as source.<name> or <name>"
             )
         return value
+
+
+# The characters the store keys an action by. It strips a name, so ' a' and 'a' would meet.
+_ACTION_NAME = re.compile(r"[A-Za-z0-9_\-./](?:[A-Za-z0-9_\-./ ]*[A-Za-z0-9_\-./])?")
 
 
 def split_field_name(field: str) -> str:
@@ -1242,6 +1247,14 @@ class WorkflowConfig(BaseModel):
             seen.add(name)
         if duplicates:
             raise ValueError(f"Duplicate action names: {sorted(duplicates)}")
+        unstorable = [
+            name for name in names if not _ACTION_NAME.fullmatch(name) or ".." in name.split("/")
+        ]
+        if unstorable:
+            raise ValueError(
+                f"Action names the store cannot hold: {unstorable}. Use letters from a to z, "
+                "digits, '_', '-', '.', '/' and spaces between words"
+            )
 
         # Version base names (e.g. "score_quality") are valid dependency targets
         # even though only their expanded variants exist as concrete actions.

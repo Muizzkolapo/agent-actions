@@ -73,8 +73,10 @@ from agent_actions.storage.backend import (
     DISPOSITION_DEFERRED,
     DISPOSITION_FAILED,
     DISPOSITION_FILTERED,
+    DISPOSITION_PASSTHROUGH,
     DISPOSITION_SKIPPED,
     DISPOSITION_SUCCESS,
+    DISPOSITION_UNPROCESSED,
     FAILURE_DISPOSITIONS,
     NODE_LEVEL_RECORD_ID,
 )
@@ -563,6 +565,9 @@ class RetryCommand:
                 holding_a_batch=holding,
                 reading_a_batch={reader for action in holding for reader in readers(action)},
                 above_limit=breached,
+            )
+            repairing |= self._passed_on_to_what_never_ran(
+                state_mgr, backend, workflow.services.core.action_executor, repairing
             )
         elif over_limit:
             self.console.print(
@@ -1417,6 +1422,39 @@ class RetryCommand:
             self.console.print(f"\n[yellow]This {self._word} would be refused: {reason}[/yellow]")
             return
         raise click.ClickException(reason)
+
+    def _passed_on_to_what_never_ran(
+        self, state_mgr, backend, executor, repairing: set[str]
+    ) -> set[str]:
+        """The records a failed action let through its guard's skip, that a reader has not seen.
+
+        An action whose every call failed keeps what reads it from running at all, so the
+        readers hold nothing for these either. Narrowed to the failures, the repair would
+        complete the readers without them, and nothing would run them again.
+        """
+        from agent_actions.workflow.managers.state import ActionStatus
+
+        found: set[str] = set()
+        for action in self._execution_order:
+            if state_mgr.get_status(action) != ActionStatus.FAILED:
+                continue
+            passed_on = {
+                row["record_id"]
+                for row in backend.get_disposition(action, snapshots=False)
+                if row["disposition"] in (DISPOSITION_UNPROCESSED, DISPOSITION_PASSTHROUGH)
+            } - (repairing | {NODE_LEVEL_RECORD_ID})
+            for reader in executor.readers_of(action) if passed_on - found else ():
+                seen = {
+                    row["record_id"] for row in backend.get_disposition(reader, snapshots=False)
+                }
+                found |= passed_on - seen
+        if found:
+            self.console.print(
+                f"\n[cyan]The actions below never ran, so this {self._word} also gives them "
+                f"{len(found)} record(s) that the failed action passed on without a call (its "
+                f"guard skipped them).[/cyan]"
+            )
+        return found
 
     @classmethod
     def _unfinished_as(cls, backend, action: str, status) -> str | None:
