@@ -45,18 +45,29 @@ def _sql_like(left: Any, right: Any = None) -> bool:
     if left is None or right is None:
         return False
     text = str(left)
-    pattern = str(right)
-    pattern = pattern.replace("%", "\x00").replace("_", "\x01")
-    escaped = re.escape(pattern)
-    regex_pattern = escaped.replace("\x00", ".*").replace("\x01", ".")
-    try:
-        # A line break is a character of the text as any other: it ends no match. A model
-        # often ends its text with one, so the pattern may leave the last one out.
-        return (
-            re.fullmatch(rf"(?:{regex_pattern})\n?", text, re.IGNORECASE | re.DOTALL) is not None
-        )
-    except re.error:
+    # A line break is a character of the text as any other: it ends no match. A model
+    # often ends its text with one, so the pattern may leave the last one out.
+    ends = [len(text), len(text) - 1] if text.endswith("\n") else [len(text)]
+    # Each part between two `%` at its first place, with no going back: one regex of the
+    # whole pattern tries every place of every part, which takes minutes on a long text.
+    first, *middle = str(right).split("%")
+    if not middle:
+        return any(_like_part(first).fullmatch(text, 0, end) for end in ends)
+    last = middle.pop()
+    found = _like_part(first).match(text)
+    for part in middle:
+        if found is None:
+            return False
+        found = _like_part(part).search(text, found.end())
+    if found is None:
         return False
+    # Each character of a part stands for one character of the text.
+    starts = [(end - len(last), end) for end in ends if end - len(last) >= found.end()]
+    return any(_like_part(last).fullmatch(text, start, end) for start, end in starts)
+
+
+def _like_part(part: str) -> re.Pattern[str]:
+    return re.compile(re.escape(part).replace("_", "."), re.IGNORECASE | re.DOTALL)
 
 
 def _contains(left: Any, right: Any) -> bool:

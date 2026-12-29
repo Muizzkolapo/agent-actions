@@ -242,3 +242,18 @@ class TestAtomicFile:
         remove_left_over_writes(own)
         kept = ["a.json", "a_5678abcd.tmp", "a_folder12.tmp", "notes.tmp"]
         assert sorted(os.listdir(tmp_path)) == kept
+
+
+def test_a_file_that_another_process_reads_is_replaced_once_it_is_closed(tmp_path, monkeypatch):
+    target, refused = tmp_path / "runs.json", [1, 2]
+    replace = Path.replace
+
+    def held_open(self, other):
+        if refused:
+            refused.pop()
+            raise PermissionError("[WinError 5] Access is denied")
+        return replace(self, other)
+
+    monkeypatch.setattr(Path, "replace", held_open)
+    atomic_text_write(target, "{}")
+    assert (target.read_text(), list(tmp_path.iterdir())) == ("{}", [target])

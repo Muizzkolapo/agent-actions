@@ -278,7 +278,7 @@ def test_results_that_the_provider_deleted_are_said_to_be_gone(
         assert "The provider does not know batch batch-0" in said, gone.output
         assert "Give the key that sent it" in said, gone.output
         return
-    assert "failed — The provider no longer has the results of batch batch-0" in said, gone.output
+    assert "✗ label The provider no longer has the results of batch batch-0" in said, gone.output
     assert "Retry the run to send its requests again; they are paid again" in said, gone.output
 
     api.deleted.clear()
@@ -375,7 +375,8 @@ def test_a_repair_batch_that_ends_early_takes_no_answer_away(tmp_path, provider)
     assert json.loads(shown.stdout) == ["ok"] * 4
 
 
-def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider):
+@pytest.mark.parametrize("flag", [True, False], ids=["flag", "variable"])
+def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider, flag):
     root, api = _project(tmp_path), provider()
     (root / "tools").mkdir()
     (root / "tools" / "read.py").write_text(
@@ -392,7 +393,9 @@ def test_a_retry_that_collects_keeps_the_limit_of_the_run(tmp_path, provider):
     batch = config.read_text().replace("source.page", "read.page")
     batch = batch.replace("    intent: Label\n", "    intent: Label\n    dependencies: [read]\n")
     config.write_text(batch.replace("actions:\n", read))
-    limited = run_agac(root, "run", "-w", WORKFLOW, "--record-limit", "2", env=api.env)
+    options = ("--record-limit", "2") if flag else ()
+    env = api.env if flag else {**api.env, "AGAC_RECORD_LIMIT": "2"}
+    limited = run_agac(root, "run", "-w", WORKFLOW, *options, env=env)
     assert limited.returncode == 4, limited.stdout + limited.stderr
 
     retried = run_agac(root, "retry", "-w", WORKFLOW, env=api.env)
@@ -419,3 +422,97 @@ def test_a_retry_names_an_open_batch_of_an_action_that_was_removed(tmp_path, pro
         assert retried.returncode == 0, said + retried.stderr
         assert "open for other, which this workflow does not run any more" in said
         assert "Nothing to retry" in said
+
+
+def _io(root: Path) -> Path:
+    return root / "agent_workflow" / WORKFLOW / "agent_io"
+
+
+@pytest.mark.parametrize("staged_first", [True, False])
+def test_records_staged_after_a_lost_status_file_are_answered(tmp_path, provider, staged_first):
+    root, api = _project(tmp_path), provider()
+    assert _Pass(root, api).code == 4
+    (_io(root) / ".agent_status.json").unlink()
+    if not staged_first:
+        assert _Pass(root, api).code == 0
+    (_io(root) / "staging" / "more.json").write_text(json.dumps([{"page": "p7"}]))
+
+    assert _until_done(root, api)[-1] == 0
+
+    assert api.pages_sent() == [PAGES, ["p7"]]
+    assert "was edited since" not in " ".join(_Pass(root, api).output.split())
+
+
+def test_a_lost_status_file_and_a_file_limit_send_no_failed_request_again(
+    tmp_path, provider, monkeypatch
+):
+    root, api = _project(tmp_path), provider()
+
+    def answered(line, real=_answered):
+        out = real(line)
+        if "page p2" in json.dumps(line["body"]):
+            out["response"]["body"]["choices"][0]["message"]["content"] = "not json"
+        return out
+
+    monkeypatch.setitem(globals(), "_answered", answered)
+    (_io(root) / "staging" / "z.json").write_text(json.dumps([{"page": "p7"}]))
+    run = ("run", "-w", WORKFLOW, "--file-limit", "1")
+    assert run_agac(root, *run, env=api.env).returncode == 4
+    (_io(root) / ".agent_status.json").unlink()
+
+    codes = [run_agac(root, *run, env=api.env).returncode for _ in range(2)]
+
+    assert (codes, api.pages_sent()) == ([3, 3], [PAGES])
+
+
+@pytest.mark.parametrize("removed", [True, False], ids=["removed", "switched-off"])
+def test_abandoning_drops_the_first_batch_of_an_action_taken_out(tmp_path, provider, removed):
+    more = (
+        "  - name: other\n    intent: Label\n    run_mode: batch\n"
+        '    prompt: "Other: page {{ source.page }}"\n'
+        "    schema: { label: string }\n    context_scope: { observe: [source.page] }\n"
+    )
+    root, api = _project(tmp_path, more=more), provider()
+    assert _Pass(root, api).code == 4
+    config = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+    out = more.replace("  - name: other\n", "  - name: other\n    is_operational: false\n")
+    config.write_text(config.read_text().replace(more, "" if removed else out))
+
+    fresh = ("run", "-w", WORKFLOW, "--fresh")
+    dropped = run_agac(root, *fresh, "--abandon-in-flight", env=api.env)
+    assert dropped.returncode == 4, dropped.stdout + dropped.stderr
+    assert _Pass(root, api).code == 0
+
+    retried = run_agac(root, "retry", "-w", WORKFLOW, env=api.env)
+    assert "are open for" not in " ".join(retried.stdout.split())
+    again = run_agac(root, *fresh, env=api.env)
+    assert again.returncode == 4, again.stdout + again.stderr
+
+
+def test_a_batch_that_ends_early_stops_no_other_branch(tmp_path, provider):
+    action = (
+        "  - name: {name}\n    intent: Read\n    kind: tool\n    impl: read\n{reads}"
+        "    schema: {{ page: string }}\n    context_scope: {{ observe: [{field}] }}\n"
+    )
+    first = action.format(name="first", reads="", field="source.page")
+    then = action.format(name="then", reads="    dependencies: [first]\n", field="first.page")
+    root, api = _project(tmp_path, more=first + then), provider(("expired", 3))
+    (root / "tools").mkdir()
+    (root / "tools" / "read.py").write_text(
+        "from agent_actions import udf_tool\n\n\n@udf_tool()\ndef read(data):\n"
+        '    return {"page": (data.get("first") or data["source"])["page"]}\n'
+    )
+    project = root / "agent_actions.yml"
+    project.write_text(project.read_text() + "tool_path: [tools]\n")
+    status = _io(root) / ".agent_status.json"
+    assert _Pass(root, api).code == 4
+    statuses = json.loads(status.read_text())
+    status.write_text(json.dumps({**statuses, "then": {"status": "pending"}}))
+
+    ended = _Pass(root, api)
+
+    assert ended.code == 1, ended.output
+    statuses = json.loads(status.read_text())
+    assert (statuses["label"]["status"], statuses["then"]["status"]) == ("failed", "completed")
+    assert _until_done(root, api)[-1] == 0
+    assert api.pages_sent() == [PAGES, ["p4"]]

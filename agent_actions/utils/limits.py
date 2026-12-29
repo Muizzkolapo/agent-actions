@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -37,6 +38,30 @@ def check_environment() -> None:
     """
     _from_environment(RECORD_LIMIT_ENV)
     _from_environment(FILE_LIMIT_ENV)
+
+
+def limits_of_the_environment() -> dict[str, int | None]:
+    """The limit that each variable sets, None for one that sets none."""
+    return {name: _from_environment(name) for name in (RECORD_LIMIT_ENV, FILE_LIMIT_ENV)}
+
+
+@contextmanager
+def under_the_limits(environment: Mapping[str, int | None]) -> Iterator[None]:
+    """Set the limit variables as ``limits_of_the_environment`` gave them, then put them back."""
+    before = {name: os.environ.get(name) for name in environment}
+
+    def put(values: Mapping[str, int | str | None]) -> None:
+        for name, value in values.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = str(value)
+
+    put(environment)
+    try:
+        yield
+    finally:
+        put(before)
 
 
 def _from_environment(name: str) -> int | None:

@@ -31,6 +31,7 @@ from agent_actions.logging.core.manager import get_manager
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.prompt.context.scope_inference import expand_version_base_names
 from agent_actions.storage.backend import RUNNING_CLEAR_DISPOSITIONS
+from agent_actions.utils.limits import limits_of_the_environment
 from agent_actions.workflow.config_pipeline import load_workflow_configs
 from agent_actions.workflow.context_scope_pruning import strip_unreachable_drops
 from agent_actions.workflow.execution_events import (
@@ -66,7 +67,8 @@ logger = logging.getLogger(__name__)
 
 # The actions that a repair ran first after an edit put them back, as stored metadata.
 _PUT_BACK = "put_back_unwalked"
-# The limits and models that the last plain run was given on its command line, as metadata.
+# The limits and models that the last plain run was given on its command line, and the limits
+# of its environment, as metadata.
 RUN_OPTIONS = "run_options"
 
 
@@ -80,7 +82,8 @@ def _stored_names(backend: Any, key: str) -> list[str]:
 
 
 def options_of_the_last_run(backend: Any) -> dict[str, Any]:
-    """The limits and models of the last run, as ``load_workflow`` takes them; empty for none."""
+    """The limits and models of the last run, as ``load_workflow`` takes them, and the limits of
+    its ``environment``; empty for none."""
     try:
         options = json.loads(backend.load_metadata(RUN_OPTIONS) or "{}")
         return {
@@ -145,6 +148,7 @@ class AgentWorkflow:
                 "record_limit": config.record_limit,
                 "file_limit": config.file_limit,
                 "model_overrides": config.model_overrides,
+                "environment": limits_of_the_environment(),
             }
             self.storage_backend.save_metadata(RUN_OPTIONS, json.dumps(options))
 
@@ -314,7 +318,15 @@ class AgentWorkflow:
         """Clear stored results, dispositions, status, and event logs for a fresh run."""
         io_dir = Path(self.services.core.action_runner.get_action_folder(self.agent_name))
         target_dir = sandbox.run_dir(io_dir) / "target"
-        left_out = self._rows_left_out_of_the_workflow()
+        from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+
+        # One whose first batch is still out holds no row, and the registry names it.
+        batched = BatchRegistryManager.list_action_names(self.storage_backend)
+        left_out = [
+            name
+            for name in dict.fromkeys([*self._rows_left_out_of_the_workflow(), *batched])
+            if name not in self.execution_order
+        ]
         for name in left_out:
             if name in self.action_configs:
                 # Switched off, it keeps its rows, and answers again once it is back.
@@ -465,8 +477,9 @@ class AgentWorkflow:
                 continue
             if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, name):
                 logger.info("%s has a batch out in the store: collecting it", name)
-                state_mgr.update_status(name, ActionStatus.BATCH_SUBMITTED)
-                if self.services.core.action_executor.has_an_input_file_never_sent(name):
+                executor = self.services.core.action_executor
+                executor.wait_on_a_batch_the_store_holds(name)
+                if executor.has_an_input_file_never_sent(name):
                     # It walks its input again once the batch is collected. With every file
                     # sent, that would only pay again for the requests that failed.
                     state_mgr.mark_input_changed_while_it_waited([name])

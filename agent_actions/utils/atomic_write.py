@@ -22,6 +22,19 @@ logger = logging.getLogger(__name__)
 
 # A temporary file this old belongs to a process that died: a write takes much less.
 LEFT_OVER_SECONDS = 600
+# Windows refuses to replace a file while another process, such as the docs server, reads it.
+_REPLACE_ATTEMPTS = 20
+
+
+def _take_the_place(written: Path, target: Path) -> None:
+    for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        try:
+            written.replace(target)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS:
+                raise
+            time.sleep(0.1)
 
 
 @contextmanager
@@ -48,7 +61,7 @@ def atomic_file(
                 os.fsync(file.fileno())
         if target.exists():
             shutil.copymode(target, written)
-        written.replace(target)
+        _take_the_place(written, target)
     except BaseException:
         written.unlink(missing_ok=True)
         raise
@@ -118,7 +131,7 @@ def atomic_json_write(
                 f.flush()
                 os.fsync(f.fileno())
 
-        tmp_path.replace(path)
+        _take_the_place(tmp_path, path)
 
     except Exception as e:
         tmp_path.unlink(missing_ok=True)

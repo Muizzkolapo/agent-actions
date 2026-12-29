@@ -54,8 +54,8 @@ _WRITING_WORD = re.compile(
     r"\(\s*(?P<dml>insert\s+into|delete\s+from|merge\s+into|upsert\s+into"
     rf"|update{_TARGET}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
     r"|call\s+[\w.]+\s*\(|exec(?:ute)?\s+[\w.]+)\b"
-    # After the parenthesis that closes a WITH, the statement itself writes. No SELECT has
-    # these words there, so they count in any shape: an alias, a join, ONLY.
+    # After the parenthesis that closes a WITH, the statement itself writes, in any shape: an
+    # alias, a join, ONLY. Without a WITH it is the name of a column: COUNT(*) update.
     r"|\)\s*(?P<main>delete|update|insert|merge)\b"
     # Spark: it replaces the rows of a table, and has no INTO.
     r"|\b(?P<overwrite>insert\s+overwrite)\b"
@@ -166,7 +166,9 @@ def refuse_a_statement_that_writes(query: str, kind: str | None = None) -> None:
             f"SELECT); it starts with {first!r}",
             context={"sql": query},
         )
-    writing = next(filter(None, (_WRITING_WORD.search(text) for text in bare)), None)
+    has_with = stripped[:4].lower() == "with"
+    found_words = (match for text in bare for match in _WRITING_WORD.finditer(text))
+    writing = next((match for match in found_words if has_with or not match["main"]), None)
     if writing:
         found = next(group for group in writing.groups() if group)
         # A statement shape is named by its keyword: DELETE, not DELETE FROM topics.

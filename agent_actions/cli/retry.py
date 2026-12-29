@@ -80,6 +80,7 @@ from agent_actions.storage.backend import (
 )
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.limits import under_the_limits
 from agent_actions.utils.terminal_text import printable
 from agent_actions.workflow.failure_limit import failure_limit_breach
 
@@ -794,10 +795,12 @@ class RetryCommand:
             f"[cyan]No failed or exhausted records found. Batch job(s) are still open for: "
             f"{listing}. Collecting them, as agac run does.[/cyan]"
         )
-        workflow = load_workflow(
-            self.agent_name, paths, project_root, sends_requests=True, **options
-        )
-        outcome = self._run_tracked(workflow, project_root)
+        given = {name: value for name, value in options.items() if name != "environment"}
+        with under_the_limits(options.get("environment") or {}):
+            workflow = load_workflow(
+                self.agent_name, paths, project_root, sends_requests=True, **given
+            )
+            outcome = self._run_tracked(workflow, project_root)
         order = list(workflow.execution_order)
         self._report(outcome, workflow.services.core.state_manager, order, workflow)
         self._reran = True

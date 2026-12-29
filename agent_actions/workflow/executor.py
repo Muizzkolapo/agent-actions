@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, cast
 
 from rich.console import Console
@@ -24,7 +24,7 @@ from agent_actions.errors import (
     raised_by_exhaustion_policy,
     raised_by_terminal_failure,
 )
-from agent_actions.errors.processing import EmptyOutputError
+from agent_actions.errors.processing import BatchEndedEarlyError, EmptyOutputError
 from agent_actions.llm.batch.infrastructure.context import batch_output_name
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.config.endpoints import project_endpoint
@@ -80,6 +80,7 @@ from agent_actions.utils.limits import (
     resolve_record_limit,
     slice_observation,
 )
+from agent_actions.utils.safe_format import get_error_chain
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY
 from agent_actions.workflow.managers.output import AllVersionsFilteredError
 from agent_actions.workflow.managers.state import (
@@ -665,8 +666,6 @@ def _stored_rows(storage_backend: Any, action_name: str) -> list[dict[str, Any]]
 
 def _raised_by_on_empty_error(error: Exception) -> bool:
     """True if *error*, or anything it chains to, is the halt `on_empty: error` asks for."""
-    from agent_actions.utils.safe_format import get_error_chain
-
     return any(isinstance(link, EmptyOutputError) for link in get_error_chain(error))
 
 
@@ -1335,9 +1334,20 @@ class ActionExecutor:
             elif state.get_status(name) in COMPLETED_STATUSES:
                 self._reopen_keeping_answers(name)
 
+    def wait_on_a_batch_the_store_holds(self, action_name: str) -> None:
+        """Mark an action whose status is lost as waiting on its batch, stamped as one that this
+        run sent: a later run compares its input, limits and config with that."""
+        config = self.deps.action_runner.action_configs[action_name]
+        self.deps.state_manager.update_status(
+            action_name,
+            ActionStatus.BATCH_SUBMITTED,
+            **self._completion_metadata(action_name, config),
+        )
+
     def has_an_input_file_never_sent(self, action_name: str) -> bool:
         """Whether an input file of a batch action has no batch, no stored file and no outcome:
-        the run that sent the others stopped before it, or it was staged later."""
+        the run that sent the others stopped before it, or it was staged later. Not a file
+        that the walk leaves out for a file limit."""
         runner = self.deps.action_runner
         backend, configs = runner.storage_backend, runner.action_configs
         config = configs[action_name]
@@ -1361,7 +1371,9 @@ class ActionExecutor:
                 if row.get("relative_path")
             ),
         }
-        return not {batch_output_name(name) for name in names} <= {
+        limit, _ = resolve_file_limit(config)
+        walked = sorted(names, key=PurePath)[:limit]
+        return not {batch_output_name(name) for name in walked} <= {
             batch_output_name(name) for name in reached
         }
 
@@ -2560,7 +2572,8 @@ class ActionExecutor:
         """Record a halt raised while checking a batch; re-raise anything else.
 
         Only a halt is converted: `on_exhausted: raise`, `on_empty: error`, or a
-        `terminal_failure`, each raised once the file is written. An ordinary
+        `terminal_failure`, or a batch its provider ended early, each raised once the
+        file is written. An ordinary
         error keeps CHECKING_BATCH here and is raised, so the next run re-polls the
         existing job, but it leaves the node-level failed row every other action
         failure leaves: the workflow handler fails the action, and `agac retry`
@@ -2570,6 +2583,7 @@ class ActionExecutor:
             raised_by_exhaustion_policy(error)
             or _raised_by_on_empty_error(error)
             or raised_by_terminal_failure(error)
+            or any(isinstance(link, BatchEndedEarlyError) for link in get_error_chain(error))
         ):
             self._write_failed_disposition(action_name, str(error))
             self._track_failure(action_name, (datetime.now() - start_time).total_seconds(), error)

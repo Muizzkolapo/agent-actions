@@ -1,10 +1,13 @@
 """Conditions that gave another result than they say, found by `tests/property`."""
 
+import itertools
+import re
 import time
 
 import pytest
 
 from agent_actions.input.preprocessing.filtering.guard_filter import FilterItemRequest, GuardFilter
+from agent_actions.input.preprocessing.parsing.operators import _sql_like
 from agent_actions.input.preprocessing.parsing.parser import WhereClauseParser
 
 
@@ -73,3 +76,20 @@ def test_the_first_record_does_not_pay_for_reading_the_condition(monkeypatch):
     result = judge.filter_item(FilterItemRequest({"a": {"x": 1}}, "a.x == 1", timeout=0.2))
     judge.shutdown()
     assert result.success and result.matched, result.error
+
+
+def test_like_with_several_parts_reads_a_long_text_once():
+    text = "The invoice was sent and the total is below.\n" * 5000
+    started = time.monotonic()
+    assert not _sql_like(text, "%invoice%total%refund%")
+    assert _sql_like(text, "the%invoice%total%below.")
+    assert time.monotonic() - started < 5
+
+
+def test_like_agrees_with_one_regex_of_the_whole_pattern():
+    for size in range(5):
+        for text in map("".join, itertools.product("aB\n", repeat=size)):
+            for pattern in map("".join, itertools.product("ab%_", repeat=3)):
+                whole = pattern.replace("%", ".*").replace("_", ".")
+                regex = re.compile(rf"(?:{whole})\n?", re.IGNORECASE | re.DOTALL)
+                assert _sql_like(text, pattern) == bool(regex.fullmatch(text)), (text, pattern)

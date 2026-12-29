@@ -497,3 +497,10 @@ def test_a_statement_hidden_by_a_backslash_escaped_quote_is_refused_where_it_wou
     with pytest.raises(ConfigurationError, match="more than one"):
         refuse_a_statement_that_writes(sql, "mysql")
     refuse_a_statement_that_writes(sql, "sqlite")  # one text there: the DROP is inside it
+
+
+@pytest.mark.parametrize("word", ["update", "delete", "insert", "merge"])
+def test_a_column_named_as_a_statement_is_read(word):
+    from agent_actions.input.loaders.database_source import refuse_a_statement_that_writes
+
+    refuse_a_statement_that_writes(f"SELECT count(*) {word}, max(ts) FROM audit")
