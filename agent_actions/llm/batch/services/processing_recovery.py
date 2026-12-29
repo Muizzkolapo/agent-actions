@@ -14,9 +14,11 @@ Entry points:
 
 import logging
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from agent_actions.errors import BatchEndedEarlyError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus, RecoveryType
 from agent_actions.llm.batch.core.batch_models import BatchIdentity, BatchJobEntry, RecoveryContext
 from agent_actions.llm.batch.infrastructure.context import BatchContextManager
@@ -400,7 +402,7 @@ def finalize_batch_output(
     )
     # Not the context map: the gate narrows before the map is built, so the map holds
     # only what was submitted and reading it deletes the rows of everything it carried.
-    batch_inputs: set[str] | None = None
+    batch_inputs: list[str] | None = None
     takes_no_input = False
     if service._storage_backend and identity.file_name:
         batch_inputs = BatchContextManager.load_batch_inputs(
@@ -435,6 +437,7 @@ def finalize_batch_output(
     )
 
     context.manager.update_status(identity.batch_id, BatchStatus.COMPLETED)
+    park_halt(context, _ended_early(identity, batch_results, exhausted_recovery or {}))
     # Separate from the status: a provider poll writes COMPLETED as soon as the
     # batch finishes, so only a stamp set here distinguishes results that were
     # written from results that merely exist. Stamped on the file rather than
@@ -442,6 +445,24 @@ def finalize_batch_output(
     # cleanup below then removes that entry.
     context.manager.mark_collected(identity.file_name)
     return str(output_file)
+
+
+def _ended_early(
+    identity: BatchIdentity, batch_results: list[BatchResult], given_up: Collection[str]
+) -> BatchEndedEarlyError | None:
+    """The error that has the next run send what the provider did not reach.
+
+    Only for requests no retry was sent for: one whose retries are spent is *given_up*.
+    """
+    left = [r for r in batch_results if r.cut_short and str(r.custom_id) not in given_up]
+    if not left:
+        return None
+    return BatchEndedEarlyError(
+        f"{identity.file_name}: the provider ended the batch before it answered {len(left)} of "
+        f"{len(batch_results)} requests. The answers it gave are stored. The next run sends "
+        "only the requests without an answer",
+        context={"file_name": identity.file_name, "batch_id": identity.batch_id},
+    )
 
 
 def cleanup_recovery(
@@ -709,9 +730,11 @@ def check_and_submit_repair(
 
         Every exit from here is the loop ending for those records, so they all
         settle the policy the same way — otherwise whether a run halts depends
-        on which exit the pass happened to take.
+        on which exit the pass happened to take. Not for a request that the provider never
+        reached: it failed no rule, and the next run sends it (``_ended_early``).
         """
-        _exhaust(context, strategy, exhausted, current_attempt + 1)
+        judged = [r for r in exhausted if not r.cut_short]
+        _exhaust(context, strategy, judged, current_attempt + 1)
         return True
 
     if not repairable:
@@ -764,6 +787,7 @@ def check_and_submit_repair(
         submitted_ids=list(submission.sent_ids),
         judge_budget_remaining=strategy.judge_budget_remaining,
     )
+    state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
     RecoveryStateManager.save(
         context.service._storage_backend,
         context.service._resolve_action_name(context.action_name),
@@ -778,6 +802,49 @@ def check_and_submit_repair(
         len(submission.sent_ids),
     )
     return False
+
+
+def _answers_sent_for_repair(
+    repairable: list[BatchResult], submission: RepairSubmission
+) -> list[dict[str, Any]]:
+    sent = set(submission.sent_ids)
+    return serialize_results([r for r in repairable if str(r.custom_id) in sent])
+
+
+def _with_the_answers_not_reached(
+    context: RecoveryContext,
+    identity: BatchIdentity,
+    state: RecoveryState,
+    returned: list[BatchResult],
+) -> list[BatchResult]:
+    """*returned*, with its last answer for each record of a repair batch that its provider
+    ended before it reached the record."""
+    reached = {str(r.custom_id) for r in returned if not r.cut_short}
+    last = [r for r in state.repair_submitted_results if r["custom_id"] not in reached]
+    state.repair_submitted_results = []
+    if not last or (
+        not any(r.cut_short for r in returned)
+        and _ended_early_as(context.provider, identity.batch_id) is None
+    ):
+        return returned
+    logger.warning(
+        "[%s] The provider ended repair round %d before it reached %d record(s): each keeps "
+        "the answer it had",
+        identity.file_name,
+        state.repair_attempt,
+        len(last),
+    )
+    kept = {r["custom_id"] for r in last}
+    return [r for r in returned if str(r.custom_id) not in kept] + deserialize_results(last)
+
+
+def _ended_early_as(provider: Any, batch_id: str) -> str | None:
+    try:
+        how: str | None = provider.ended_early(batch_id)
+        return how
+    except Exception as error:
+        logger.warning("Batch %s: the provider could not say how it ended (%s)", batch_id, error)
+        return None
 
 
 def handle_repair_recovery(
@@ -798,6 +865,11 @@ def handle_repair_recovery(
         submit_repair_batch,
     )
     from agent_actions.processing.evaluation import EvaluationLoop
+
+    if identity.entry is not None and identity.entry.recovery_type == RecoveryType.REPAIR:
+        recovery_results = _with_the_answers_not_reached(
+            context, identity, state, recovery_results
+        )
 
     strategy = build_repair_strategy(
         context.agent_config,
@@ -909,6 +981,7 @@ def handle_repair_recovery(
             )
             state.repair_attempt = next_attempt
             state.repair_submitted_ids = list(submission.sent_ids)
+            state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
             state.repair_judge_budget_remaining = strategy.judge_budget_remaining
             state.graduated_results = pool_records(
                 state.graduated_results, carried, in_flight=state.repair_submitted_ids

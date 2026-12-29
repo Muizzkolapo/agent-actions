@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A prompt that writes a field with `| tojson` fails only the records that do not have the field, for example the records that a guard with `on_false: skip` took out of the action above. Before, `{{ review.text | tojson }}` stopped the action for the whole file with \"Object of type StrictUndefined is not JSON serializable\", while `{{ review.text }}` failed the record alone and named the field."
+time: 2026-12-28T13:00:00.000000Z

@@ -52,6 +52,8 @@ from agent_actions.storage.backend import (
     DispositionRow,
 )
 from agent_actions.utils import deep_json
+from agent_actions.utils.correlation import VersionIdGenerator
+from agent_actions.utils.json_safety import not_json, whole_characters
 from agent_actions.utils.schema_echo import is_schema_echo
 
 if TYPE_CHECKING:
@@ -297,6 +299,28 @@ def _data_has_parse_error(data: list[dict[str, Any]]) -> bool:
         if "_parse_error" in item:
             return True
     return False
+
+
+def _without_what_json_cannot_hold(
+    data: list[dict[str, Any]], action_name: str
+) -> list[dict[str, Any]]:
+    """*data*, an answer with half a character, NaN or Infinity as a ``_parse_error``.
+
+    The store would keep NaN as it is, and no database, browser or strict reader takes it.
+    """
+    kept = []
+    for row in data:
+        content = row.get("content") if isinstance(row, dict) else None
+        answer = content.get(action_name) if isinstance(content, dict) else None
+        if isinstance(content, dict) and answer and (found := not_json(answer)):
+            raw = deep_json.dumps(answer, ensure_ascii=False, default=str)
+            error = {
+                "raw_response": whole_characters(raw),
+                "_parse_error": f"{found[0] or 'the answer'} holds {found[1]}",
+            }
+            row = {**row, "content": {**content, action_name: error}}
+        kept.append(row)
+    return kept
 
 
 def _schema_echoes(data: list[dict[str, Any]], action_name: str) -> set[str]:
@@ -607,7 +631,7 @@ def _collect_success(
         _collect_carried(acc, data, status_key)
         return
 
-    rows = data
+    rows = data = _without_what_json_cannot_hold(data, acc.action_name)
     if data and _data_has_parse_error(data):
         data = _fail_parse_errors(acc, idx, result, data)
         if not data:
@@ -693,7 +717,9 @@ def _collect_exhausted(acc: _Collection, idx: int, result: ProcessingResult) -> 
         )
 
 
-def _collect_failed(acc: _Collection, idx: int, result: ProcessingResult) -> None:
+def _collect_failed(
+    acc: _Collection, idx: int, result: ProcessingResult, agent_config: dict[str, Any]
+) -> None:
     action_name = acc.action_name
     reason = result.error or "processing_error"
     # The cause leads: `agac dispositions` truncates a reason at 60
@@ -720,6 +746,11 @@ def _collect_failed(acc: _Collection, idx: int, result: ProcessingResult) -> Non
         tombstone = _build_failed_tombstone(
             action_name, result.source_guid, result.input_record, result.error
         )
+        # Enrichment had no row to give it to; without it the merge of the versions fails.
+        if not tombstone.get("version_correlation_id"):
+            tombstone = VersionIdGenerator.add_version_correlation_id(
+                tombstone, agent_config, record_index=idx
+            )
         acc.output.append(tombstone)
 
     acc.collected(idx, "failed")
@@ -971,7 +1002,7 @@ def collect_results_from_processing_results(
         elif status == ProcessingStatus.EXHAUSTED:
             _collect_exhausted(acc, idx, result)
         elif status == ProcessingStatus.FAILED:
-            _collect_failed(acc, idx, result)
+            _collect_failed(acc, idx, result, effective_config)
         elif status == ProcessingStatus.FILTERED:
             _collect_filtered(acc, idx, result, status_key, effective_config)
         elif status == ProcessingStatus.UNPROCESSED:

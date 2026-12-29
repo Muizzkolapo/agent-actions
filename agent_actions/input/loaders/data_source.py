@@ -30,6 +30,7 @@ from agent_actions.input.loaders.database_source import (
 from agent_actions.utils import deep_json
 from agent_actions.utils.atomic_write import atomic_json_write
 from agent_actions.utils.project_root import find_project_root
+from agent_actions.utils.repeated_keys import loads_file
 
 
 class DataSourceType(str, Enum):
@@ -303,7 +304,7 @@ def _fetch_api_data(config: DataSourceConfig, cache_file: Path) -> None:
                     context={"url": config.url, "operation": "fetch_api_data"},
                 )
 
-        parsed = deep_json.loads(data)
+        parsed = loads_file(data, str(config.url).partition("?")[0])
 
         atomic_json_write(cache_file, _as_staging_document(parsed), fsync=False)
 

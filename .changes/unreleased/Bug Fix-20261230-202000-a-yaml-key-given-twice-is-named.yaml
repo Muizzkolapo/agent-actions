@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac run` warns of a key that a workflow, branch, schema, seed or project file gives twice in one mapping. The last value still counts"
+time: 2026-12-30T20:20:00.000000Z

@@ -44,3 +44,19 @@ class TestGuardBehavior:
             result = evaluator._evaluate_guard(context={}, guard_config=guard_config)
 
             assert result.should_execute is expected_execute
+
+    def test_a_record_that_passes_a_failed_guard_is_shown(self, evaluator, caplog):
+        fired = "agent_actions.input.preprocessing.filtering.evaluator.fire_event"
+        guard = {"clause": "score > 3", "behavior": "filter"}
+
+        with patch.object(evaluator, "_filter") as mock_filter, patch(fired) as fire:
+            mock_filter.filter_item.side_effect = TypeError("two threads at once")
+            assert evaluator._evaluate_guard(context={}, guard_config=guard).should_execute
+
+        [event] = [call.args[0] for call in fire.call_args_list]
+        assert event.code == "G002"
+        assert event.data == {
+            "guard_clause": "score > 3",
+            "error": "TypeError: two threads at once",
+        }
+        assert "passing record" in caplog.text

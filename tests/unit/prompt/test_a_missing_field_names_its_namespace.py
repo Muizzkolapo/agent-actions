@@ -55,6 +55,18 @@ def test_a_field_the_namespace_lacks_is_named_with_its_namespace(template):
     assert "Field 'missing_field' not found in 'good'" in event.message
 
 
+def test_a_missing_field_written_as_json_is_named_too():
+    """`| tojson` said "StrictUndefined is not JSON serializable", which blames the template:
+    one record without the field stopped the whole action."""
+    for template in (
+        "{{ good.missing_field | tojson }}",
+        "{{ [good.x, good.missing_field] | tojson }}",
+    ):
+        error, _events = _render(template)
+
+        assert error.missing_variables == ["good.missing_field"]
+
+
 def test_a_field_a_nested_mapping_lacks_is_named_with_its_path():
     error, _events = _render("{{ good.inner.nope }}")
 

@@ -93,11 +93,27 @@ class TestSplitByCharacters:
 class _WordEncoding:
     """Stands in for a tiktoken encoding offline: one token per word with its leading space."""
 
-    def encode(self, text):
+    def encode(self, text, *, disallowed_special):
         return re.findall(r"\s*\S+", text)
 
     def decode(self, tokens):
         return "".join(tokens)
+
+    def decode_tokens_bytes(self, tokens):
+        return [token.encode() for token in tokens]
+
+
+class _ByteEncoding:
+    """One token per byte, as a tiktoken encoding has for a character that it seldom saw."""
+
+    def encode(self, text, *, disallowed_special):
+        return list(text.encode())
+
+    def decode(self, tokens):
+        return bytes(tokens).decode(errors="replace")
+
+    def decode_tokens_bytes(self, tokens):
+        return [bytes([token]) for token in tokens]
 
 
 @pytest.fixture
@@ -130,6 +146,59 @@ class TestSplitByTokens:
     def test_an_unknown_tokenizer_model_is_a_configuration_error(self):
         with pytest.raises(ConfigurationError):
             Tokenizer.split_text_content("some text", 3, 1, tokenizer_model="nope")
+
+
+@pytest.mark.parametrize(("size", "overlap"), [(1, 0), (2, 1), (3, 0), (4, 1), (5, 4), (7, 3)])
+def test_a_character_of_several_tokens_is_never_cut(monkeypatch, size, overlap):
+    monkeypatch.setattr(string_transformer.tiktoken, "get_encoding", lambda name: _ByteEncoding())
+    text = "a🎉é日本語 b👧"
+
+    chunks = Tokenizer.split_text_content(text, size, overlap)
+
+    assert "\ufffd" not in "".join(chunks)
+    # Each piece goes on in the text where the one before ended, or within it.
+    end = 0
+    for chunk in chunks:
+        start = text.index(chunk)
+        assert start <= end < start + len(chunk)
+        end = start + len(chunk)
+    assert end == len(text)
+    # A piece is over the size only when one character alone is.
+    assert all(len(c.encode()) <= size or len(c) == 1 for c in chunks)
+
+
+# A family, a flag, a skin tone, a key and an accent of its own.
+SIGNS = ["👩‍👩‍👧", "🇫🇷", "👋🏽", "1️⃣", "e\u0301", "❤️‍🔥"]
+
+
+@pytest.mark.parametrize("method", ["tiktoken", "chars", "markdown"])
+@pytest.mark.parametrize(("size", "overlap"), [(26, 0), (30, 9), (31, 25)])
+def test_a_sign_of_several_characters_stays_whole(monkeypatch, method, size, overlap):
+    monkeypatch.setattr(string_transformer.tiktoken, "get_encoding", lambda name: _ByteEncoding())
+    text = "word".join(SIGNS * 6)
+
+    chunks = Tokenizer.split_text_content(text, size, overlap, split_method=method)
+
+    assert len(chunks) > 1
+    for chunk in chunks:
+        rest = chunk
+        for part in (*SIGNS, "word"):
+            rest = rest.replace(part, "")
+        # Of a cut word a part is left, of a cut sign nothing is.
+        assert not set(rest) - set("word"), chunk
+    held = sum(chunk.count(sign) for chunk in chunks for sign in SIGNS)
+    assert held >= len(SIGNS) * 6
+
+
+@pytest.mark.parametrize("method", ["tiktoken", "chars", "markdown"])
+def test_a_sign_over_the_size_is_cut_between_its_characters(monkeypatch, method):
+    monkeypatch.setattr(string_transformer.tiktoken, "get_encoding", lambda name: _ByteEncoding())
+    text = "a" + "\u0301" * 50
+
+    chunks = Tokenizer.split_text_content(text, 10, 2, split_method=method)
+
+    assert len(chunks) > 4
+    assert max(map(len, chunks)) <= 10
 
 
 class TestSettingsAreChecked:

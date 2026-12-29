@@ -45,6 +45,19 @@ class EmptyOutputError(ProcessingError):
     pass
 
 
+class BatchEndedEarlyError(ProcessingError):
+    """Raised once a batch's answers are stored, when its provider ended it with requests
+    unanswered. The next run sends only those."""
+
+    pass
+
+
+class BatchGoneError(BatchEndedEarlyError):
+    """Raised when the provider no longer has the results of a batch that ended."""
+
+    pass
+
+
 class DispositionsNotStoredError(ProcessingError):
     """Raised when the store refused the failure dispositions of an online run's records.
 

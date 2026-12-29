@@ -28,6 +28,14 @@ JUDGE_KIND = "judge"
 # they returned ("verdicts") and the judge budget still unspent ("budget_remaining").
 BATCH_JUDGE_KEY = "_batch_judge"
 
+VERDICT_SCHEMA = {
+    "name": "verdict",
+    "fields": [
+        {"id": "passed", "type": "boolean", "required": True},
+        {"id": "reason", "type": "string", "required": True, "description": "One sentence"},
+    ],
+}
+
 JUDGE_PROMPT_TEMPLATE = """Judge whether the value below satisfies the rule. Read the rule \
 carefully — it defines exactly what counts as passing.
 
@@ -99,6 +107,7 @@ def judge_call(
         prompt=build_judge_prompt(rule, value, context),
         model=model,
         copies=max(int(votes), 1),
+        schema=VERDICT_SCHEMA,
     )
 
 

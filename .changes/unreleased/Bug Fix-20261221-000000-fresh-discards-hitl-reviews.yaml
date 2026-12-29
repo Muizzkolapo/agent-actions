@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "agac run --fresh now discards the decisions that a local HITL review saved before it was stopped (target/<action>/.../hitl/.hitl_reviews_*.json). Before, the next review over the same records restored them, so a fresh run did not start the review from nothing. A plain agac run still restores them"
+time: 2026-12-21T00:00:00Z

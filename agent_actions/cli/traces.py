@@ -40,6 +40,7 @@ from agent_actions.traces.store import (
     read_traces,
     resolve_run,
 )
+from agent_actions.utils.terminal_text import printable, printable_json
 
 if TYPE_CHECKING:
     from agent_actions.traces.report import ComparisonReport
@@ -53,16 +54,21 @@ _SECTIONS = (
 _LENGTH = click.IntRange(min=0, max=2**63 - 1)
 
 
+def _say(text: str = "") -> None:
+    click.echo(printable(text))
+
+
 def _print_trace(trace: dict) -> None:
-    click.echo(
+    _say(
         f"=== {trace['action_name']} record {trace['record_id']}"
         f" attempt {trace['attempt']} ({trace.get('model_vendor') or '-'}"
         f" {trace.get('model_name') or '-'}) ==="
     )
     for title, field in _SECTIONS:
-        click.echo(f"--- {title} ---")
-        click.echo(trace.get(field) if trace.get(field) is not None else "(none)")
-    click.echo()
+        _say(f"--- {title} ---")
+        text = trace.get(field)
+        _say("(none)" if text is None else text)
+    _say()
 
 
 def _print_runs(runs: list[RunInfo]) -> None:
@@ -72,7 +78,7 @@ def _print_runs(runs: list[RunInfo]) -> None:
     ]
     widths = [max(len(row[i]) for row in rows) for i in range(4)]
     for row in rows:
-        click.echo("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
+        _say("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
 
 
 def _print_list(found: Iterable[dict[str, Any]], labels: dict[str, str]) -> int:
@@ -101,9 +107,9 @@ def _print_list(found: Iterable[dict[str, Any]], labels: dict[str, str]) -> int:
             cell.rjust(width) if i == 5 else cell.ljust(width)
             for i, (cell, width) in enumerate(zip(row, widths, strict=True))
         ]
-        click.echo("  ".join(cells).rstrip())
+        _say("  ".join(cells).rstrip())
     noun = "trace" if len(rows) == 1 else "traces"
-    click.echo(
+    _say(
         f"{len(rows)} {noun} ({states.count(EMPTY)} empty, {states.count(UNANSWERED)} unanswered)"
     )
     return len(rows)
@@ -227,13 +233,14 @@ def _print_diff(
             settings=settings,
         )
         if as_json:
-            click.echo(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+            click.echo(printable_json(json.dumps(report.as_dict(), indent=2, ensure_ascii=False)))
         else:
             trace_diff.print_stats(report)
         if fail_on:
             _gate(report, fail_on)
     elif as_json:
-        click.echo(trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all))
+        document = trace_diff.as_json(side_a, side_b, pairs, stat=stat, show_all=show_all)
+        click.echo(printable_json(document))
     else:
         trace_diff.print_text(side_a, side_b, pairs, stat=stat, show_all=show_all)
 
@@ -524,7 +531,7 @@ def traces(
         if as_runs:
             runs = store.runs(action)
             if as_json:
-                click.echo(json.dumps([asdict(info) for info in runs], indent=2))
+                click.echo(printable_json(json.dumps([asdict(info) for info in runs], indent=2)))
             elif runs:
                 _print_runs(runs)
             else:
@@ -589,7 +596,7 @@ def traces(
         return
 
     if as_json:
-        click.echo(json.dumps(found, indent=2, ensure_ascii=False))
+        click.echo(printable_json(json.dumps(found, indent=2, ensure_ascii=False)))
     else:
         for trace in found:
             _print_trace(trace)

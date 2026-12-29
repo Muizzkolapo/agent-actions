@@ -21,11 +21,11 @@ def _collect_missing_records(
     missing_ids: set[str],
     context_map: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Build record dicts for IDs missing from the batch results."""
+    """The records of the IDs missing from the batch results, in the order of the input."""
     records = []
-    for custom_id in missing_ids:
-        if custom_id in context_map:
-            record = context_map[custom_id].copy()
+    for custom_id, row in context_map.items():
+        if custom_id in missing_ids:
+            record = row.copy()
             if "target_id" not in record:
                 record["target_id"] = custom_id
             records.append(record)

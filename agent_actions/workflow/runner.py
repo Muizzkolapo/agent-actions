@@ -24,10 +24,11 @@ from agent_actions.input.loaders.data_source import (
 from agent_actions.prompt.context.scope_inference import dependencies_besides_versions
 from agent_actions.utils.file_handler import FileHandler
 from agent_actions.workflow.runner_file_processing import (
-    process_files as _process_files,
+    StagedInput,
+    staged_input_fingerprint,
 )
 from agent_actions.workflow.runner_file_processing import (
-    staged_input_fingerprint,
+    process_files as _process_files,
 )
 from agent_actions.workflow.strategies import (
     ActionStrategy,
@@ -114,6 +115,8 @@ class ActionRunner:
         # Records this run is repairing, named by id. A record limit admits them
         # on top of its own N rather than cutting them loose.
         self.retried_records: frozenset[str] = frozenset()
+        # Whether answers given under another limit stand: a retry that only collects a batch.
+        self.answers_stand_under_any_limit = False
         # Actions whose last file walk lost a file before reaching all of its records.
         self.input_left_unreached: set[str] = set()
         self.manifest_manager: ManifestManager | None = None  # Set by AgentWorkflow
@@ -288,7 +291,7 @@ class ActionRunner:
 
     def staged_input_fingerprint(
         self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
+    ) -> StagedInput | None:
         """The input files a first stage reads, or None for an action reading another.
 
         None for an API source too: resolving one can fetch, and this is asked on every

@@ -15,8 +15,10 @@ retried. Each run is its own `agac` process against local tools.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -283,10 +285,26 @@ class TestAFilteredRecord:
         assert "Page alpha." not in _handed(project), output
 
 
-def test_a_record_whose_file_was_never_written_is_filtered_with_a_warning(tmp_path):
+def test_the_only_record_of_a_file_is_filtered_and_no_run_asks_it_again(tmp_path):
     project = _project(tmp_path, pages=["Page alpha."])
     _agac(project, "run", "-w", WORKFLOW, "--fresh", code=1)
     alpha = _failed_at_extract(project, "alpha")
+
+    output = _filter(project, f"extract:{alpha}")
+    again = _agac(project, "run", "-w", WORKFLOW, code=EXIT_SUCCESS)
+
+    assert "hold no stored row" not in output, output
+    assert _dispositions(project)[("extract", alpha)][:2] == ("filtered", REASON), again
+    assert _handed(project) == []
+
+
+def test_a_record_without_a_stored_row_is_filtered_with_a_warning(tmp_path):
+    """As an engine before 5.2 left a file whose every record failed."""
+    project = _project(tmp_path, pages=["Page alpha."])
+    _agac(project, "run", "-w", WORKFLOW, "--fresh", code=1)
+    alpha = _failed_at_extract(project, "alpha")
+    with contextlib.closing(sqlite3.connect(_db(project))) as db, db:
+        db.execute("DELETE FROM target_data WHERE action_name = 'extract'")
 
     output = _filter(project, f"extract:{alpha}")
 

@@ -1,0 +1,5 @@
+kind: Bug Fix
+body: >-
+  Ctrl-C and SIGTERM stop `agac` also when they come while it writes a line of its log. It waited for itself for
+  ever, and only `kill -9` ended it.
+time: 2026-12-24T14:00:00.000000Z

@@ -5,6 +5,7 @@ import logging
 import sqlite3
 import string
 import threading
+import unicodedata
 import zlib  # noqa: F401
 from collections.abc import Collection, Iterable  # noqa: F401
 from pathlib import Path
@@ -282,9 +283,15 @@ class SQLiteBackend(
         name = name.replace("\\", "/")
         if ".." in name.split("/"):
             raise ValueError(f"Path traversal ('..') not allowed in {field}")
-        if not all(c in self._VALID_IDENTIFIER_CHARS for c in name):
+        if field == "relative_path":
+            # A person names a file: "Report (1).csv", "Umsätze.xlsx". A `#` could spell the
+            # key of a batch's context map, and the rest no database or terminal takes well.
+            invalid = {c for c in name if c == "#" or unicodedata.category(c) in ("Cc", "Cs")}
+        else:
             invalid = set(name) - self._VALID_IDENTIFIER_CHARS
-            raise ValueError(f"Invalid characters in {field}: {invalid}")
+        if invalid:
+            fix = f"; rename the file {name!r}" if field == "relative_path" else ""
+            raise ValueError(f"Invalid characters in {field}: {invalid}{fix}")
         return name
 
     def stored_path(self, relative_path: str) -> str:

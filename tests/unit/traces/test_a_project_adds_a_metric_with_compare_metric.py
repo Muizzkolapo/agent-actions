@@ -7,7 +7,12 @@ import pytest
 
 from agent_actions.traces import user_metrics
 from agent_actions.traces.diff import compare
-from agent_actions.traces.report import CompareSettings, MetricSettings, build_report
+from agent_actions.traces.report import (
+    CompareSettings,
+    MetricSettings,
+    build_report,
+    changed_records,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -212,3 +217,20 @@ def test_a_metric_knows_its_file_changed_after_it_registered(tmp_path):
     os.utime(tool, ns=(metric.mtime_ns + 10**9, metric.mtime_ns + 10**9))
 
     assert metric.edited()
+
+
+def test_the_records_of_a_metric_open_when_a_context_is_too_deep_to_copy():
+    a, b = _runs()
+    for trace in a + b:
+        trace["llm_context"] = "[" * 600 + "]" * 600
+
+    @user_metrics.compare_metric(kind="number", description="Length of the reply")
+    def reply_length(record):
+        return len(record["answer"]["reply"])
+
+    assert _metric(_report(a, b, "metric.reply_length"), "metric.reply_length").pairs == 30
+    chosen = {"metric.reply_length": user_metrics.registered()["metric.reply_length"]}
+    moved = changed_records(
+        compare(a, b), "metric.reply_length", CompareSettings(user_metrics=chosen)
+    )
+    assert moved.changed == 20

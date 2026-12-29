@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A fan-in over two branches that each read a versioned action pairs their records. For example, `verdict` reads `tone_vote` and `fact_vote`, and each vote merges the versions of its own judge. The fan-in ran once for each branch of a record, with the fields of the other branch empty, and it paid for two answers. The run reported success. Run such an action again with `agac run --rerun <action>`."
+time: 2026-12-28T12:00:00.000000Z

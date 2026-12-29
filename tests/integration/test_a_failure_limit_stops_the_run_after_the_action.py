@@ -345,3 +345,17 @@ def test_a_rerun_below_an_action_above_its_limit_is_refused_before_it_clears(tmp
     assert "extract is above its failure_limit" in _said(rerun)
     assert _counts(root)["classify"]["counts"]["success"] == 7
     assert _statuses(root)["classify"] != "pending"
+
+
+def test_a_lost_status_file_does_not_send_the_failed_requests_again(tmp_path):
+    """Every file has its batch, so collecting it is all the next run does at the action."""
+    root = _project(tmp_path, 1.0, "batch")
+    assert _run(root).returncode == 4
+    (root / "agent_workflow" / WORKFLOW / "agent_io/sandbox/.agent_status.json").unlink()
+
+    collected = _run(root)
+
+    said = _said(collected)
+    assert "runs again to answer its changed input" not in said, said
+    assert "was edited since it completed" not in said, said
+    assert _statuses(root)["extract"] == "completed_with_failures"

@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from itertools import takewhile
 from pathlib import Path
 
 import jinja2
@@ -30,6 +31,7 @@ _RAW_OR_LOAD_TAG = re.compile(
     re.S,
 )
 
+_RAW_TAG = re.compile(r"\{% (?:end)?raw %\}")
 
 _WORKFLOWS_DIR = "agent_workflow"
 
@@ -50,6 +52,54 @@ _load_record: ContextVar[list[Path] | None] = ContextVar("prompt_load_record", d
 def _searched_places(root: Path) -> str:
     store = PathType.PROMPT_STORE.value
     return f"{root / store} and {root / _WORKFLOWS_DIR / '*' / store}"
+
+
+def describe_syntax_error(
+    error: jinja2.TemplateSyntaxError, project_root: Path | None = None
+) -> str:
+    """What is wrong with a template, and the file and line that a person edits to mend it.
+
+    The error counts the lines of the text that was rendered: one block of a prompt file, with
+    the prompts it loads in it, or a prompt of the workflow's own file.
+    """
+    message = (error.message or "it does not parse").rstrip(".")
+    place = _place_of_line(error.source or "", error.lineno, resolve_project_root(project_root))
+    return f"{message} ({place or f'line {error.lineno}'})"
+
+
+def _comparable(text: str) -> list[str]:
+    """The lines of *text* without what `escape_jinja_in_inline_code` and a YAML block add."""
+    return [_RAW_TAG.sub("", line).strip() for line in text.splitlines()]
+
+
+def _place_of_line(template: str, line: int, root: Path) -> str | None:
+    """The file and line of *root* that line *line* of *template* was read from: where the most
+    lines around it are the same. None when no place, or more than one, is the best."""
+    wanted = _comparable(template)
+    if not 1 <= line <= len(wanted):
+        return None
+    before, after = wanted[line - 1 :: -1], wanted[line:]
+    best = 0
+    places: list[str] = []
+    workflows = sorted((root / _WORKFLOWS_DIR).glob("*/agent_config/*.yml"))
+    for path in (*PromptLoader.discover_prompt_files(root), *workflows):
+        try:
+            held = _comparable(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        for at in (at for at, text in enumerate(held) if text == before[0]):
+            same = sum(
+                sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], pairs))
+                for pairs in (
+                    zip(before, held[at::-1], strict=False),
+                    zip(after, held[at + 1 :], strict=False),
+                )
+            )
+            if same > best:
+                best, places = same, []
+            if same == best:
+                places.append(f"{path.relative_to(root)}, line {at + 1}")
+    return places[0] if len(places) == 1 else None
 
 
 class PromptLoader:

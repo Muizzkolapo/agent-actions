@@ -141,6 +141,10 @@ class SchemaInjection(Enum):
     INLINE_FIELDS = "inline_fields"
     """Only field names injected (Cohere style)."""
 
+    TOOL = "tool"
+    """The request offers the schema as a tool the model may leave alone, so the message
+    says to answer with it (Anthropic, whose newer models refuse a forced tool)."""
+
     PROMPT = "prompt"
     """Schema injected into the prompt text for providers without native
     structured output support (e.g., Ollama Cloud)."""
@@ -248,7 +252,7 @@ PROVIDER_MESSAGE_CONFIGS: dict[str, ProviderMessageConfig] = {
         non_json_prompt_style=PromptStyle.TAGGED,
         json_role=MessageRole.SINGLE_USER,
         non_json_role=MessageRole.SINGLE_USER,
-        schema_injection=SchemaInjection.NONE,
+        schema_injection=SchemaInjection.TOOL,
     ),
     "openai": ProviderMessageConfig(
         json_prompt_style=PromptStyle.TAGGED,
@@ -595,10 +599,8 @@ class MessageBuilder:
         return f"\n{joined}\n", 1 + len(_OPENING) + _shared_len(prompt_config, shared_prompt_len)
 
     @staticmethod
-    def _inline_schema_text(
-        schema_injection: SchemaInjection, schema: dict[str, Any] | None
-    ) -> str | None:
-        """The schema block an inline-injecting provider's prompt carries, if any.
+    def _inline_schema_text(schema_injection: SchemaInjection, schema: Any) -> str | None:
+        """What the prompt says of the schema after the text: a block, a line or nothing.
 
         Metadata keys are stripped so the model does not echo the definition back.
         """
@@ -612,6 +614,10 @@ class MessageBuilder:
             )
         if schema_injection == SchemaInjection.INLINE_FIELDS:
             return MessageBuilder._build_field_schema_instruction(schema)
+        if schema_injection == SchemaInjection.TOOL and schema:
+            tool = schema[0] if isinstance(schema, list) else schema
+            name = f" `{tool['name']}`" if tool.get("name") else ""
+            return f"Give the answer by calling the tool{name}. Do not write the answer as text."
         return None
 
     @staticmethod

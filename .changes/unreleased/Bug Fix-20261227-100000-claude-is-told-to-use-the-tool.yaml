@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Claude is told to answer with the schema tool. agac offered the tool, but no word of the request said to use it, and a repair sent the same request again. In a run of the example `csv_classify` with claude-haiku-5-5, 5 of 18 replies came back as plain text, also after three tries, and the records failed with `No tool_use block in response`. The last line of a request in JSON mode now names the tool, online and in batch"
+time: 2026-12-27T10:00:00Z

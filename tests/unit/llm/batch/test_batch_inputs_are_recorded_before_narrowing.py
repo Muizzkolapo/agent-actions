@@ -47,21 +47,21 @@ class TestTheRecordedInputRoundTrips:
     def test_what_was_saved_is_what_is_read(self, backend):
         BatchContextManager.save_batch_inputs(backend, ACTION, ["i2", "i1"], BATCH)
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == {"i1", "i2"}
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == ["i2", "i1"]
 
     def test_an_empty_recording_is_not_a_missing_one(self, backend):
         """A run that took no input recorded that, and it must not read as unknown."""
         BatchContextManager.save_batch_inputs(backend, ACTION, [], BATCH)
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == set()
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == []
 
     def test_the_recording_is_scoped_to_its_own_batch(self, backend):
         """One file's input must never answer for another's."""
         BatchContextManager.save_batch_inputs(backend, ACTION, ["i1"], "page.json")
         BatchContextManager.save_batch_inputs(backend, ACTION, ["i9"], "other.json")
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, "page.json") == {"i1"}
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, "other.json") == {"i9"}
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, "page.json") == ["i1"]
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, "other.json") == ["i9"]
 
     def test_an_unreadable_recording_reads_as_unrecorded(self, backend, caplog):
         """Raising would abandon a batch the provider has already answered for."""
@@ -159,7 +159,7 @@ class TestSubmissionRecordsTheInputBeforeTheGateNarrowsIt:
             run_inputs=data,
         )
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == {"i1", "i2"}, (
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == ["i1", "i2"], (
             "the gate-carried input was left out of the recording"
         )
 
@@ -177,7 +177,7 @@ class TestSubmissionRecordsTheInputBeforeTheGateNarrowsIt:
             run_inputs=data,
         )
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == {"i1", "i2"}
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == ["i1", "i2"]
 
     def test_a_repair_records_no_inputs(self, backend, tmp_path):
         """A repair answers what it named, and every other stored row stays as online
@@ -227,7 +227,7 @@ class TestSubmissionRecordsTheInputBeforeTheGateNarrowsIt:
             run_inputs=data,
         )
 
-        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == {"i1"}
+        assert BatchContextManager.load_batch_inputs(backend, ACTION, BATCH) == ["i1"]
 
 
 class TestTheRecordingIsReadUnderTheActionThatWroteIt:

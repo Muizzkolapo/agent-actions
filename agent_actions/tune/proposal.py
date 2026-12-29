@@ -17,6 +17,7 @@ from typing import Any
 
 from agent_actions.prompt.handler import PromptLoader
 from agent_actions.tune.errors import TuneError
+from agent_actions.utils.atomic_write import atomic_text_write
 
 SCHEMA_VERSION = 1
 PROPOSAL_FILE = "proposal.json"
@@ -70,15 +71,16 @@ def write_proposal(folder: Path, proposal: dict[str, Any]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     stamped = {"schema_version": SCHEMA_VERSION, **proposal}
     stamped.setdefault("created_at", datetime.now(UTC).isoformat(timespec="seconds"))
-    (folder / PROPOSAL_FILE).write_text(
-        json.dumps(stamped, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    atomic_text_write(folder / PROMPT_FILE, proposal["tuned_prompt"].rstrip("\n") + "\n")
+    atomic_text_write(
+        folder / DIFF_FILE, prompt_diff(proposal["current_prompt"], proposal["tuned_prompt"])
     )
-    (folder / PROMPT_FILE).write_text(
-        proposal["tuned_prompt"].rstrip("\n") + "\n", encoding="utf-8"
-    )
-    (folder / DIFF_FILE).write_text(
-        prompt_diff(proposal["current_prompt"], proposal["tuned_prompt"]), encoding="utf-8"
-    )
+    # Last: it is what the other commands read, and it names the files beside it.
+    _write_json(folder / PROPOSAL_FILE, stamped)
+
+
+def _write_json(path: Path, proposal: dict[str, Any]) -> None:
+    atomic_text_write(path, json.dumps(proposal, indent=2, ensure_ascii=False) + "\n")
 
 
 def read_proposal(folder: Path) -> dict[str, Any]:
@@ -140,16 +142,14 @@ def accept(project_root: Path, folder: Path) -> PromptSource:
         raise TuneError(
             f"Nothing written: cannot read {{prompt {found.block}}} in {path}: {error}"
         ) from error
-    if body != str(proposal["current_prompt"]).strip():
+    # An accept that died after it wrote the prompt, and before it noted so.
+    written = not proposal.get("accepted_at") and body == str(proposal["tuned_prompt"]).strip()
+    if body != str(proposal["current_prompt"]).strip() and not written:
         raise TuneError(
             f"Nothing written: {{prompt {found.block}}} in {found.file} changed since the "
             "tuning. Run agac tune again."
         )
-    path.write_text(
-        replace_block(content, found.block, proposal["tuned_prompt"]), encoding="utf-8"
-    )
+    atomic_text_write(path, replace_block(content, found.block, proposal["tuned_prompt"]))
     proposal["accepted_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    (folder / PROPOSAL_FILE).write_text(
-        json.dumps(proposal, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    _write_json(folder / PROPOSAL_FILE, proposal)
     return found

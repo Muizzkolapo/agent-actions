@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Half a character (a lone surrogate, `\"\\ud83d\"` in JSON) in the answer or the error of a tool or a model fails its record and not the whole file. An error text or an event has U+FFFD in its place"
+time: 2026-12-24T04:00:00.000000+00:00

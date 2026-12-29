@@ -249,6 +249,62 @@ class TestFreshRunClearsBatchJsonlFiles:
             ).exists()
 
 
+class TestFreshDiscardsSavedHitlReviews:
+    """A local review stopped before its submit must not come back after --fresh."""
+
+    RECORDS = [{"id": 1}, {"id": 2}]
+
+    def _review_server(self, state_file: Path):
+        from agent_actions.llm.providers.hitl.server import HitlServer
+
+        return HitlServer(
+            port=0, instructions="Review", context_data=self.RECORDS, state_file=state_file
+        )
+
+    def _state_file(self, tmp_path: Path, *subdirs: str) -> Path:
+        target = tmp_path / "agent_workflow" / "wf" / "agent_io" / "target" / "review"
+        return target.joinpath(*subdirs, "hitl", ".hitl_reviews_0123456789abcdef.json")
+
+    def _decide_one_record(self, state_file: Path) -> None:
+        server = self._review_server(state_file)
+        saved = server.app.test_client().post(
+            "/api/review-record", json={"index": 0, "hitl_status": "approved"}
+        )
+        assert saved.status_code == 200
+        assert state_file.exists()
+
+    def test_a_run_without_fresh_restores_the_saved_decision(self, tmp_path: Path):
+        state_file = self._state_file(tmp_path)
+        self._decide_one_record(state_file)
+
+        restored = self._review_server(state_file).record_reviews
+
+        assert restored == [{"hitl_status": "approved", "user_comment": ""}, None]
+
+    @pytest.mark.parametrize("subdirs", [(), ("batch_a",)], ids=["top", "nested_input"])
+    def test_fresh_discards_the_saved_decision(self, tmp_path: Path, subdirs):
+        state_file = self._state_file(tmp_path, *subdirs)
+        self._decide_one_record(state_file)
+        half_written = state_file.parent / ".hitl_tmp_abc.json"
+        half_written.write_text("{")
+
+        _make_coordinator_stub(tmp_path, ["review"])._clear_for_fresh_run()
+
+        assert not state_file.exists()
+        assert not half_written.exists()
+        assert self._review_server(state_file).record_reviews == [None, None]
+
+    def test_fresh_keeps_a_file_of_that_name_outside_a_hitl_folder(self, tmp_path: Path):
+        target = tmp_path / "agent_workflow" / "wf" / "agent_io" / "target" / "review"
+        target.mkdir(parents=True)
+        other = target / ".hitl_reviews_note.json"
+        other.write_text("{}")
+
+        _make_coordinator_stub(tmp_path, ["review"])._clear_for_fresh_run()
+
+        assert other.exists()
+
+
 class TestFreshKeepsTheNameWhileThePayloadIsThere:
     """The batch registry is the only thing naming a provider's local records.
     Clearing it over one that would not go strands that payload: --fresh cannot

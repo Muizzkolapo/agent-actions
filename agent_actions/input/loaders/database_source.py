@@ -10,7 +10,7 @@ import re
 import shutil
 import threading
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import IO, Any
@@ -38,19 +38,27 @@ _QUOTED_OR_COMMENT_ESCAPED = re.compile(
     re.DOTALL,
 )
 _BACKSLASH_ESCAPES = frozenset({"mysql", "bigquery", "databricks"})
-# A read starting with SELECT or WITH can still write, in four places only: a statement
-# that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT), SELECT ... INTO,
-# a row lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as
-# DROP or GRANT can only start a statement, which the first-word and one-statement checks
-# already refuse; matched anywhere, it would refuse a column named copy or merge.
+# A read starting with SELECT or WITH can still write, in six places only: a statement
+# that changes data opening a parenthesis (WITH x AS (DELETE ...) SELECT) or after the
+# last one of a WITH (WITH x AS (...) DELETE), INSERT OVERWRITE, SELECT ... INTO, a row
+# lock (FOR UPDATE, FOR SHARE) and a sequence call (setval, nextval). A word such as DROP
+# or GRANT can only start a statement, which the first-word and one-statement checks already
+# refuse; matched anywhere, it would refuse a column named copy or merge.
 # A statement keyword after "(" counts only in its statement's shape (DELETE FROM,
 # UPDATE t SET, INSERT INTO), so COUNT(copy) or COALESCE(update, 0) still reads. A quoted
 # name is blanked out before the match, so a table name is optional in the shape.
 _NAME = r"(?:\s+[\w.\[\]]+)?"
+# What stands between UPDATE and SET: [ONLY] table [AS] [alias].
+_TARGET = r"(?:\s+[\w.\[\]]+){0,4}"
 _WRITING_WORD = re.compile(
     r"\(\s*(?P<dml>insert\s+into|delete\s+from|merge\s+into|upsert\s+into"
-    rf"|update{_NAME}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
+    rf"|update{_TARGET}\s+set|copy{_NAME}\s*(?:\([^)]*\)\s*)?(?:from|to)"
     r"|call\s+[\w.]+\s*\(|exec(?:ute)?\s+[\w.]+)\b"
+    # After the parenthesis that closes a WITH, the statement itself writes, in any shape: an
+    # alias, a join, ONLY. Without a WITH it is the name of a column: COUNT(*) update.
+    r"|\)\s*(?P<main>delete|update|insert|merge)\b"
+    # Spark: it replaces the rows of a table, and has no INTO.
+    r"|\b(?P<overwrite>insert\s+overwrite)\b"
     r"|\b(?P<into>into)\b"
     r"|\b(?P<lock>for\s+(?:no\s+key\s+update|key\s+share|update|share))\b"
     r"|\b(?P<sequence>setval|nextval)\s*\(",
@@ -158,11 +166,15 @@ def refuse_a_statement_that_writes(query: str, kind: str | None = None) -> None:
             f"SELECT); it starts with {first!r}",
             context={"sql": query},
         )
-    writing = next(filter(None, (_WRITING_WORD.search(text) for text in bare)), None)
+    has_with = stripped[:4].lower() == "with"
+    found_words = (match for text in bare for match in _WRITING_WORD.finditer(text))
+    writing = next((match for match in found_words if has_with or not match["main"]), None)
     if writing:
         found = next(group for group in writing.groups() if group)
         # A statement shape is named by its keyword: DELETE, not DELETE FROM topics.
-        word = (found.split()[0] if writing.group("dml") else " ".join(found.split())).upper()
+        word = (
+            found.split()[0] if writing["dml"] or writing["main"] else " ".join(found.split())
+        ).upper()
         raise ConfigurationError(
             f"A database data source's sql must be a SELECT that only reads; it holds "
             f"{word!r}, which can change data",
@@ -211,12 +223,15 @@ def snapshot_query(
         partial = snapshot_dir.with_name(f"{snapshot_dir.name}.partial")
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)
+        save: Callable[[], None] | None = None
         try:
             total = _write_documents(connector, query, partial, files)
         except BaseException:
             shutil.rmtree(partial, ignore_errors=True)
             raise
         _swap_in(partial, snapshot_dir)
+        if save is not None:
+            save()
         _mark_read(snapshot_dir)
         _remove_other_snapshots(snapshot_dir)
     logger.info("Read %d rows into %s", total, snapshot_dir)
@@ -279,6 +294,14 @@ def _copy_snapshot(source: Path, target: Path) -> None:
 
 
 def _swap_in(partial: Path, snapshot_dir: Path) -> None:
+    """Put *partial* in the place of *snapshot_dir*.
+
+    The cursor is saved after this, never before: a process that dies in between leaves the
+    new rows with the old cursor, which reads some of them again. The other way round, the
+    next read would start above rows that no snapshot holds.
+    """
+    for stale in snapshot_dir.parent.glob(f"{snapshot_dir.name}.stale-*"):
+        shutil.rmtree(stale, ignore_errors=True)
     if not snapshot_dir.exists():
         os.replace(partial, snapshot_dir)
         return

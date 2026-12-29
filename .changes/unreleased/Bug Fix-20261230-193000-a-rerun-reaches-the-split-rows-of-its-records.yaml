@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac run --rerun ACTION --where` reaches a fan-in that reads the action beside a split. The fan-in and the actions after it kept their old answers for each row that the split made from the matching records, and the run ended as completed"
+time: 2026-12-30T19:30:00.000000Z

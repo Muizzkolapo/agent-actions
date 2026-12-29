@@ -44,8 +44,16 @@ def test_answers_a_reset_took_back_do_not(backend):
     assert not stored_answers_stand(backend, ACTION, FILE)
 
 
-def test_nothing_stored_leaves_nothing_to_stand_over(backend):
-    assert stored_answers_stand(backend, ACTION, "pages2.json")
+def test_a_file_with_nothing_stored_gets_its_failures(backend):
+    assert not stored_answers_stand(backend, ACTION, "pages2.json")
+
+
+@pytest.mark.parametrize(("state", "stands"), [("failed", False), ("guard_skipped", False)])
+def test_a_file_that_holds_no_answer_does_not_stand(backend, state, stands):
+    row = {"source_guid": "r2", "_state": state, "_delta_mode": "full"}
+    backend._write_target_raw(ACTION, "pages2.json", [row])
+
+    assert stored_answers_stand(backend, ACTION, "pages2.json") is stands
 
 
 @pytest.mark.parametrize("read", ["read_target_for_rewrite", "get_disposition"])

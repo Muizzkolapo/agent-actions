@@ -16,6 +16,7 @@ from agent_actions.cli.cli_decorators import (
 from agent_actions.config import sandbox
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
+from agent_actions.utils.terminal_text import printable_json
 
 _PAGE = 1000
 
@@ -146,4 +147,4 @@ def records(
         shown: list[Any] = [_field(record, field) for record in found]
     else:
         shown = found
-    click.echo(json.dumps(shown, indent=2, ensure_ascii=False, default=str))
+    click.echo(printable_json(json.dumps(shown, indent=2, ensure_ascii=False, default=str)))

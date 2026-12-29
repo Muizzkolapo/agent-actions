@@ -32,7 +32,11 @@ class ModelErrorFormatter(ErrorFormatter):
         self, exc: Exception, root: Exception, message: str, context: dict[str, Any]
     ) -> UserError:
         model = self._extract_model_name(message, context)
-        provider = context.get("provider", self._guess_provider_from_model(model))
+        provider = str(
+            context.get("provider")
+            or context.get("vendor")
+            or self._guess_provider_from_model(model)
+        )
 
         suggestions = self._get_model_suggestions(provider)
 

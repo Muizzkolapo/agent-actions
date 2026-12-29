@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from jinja2 import Environment, nodes
-from jinja2.exceptions import TemplateSyntaxError
+from jinja2.exceptions import TemplateAssertionError, TemplateSyntaxError
 
 from agent_actions.prompt.aliases import header_names, prompt_aliases
 from agent_actions.prompt.cache_point import PROMPT_EXTENSIONS
@@ -60,8 +60,18 @@ class ReferenceExtractor:
         self._env = Environment(extensions=PROMPT_EXTENSIONS)  # nosec B701  # prompt text, not HTML
 
     def _parse(self, template: str) -> nodes.Template:
-        """Parse template after escaping Jinja syntax in inline code spans."""
-        return self._env.parse(escape_jinja_in_inline_code(template))
+        """Parse template after escaping Jinja syntax in inline code spans.
+
+        A filter or a test that does not exist raises too: Jinja looks for it only when it
+        renders, and in an ``{% if %}`` only when a record gets there.
+        """
+        ast = self._env.parse(escape_jinja_in_inline_code(template))
+        for node in ast.find_all((nodes.Filter, nodes.Test)):
+            kind = "filter" if isinstance(node, nodes.Filter) else "test"
+            known = self._env.filters if kind == "filter" else self._env.tests
+            if node.name is not None and node.name not in known:
+                raise TemplateAssertionError(f"No {kind} named '{node.name}'.", node.lineno)
+        return ast
 
     def extract_from_agent(self, agent_config: dict[str, Any]) -> list[InputRequirement]:
         """Extract all field references from an action configuration."""

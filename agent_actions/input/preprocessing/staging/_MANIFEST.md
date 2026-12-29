@@ -21,7 +21,7 @@
 FileReader reads every input file first and populates `ctx.content`, but CSV and XML loaders
 re-read the file directly via `file_path` because FileReader returns pre-parsed types they
 can't use (`list[list]` for CSV, `(tree, root)` for XML). XLSX uses `ctx.content` directly
-since FileReader already returns `list[dict]` via pandas.
+since FileReader already returns `list[dict]` via openpyxl.
 
 This means CSV/XML files are read twice (once wasted). A follow-up could skip FileReader
 entirely for these file types.

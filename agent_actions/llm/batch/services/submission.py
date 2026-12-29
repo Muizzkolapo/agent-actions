@@ -558,8 +558,10 @@ class BatchSubmissionService:
             rows = []
         # Not read again: only the write below would clear it from the store's cache.
         self._storage_backend.forget_reconstructed(action_name, stored_name)
-        # The merge keeps a subsequence of the stored rows, so an equal count is no change.
-        if stored is not None and len(rows) == len(stored):
+        # The merge only drops stored rows and puts them in the order of the input.
+        if stored is not None and [row.get("source_guid") for row in rows] == [
+            row.get("source_guid") for row in stored
+        ]:
             return
         logger.info(
             "Writing %s for this run's %d input(s): %d of %d stored row(s) kept",

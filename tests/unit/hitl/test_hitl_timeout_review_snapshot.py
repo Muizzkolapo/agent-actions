@@ -5,7 +5,7 @@ from agent_actions.llm.providers.hitl.server import SESSION_HEADER, HitlServer
 
 def _server():
     return HitlServer(
-        port=3097,
+        port=0,
         instructions="Review output",
         context_data=[{"id": 1}, {"id": 2}, {"id": 3}],
         timeout=1,

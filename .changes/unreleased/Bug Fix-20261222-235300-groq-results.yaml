@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The results of a Groq batch can be read: the client asked the SDK for an attribute it does not have, and every Groq batch failed at collection"
+time: 2026-12-22T23:53:00Z

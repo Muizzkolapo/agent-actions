@@ -1,0 +1,7 @@
+kind: Bug Fix
+body: >-
+  A command that is killed, or stopped with Ctrl-C, at any moment loses nothing that was stored. A kill while
+  `artefact/runs.json` was written lost the run history. `agac tune` could leave half a prompt file or half a
+  report: each file is now replaced whole. A killed run no longer shows `running` for ever: the next run of the
+  workflow marks it `FAILED`, and removes the temporary files that it left.
+time: 2026-12-24T13:00:00.000000Z

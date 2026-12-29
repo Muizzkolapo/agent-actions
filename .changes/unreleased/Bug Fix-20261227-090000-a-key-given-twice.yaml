@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A JSON object that names one key twice lost all values but the last without a word. The run now names the key in a warning: once for each staged file, seed file or API source, and once for each action whose model answers so. The last value still counts, and the run does not fail."
+time: 2026-12-27T09:00:00.000000Z

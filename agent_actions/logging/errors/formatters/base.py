@@ -34,7 +34,7 @@ class ErrorFormatter(ABC):
         if "cohere" in message_lower:
             return "cohere"
 
-        return str(context.get("provider", "API"))
+        return str(context.get("provider") or context.get("vendor") or "API")
 
     @staticmethod
     def _is_preflight_refusal(exc: Exception, root: Exception) -> bool:

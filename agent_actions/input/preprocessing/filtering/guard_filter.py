@@ -12,6 +12,7 @@ from enum import Enum
 from functools import lru_cache
 from typing import Any
 
+from agent_actions.errors import GuardNotAppliedError, mark_action_fatal
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events.validation_events import GuardEvaluationErrorEvent
 
@@ -83,6 +84,8 @@ class GuardFilter:
                 error_category=ErrorCategory.SEMANTIC,
             )
 
+        # The first record would pay for the parse, and a long condition takes seconds.
+        self._cached_parse(request.condition)
         started = threading.Event()
 
         def evaluate() -> bool:
@@ -169,9 +172,16 @@ class GuardFilter:
                     "ParseResult indicates failure but error is None; "
                     "expected a ParseError with details"
                 )
-            error_msg = parse_result.error.message
-            logger.warning("Failed to parse guard condition: %s", error_msg)
-            raise ValueError(f"Parse error: {error_msg}")
+            # Not an error of this record's data, which `passthrough_on_error` may pass: no
+            # record can be judged by this condition.
+            raise mark_action_fatal(
+                GuardNotAppliedError(
+                    f"Guard condition '{condition}' could not be read "
+                    f"({parse_result.error.message}). A record the guard has not judged is "
+                    "not passed to the action.",
+                    context={"guard_clause": condition, "failed_field": "guard"},
+                )
+            )
 
         if parse_result.ast is None:
             raise RuntimeError(

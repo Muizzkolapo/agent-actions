@@ -23,6 +23,8 @@ import logging
 import re
 from typing import Any
 
+from agent_actions.utils.repeated_keys import loads_answer
+
 logger = logging.getLogger(__name__)
 
 # Matches ```json … ``` or ``` … ``` with optional language tag.
@@ -59,7 +61,7 @@ def parse_llm_json(content: str) -> dict[str, Any] | list[Any] | str:
 
     # 1. Fast path — well-formed JSON
     try:
-        return json.loads(content)  # type: ignore[no-any-return]
+        return loads_answer(content)  # type: ignore[no-any-return]
     except json.JSONDecodeError:
         pass
 
@@ -67,7 +69,7 @@ def parse_llm_json(content: str) -> dict[str, Any] | list[Any] | str:
     stripped = strip_code_fences(content)
     if stripped != content:
         try:
-            return json.loads(stripped)  # type: ignore[no-any-return]
+            return loads_answer(stripped)  # type: ignore[no-any-return]
         except json.JSONDecodeError:
             pass
 

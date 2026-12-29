@@ -35,6 +35,7 @@ from agent_actions.output.response.loader import SchemaLoader
 from agent_actions.prompt.context.scope_builder import VersionNamespaceBuilder
 from agent_actions.prompt.deferred_values import LoadedPrompt, LoadRender
 from agent_actions.prompt.handler import PromptLoader
+from agent_actions.utils.repeated_keys import load_yaml
 from agent_actions.utils.safe_format import safe_format_error
 from agent_actions.utils.schema_utils import (
     bare_array_fields,
@@ -709,7 +710,7 @@ def render_pipeline_with_templates(
 
     # Step 2: Parse YAML
     try:
-        data = yaml.safe_load(rendered_yaml_content)
+        data = load_yaml(rendered_yaml_content, Path(yaml_path).name)
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         rendered_yaml_content = load.readable(rendered_yaml_content)

@@ -60,6 +60,9 @@ guard:
 - `not x == 1 and y == 2` reads as `(not (x == 1)) and (y == 2)`.
 - On a field alone, `not x` negates the truthiness of the field.
 
+A comparison takes two sides. The framework refuses `1 < x < 5`. Write `1 < x and x < 5`. Parentheses can go approximately
+10 levels deep. The framework refuses a deeper condition.
+
 ### Advanced Operators
 
 | Operator | Example |
@@ -71,6 +74,8 @@ guard:
 | `BETWEEN` | `score_review.score BETWEEN 50 AND 100` |
 | `NOT BETWEEN` | `score_review.score NOT BETWEEN 50 AND 100` |
 | `IS NULL` | `summarize.description IS NULL` |
+
+The words are not case-sensitive: `in`, `like` and `is null` work as `IN`, `LIKE` and `IS NULL` do.
 
 Each field has its action prefix. All guard fields must have this prefix. See
 [Context Access](#context-access).
@@ -86,6 +91,10 @@ clause. Before the run starts, the framework refuses a clause that does one of t
 
 To keep the values outside a range, write `NOT BETWEEN`. Alternatively, put the range in
 parentheses: `NOT (score_review.score BETWEEN 50 AND 100)`.
+
+`CONTAINS` on a list examines its items: `extract.tags CONTAINS "important"` is true for `["important", "new"]`, and
+false for `["unimportant"]`. On a text, it finds a part of the text. To find a part of an item, write
+`extract.tags LIKE "%important%"`, which is true for the two lists.
 
 `LIKE` and `NOT LIKE` use SQL wildcards, not a glob. `%` is any sequence of characters. `_` is
 exactly one character. All other characters, `*` included, are literal. The pattern must match the full
@@ -103,8 +112,8 @@ value. The match ignores case. No escape is available for a literal `%` or `_`. 
 
 Each function takes exactly one argument: a field, a string, a number, a boolean or `NULL`. It returns a
 plain value that a comparison can use. A function call is not a valid argument. Thus the functions do
-not nest, and the framework refuses `LENGTH(TRIM(x))`. `LENGTH` counts the characters of a string or the items of a list.
-For a value that is not a string and not a list, `LENGTH` uses the string form of the value. `NULL` has the length `0`. A field
+not nest, and the framework refuses `LENGTH(TRIM(x))`. `LENGTH` counts the characters of a string, the items of a list or the keys of an object.
+For a number or a boolean, `LENGTH` uses the string form of the value. `NULL` has the length `0`. A field
 in a function still needs its action prefix, exactly as it does outside a function.
 
 Guard functions are not available in an `expression` [expectation](../validation/expectations.md#expressions)
@@ -127,6 +136,21 @@ When the run reads the staged file, it logs a warning:
 
 The run continues, and the guard decides what occurs to each record.
 
+### Null and Values of Another Type
+
+A comparison never changes a value into another type: the text `"5"` is not the number `5`.
+
+| Clause | A field that is null | A field of another type, such as `"5"` for `5` |
+|--------|----------------------|------------------------------------------------|
+| `x == 5`, `x > 5`, `x BETWEEN 1 AND 9`, `x IN [5]` | false | false |
+| `x != 5`, `x NOT IN [5]`, `x NOT BETWEEN 1 AND 9` | true | true |
+| `x LIKE "a%"`, `x CONTAINS "a"` | false | compares the text of a number or a boolean |
+| `x NOT LIKE "a%"` | true | compares the text of a number or a boolean |
+| `x NOT CONTAINS "a"` | false | compares the text of a number or a boolean |
+
+A field that the record does not have is not null: each clause with it but `IS NULL` does not match, and neither does its `not`.
+`and` and `or` still decide when the other side is sufficient: `x == 1 or y == 2` is true when `y` is 2.
+
 ### Boolean Values
 
 Boolean keywords are not case-sensitive. This agrees with the SQL convention:
@@ -144,7 +168,7 @@ For boolean fields, use an explicit comparison, not a bare field reference. A ba
 # Fragile — string "false" is truthy, so the guard never filters
 condition: 'upstream_action.passes_filter'
 
-# Explicit — matches a real boolean only; a string field needs a quoted string
+# Explicit — matches a real boolean (or the number 1); a string field needs a quoted string
 condition: 'upstream_action.passes_filter == true'
 condition: 'upstream_action.passes_filter_text == "true"'
 ```

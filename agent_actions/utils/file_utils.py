@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import tokenize
 from pathlib import Path
 from typing import Any
 
-import yaml
+from agent_actions.utils.repeated_keys import load_yaml, loads_file
 
 
 def load_structured_file(path: Path) -> Any:
@@ -19,8 +18,8 @@ def load_structured_file(path: Path) -> Any:
     """
     with open(path, encoding="utf-8") as f:
         if path.suffix == ".json":
-            return json.load(f)
-        result = yaml.safe_load(f)
+            return loads_file(f.read(), path.name)
+        result = load_yaml(f.read(), path.name, str(path))
         if result is None:
             raise ValueError(f"Empty or null YAML file: {path}")
         return result

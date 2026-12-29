@@ -862,7 +862,7 @@ writes it after the file:
 
     The rest (FAILED, EXHAUSTED, DEFERRED, UNPROCESSED, FILTERED) is written
     at once, because a file whose records all failed or were exhausted raises
-    without being stored, unless a reset took back the answers stored for it
+    without being stored when the answers stored for it stand
     (`stored_answers_stand`). A failure replaces the checkpoint's SUCCESS for a
     parse error, and a reset clears it; `agac retry` reads FAILED and
     EXHAUSTED. FILTERED is what a fan-in drops a record by (filter is

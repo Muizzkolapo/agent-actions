@@ -64,11 +64,11 @@ class BatchContextManager:
         Separate from the context map, which holds only what was submitted: the
         disposition gate narrows the input before the map is built. Carry-forward
         needs the wider set to tell a producer that is gone from one this run did
-        not answer for.
+        not answer for, and its order for the rows of the file.
         """
         try:
             key = BatchContextManager._inputs_key(action_name, batch_name)
-            backend.save_metadata(key, json.dumps(sorted(source_guids)))
+            backend.save_metadata(key, json.dumps(list(source_guids)))
             backend.delete_metadata(BatchContextManager._no_input_key(action_name, batch_name))
         except Exception as e:
             raise ProcessingError(
@@ -104,12 +104,12 @@ class BatchContextManager:
     @staticmethod
     def load_batch_inputs(
         backend: "StorageBackend", action_name: str, batch_name: str
-    ) -> set[str] | None:
-        """The input recorded for this batch, or None where none was recorded.
+    ) -> list[str] | None:
+        """The input recorded for this batch, in its order, or None where none was recorded.
 
         A run that recorded nothing is not one that took no input, so the two are
         returned apart. Carry-forward then treats both as no evidence — read as the
-        run's inputs, an empty set would leave every stored row out — but the
+        run's inputs, an empty list would leave every stored row out — but the
         distinction is the store's to report, not this function's to flatten.
         """
         key = BatchContextManager._inputs_key(action_name, batch_name)
@@ -138,7 +138,7 @@ class BatchContextManager:
                 type(recorded).__name__,
             )
             return None
-        return set(recorded)
+        return recorded
 
     @staticmethod
     def save_batch_context_map(

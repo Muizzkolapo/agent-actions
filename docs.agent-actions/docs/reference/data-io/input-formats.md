@@ -52,6 +52,15 @@ A record is always an object. Thus a bare value is refused, whether it is the wh
 document or a row in a document. If you wrap the bare value, nothing changes. The
 refusal names the row that it stopped on, if there is one.
 
+A number keeps its digits when it is a whole number, or a fraction that a 64-bit
+float holds (about 15 digits). Write an amount with more digits as text. `NaN`,
+`Infinity` and a number above 1.8e308 are not JSON.
+
+Give each key of an object once. If an object holds one key twice, the last value
+counts, as in most JSON readers. The run goes on and names the file and the key in a
+warning, once for each file. An answer of a model with a key twice gives a warning
+too, once for each action.
+
 A record may nest to any depth. These parts all read and write a nested field
 without a depth limit:
 
@@ -88,6 +97,17 @@ A file saved with a UTF-8 byte order mark (as the Excel "CSV UTF-8" format does)
 read without the mark. Thus the name of the first column is only its header. A `.tsv`
 file is read in the same way, split on tabs.
 
+A cell is always text: `00123`, `1E5`, `NULL` and `2024-01-01` stay as they are
+written. A row that ends early gives `null` for the columns that it does not have. A blank
+line is not a row.
+
+The file must be UTF-8. The run stops, and names the line, for these faults:
+
+- Two columns have the same name.
+- A row has more cells than the header has names.
+- A quote opens a cell and no quote closes it.
+- Text follows the closing quote of a cell.
+
 The example [`csv_classify`](https://github.com/Muizzkolapo/agent-actions/tree/main/examples/csv_classify) reads a CSV file with `file_type: [csv]`. An LLM labels each row, `expect:` rules check the labels, and a tool writes a CSV table. To get it, run `agac init example csv_classify`.
 
 ## Excel Input
@@ -95,6 +115,29 @@ The example [`csv_classify`](https://github.com/Muizzkolapo/agent-actions/tree/m
 The same rule applies to `.xlsx` through the sheet, not through the file. A sheet
 is a list of records. Each row becomes one record, and the header row names the
 fields. A sheet with one row is one record, not a record of its own shape.
+
+| Cell | Value in the record |
+|------|---------------------|
+| Text | The text as it is: `00123` and `NULL` stay text |
+| Number | A number; a whole number has no `.0` |
+| Date, date and time | ISO text: `2024-02-29`, `2024-02-29T01:02:00` |
+| Duration | Text: `30:00:00` |
+| Empty | `null` |
+| Formula | The result that the file holds |
+
+If two columns have the same name, the second one gets a number: `note`, `note.1`. A
+column that holds values and has no name in the header is `Unnamed: 2`. The number is its
+position, counted from 0.
+
+The identity of a record comes from its values. Up to version 5.1.1, a number column
+with an empty cell was read with decimals: `5.0`, not `5`. When you change a staged
+`.xlsx` file after the upgrade, each record with other values than before is new. A run
+answers it again, and you pay for it again. `agac retry` does not find a failed record
+of the old values, so repair failed records before the upgrade.
+
+A row with no value in any cell is not a record. A spreadsheet program stores the
+result of each formula when it saves the file. A file from a script can hold a
+formula with no result. The run then stops and names the line.
 
 ## Text Documents
 

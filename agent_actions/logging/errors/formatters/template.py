@@ -34,7 +34,7 @@ class TemplateErrorFormatter(ErrorFormatter):
             )
 
         if not missing:
-            details_lines.append("  Unable to parse missing variable from error.")
+            details_lines.append(f"  {getattr(exc, 'detail', None) or message}")
             if namespace_context:
                 namespaces = list(namespace_context.keys())
                 details_lines.append(f"  Available namespaces: {', '.join(namespaces)}")
@@ -159,7 +159,7 @@ class TemplateErrorFormatter(ErrorFormatter):
     ) -> str:
         """Generate actionable hint based on error type."""
         if not missing:
-            return "Check template syntax."
+            return "Correct the template as the message above says."
 
         storage_hints = storage_hints or {}
 

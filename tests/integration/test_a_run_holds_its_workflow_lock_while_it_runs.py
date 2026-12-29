@@ -93,7 +93,8 @@ def _held_values(root: Path) -> list[bool]:
         rows = stored_rows(db, "select data from target_data where action_name = 'check'")
     except sqlite3.OperationalError:
         return []
-    return [r["content"]["check"]["held"] for (data,) in rows for r in json.loads(data)]
+    contents = [r["content"]["check"] for (data,) in rows for r in json.loads(data)]
+    return [content["held"] for content in contents if content]  # A failed record has none.
 
 
 def _output(result) -> str:

@@ -189,6 +189,8 @@ for item in records:
 
 The versions decide which files the merge reads. The framework reads the records of another dependency from the files that the versions hold. As in all fan-ins, the framework does not merge a record that a guard `filter` removed in one of these dependencies. A record that one of these dependencies failed is cascade-skipped.
 
+**When a version failed on a record.** The merged record holds null for that version, and the merge action runs with the versions that answered. `agac retry` runs the failed version again for the record, and then the merge action.
+
 **When the merge cannot read its versions.** The merge can fail to read its versions for two reasons:
 
 - The store fails while the merge reads the data that its versions hold.

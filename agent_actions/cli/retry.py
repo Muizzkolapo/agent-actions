@@ -43,6 +43,7 @@ from agent_actions.cli.exit_codes import (
 from agent_actions.cli.rerun_selection import RecordFilter, Selection, select_records
 from agent_actions.cli.run import (
     actions_answered_from_a_sample,
+    batches_still_open,
     check_declared_outputs,
     report_scenario,
     start_tracked_run,
@@ -73,11 +74,14 @@ from agent_actions.storage.backend import (
     DISPOSITION_FAILED,
     DISPOSITION_FILTERED,
     DISPOSITION_SKIPPED,
+    DISPOSITION_SUCCESS,
     FAILURE_DISPOSITIONS,
     NODE_LEVEL_RECORD_ID,
 )
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.limits import under_the_limits
+from agent_actions.utils.terminal_text import printable
 from agent_actions.workflow.failure_limit import failure_limit_breach
 
 logger = logging.getLogger(__name__)
@@ -226,6 +230,8 @@ class RetryCommand:
         self._open_before: frozenset[tuple[str, str]] = frozenset()
         # Whether a pass ran the workflow to its end.
         self._reran = False
+        # Whether the last pass only collected open batches, retrying nothing.
+        self._collected = False
         # The workflow whose outputs to write once the last pass ends, if it ended so.
         self._outputs_to_write: tuple[Any, Path | None, list[str]] | None = None
 
@@ -237,6 +243,16 @@ class RetryCommand:
     def _word(self) -> str:
         """What this command calls itself in a sentence: a retry, or a filtered rerun."""
         return self._noun.lower()
+
+    def _continue_with(self, workflow: Any) -> str:
+        """The command that collects a batch this command paused for: the same command, but
+        with other failures open a retry starts at those, and is refused over the batch."""
+        if self._record_filter is not None:
+            return "run"
+        if workflow is None:
+            return "retry"
+        backend = workflow.services.core.action_runner.storage_backend
+        return "run" if self._find_failures(backend, workflow.execution_order) else "retry"
 
     @property
     def _again(self) -> str:
@@ -299,7 +315,7 @@ class RetryCommand:
         helps even when they fail at the next one. Stops when none is left, when a pass closes
         none, when a pass leaves failures an earlier pass left (so it cannot cycle), or at
         ``--max-passes``; a pass that paused ends it too, since nothing can be retried over
-        a batch nobody has collected.
+        a batch nobody has collected. Collecting the batch of an earlier command is no pass.
         """
         code = EXIT_SUCCESS
         done = 0
@@ -315,14 +331,20 @@ class RetryCommand:
                 return EXIT_SUCCESS
             if outcome is None:
                 return code
-            done += 1
-            before, left = self._open_before, self._open_failures(paths)
-            seen.append(before)
-            self.console.print(f"\n[bold]Pass {done}: {len(left)} open failure(s) left[/bold]")
+            left = self._open_failures(paths)
             code = EXIT_CODES[outcome]
             if code == EXIT_SUCCESS and left:
                 code = EXIT_RECORD_FAILURES
             stopped = (RunOutcome.PAUSED_FOR_BATCH, RunOutcome.PAUSED, RunOutcome.FAILURE_LIMIT)
+            if self._collected:
+                # Collecting what an earlier command sent closes no failure, and is no pass.
+                if outcome not in (RunOutcome.SUCCESS, RunOutcome.RECORD_FAILURES) or not left:
+                    return code
+                continue
+            done += 1
+            before = self._open_before
+            seen.append(before)
+            self.console.print(f"\n[bold]Pass {done}: {len(left)} open failure(s) left[/bold]")
             if outcome in stopped or not left:
                 return code
             if before <= left:
@@ -355,6 +377,7 @@ class RetryCommand:
 
     def _retry(self, paths: ProjectPaths, project_root: Path | None) -> RunOutcome | None:
         """One retry. The outcome of its re-run, or None when it re-ran nothing."""
+        self._collected = False
         backend = get_storage_backend(
             workflow_path=str(paths.io_dir.parent),
             workflow_name=self.agent_name,
@@ -447,10 +470,7 @@ class RetryCommand:
             if found is None:
                 return None
             if not found:
-                self.console.print(
-                    "[green]No failed or exhausted records found. Nothing to retry.[/green]"
-                )
-                return None
+                return self._nothing_failed(paths, project_root, backend, execution_order)
             failures = found
         self._open_before = _open_pairs(failures)
 
@@ -486,6 +506,7 @@ class RetryCommand:
 
         from_idx = execution_order.index(from_action)
         downstream_actions = execution_order[from_idx:]
+        made_below: set[str] = set()
         if self._selection is not None:
             # Only what reads the action: a branch beside it holds the same records
             # and would answer them again for nothing.
@@ -495,6 +516,14 @@ class RetryCommand:
             self._file_tools = self._file_tools_something_reads(
                 downstream_actions, workflow.services.core.action_runner.action_configs or {}
             )
+            self._selection.add_splits_beside(
+                row
+                for action in execution_order
+                if action not in downstream_actions
+                and set(downstream_actions) & set(actions_below(backend, action))
+                for row in _stored_rows(backend, action)
+            )
+            made_below = set(self._selection.made_from)
         self._display_retry_plan(
             from_action, target_records, execution_order, failures, downstream_actions
         )
@@ -503,7 +532,7 @@ class RetryCommand:
             workflow.services.core.action_runner.action_configs or {},
             lambda action: actions_below(backend, action),
         )
-        record_ids = {r["record_id"] for r in target_records}
+        record_ids = {r["record_id"] for r in target_records} | made_below
         above_limit = [a for a in execution_order if _over_failure_limit(workflow, backend, a)]
         breached = next((a for a in above_limit if a in downstream_actions), None)
         # A failure limit stopped the run at one of them, so the actions after it may hold
@@ -567,11 +596,15 @@ class RetryCommand:
             downstream_actions,
         )
 
+        executor = workflow.services.core.action_executor
+        repaired_above = self._repaired_above(executor, downstream_actions, repairing, failures)
+
         # Snapshot dispositions BEFORE clearing — this is the crash-recovery payload.
         snapshot_dispositions: list[dict] = []
         for action in downstream_actions:
             rows = backend.get_disposition(action)
-            snapshot_dispositions.extend(r for r in rows if r.get("record_id") in record_ids)
+            decided_again = record_ids | repaired_above.get(action, set())
+            snapshot_dispositions.extend(r for r in rows if r.get("record_id") in decided_again)
 
         # Write manifest — if this fails, we abort (no dispositions cleared).
         created_at = _write_manifest(
@@ -588,7 +621,22 @@ class RetryCommand:
         resume_notes(runner_backend, notes_to_resume, never_run_since)
         keep_notes_at(runner_backend, _notes_path(manifest_file), created_at)
 
-        cleared = self._clear_for_the_rerun(backend, downstream_actions, record_ids, repairing)
+        answered_again = self._answers_again(from_action, downstream_actions, record_ids, failures)
+        readers = {name for start in answered_again for name in executor.readers_of(start)}
+        cleared = self._clear_for_the_rerun(
+            backend,
+            downstream_actions,
+            record_ids,
+            repairing,
+            beside=set(downstream_actions) - answered_again - readers,
+        )
+        for action in downstream_actions:
+            if below := repaired_above.get(action, set()) - record_ids:
+                backend.clear_dispositions_batch(action, sorted(below))
+        repaired = self._answers_again(from_action, downstream_actions, repairing, failures)
+        self._forget_at_actions_taken_out(
+            backend, executor, answered_again | repaired, record_ids | repairing
+        )
 
         self.console.print(
             f"\n[cyan]Cleared {cleared} disposition(s) for "
@@ -607,15 +655,10 @@ class RetryCommand:
         for action in downstream_actions:
             state_mgr.update_status(action, ActionStatus.PENDING, **{REPAIRED_BY: created_at})
 
-        tracker, run_id = start_tracked_run(
-            workflow, self.agent_name, project_root, self.args.label
-        )
-
-        outcome = RunOutcome.FAILED
-        error_message = None
-        try:
-            workflow.run()
-            self._put_back_what_the_repair_never_answered(
+        outcome = self._run_tracked(
+            workflow,
+            project_root,
+            after_run=lambda: self._put_back_what_the_repair_never_answered(
                 backend,
                 workflow,
                 manifest_file,
@@ -625,8 +668,37 @@ class RetryCommand:
                 record_ids,
                 snapshot_dispositions,
                 halted_above=_halted_among(failures, execution_order[:from_idx]),
-            )
-            outcome = classify_outcome(state_mgr, execution_order, workflow)
+            ),
+        )
+
+        # The repair ran to the end, so the dispositions on disk are the current
+        # truth whatever the outcome; replaying the snapshot over them would
+        # reinstate the failures this run just re-decided.
+        _delete_manifest(manifest_file)
+
+        self._report(outcome, state_mgr, execution_order, workflow)
+        self._reran = True
+        self._keep_outputs_to_write(outcome, workflow, project_root, downstream_actions)
+        return outcome
+
+    def _run_tracked(
+        self,
+        workflow: Any,
+        project_root: Path | None,
+        after_run: Callable[[], None] = lambda: None,
+    ) -> RunOutcome:
+        """Run *workflow* as one pass of this run in the run history; *after_run* ends the pass."""
+        state_mgr = workflow.services.core.state_manager
+        tracker, run_id = start_tracked_run(
+            workflow, self.agent_name, project_root, self.args.label
+        )
+
+        outcome = RunOutcome.FAILED
+        error_message = None
+        try:
+            workflow.run()
+            after_run()
+            outcome = classify_outcome(state_mgr, workflow.execution_order, workflow)
         except ProviderQuotaStop as stop:
             outcome = RunOutcome.QUOTA_STOP
             error_message = str(stop)
@@ -650,21 +722,92 @@ class RetryCommand:
                 LoggerFactory.flush()
             except Exception as e:
                 logger.debug("Failed to flush event handlers: %s", e, exc_info=True)
+        return outcome
 
-        # The repair ran to the end, so the dispositions on disk are the current
-        # truth whatever the outcome; replaying the snapshot over them would
-        # reinstate the failures this run just re-decided.
-        _delete_manifest(manifest_file)
-
-        self._report(outcome, state_mgr, execution_order, workflow)
-        self._reran = True
+    def _keep_outputs_to_write(
+        self, outcome: RunOutcome, workflow: Any, project_root: Path | None, ran: list[str]
+    ) -> None:
         # An isolated run (agac tune) writes no output and says nothing about one.
         self._outputs_to_write = (
-            (workflow, project_root, downstream_actions)
+            (workflow, project_root, ran)
             if outcome in (RunOutcome.SUCCESS, RunOutcome.RECORD_FAILURES)
             and not sandbox.is_isolated()
             else None
         )
+
+    def _nothing_failed(
+        self,
+        paths: ProjectPaths,
+        project_root: Path | None,
+        backend: Any,
+        execution_order: list[str],
+    ) -> RunOutcome | None:
+        """With no failure to retry: collect what is still out, or say that nothing is."""
+        still_open = batches_still_open(paths.io_dir, self.agent_name)
+        open_actions = [name for name in still_open if name in execution_order]
+        if left := [name for name in still_open if name not in execution_order]:
+            self.console.print(
+                f"[yellow]Batch job(s) are open for {', '.join(left)}, which this "
+                "workflow does not run any more. Put the action back to collect them, or "
+                "give them up with agac run --fresh --abandon-in-flight.[/yellow]"
+            )
+        if open_actions and (self.args.record or self.args.from_action):
+            # Collecting goes on with the whole workflow, which these do not ask for.
+            self.console.print(
+                "[yellow]No failed or exhausted records found. Nothing to retry, but "
+                f"batch job(s) are still open for: {', '.join(open_actions)}. Collect "
+                f"them with: agac retry -w {self.agent_name}{sandbox.run_flags()}[/yellow]"
+            )
+            return None if self.args.dry_run else RunOutcome.PAUSED_FOR_BATCH
+        if open_actions:
+            from agent_actions.workflow.coordinator import options_of_the_last_run
+
+            return self._collect_open_batches(
+                paths, project_root, open_actions, options_of_the_last_run(backend)
+            )
+        self.console.print(
+            "[green]No failed or exhausted records found. Nothing to retry.[/green]"
+        )
+        return None
+
+    def _collect_open_batches(
+        self,
+        paths: ProjectPaths,
+        project_root: Path | None,
+        open_actions: list[str],
+        options: dict[str, Any],
+    ) -> RunOutcome | None:
+        """Go on with a run paused for a batch, as `agac run` does: collect what came back.
+
+        This is how a retry that exited 4 goes on when it is given again, as the exit code
+        promises. Nothing is cleared and no record is retried; a batch still out pauses
+        the pass again. *options* are the limits and models of the run that sent it: under
+        others, its actions would be reset and the batch given up.
+        """
+        listing = ", ".join(open_actions)
+        if self.args.dry_run:
+            self.console.print(
+                f"[cyan]No failed or exhausted records found. Batch job(s) are still open "
+                f"for: {listing}. A {self._word} would collect them, as agac run does.[/cyan]"
+            )
+            return None
+        self.console.print(
+            f"[cyan]No failed or exhausted records found. Batch job(s) are still open for: "
+            f"{listing}. Collecting them, as agac run does.[/cyan]"
+        )
+        given = {name: value for name, value in options.items() if name != "environment"}
+        with under_the_limits(options.get("environment") or {}):
+            workflow = load_workflow(
+                self.agent_name, paths, project_root, sends_requests=True, **given
+            )
+            # A store of an earlier release does not hold the limits of the environment.
+            workflow.keep_answers_under_any_limit()
+            outcome = self._run_tracked(workflow, project_root)
+        order = list(workflow.execution_order)
+        self._report(outcome, workflow.services.core.state_manager, order, workflow)
+        self._reran = True
+        self._collected = True
+        self._keep_outputs_to_write(outcome, workflow, project_root, order)
         return outcome
 
     @staticmethod
@@ -724,7 +867,8 @@ class RetryCommand:
             then = (
                 "Waiting for them to be collected."
                 if self.args.collected_after
-                else f"Collect them with: agac run -w {self.agent_name}{sandbox.run_flags()}"
+                else f"Collect them with: agac {self._continue_with(workflow)} -w "
+                f"{self.agent_name}{sandbox.run_flags()}"
             )
             self.console.print(
                 f"\n[cyan]{self._noun} paused - batch job(s) submitted for: "
@@ -751,21 +895,78 @@ class RetryCommand:
             else:
                 self.console.print("\n[green]Retry complete.[/green]")
 
+    def _answers_again(
+        self,
+        from_action: str,
+        downstream_actions: list[str],
+        record_ids: set[str],
+        failures: dict[str, list[dict]],
+    ) -> set[str]:
+        """The actions whose answers the retry replaces: where it starts, and each later one
+        that failed on a record it retries. What reads them answers again too."""
+        records = record_ids - {NODE_LEVEL_RECORD_ID}
+        return {
+            from_action,
+            *(self._selection.starts if self._selection is not None else ()),
+            *(
+                action
+                for action in downstream_actions
+                if any(row["record_id"] in records for row in failures.get(action, []))
+            ),
+        }
+
+    @staticmethod
+    def _repaired_above(
+        executor: Any,
+        downstream_actions: list[str],
+        repairing: set[str],
+        failures: dict[str, list[dict]],
+    ) -> dict[str, set[str]]:
+        """At each action, the records that the repair answers again at one of these above it."""
+        above: dict[str, set[str]] = {}
+        for action in downstream_actions:
+            failed = {row["record_id"] for row in failures.get(action, [])} & repairing
+            for reader in executor.readers_of(action) if failed else ():
+                above.setdefault(reader, set()).update(failed)
+        return above
+
+    @staticmethod
+    def _forget_at_actions_taken_out(
+        backend: Any, executor: Any, answered_again: set[str], records: set[str]
+    ) -> None:
+        """An action that an edit took out holds answers to what this repair answers again."""
+        records = records - {NODE_LEVEL_RECORD_ID}
+        left = [executor.readers_left_out_of_the_workflow(action) for action in answered_again]
+        for name in {name for names in left for name in names}:
+            backend.clear_dispositions_batch(name, sorted(records))
+            backend.clear_checkpoint_records(name, source_guids=records)
+
     @staticmethod
     def _clear_for_the_rerun(
-        backend, downstream_actions: list[str], record_ids: set[str], repairing: set[str]
+        backend,
+        downstream_actions: list[str],
+        record_ids: set[str],
+        repairing: set[str],
+        beside: Container[str] = (),
     ) -> int:
         """Forget, at each action the retry runs, what it is asked to decide again.
 
         The checkpoint rows cleared are those of the records whose dispositions are: a
         record keeping its `success` keeps the row that says it was answered after its
         stored file, or that is its only answer where none was stored. Clearing it carried
-        the stored row an edit had replaced, or asked the record again.
+        the stored row an edit had replaced, or asked the record again. An action *beside*
+        the retry keeps its answers too: nothing that it reads changes.
         """
         cleared = 0
-        forgetting = (record_ids | repairing) - {NODE_LEVEL_RECORD_ID}
         for action in downstream_actions:
-            for record_id in record_ids:
+            kept: set[str] = set()
+            if action in beside:
+                answered = backend.get_disposition(
+                    action, disposition=DISPOSITION_SUCCESS, snapshots=False
+                )
+                kept = {row["record_id"] for row in answered}
+            forgetting = (record_ids | repairing) - {NODE_LEVEL_RECORD_ID} - kept
+            for record_id in record_ids - kept:
                 cleared += backend.clear_disposition(action, record_id=record_id)
             # Clear node-level disposition so the executor doesn't see a
             # stale action-level FAILED/SKIPPED signal.
@@ -808,6 +1009,8 @@ class RetryCommand:
             return decided | answered_by_repair(runner_backend, action)
 
         never_answered = cleared_ids - settled(from_action) - {NODE_LEVEL_RECORD_ID}
+        if self._selection is not None:
+            never_answered = self._selection.with_rows_of(never_answered)
         if not never_answered:
             return
         put_back: list[dict] = []
@@ -888,6 +1091,8 @@ class RetryCommand:
                 f"'{from_action}' again on every record it holds no stored answer for.",
             )
             return
+        if self._selection is not None:
+            never_answered -= self._selection.made_from.keys()
         found = found_by_repair(runner_backend, from_action)
         self._say_unrepaired(
             from_action,
@@ -1677,7 +1882,7 @@ class RetryCommand:
         self.console.print(f"  From action: [cyan]{from_action}[/cyan]")
         self.console.print(f"  Actions to re-run: {' → '.join(downstream)}")
         for row in action_rows:
-            reason = (row.get("reason") or "")[:120]
+            reason = printable((row.get("reason") or "")[:120])
             self.console.print(
                 Text(f"  Action status: {row.get('disposition', '?')}")
                 + Text(f" — {reason}" if reason else "", style="dim")
@@ -1704,9 +1909,9 @@ class RetryCommand:
 
         for record in records:
             table.add_row(
-                record.get("record_id", "?"),
+                Text(printable(record.get("record_id", "?"))),
                 record.get("disposition", "?"),
-                Text((record.get("reason") or "")[:60]),
+                Text(printable((record.get("reason") or "")[:60])),
             )
 
         self.console.print(table)

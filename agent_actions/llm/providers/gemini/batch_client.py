@@ -2,6 +2,7 @@
 Gemini Batch API client implementation.
 """
 
+import hashlib
 import json
 import logging
 import math
@@ -53,6 +54,20 @@ _STATUS_MAPPING = {
     "JOB_STATE_CANCELLED": "cancelled",
 }
 _STATES_WITH_RESULTS = frozenset({"JOB_STATE_SUCCEEDED", "JOB_STATE_PARTIALLY_SUCCEEDED"})
+_ENDED_EARLY = {
+    "JOB_STATE_EXPIRED": "expired",
+    "JOB_STATE_CANCELLED": "cancelled",
+    "JOB_STATE_FAILED": "failed",
+}
+
+
+def _state_of(job: Any) -> str:
+    """The job's state, partly succeeded for one ended early that names an output file."""
+    state = str(job.state.name)
+    dest = getattr(job, "dest", None)
+    if state in _ENDED_EARLY and dest is not None and dest.file_name:
+        return "JOB_STATE_PARTIALLY_SUCCEEDED"
+    return state
 
 
 # GenerateContentConfig fields a request carries beside generation_config, not in it.
@@ -243,7 +258,11 @@ class GeminiBatchClient(BaseBatchClient):
         self, tasks: list[dict[str, Any]], batch_dir: Path, batch_name: str
     ) -> Path:
         """Write tasks to JSONL file for Gemini."""
-        file_name = f"{Path(batch_name).stem}_batch_input.json"
+        stem = Path(batch_name).stem
+        if not stem.isascii():
+            # The SDK sends the file's name in an HTTP header, which takes ASCII alone.
+            stem = hashlib.sha256(stem.encode()).hexdigest()[:16]
+        file_name = f"{stem}_batch_input.json"
         file_path = batch_dir / file_name
         with open(file_path, "w", encoding="utf-8") as file:
             for task in tasks:
@@ -284,7 +303,11 @@ class GeminiBatchClient(BaseBatchClient):
     def _fetch_status(self, batch_id: str) -> str:
         """Fetch raw status from Gemini API."""
         batch_job = self.client.batches.get(name=batch_id)
-        return str(batch_job.state.name)  # type: ignore[union-attr]
+        return _state_of(batch_job)
+
+    def ended_early(self, batch_id: str) -> str | None:
+        batch_job = self.client.batches.get(name=batch_id)
+        return _ENDED_EARLY.get(str(batch_job.state.name))  # type: ignore[union-attr]
 
     def _normalize_status(self, raw_status: str) -> str:
         """Normalize Gemini status to standard format."""
@@ -297,7 +320,7 @@ class GeminiBatchClient(BaseBatchClient):
     def _fetch_raw_results(self, batch_id: str) -> bytes:
         """Fetch raw results from Gemini API."""
         batch_job = self.client.batches.get(name=batch_id)
-        if batch_job.state.name not in _STATES_WITH_RESULTS:  # type: ignore[union-attr]
+        if _state_of(batch_job) not in _STATES_WITH_RESULTS:
             from agent_actions.errors import ValidationError
 
             raise ValidationError(
@@ -317,7 +340,8 @@ class GeminiBatchClient(BaseBatchClient):
         logger.debug("Downloading result file content...")
         file_content_bytes = self.client.files.download(file=result_file_name)
 
-        if not file_content_bytes or len(file_content_bytes) == 0:
+        ended_early = str(batch_job.state.name) in _ENDED_EARLY  # type: ignore[union-attr]
+        if not file_content_bytes and not ended_early:
             from agent_actions.errors import VendorAPIError
 
             raise VendorAPIError(

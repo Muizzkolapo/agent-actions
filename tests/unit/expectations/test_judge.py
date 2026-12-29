@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from agent_actions.expectations import registry
-from agent_actions.expectations.judge import build_judge_prompt
+from agent_actions.expectations.judge import VERDICT_SCHEMA, build_judge_prompt
 from agent_actions.expectations.types import Expectation
 from tests.unit.expectations.judging import SIDE_CALL, invoke_judge, voted
 
@@ -443,6 +443,7 @@ class TestCachedJudge:
                 ),
                 model="claude-opus-5",
                 copies=3,
+                schema=VERDICT_SCHEMA,
             )
         )
 

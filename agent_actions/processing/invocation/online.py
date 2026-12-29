@@ -17,6 +17,7 @@ from agent_actions.processing.types import (
     RetryMetadata,
 )
 from agent_actions.utils import deep_json
+from agent_actions.utils.json_safety import whole_characters
 
 if TYPE_CHECKING:
     from agent_actions.expectations.service import ExpectationService
@@ -92,7 +93,9 @@ class OnlineStrategy(InvocationStrategy):
                     context.storage_backend.update_prompt_trace_response(
                         action_name=context.agent_name,
                         record_id=task.target_id,
-                        response_text=deep_json.dumps(response, ensure_ascii=False, default=str),
+                        response_text=whole_characters(
+                            deep_json.dumps(response, ensure_ascii=False, default=str)
+                        ),
                         attempt=attempt,
                     )
             return response, executed

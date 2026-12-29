@@ -1,13 +1,19 @@
 """Tests for atomic_json_write utility."""
 
 import json
+import os
 import threading
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.atomic_write import (
+    atomic_file,
+    atomic_json_write,
+    atomic_text_write,
+    remove_left_over_writes,
+)
 
 
 class TestAtomicJsonWrite:
@@ -194,3 +200,73 @@ class TestAtomicJsonWriteConcurrency:
         # All temp paths must be unique (mkstemp guarantees this)
         assert len(observed_temps) == 5
         assert len(set(observed_temps)) == 5
+
+
+class TestAtomicFile:
+    def test_a_write_that_ends_early_leaves_the_old_text_and_nothing_else(self, tmp_path):
+        target = tmp_path / "prompts.md"
+        target.write_text("old")
+        with pytest.raises(KeyboardInterrupt), atomic_file(target) as file:
+            file.write("half")
+            raise KeyboardInterrupt
+        assert (target.read_text(), os.listdir(tmp_path)) == ("old", ["prompts.md"])
+
+    def test_the_permissions_and_a_link_are_kept(self, tmp_path):
+        target, link = tmp_path / "real", tmp_path / "link"
+        target.write_text("old")
+        target.chmod(0o640)
+        link.symlink_to(target)
+        atomic_text_write(link, "new")
+        assert link.is_symlink() and target.read_text() == "new"
+        assert target.stat().st_mode & 0o777 == 0o640
+
+    def test_a_pipe_is_written_and_not_replaced(self, tmp_path):
+        pipe = tmp_path / "pipe"
+        os.mkfifo(pipe)
+        said: list[str] = []
+        reader = threading.Thread(target=lambda: said.append(pipe.read_text()))
+        reader.start()
+        atomic_text_write(pipe, "text")
+        reader.join(timeout=10)
+        assert said == ["text"] and pipe.is_fifo()
+
+    def test_what_a_dead_process_left_is_removed_and_a_write_in_progress_is_not(self, tmp_path):
+        names = ("a_1234abcd.tmp", "a_5678abcd.tmp", "a.json", "notes.tmp")
+        left, now, own, users = (tmp_path / name for name in names)
+        for path in (left, now, own, users):
+            path.write_text("{")
+        folder = tmp_path / "a_folder12.tmp"
+        folder.mkdir()
+        for path in (left, own, users, folder):
+            os.utime(path, (1700000000, 1700000000))
+        remove_left_over_writes(own)
+        kept = ["a.json", "a_5678abcd.tmp", "a_folder12.tmp", "notes.tmp"]
+        assert sorted(os.listdir(tmp_path)) == kept
+
+
+def test_a_file_that_another_process_reads_is_replaced_once_it_is_closed(tmp_path, monkeypatch):
+    target, refused = tmp_path / "runs.json", [1, 2]
+    replace = Path.replace
+
+    def held_open(self, other):
+        if refused:
+            refused.pop()
+            raise PermissionError("[WinError 5] Access is denied")
+        return replace(self, other)
+
+    monkeypatch.setattr(Path, "replace", held_open)
+    atomic_text_write(target, "{}")
+    assert (target.read_text(), list(tmp_path.iterdir())) == ("{}", [target])
+
+
+@pytest.mark.parametrize("write", [atomic_text_write, atomic_json_write])
+def test_a_file_that_a_reader_holds_open_is_written(tmp_path, write):
+    """Windows refuses the replace until the reader closes the file."""
+    target = tmp_path / "runs.json"
+    target.write_text("1")
+    reader = target.open()
+    closing_later = threading.Timer(0.5, reader.close)
+    closing_later.start()
+    write(target, "2")
+    closing_later.join()
+    assert "2" in target.read_text()

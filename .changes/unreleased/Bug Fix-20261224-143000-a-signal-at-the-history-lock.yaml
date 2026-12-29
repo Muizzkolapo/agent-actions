@@ -1,0 +1,5 @@
+kind: Bug Fix
+body: >-
+  Ctrl-C and SIGTERM no longer make `agac` wait up to half a minute for its own lock on the run history. This
+  happened when the signal came the moment the lock was taken or given back; the history then kept the run as running.
+time: 2026-12-24T14:30:00.000000Z

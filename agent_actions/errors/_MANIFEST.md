@@ -61,6 +61,7 @@
 | `PathValidationError` | Class | Raised when file or directory paths are invalid or inaccessible. | - |
 | `processing.py` | Module | Processing and transformation errors. | `errors` |
 | `ProcessingError` | Class | Base exception for processing operations. | - |
+| `BatchEndedEarlyError` | Class | A provider ended a batch before it answered every request; raised once the answers it holds are written. | - |
 | `TransformationError` | Class | Raised when data transformation fails. | - |
 | `GenerationError` | Class | Raised when data generation fails. | - |
 | `WorkflowError` | Class | Raised when an error occurs in workflow processing. | - |

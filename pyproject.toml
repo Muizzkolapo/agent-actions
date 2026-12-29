@@ -208,6 +208,7 @@ module = [
     "pymysql.*",
     "psycopg.*",
     "duckdb.*",
+    "openpyxl.*",
     "snowflake.*",
     "databricks.*",
     "redshift_connector.*",

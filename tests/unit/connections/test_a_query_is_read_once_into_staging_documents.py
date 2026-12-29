@@ -314,6 +314,15 @@ def test_a_semicolon_that_ends_the_statement_or_sits_in_a_text_is_accepted(proje
         ("SELECT id FROM topics FOR SHARE", "'FOR SHARE'"),
         ("SELECT * FROM (\n  insert INTO topics VALUES (9, 'x') RETURNING *)", "'INSERT'"),
         ("WITH u AS (UPDATE topics SET topic = 'x' RETURNING id) SELECT * FROM u", "'UPDATE'"),
+        ("WITH gone AS (SELECT 1) DELETE FROM topics", "'DELETE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics AS t SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE ONLY topics SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) UPDATE topics a JOIN u b ON 1 SET topic = 'x'", "'UPDATE'"),
+        ("WITH u AS (SELECT 1) INSERT OVERWRITE TABLE topics SELECT 1", "'INSERT'"),
+        ("SELECT * FROM topics INSERT OVERWRITE topics", "'INSERT OVERWRITE'"),
+        ("WITH u AS (SELECT 1) DELETE t FROM topics t JOIN u ON 1", "'DELETE'"),
+        ("WITH u AS (UPDATE topics AS t SET topic = 1 RETURNING id) SELECT 1", "'UPDATE'"),
         ('WITH u AS (UPDATE "topics" SET topic = 1 RETURNING id) SELECT * FROM u', "'UPDATE'"),
     ],
 )
@@ -488,3 +497,10 @@ def test_a_statement_hidden_by_a_backslash_escaped_quote_is_refused_where_it_wou
     with pytest.raises(ConfigurationError, match="more than one"):
         refuse_a_statement_that_writes(sql, "mysql")
     refuse_a_statement_that_writes(sql, "sqlite")  # one text there: the DROP is inside it
+
+
+@pytest.mark.parametrize("word", ["update", "delete", "insert", "merge"])
+def test_a_column_named_as_a_statement_is_read(word):
+    from agent_actions.input.loaders.database_source import refuse_a_statement_that_writes
+
+    refuse_a_statement_that_writes(f"SELECT count(*) {word}, max(ts) FROM audit")

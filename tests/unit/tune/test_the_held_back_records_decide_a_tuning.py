@@ -189,6 +189,17 @@ def test_ancestors_are_what_the_action_reads_directly_or_through_others():
     assert ancestors("reply", configs) == {"reply", "classify", "load"}
 
 
+def test_ancestors_of_a_vote_are_every_version_and_their_base_name():
+    configs = {
+        "vote_1": {"dependencies": ["load"], "version_base_name": "vote"},
+        "vote_2": {"dependencies": ["load"], "version_base_name": "vote"},
+        "load": {"dependencies": []},
+        "count": {"dependencies": ["vote"]},
+    }
+    assert ancestors("count", configs) == {"count", "vote", "vote_1", "vote_2", "load"}
+    assert ancestors("vote_1", configs) == {"vote", "vote_1", "load"}
+
+
 def test_the_rules_come_from_the_schema_when_expect_lists_none():
     judge = {
         "id": "polite",

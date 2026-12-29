@@ -92,6 +92,12 @@ def _retrieved(text: str, config: dict[str, Any], tmp_path) -> BatchResult:
     return result
 
 
+@pytest.mark.parametrize("text", ["", " \n"], ids=["empty", "only spaces"])
+def test_a_blank_reply_is_an_empty_output_and_stops_no_collect(text, tmp_path):
+    """The collect of a whole batch failed on it, in each pass, with every answer paid."""
+    assert _retrieved(text, action_config(json_mode=False), tmp_path).content == []
+
+
 def test_the_text_survives_the_wait_for_a_recovery_batch(tmp_path):
     """A retry or repair round stores the answers it has, and reads them back later."""
     text = ANSWERS["prose-with-a-list"]

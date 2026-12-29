@@ -139,6 +139,8 @@ class BatchRules(_Strict):
     complete_after_seconds: float = Field(default=0.0, ge=0)
     drop_rate: Rate = 0.0
     fail: list[str] = Field(default_factory=list)
+    # The share of its requests answered when the first batch of an action expires.
+    expire: dict[str, Rate] = Field(default_factory=dict)
 
 
 class _File(_Strict):
@@ -408,6 +410,11 @@ class Scenario:
     def fails_batch(self, action: str) -> bool:
         return self._named(self.batch.fail, action) is not None
 
+    def expires_after(self, action: str) -> float | None:
+        """The share of requests answered before the first batch of *action* expires."""
+        key = self._named(self.batch.expire, action)
+        return None if key is None else self.batch.expire[key]
+
     def count(self, kind: str, amount: int = 1) -> None:
         self._tally.add(kind, amount)
 
@@ -494,8 +501,9 @@ class Scenario:
                     if not self.stubs(tool)
                 ]
         problems += [
-            f"batch.fail: '{name}' is a tool action, and a tool action has no batch"
-            for name in self._data.batch.fail
+            f"batch.{key}: '{name}' is a tool action, and a tool action has no batch"
+            for key in ("fail", "expire")
+            for name in getattr(self._data.batch, key)
             if any(action in self._tools for action in self._actions_named(name))
         ]
         return problems
@@ -669,7 +677,12 @@ def _unknown_names(
                     f"a record entry cannot set it; set judge under actions.{name} or defaults"
                 )
             named.append((f"records.{index}.actions.{name}", by_record.break_rules))
-    problems += [f"batch.fail: '{name}' {why}" for name in data.batch.fail if name not in names]
+    problems += [
+        f"batch.{key}: '{name}' {why}"
+        for key in ("fail", "expire")
+        for name in getattr(data.batch, key)
+        if name not in names
+    ]
     for where, broken in named:
         if broken is None or broken.rules == "all":
             continue

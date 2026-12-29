@@ -55,7 +55,7 @@ The log line before the warning names the `agac dispositions` command that shows
 | `--concurrency-limit` | The maximum number of concurrent actions (default: 5, range: 1-50) |
 | `--record-limit N` | Limit each action to N records **per input file**, whatever the workflow configuration sets. This is the same unit that `record_limit` uses. The flag applies to actions that set no limit of their own. It takes precedence over `AGAC_RECORD_LIMIT`. An action that actually drops records says so, and names this flag and the counts. The reason is that a truncated run otherwise looks complete. A run with this flag writes no [database output](../data-io/databases.md#when-tables-are-written) |
 | `--file-limit N` | Stop each action after N input files, whatever the workflow configuration sets. This is the same unit that `file_limit` uses. The flag counts the files that the action processed successfully. Thus a file that fails does not use the budget, and the action attempts each file in a directory of unreadable files. The flag applies to actions that set no limit of their own. It takes precedence over `AGAC_FILE_LIMIT`. An action whose walk through its input files actually stops says so, and names this flag. The reason is that a shortened run otherwise looks complete. A run with this flag writes no [database output](../data-io/databases.md#when-tables-are-written). This flag never limits `agac retry` |
-| `--fresh` | Before execution, clear the stored results, the dispositions, the prompt traces, the status, the stored token usage, the indexes of the [records that a `retrieve` entry searches](../../guides/knowledge.md#retrieve-from-an-earlier-action) (`agent_io/retrieve/`, or `agent_io/sandbox/retrieve/` with `--sandbox`) and the event logs (`events.json`, `errors.json` and their rotations from earlier runs). Also discard the data that the provider recorded locally about each batch that this workflow submitted, collected or not. This flag gives a clean start for debugging. If a batch is still open, the run stops before it clears anything (exit 2), because the answers of the batch are paid for. Collect the batch first, or add `--abandon-in-flight` |
+| `--fresh` | Before execution, clear the stored results, the dispositions, the prompt traces, the status, the stored token usage, the indexes of the [records that a `retrieve` entry searches](../../guides/knowledge.md#retrieve-from-an-earlier-action) (`agent_io/retrieve/`, or `agent_io/sandbox/retrieve/` with `--sandbox`), the event logs (`events.json`, `errors.json` and their rotations from earlier runs) and the decisions that a [local HITL review](../../guides/human-in-the-loop.md#saved-decisions) saved before it stopped. Also discard the data that the provider recorded locally about each batch that this workflow submitted, collected or not. This flag gives a clean start for debugging. If a batch is still open, the run stops before it clears anything (exit 2), because the answers of the batch are paid for. Collect the batch first, or add `--abandon-in-flight` |
 | `--abandon-in-flight` | With `--fresh`: drop a batch that is still open, and give up its results. Without `--fresh`, the command stops with a usage error |
 | `--refresh-input` | Read the query of each `database` data source again. Rows that did not change keep their answers. New and changed rows are answered. Rows that the query no longer returns are forgotten. If a batch is still open, the run stops before it starts and exits with code 2, because the batch answers the rows that it was sent. Collect the batch first. To discard the open batch and read the query again, add `--fresh --abandon-in-flight`. `--fresh` alone does not read the query again: it keeps the snapshot. See [Databases](../data-io/databases.md#the-snapshot). This flag does not read the database source of a [knowledge base](../../guides/knowledge.md#a-database-source) again. Use `agac knowledge build --refresh` for that |
 | `--rerun ACTION` | Answer each record of `ACTION` again, under the configuration as it is now. Do the same for each action that reads the output of `ACTION`. You can give the name of a versioned action as the configuration writes it. The flag then runs each version of the action again. Give the flag more than one time to run more than one action again in the same run (`--rerun classify --rerun summarize`). Each other action keeps its answers. Use this flag after a configuration edit. An edit alone runs nothing again (see [When you edit the workflow](#when-you-edit-the-workflow)). `ACTION` can be the step of a `retrieve` entry, `<action>__<entry>`: the step searches again for each record. `--rerun <action>` also searches again for each `retrieve` entry of the action. See [The generated step](../../guides/knowledge.md#the-generated-step). `ACTION` can be the name of a [loop](../configuration/loops.md#loop-rerun): each iteration of the loop runs again. If the workflow does not have a name, the run stops before it starts, and names each name that it does not have |
@@ -99,6 +99,21 @@ A paused run exits `4`. A run that finished with failed or exhausted records exi
 A script that stops on each non-zero code (`set -e`) must accept `4` after it submits a
 batch, or use `--wait`.
 :::
+
+## When a Command Is Killed {/* #killed */}
+
+A process can end without a word: `kill -9`, no memory, a machine that stops. Run the workflow again. The next
+`agac run` goes on from what the store holds:
+
+- A record that has an answer is not asked again. The online calls that were out when the process ended are sent
+  again, and you pay for them again: one call for each request that ran at that time.
+- A batch that the run noted is not sent again: the next run waits for it, or reads its answers. If the process ended
+  after the provider took the batch and before the run noted its ID, the requests are sent again, and you pay for
+  them again.
+- In `artefact/runs.json` and in the catalog, the killed run shows `running` until the next run of the workflow
+  starts. Then it shows `FAILED` with the error `The run was cut off: its process ended before the run did.`
+
+A file that agac writes is the old file or the new file, not a part of one. Ctrl+C has the same rules.
 
 ## When the Quota of a Provider Is at Its Limit {/* #quota-stop */}
 
@@ -598,6 +613,17 @@ The run collects the batch as it was sent:
 classify was edited since its batch was sent (model): the batch is collected as it was sent.
 Run again with --rerun classify to answer every record under the edit
 ```
+
+If you take an action out of the workflow, the rows that it stored stay. Each run names them:
+
+```
+classify is not in the workflow any more: the 12 row(s) that it stored stay as they were.
+--fresh removes them, with every other result
+```
+
+If you put the action back, the next run gives it the records that are there now. It keeps the answers of
+the records that did not change, answers the new records and forgets the records that are gone. If `--rerun`
+answered an action above it in the meantime, it answers each record again.
 
 Under a file limit, `--rerun` gets to only the files that the walk opens. The run warns that
 the files that it does not get to keep output from an earlier run. The action still shows as

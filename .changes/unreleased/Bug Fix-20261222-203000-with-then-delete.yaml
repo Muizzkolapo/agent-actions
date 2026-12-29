@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A database data source refuses `WITH ... DELETE FROM` and `WITH ... UPDATE ... SET` before the query reaches the database. A connection with no read-only session ran them."
+time: 2026-12-22T20:30:00Z

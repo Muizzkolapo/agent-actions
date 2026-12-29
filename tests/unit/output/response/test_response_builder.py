@@ -63,9 +63,9 @@ class TestWrapNonJson:
         result = ResponseBuilder.wrap_non_json("hello", {"output_field": "summary"})
         assert result == [{"summary": "hello"}]
 
-    def test_empty_content(self):
-        result = ResponseBuilder.wrap_non_json("", {})
-        assert result == [{"raw_response": ""}]
+    def test_a_blank_text_is_no_answer(self):
+        assert ResponseBuilder.wrap_non_json("", {}) == []
+        assert ResponseBuilder.wrap_non_json(" \n", {}) == []
 
     def test_returns_list_of_one_dict(self):
         result = ResponseBuilder.wrap_non_json("text", {})

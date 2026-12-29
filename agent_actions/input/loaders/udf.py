@@ -14,6 +14,7 @@ from agent_actions.traces.user_metrics import DuplicateMetricError
 from agent_actions.traces.user_metrics import forget_file as forget_metrics_of
 from agent_actions.utils.file_utils import read_python_source
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY, get_udf, user_udfs
+from agent_actions.utils.udf_management.tooling import interrupted
 
 logger = logging.getLogger(__name__)
 
@@ -167,10 +168,17 @@ def discover_udfs(
 
         except (DuplicateFunctionError, DuplicateMetricError):
             raise
-        except Exception as e:
+        except (Exception, SystemExit) as e:
+            if interrupted(e):
+                raise
             error_context = {"error_type": type(e).__name__}
+            said = f"the file calls sys.exit({e.code!r})" if isinstance(e, SystemExit) else str(e)
             failure = UDFLoadError(
-                module=module_name, file=str(py_file), error=str(e), context=error_context, cause=e
+                module=module_name,
+                file=str(py_file),
+                error=said,
+                context=error_context,
+                cause=e if isinstance(e, Exception) else None,
             )
             if skipped is None:
                 raise failure from e

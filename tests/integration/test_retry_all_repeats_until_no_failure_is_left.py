@@ -148,9 +148,12 @@ def test_exhausted_records_in_two_sibling_actions_are_all_repaired_by_one_retry_
     project, provider
 ):
     provider.refusing = False
+    asked = len(provider.requests)
 
     code, output = _agac(project, provider, "retry", "--all")
 
+    # Each sibling answers again only the record that failed there.
+    assert len(provider.requests) - asked == 2, output
     assert _open_failures(project) == {}, output
     assert code == 0, output
     assert "Pass 1: 1 open failure(s) left" in output, output

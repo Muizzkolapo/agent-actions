@@ -73,6 +73,7 @@ from agent_actions.record.state import RecordState
 from agent_actions.storage.backend import DISPOSITION_FAILED, DISPOSITION_SUCCESS
 from agent_actions.utils import deep_json
 from agent_actions.utils.content import get_existing_content
+from agent_actions.utils.json_safety import not_json, whole_characters
 from agent_actions.utils.safe_format import safe_format_error
 from agent_actions.utils.schema_echo import is_schema_echo, make_schema_echo_error
 
@@ -264,7 +265,15 @@ class OnlineLLMStrategy:
         """One record's result: everything that may run off the coordinating thread."""
         item_context = _create_item_context(context, idx, item)
         result = self.process_record(item, item_context)
-        return _reject_schema_echo_result(result, context.action_name)
+        result = _reject_schema_echo_result(result, context.action_name)
+        if result.status != ProcessingStatus.SUCCESS:
+            return result
+        for row in result.data or []:
+            content = row.get("content") if isinstance(row, dict) else None
+            answer = content.get(context.action_name) if isinstance(content, dict) else None
+            if found := not_json(answer):
+                raise ValueError(f"{found[0] or 'the answer'} holds {found[1]}")
+        return result
 
     def _invoke_window(
         self,
@@ -646,7 +655,9 @@ class OnlineLLMStrategy:
             context.storage_backend.update_prompt_trace_response(
                 action_name=context.agent_name,
                 record_id=prepared.target_id,
-                response_text=deep_json.dumps(response, ensure_ascii=False, default=str),
+                response_text=whole_characters(
+                    deep_json.dumps(response, ensure_ascii=False, default=str)
+                ),
                 attempt=invocation_result.trace_attempt,
             )
 

@@ -1113,6 +1113,52 @@ class TestTemplateSyntaxErrorSurfaces:
         assert len(syntax_errors) >= 1
         assert syntax_errors[0].location.agent_name == "broken_action"
 
+    @pytest.mark.parametrize(
+        ("prompt", "said", "line"),
+        [
+            ("Read:\n{{ source.field | uper }}", "No filter named 'uper'", 2),
+            (
+                "{% if source.field %}{{ source.field | uper }}{% endif %}",
+                "filter named 'uper'",
+                1,
+            ),
+            ("{% if source.field is emty %}none{% endif %}", "No test named 'emty'", 1),
+        ],
+    )
+    def test_a_filter_or_a_test_that_does_not_exist_is_an_error(self, prompt, said, line):
+        action = {"name": "a", "prompt": prompt, "context_scope": {"observe": ["source.*"]}}
+        result = WorkflowStaticAnalyzer({"name": "wf", "actions": [action]}).analyze()
+        [error] = [e for e in result.errors if said in e.message]
+        assert (error.location.agent_name, error.location.line_number) == ("a", line)
+
+    @pytest.mark.parametrize("prompt", ["{{ source.field | uper }}", "{{ source.field"])
+    def test_a_fault_in_a_template_is_the_only_error(self, prompt):
+        """The action exists: the actions after it are not told that it does not."""
+        after = {
+            "name": "b",
+            "dependencies": ["a"],
+            "prompt": "{{ a.kind }}",
+            "context_scope": {"observe": ["a.kind"]},
+        }
+        action = {
+            "name": "a",
+            "prompt": prompt,
+            "context_scope": {"observe": ["source.*"]},
+            "schema": {"kind": "string"},
+        }
+        result = WorkflowStaticAnalyzer({"name": "wf", "actions": [action, after]}).analyze()
+        assert [e.location.agent_name for e in result.errors] == ["a"]
+        assert not result.warnings
+
+    def test_the_filters_and_tests_of_jinja_are_no_error(self):
+        prompt = (
+            "{% if source.field is defined and source.n is not none %}"
+            "{{ source.field | upper | tojson }}{% endif %} In code: `{{ x | nofilter }}`"
+        )
+        action = {"name": "a", "prompt": prompt, "context_scope": {"observe": ["source.*"]}}
+        result = WorkflowStaticAnalyzer({"name": "wf", "actions": [action]}).analyze()
+        assert not [e for e in result.errors if "named" in e.message]
+
     def test_good_action_not_affected_by_sibling_syntax_error(self):
         """A syntax error in one action does not prevent other actions from being analyzed."""
         result = WorkflowStaticAnalyzer(self._workflow_with_bad_template()).analyze()

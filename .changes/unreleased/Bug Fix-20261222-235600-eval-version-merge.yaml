@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "agac tune runs a workflow in which an action depends on a versioned action. It stopped with 'Referenced action does not exist', since only the base name was loaded"
+time: 2026-12-22T23:56:00Z

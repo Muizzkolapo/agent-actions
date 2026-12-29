@@ -9,7 +9,7 @@ from agent_actions.processing.types import ProcessingContext
 
 def _server():
     return HitlServer(
-        port=3096,
+        port=0,
         instructions="Review output",
         context_data=[{"id": 1}, {"id": 2}, {"id": 3}],
         timeout=1,

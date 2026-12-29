@@ -18,7 +18,7 @@ from agent_actions.logging.events import (
 )
 from agent_actions.processing.error_handling import ProcessorErrorHandlerMixin
 from agent_actions.utils import deep_json
-from agent_actions.utils.atomic_write import atomic_json_write
+from agent_actions.utils.atomic_write import atomic_file, atomic_json_write
 from agent_actions.utils.path_safety import assert_path_contained
 
 if TYPE_CHECKING:
@@ -123,13 +123,13 @@ class FileWriter(ProcessorErrorHandlerMixin):
             if self.file_type == ".json":
                 atomic_json_write(Path(self.file_path), data, indent=4)
             elif self.file_type == ".txt":
-                with open(self.file_path, "w", encoding="utf-8") as file:
+                with atomic_file(Path(self.file_path)) as file:
                     if isinstance(data, list):
                         file.write("\n".join(data))
                     else:
                         file.write(data)
             elif self.file_type == ".csv":
-                with open(self.file_path, "w", encoding="utf-8", newline="") as file:
+                with atomic_file(Path(self.file_path), newline="") as file:
                     if data and isinstance(data[0], dict):
                         writer = csv.DictWriter(file, fieldnames=data[0].keys())
                         writer.writeheader()

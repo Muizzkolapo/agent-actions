@@ -44,6 +44,17 @@ class MissingFieldError(UndefinedError):
         return (type(self), (self.place, self.field, self.present))
 
 
+def _dumps(value: Any, **options: Any) -> str:
+    """The JSON of `| tojson`. A missing value in it is told as one, as `{{ }}` tells it."""
+
+    def missing(found: Any) -> Any:
+        if isinstance(found, Undefined):
+            str(found)
+        raise TypeError(f"Object of type {type(found).__name__} is not JSON serializable")
+
+    return deep_json.dumps(value, default=missing, **options)
+
+
 class DictKeyFirstEnvironment(Environment):
     """Prefers a mapping's own key over an attribute of the same name."""
 
@@ -52,7 +63,7 @@ class DictKeyFirstEnvironment(Environment):
     ) -> None:
         """*place_of* gives a mapping's dotted place in the render context, or ``None``."""
         super().__init__(**options)
-        self.policies["json.dumps_function"] = deep_json.dumps
+        self.policies["json.dumps_function"] = _dumps
         self.place_of = place_of
         self._method_undefined: type[Undefined] | None = None
 

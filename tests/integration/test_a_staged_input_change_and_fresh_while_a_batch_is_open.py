@@ -121,6 +121,8 @@ def _project(tmp_path: Path, shape: str = "tag_after_a_tool") -> Path:
         (root / "schema" / WORKFLOW / f"{name}.yml").write_text(text)
     (root / "prompt_store" / f"{WORKFLOW}.md").write_text(_tag_first(PROMPT) if first else PROMPT)
     _SHAPES[root] = shape
+    # The folder can have the path of an earlier test, whose folder pytest removed.
+    _SENT[root] = []
     _stage(root, "a.json", [{"id": "a1", "n": 1}, {"id": "a2", "n": 2}])
     _stage(root, "b.json", [{"id": "b1", "n": 3}])
     return root

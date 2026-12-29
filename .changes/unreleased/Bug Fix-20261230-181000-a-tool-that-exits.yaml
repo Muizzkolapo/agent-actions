@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A tool that calls sys.exit fails as a tool that raises an error does. Before, agac ended with the code of the tool, which can say that the run succeeded or waits for a review"
+time: 2026-12-30T18:10:00Z

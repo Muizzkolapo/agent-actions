@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Two actions that started at the same time could keep one of them from reading its guard: the guard was reported as `Guard evaluation failed: Parse error: Expected end of text`, and that action ran on every record, also on those its guard turns away. Guards are now read one at a time. A guard condition that cannot be read during a run now stops the action, where it passed each record."
+time: 2026-12-27T10:00:00.000000Z

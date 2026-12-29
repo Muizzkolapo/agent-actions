@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "SIGTERM or Ctrl-C stops agac at once also when nothing reads its stderr any more; the broken pipe used to be raised inside the provider call it interrupted, and the client sent the batch again"
+time: 2026-12-22T13:45:00Z

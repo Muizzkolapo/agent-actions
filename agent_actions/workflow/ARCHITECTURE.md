@@ -1011,7 +1011,8 @@ from what is below it, and from nothing else: an action at a later level is not 
 every action of an earlier one, and one on another branch, or under another start node,
 keeps the record (#1292). Store more than the ancestors and both readers go wrong
 silently: the run exits 0 having dropped records, and rows read back with namespaces
-they never carried.
+they never carried. An action that an edit took out of the workflow keeps its entry, as it
+keeps its rows: a change above it still reaches it, and it is up to date when it comes back.
 
 ---
 

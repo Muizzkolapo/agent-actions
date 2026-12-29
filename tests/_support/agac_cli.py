@@ -53,10 +53,20 @@ def _startup_settings(env: Mapping[str, str]) -> dict[str, str]:
 # Captured at import, before any test changes os.environ, so the warm process never
 # starts with one test's PYTHONPATH.
 _WARM_ENV = _merged_env(os.environ, None)
+_THEN_AGAC = """
+import sys
+from agent_actions.cli.main import main
+sys.argv[0] = "agac"
+sys.exit(main())
+"""
 
 
 def run_agac(
-    cwd: Path, *args: str, env: Mapping[str, str] | None = None, fresh_process: bool = False
+    cwd: Path,
+    *args: str,
+    env: Mapping[str, str] | None = None,
+    fresh_process: bool = False,
+    stand_in: str = "",
 ) -> subprocess.CompletedProcess[str]:
     """Run `agac` in *cwd* with this tree first on its import path.
 
@@ -66,7 +76,11 @@ def run_agac(
 
     A call runs in a fork of a warm process that imported the CLI already, unless
     `fresh_process` is set or its interpreter startup settings differ from the warm
-    process's (a stand-in on `PYTHONPATH`, `PYTHONHASHSEED`, the locale).
+    process's (an entry on `PYTHONPATH`, `PYTHONHASHSEED`, the locale).
+
+    *stand_in* is Python that the process runs before the command, such as a provider that
+    fails. It replaces a method on its class: in the warm process, a name that another
+    module already imported stays as it was.
     """
     merged = _merged_env(os.environ, env)
     argv = [str(AGAC), *args]
@@ -75,10 +89,12 @@ def run_agac(
         or RUNNER == "fresh"
         or _startup_settings(merged) != _startup_settings(_WARM_ENV)
     ):
+        if stand_in:
+            argv = [sys.executable, "-c", stand_in + _THEN_AGAC, *args]
         return subprocess.run(
             argv, cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, env=merged
         )
-    return _WARM.call(argv, cwd, merged)
+    return _WARM.call(argv, cwd, merged, stand_in=stand_in)
 
 
 def start_agac(
@@ -144,6 +160,7 @@ class _WarmProcess:
         env: dict[str, str],
         entry: str = "agent_actions.cli.main:main",
         timeout: float = TIMEOUT_SECONDS,
+        stand_in: str = "",
     ) -> subprocess.CompletedProcess[str]:
         directory = os.path.abspath(cwd)
         if not os.path.isdir(directory):
@@ -158,6 +175,7 @@ class _WarmProcess:
             "cwd": directory,
             "env": {key: os.fspath(value) for key, value in env.items()},
             "entry": entry,
+            "stand_in": stand_in,
         }
         # Leaving this block for any reason closes the socket; the supervisor then kills
         # the child, as subprocess.run kills its child on the way out.

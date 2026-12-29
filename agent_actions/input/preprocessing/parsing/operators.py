@@ -45,14 +45,38 @@ def _sql_like(left: Any, right: Any = None) -> bool:
     if left is None or right is None:
         return False
     text = str(left)
-    pattern = str(right)
-    pattern = pattern.replace("%", "\x00").replace("_", "\x01")
-    escaped = re.escape(pattern)
-    regex_pattern = escaped.replace("\x00", ".*").replace("\x01", ".")
-    try:
-        return bool(re.match(f"^{regex_pattern}$", text, re.IGNORECASE))
-    except re.error:
+    # A line break is a character of the text as any other: it ends no match. A model
+    # often ends its text with one, so the pattern may leave the last one out.
+    ends = [len(text), len(text) - 1] if text.endswith("\n") else [len(text)]
+    # Each part between two `%` at its first place, with no going back: one regex of the
+    # whole pattern tries every place of every part, which takes minutes on a long text.
+    first, *middle = str(right).split("%")
+    if not middle:
+        return any(_like_part(first).fullmatch(text, 0, end) for end in ends)
+    last = middle.pop()
+    found = _like_part(first).match(text)
+    for part in middle:
+        if found is None:
+            return False
+        found = _like_part(part).search(text, found.end())
+    if found is None:
         return False
+    # Each character of a part stands for one character of the text.
+    starts = [(end - len(last), end) for end in ends if end - len(last) >= found.end()]
+    return any(_like_part(last).fullmatch(text, start, end) for start, end in starts)
+
+
+def _like_part(part: str) -> re.Pattern[str]:
+    return re.compile(re.escape(part).replace("_", "."), re.IGNORECASE | re.DOTALL)
+
+
+def _contains(left: Any, right: Any) -> bool:
+    """Whether a list holds *right* as one of its items, or a text holds it as a part.
+
+    The text of a list would also match a part of an item ("unimportant" for "important"),
+    and the quotes and commas between the items.
+    """
+    return right in left if isinstance(left, list | tuple) else str(right) in str(left)
 
 
 def _validate_range(range_val: Any) -> bool:
@@ -76,9 +100,9 @@ OPERATORS: dict[str, Any] = {
         left not in right if isinstance(right, list | tuple | set) else False
     ),
     # String
-    "CONTAINS": lambda left, right=None: str(right) in str(left) if left is not None else False,
+    "CONTAINS": lambda left, right=None: _contains(left, right) if left is not None else False,
     "NOT_CONTAINS": lambda left, right=None: (
-        str(right) not in str(left) if left is not None else False
+        not _contains(left, right) if left is not None else False
     ),
     # Pattern
     "LIKE": _sql_like,
@@ -156,7 +180,7 @@ OPERATOR_INFO: dict[str, OperatorInfo] = {
         "NOT_IN", "NOT IN", OperatorType.COMPARISON, 7, "left", 2, "Not in array/list"
     ),
     "CONTAINS": OperatorInfo(
-        "CONTAINS", "CONTAINS", OperatorType.COMPARISON, 7, "left", 2, "String contains"
+        "CONTAINS", "CONTAINS", OperatorType.COMPARISON, 7, "left", 2, "Text or list contains"
     ),
     "NOT_CONTAINS": OperatorInfo(
         "NOT_CONTAINS",
@@ -165,7 +189,7 @@ OPERATOR_INFO: dict[str, OperatorInfo] = {
         7,
         "left",
         2,
-        "String not contains",
+        "Text or list does not contain",
     ),
     "LIKE": OperatorInfo(
         "LIKE", "LIKE", OperatorType.COMPARISON, 7, "left", 2, "SQL LIKE pattern matching"

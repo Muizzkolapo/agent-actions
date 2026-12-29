@@ -92,16 +92,26 @@ class Prepared:
 
 
 def ancestors(action: str, configs: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:
-    """*action* and every action it reads from, directly or through others."""
-    keep: set[str] = set()
+    """*action* and every action it reads from, directly or through others.
+
+    A dependency on a versioned action means each of its versions. The result also holds the
+    base name of each version, since a sandbox scenario can name the group.
+    """
+    versions: dict[str, list[str]] = {}
+    for name, config in configs.items():
+        if base := config.get("version_base_name"):
+            versions.setdefault(str(base), []).append(name)
+    seen: set[str] = set()
     todo = [action]
     while todo:
         name = todo.pop()
-        if name in keep or name not in configs:
+        if name in seen:
             continue
-        keep.add(name)
-        todo.extend(str(dep) for dep in configs[name].get("dependencies") or [])
-    return frozenset(keep)
+        seen.add(name)
+        todo.extend(versions.get(name, []))
+        todo.extend(str(dep) for dep in configs.get(name, {}).get("dependencies") or [])
+    keep = seen & configs.keys()
+    return frozenset(keep | {base for base, names in versions.items() if keep & set(names)})
 
 
 def retrieve_entries(action: str, configs: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:

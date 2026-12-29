@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A second agac retry after a retry that exited 4 for its batch now collects the batch, as agac run does, or exits 4 again while the batch is still out. Before, it said there was nothing to retry and exited 0, and only a later agac run collected the batch. Under --all the collection is no pass, and the passes go on after it. A retry paused for a batch now names agac retry to go on with"
+time: 2026-12-21T01:00:00Z

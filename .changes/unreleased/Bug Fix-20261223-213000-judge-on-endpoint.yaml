@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An `llm_judge` rule works on an action that runs on a declared `endpoints:` endpoint: the judge asks for its verdict as structured output. Before, each judge call there failed"
+time: 2026-12-23T21:30:00Z

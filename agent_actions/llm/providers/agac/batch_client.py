@@ -68,6 +68,8 @@ class MockBatchState:
     polls_until_complete: int = 0
     created_at: float = field(default_factory=time.time)
     complete_after_seconds: float = 0.0
+    # How many of its first tasks are answered when the batch expires; None never expires.
+    answered: int | None = None
 
 
 class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
@@ -212,6 +214,7 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
                 "polls_until_complete": state.polls_until_complete,
                 "created_at": state.created_at,
                 "complete_after_seconds": state.complete_after_seconds,
+                "answered": state.answered,
                 "tasks": tasks,
                 "contracts": contracts or {},
             },
@@ -282,6 +285,7 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
                 polls_until_complete=stored["polls_until_complete"],
                 created_at=stored["created_at"],
                 complete_after_seconds=stored["complete_after_seconds"],
+                answered=stored.get("answered"),
             )
             tasks = stored["tasks"]
             contracts = stored.get("contracts") or {}
@@ -314,7 +318,7 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             state.poll_count > state.polls_until_complete
             and elapsed >= state.complete_after_seconds
         ):
-            state.status = "completed"
+            state.status = "failed" if state.answered == 0 else "completed"
             logger.debug(
                 "Mock batch %s completed at status check %d, after %.1fs",
                 batch_id,
@@ -340,6 +344,10 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             self._write_state(state, tasks, self._contracts_by_batch.get(batch_id))
         return state.status
 
+    def ended_early(self, batch_id: str) -> str | None:
+        state = self._state_for(batch_id)
+        return "expired" if state is not None and state.answered is not None else None
+
     def _normalize_status(self, raw_status: str) -> str:
         """A batch with no readable record has failed: nothing will come back for it.
 
@@ -361,7 +369,7 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
         lines = []
 
         followed = sandbox.scenario()
-        for task in tasks:
+        for task in tasks[: state.answered]:
             custom_id = task.get("custom_id", "unknown")
 
             # Stamped at submit under a scenario; any other task counts in memory.
@@ -505,6 +513,11 @@ class AgacBatchClient(OpenAICompatibleResponseMixin, BaseBatchClient):
             for task in tasks:
                 if isinstance(task.get("record"), str):
                     task["attempt"] = followed.next_attempt(_task_action(task), task["record"])
+            if all(task.get("attempt") == 1 for task in tasks):
+                shares = [followed.expires_after(name) for name in actions]
+                state.answered = next(
+                    (int(share * len(tasks)) for share in shares if share is not None), None
+                )
         contracts = _shared_contracts(tasks)
         self._batches[batch_id] = state
         self._tasks_by_batch[batch_id] = tasks

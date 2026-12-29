@@ -14,12 +14,13 @@ from typing import TYPE_CHECKING, Any
 
 from agent_actions.config import sandbox
 from agent_actions.config.path_config import resolve_project_root
-from agent_actions.errors import PromptTooLargeError
+from agent_actions.errors import BatchGoneError, ProcessingError, PromptTooLargeError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus
 from agent_actions.llm.providers.client_base import warn_schema_without_json_mode
 from agent_actions.llm.providers.error_wrapper import (
     NoAnswer,
     cut_off_parse_error,
+    is_gone,
     unfinished_parse_error,
 )
 from agent_actions.llm.providers.generation_params import GENERATION_PARAMS
@@ -129,6 +130,19 @@ class BatchResult:
     # How online's text-mode call ends this answer, which holds no text (an Anthropic tool
     # answer alone); None when it holds text or the client does not say. Not persisted.
     no_text: NoAnswer | None = None
+    # The provider ended the batch before it answered this request (`unreached`).
+    cut_short: bool = False
+
+
+def unreached(custom_id: str, how: str) -> BatchResult:
+    """The result of a request in a batch its provider ended, *how*, before answering it."""
+    return BatchResult(
+        custom_id=custom_id,
+        content=None,
+        success=False,
+        error=f"The provider ended the batch ({how}) before it answered this request",
+        cut_short=True,
+    )
 
 
 def raise_unsent(rows: list[dict[str, Any]]) -> None:
@@ -295,7 +309,23 @@ class BaseBatchClient(ABC):
             ) from e
         except Exception as e:
             logger.error("Error checking batch %s: %s", batch_id, e)
+            if is_gone(e):
+                raise ProcessingError(
+                    f"The provider does not know batch {batch_id}: it was deleted there, or it "
+                    "was sent with the API key of another account. Give the key that sent it. If "
+                    "the batch is deleted, start over with agac run --fresh "
+                    "--abandon-in-flight: it clears every stored result of the workflow and "
+                    f"sends all requests again, and they are paid again ({e})"
+                ) from e
             raise
+
+    def ended_early(self, batch_id: str) -> str | None:
+        """How the provider ended the batch before every request had its turn (``expired``),
+        for a client whose results leave out the requests not reached; None when it did not.
+
+        Such a batch reads as completed when the provider kept answers of it.
+        """
+        return None
 
     @abstractmethod
     def _fetch_status(self, batch_id: str) -> str:
@@ -335,7 +365,16 @@ class BaseBatchClient(ABC):
         def _fetch_safe():
             return self._fetch_raw_results(batch_id)
 
-        raw_results = _fetch_safe()
+        try:
+            raw_results = _fetch_safe()
+        except Exception as e:
+            if is_gone(e):
+                raise BatchGoneError(
+                    f"The provider no longer has the results of batch {batch_id}: they were "
+                    "deleted there, or it kept them for no longer. Retry the run to send its "
+                    f"requests again; they are paid again ({e})"
+                ) from e
+            raise
 
         # Write to file, parse, then clean up
         if output_directory:
@@ -374,6 +413,10 @@ class BaseBatchClient(ABC):
         """Transform provider-specific response to standardized BatchResult (Template Method)."""
         # Extract custom_id
         custom_id = self._extract_custom_id(raw_response)
+
+        ended = self._not_reached(raw_response)
+        if ended:
+            return unreached(custom_id, ended)
 
         error = self._extract_error_from_response(raw_response)
         if error:
@@ -427,6 +470,11 @@ class BaseBatchClient(ABC):
             parse_error=parse_error,
             no_text=None if text is not None else self._no_text_answer(raw_response),
         )
+
+    def _not_reached(self, _raw_response: Any) -> str | None:
+        """How the batch ended before this line's request had its turn, for a provider that
+        gives such a request a line; None for any other line."""
+        return None
 
     def _no_answer(self, _raw_response: Any) -> NoAnswer | None:
         """How online ends a line the provider answered with no answer in it; None when it has

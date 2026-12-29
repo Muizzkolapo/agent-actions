@@ -193,15 +193,15 @@ class AnthropicBatchClient(BaseBatchClient):
         if result_type == "errored":
             error_info = self._get_attribute_or_key(result, "error", {})
             return str(error_info) if error_info else "Batch processing errored"
-        if result_type == "expired":
-            return "Batch result expired before processing"
-        if result_type == "canceled":
-            return "Batch result was canceled"
         return f"Unknown result type: {result_type}"
 
+    def _not_reached(self, raw_response: Any) -> str | None:
+        result = self._get_attribute_or_key(raw_response, "result")
+        result_type = self._get_attribute_or_key(result, "type")
+        return result_type if result_type in ("expired", "canceled") else None
+
     def _extract_error_status(self, raw_response: Any) -> int | None:
-        """The HTTP status of an errored result's error type; None for an expired or canceled
-        one."""
+        """The HTTP status of an errored result's error type."""
         result = self._get_attribute_or_key(raw_response, "result")
         error = self._get_attribute_or_key(result, "error")
         # An errored result holds the API's error response: {type: error, error: {type, message}}.

@@ -111,4 +111,10 @@ def get_error_detail(error: Exception) -> str:
     """Return detailed_str() for AgentActionsError, else str()."""
     if isinstance(error, AgentActionsError):
         return error.detailed_str()
+    if isinstance(error, UnicodeDecodeError) and error.encoding.startswith("utf-8"):
+        byte = error.object[error.start]
+        return (
+            f"the file is not UTF-8 text (byte 0x{byte:02x} at position {error.start}): "
+            "save it as UTF-8"
+        )
     return str(error)

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'A guard, a `--where` or an `expect:` rule with about 1,000 parts joined with `OR` or `AND` is judged. Before, it failed each record with a RecursionError. A condition can have 10,000 characters, as before.'
+time: 2026-12-30T10:00:00.000000Z

@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Three faults of guard conditions, rules of `expect:` and `--where`. `1 < a.x < 5` compared the result of `1 < a.x` with 5 and held for every number: a second comparison in a row is now refused, with the way to write it. Each level of parentheses made the read of a condition three times as slow (30 seconds for 10 levels, and the first record failed for the time limit), and more than 13 ended agac with a RecursionError: 10 levels now take a tenth of a second, and more are refused. `in`, `like` and `contains` in small letters work as in capitals."
+time: 2026-12-28T10:00:00.000000Z

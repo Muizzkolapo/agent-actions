@@ -146,6 +146,11 @@ def find_quota_error(e: BaseException, vendor: str) -> QuotaExceededError | None
     return None
 
 
+def is_gone(e: BaseException) -> bool:
+    """Whether the provider answered that it has no such thing."""
+    return _status_code(e) in (404, 410)
+
+
 def _extract_retry_after(e: Exception) -> float | None:
     """Seconds the provider asked to wait, from the error's response headers; None if unreadable.
 

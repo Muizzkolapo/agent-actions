@@ -226,21 +226,35 @@ A batch can come back finished, with a record missing from its results. If retry
 again, the record fails with the reason `batch_not_returned`. The action completes with
 failures, and the downstream actions skip the record. `agac retry` sends the record again.
 
+### When the provider ends a batch early {/* #when-the-provider-ends-a-batch-early */}
+
+A batch can expire, be cancelled or fail after the provider answered some of its requests. The
+provider bills those answers. agac reads them, checks them and stores them like any other
+answer, and counts their usage one time. This applies to:
+
+- An OpenAI or Groq batch that has an output file.
+- A Gemini job that names an output file.
+- An Anthropic batch. It gives a result for each request, and marks the requests it did not reach.
+
+What occurs to the requests without an answer depends on the action:
+
+- If [Retry](./retry) is enabled, the same run sends them again in a retry batch.
+- If Retry is not enabled, the run marks their records as failed and fails the action. The next
+  `agac run` sends only those requests. `agac retry` does the same.
+
 ### When the provider ends a batch without results
 
 agac reads nothing from these batches, in this run or in any later run:
 
-- A batch that the provider failed or cancelled before the batch finished.
-- A batch that used all of the time window of the provider (`expired` for OpenAI and Groq,
-  `JOB_STATE_EXPIRED` for Gemini).
+- A batch that the provider failed or cancelled before it answered a request.
+- A batch that used all of the time window of the provider before it answered a request
+  (`expired` for OpenAI and Groq, `JOB_STATE_EXPIRED` for Gemini).
 - A batch that the provider answers about but no longer reports as finished. An example is a
   batch that the provider now reports as failed or expired.
 
 For such a batch, the run reads the other files and names the file and its batch. The run marks
 the records of that file as failed. The run completes the action with those failures, so that
-`agac retry` can send the records again. `agac retry` sends each record of the file again. These
-records include the records that an expired OpenAI or Groq batch already answered. The provider
-keeps those answers, but agac does not read them.
+`agac retry` can send the records again. `agac retry` sends each record of the file again.
 
 If the run cannot read the store, the run cannot mark those records. In this case, the run
 pauses as for a batch that is still at the provider. The next run marks the records. If the
@@ -249,8 +263,7 @@ run sends each file again.
 
 A batch that the provider is still cancelling has not ended. The run pauses as for a batch that
 is still at the provider. After the provider reports the batch as cancelled, a later run marks
-its records as failed, as described above. An Anthropic batch that was canceled while it ran ends
-with a result for each request. The run reads that batch like any other batch.
+its records as failed, or reads the answers the batch holds, as described above.
 
 ### When the provider reports a status agac does not know
 

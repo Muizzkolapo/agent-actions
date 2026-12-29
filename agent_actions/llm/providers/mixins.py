@@ -219,3 +219,27 @@ class OpenAICompatibleResponseMixin:
         response_data = raw_response.get("response", {})
         response_body = response_data.get("body", {})
         return response_body.get("usage")  # type: ignore[no-any-return]
+
+
+class OpenAIBatchObjectMixin:
+    """The Batch object of the OpenAI API, which Groq's repeats.
+
+    A batch that expired or was cancelled keeps the answers it finished in its output
+    file. The requests it did not reach are not in that file.
+    """
+
+    client: Any
+    _ENDED_EARLY = frozenset({"expired", "cancelled", "failed"})
+
+    def _status_of(self, batch: Any) -> str:
+        """The batch's status, ``completed`` for one ended early that holds answers."""
+        status = str(batch.status)
+        if status in self._ENDED_EARLY and getattr(batch, "output_file_id", None):
+            counts = getattr(batch, "request_counts", None)
+            if counts is None or counts.completed > 0:
+                return "completed"
+        return status
+
+    def ended_early(self, batch_id: str) -> str | None:
+        status = str(self.client.batches.retrieve(batch_id).status)
+        return status if status in self._ENDED_EARLY else None

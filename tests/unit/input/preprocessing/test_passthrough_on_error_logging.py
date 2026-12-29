@@ -12,8 +12,8 @@ _EVALUATOR_LOGGER = "agent_actions.input.preprocessing.filtering.evaluator"
 class TestPassthroughOnErrorLogging:
     """U-2.H: passthrough_on_error must log WARNING when exception is swallowed."""
 
-    def test_passthrough_on_error_logs_debug_on_exception(self, caplog):
-        """When guard raises and passthrough_on_error=True, DEBUG logged with context."""
+    def test_passthrough_on_error_logs_a_warning_on_exception(self, caplog):
+        """When guard raises and passthrough_on_error=True, a warning tells of it."""
         mock_filter = MagicMock(spec=GuardFilter)
         mock_filter.filter_item.side_effect = ValueError("bad expression")
         evaluator = GuardEvaluator(guard_filter=mock_filter)
@@ -35,15 +35,8 @@ class TestPassthroughOnErrorLogging:
 
         assert result.should_execute is True
 
-        passthrough_debugs = [
-            r
-            for r in caplog.records
-            if r.levelname == "DEBUG" and "passthrough_on_error" in r.message
-        ]
-        assert len(passthrough_debugs) == 1, (
-            "Must log exactly one DEBUG mentioning passthrough_on_error when exception "
-            "is swallowed"
-        )
+        warnings = [r.message for r in caplog.records if r.levelname == "WARNING"]
+        assert len(warnings) == 1 and "bad expression" in warnings[0], warnings
 
     def test_passthrough_on_error_false_no_passthrough_warning(self, caplog):
         """When passthrough_on_error=False, no passthrough-specific warning."""

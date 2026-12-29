@@ -497,11 +497,13 @@ All action names, relative paths, and record IDs pass through `_validate_identif
 
 ```
 Allowed characters:  a-z A-Z 0-9 _ - . / (space)
+In a relative path:  every character but `#`, control characters and lone surrogates,
+                     since a person names the staged file ("Report (1).csv", "Umsätze.xlsx")
 Blocked:
   - Empty or whitespace-only strings
   - Path traversal ("..") as a path component
   - Backslashes (normalized to forward slashes)
-  - Any character outside the allowlist
+  - Any other character
 ```
 
 This is defense-in-depth. All SQL uses parameterized queries, so injection is not possible through values. The validation catches malformed identifiers early with clear error messages rather than letting them propagate to confusing SQL errors.

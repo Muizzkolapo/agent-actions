@@ -4,6 +4,7 @@ Provides a unified interface for static type checking of workflow configurations
 similar to TypeScript's compile-time type checking.
 """
 
+import contextlib
 import logging
 import re as re
 from typing import Any
@@ -18,6 +19,7 @@ from agent_actions.input.context.normalizer import normalize_context_scope
 from agent_actions.output.response.config_fields import get_default as get_default
 from agent_actions.output.response.expander_validation import routing_kind
 from agent_actions.prompt.aliases import header_names as header_names
+from agent_actions.prompt.handler import describe_syntax_error
 from agent_actions.record.elsewhere import gathers as gathers
 from agent_actions.record.elsewhere import sends_elsewhere as sends_elsewhere
 from agent_actions.utils.constants import DEFAULT_ACTION_KIND as DEFAULT_ACTION_KIND
@@ -306,8 +308,8 @@ class WorkflowStaticAnalyzer(
                 action_name = action_config.get("name", "unknown")
                 self._build_errors.append(
                     StaticTypeError(
-                        message=f"Template syntax error in '{action_name}': {exc.message} "
-                        f"(line {exc.lineno})",
+                        message=f"Template syntax error in '{action_name}': "
+                        + describe_syntax_error(exc),
                         location=FieldLocation(
                             agent_name=action_name,
                             config_field="prompt",
@@ -317,6 +319,9 @@ class WorkflowStaticAnalyzer(
                         referenced_field="",
                     )
                 )
+                # The action exists all the same: without it, each reference to it is an error.
+                with contextlib.suppress(TemplateSyntaxError):
+                    self._add_agent_node({**action_config, "prompt": ""})
 
         # Build edges from input requirements
         self.graph.build_edges_from_requirements()

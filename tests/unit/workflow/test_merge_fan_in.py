@@ -309,3 +309,32 @@ def test_branches_of_one_record_under_one_correlation_id_warn_of_nothing(caplog)
         merge_fan_in([("left", [keyed("left")]), ("right", [keyed("right")])])
 
     assert "version_correlation_id" not in caplog.text
+
+
+def _versioned(branch: str, guid: str, correlation: str) -> dict:
+    return {**_record(branch, guid, guid), "version_correlation_id": correlation}
+
+
+def test_branches_below_two_versioned_actions_pair_by_their_source():
+    merged = merge_fan_in(
+        [
+            ("left", [_versioned("left", g, f"corr-left-{g}") for g in "ab"]),
+            ("right", [_versioned("right", g, f"corr-right-{g}") for g in "ab"]),
+        ]
+    )
+
+    assert [(r["source_guid"], sorted(r["content"])) for r in merged] == [
+        ("a", ["left", "right", "source"]),
+        ("b", ["left", "right", "source"]),
+    ]
+
+
+def test_rows_of_one_source_in_one_branch_stay_apart_by_their_correlation_id():
+    merged = merge_fan_in(
+        [
+            ("left", [_versioned("left", "a", "corr-1"), _versioned("left", "a", "corr-2")]),
+            ("right", [_versioned("right", "a", "corr-1"), _versioned("right", "a", "corr-2")]),
+        ]
+    )
+
+    assert len(merged) == 2

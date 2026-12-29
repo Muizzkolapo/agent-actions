@@ -88,7 +88,7 @@ Events and errors name the endpoint.
 
 ## Rules
 
-**Structured output only.** An endpoint action MUST have `json_mode: true` (the default) and a schema. Preflight refuses `json_mode: false` and a missing schema. If a reply does not match the schema, the record fails with the reason `parse_error`. The run log names the endpoint, the schema and the mismatch.
+**Structured output only.** An endpoint action MUST have `json_mode: true` (the default) and a schema. Preflight refuses `json_mode: false` and a missing schema. An `llm_judge` rule on such an action needs nothing more: Agent Actions asks the endpoint for the verdict object with a schema of its own. If a reply does not match the schema, the record fails with the reason `parse_error`. The run log names the endpoint, the schema and the mismatch.
 
 **The credential comes from the endpoint.** An endpoint action that sets `api_key` or `base_url` is refused. If an endpoint action inherits a value from `defaults:` or `default_agent_config:`, agac ignores that value. Thus a project that mixes endpoints and built-in vendors keeps its project-wide `api_key`. An endpoint with `auth: none` needs no `api_key` anywhere.
 

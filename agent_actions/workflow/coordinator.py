@@ -31,6 +31,7 @@ from agent_actions.logging.core.manager import get_manager
 from agent_actions.logging.diagnostics import DIAGNOSTIC
 from agent_actions.prompt.context.scope_inference import expand_version_base_names
 from agent_actions.storage.backend import RUNNING_CLEAR_DISPOSITIONS
+from agent_actions.utils.limits import limits_of_the_environment
 from agent_actions.workflow.config_pipeline import load_workflow_configs
 from agent_actions.workflow.context_scope_pruning import strip_unreachable_drops
 from agent_actions.workflow.execution_events import (
@@ -59,13 +60,46 @@ from agent_actions.workflow.models import (
     WorkflowRuntimeConfig,
     WorkflowState,
 )
+from agent_actions.workflow.runner_file_processing import stored_ancestors
 from agent_actions.workflow.service_init import initialize_services, initialize_storage_backend
 
 logger = logging.getLogger(__name__)
 
+# The actions that a repair ran first after an edit put them back, as stored metadata.
+_PUT_BACK = "put_back_unwalked"
+# The limits and models that the last plain run was given on its command line, and the limits
+# of its environment, as metadata.
+RUN_OPTIONS = "run_options"
+
+
+def _stored_names(backend: Any, key: str) -> list[str]:
+    """The action names stored as the metadata *key*; empty when there are none to read."""
+    try:
+        names = json.loads(backend.load_metadata(key) or "[]")
+    except (TypeError, ValueError):
+        return []
+    return names if isinstance(names, list) else []
+
+
+def options_of_the_last_run(backend: Any) -> dict[str, Any]:
+    """The limits and models of the last run, as ``load_workflow`` takes them, and the limits of
+    its ``environment``; empty for none."""
+    try:
+        options = json.loads(backend.load_metadata(RUN_OPTIONS) or "{}")
+        return {
+            **options,
+            "model_overrides": [tuple(entry) for entry in options.get("model_overrides", ())],
+        }
+    except (AttributeError, TypeError, ValueError):
+        return {}
+
 
 class AgentWorkflow:
     """Orchestrates multi-agent workflow execution."""
+
+    # Whether this load walked what an edit put back, or cleared everything there was.
+    walked_what_was_put_back = False
+    read_only = False
 
     def __init__(self, config: WorkflowRuntimeConfig, *, read_only: bool = False):
         """Initialize workflow with configuration and dependencies.
@@ -75,6 +109,7 @@ class AgentWorkflow:
         dispositions and statuses they were opened to read.
         """
         self.config = config
+        self.read_only = read_only
         self.runtime = RuntimeContext(state=WorkflowState(), console=Console(stderr=True))
         self.failure_limit_breach: FailureLimitBreach | None = None
 
@@ -108,6 +143,14 @@ class AgentWorkflow:
         )
 
         self._prepare_state(read_only=read_only)
+        if not read_only:
+            options = {
+                "record_limit": config.record_limit,
+                "file_limit": config.file_limit,
+                "model_overrides": config.model_overrides,
+                "environment": limits_of_the_environment(),
+            }
+            self.storage_backend.save_metadata(RUN_OPTIONS, json.dumps(options))
 
         # Session
         self.workflow_session_id = self._generate_workflow_session_id()
@@ -158,10 +201,13 @@ class AgentWorkflow:
         """Reset persisted state for the coming run; a read-only load mutates nothing."""
         if self.config.fresh and not read_only:
             self._clear_for_fresh_run()
+            self.walked_what_was_put_back = True
             return
         self.services.core.state_manager.refuse_an_entry_that_is_not_an_object()
         if read_only:
             return
+        self._wait_on_the_batches_the_store_holds()
+        self._walk_what_an_edit_put_back()
         if not self.config.rerun:
             self._reset_retryable_actions()
             return
@@ -177,6 +223,45 @@ class AgentWorkflow:
         self._reset_retryable_actions(about_to_rerun)
         reopened = self.services.core.action_executor.rerun(self._rerun_actions())
         logger.info("--rerun: %s answer every record again", ", ".join(reopened))
+
+    def _walk_what_an_edit_put_back(self) -> None:
+        """An action that the last run did not have can hold rows from a run before it."""
+        if sandbox.is_isolated():
+            return  # It may load only some actions of the workflow.
+        last = _stored_names(self.storage_backend, "execution_order") or self.execution_order
+        noted = _stored_names(self.storage_backend, _PUT_BACK)
+        self.services.core.action_executor.answer_what_changed_while_it_was_out(
+            name for name in self.execution_order if name not in last or name in noted
+        )
+        # Named by the order alone from here on, which this run stores.
+        self.storage_backend.save_metadata(_PUT_BACK, "[]")
+        self.walked_what_was_put_back = True
+        for name, count in self._rows_left_out_of_the_workflow().items():
+            if name in self.action_configs:
+                continue  # It is only switched off (`is_operational: false`).
+            logger.warning(
+                "%s is not in the workflow any more: the %d row(s) that it stored stay as they "
+                "were. --fresh removes them, with every other result",
+                name,
+                count,
+            )
+
+    def _note_what_an_edit_put_back(self, backend: Any) -> None:
+        """Name, for the next plain run to walk, what a repair is the first run to have again.
+
+        A repair answers only the records it names, and the order it stores would hide that
+        the actions were out.
+        """
+        last = _stored_names(backend, "execution_order") or self.execution_order
+        noted = _stored_names(backend, _PUT_BACK)
+        put_back = [name for name in self.execution_order if name not in last]
+        if put_back:
+            backend.save_metadata(_PUT_BACK, json.dumps(sorted({*noted, *put_back})))
+
+    def _rows_left_out_of_the_workflow(self) -> dict[str, int]:
+        """How many rows the store holds of each action that no run of the workflow does."""
+        rows = self.storage_backend.get_storage_stats().get("nodes", {})
+        return {n: count for n, count in rows.items() if count and n not in self.execution_order}
 
     def _refuse_a_rerun_a_kept_failure_limit_stops(self, about_to_rerun: Container[str]) -> None:
         """Refuse ``--rerun`` before it clears anything when an action it keeps is over its
@@ -233,7 +318,21 @@ class AgentWorkflow:
         """Clear stored results, dispositions, status, and event logs for a fresh run."""
         io_dir = Path(self.services.core.action_runner.get_action_folder(self.agent_name))
         target_dir = sandbox.run_dir(io_dir) / "target"
-        for action_name in self.execution_order:
+        from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+
+        # One whose first batch is still out holds no row, and the registry names it.
+        batched = BatchRegistryManager.list_action_names(self.storage_backend)
+        left_out = [
+            name
+            for name in dict.fromkeys([*self._rows_left_out_of_the_workflow(), *batched])
+            if name not in self.execution_order
+        ]
+        for name in left_out:
+            if name in self.action_configs:
+                # Switched off, it keeps its rows, and answers again once it is back.
+                self.services.core.action_executor.forget_what_it_did(name)
+        gone = [name for name in left_out if name not in self.action_configs]
+        for action_name in [*self.execution_order, *gone]:
             for op_name, op_call in [
                 ("target", lambda a=action_name: self.storage_backend.delete_target(a)),
                 ("dispositions", lambda a=action_name: self.storage_backend.clear_disposition(a)),
@@ -280,6 +379,19 @@ class AgentWorkflow:
                             f.unlink(missing_ok=True)
                         except OSError:
                             logger.debug("Could not delete batch artifact: %s", f)
+
+            # A local review that stopped before its submit left its decisions here
+            # (`.hitl_reviews_*.json`, and a `.hitl_tmp_*.json` if killed mid-write);
+            # the next server over the same records would restore them.
+            action_dir = target_dir / action_name
+            if action_dir.is_dir():
+                for f in action_dir.rglob(".hitl_*.json"):
+                    if f.parent.name != "hitl":
+                        continue
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError as e:
+                        logger.warning("Failed to clear saved HITL review %s: %s", f, e)
 
         # Not per action: a half-written record names no batch, so it belongs to
         # no action either. Reports rather than raises, like every clear above.
@@ -349,6 +461,28 @@ class AgentWorkflow:
                 for batch_id in BatchRegistryManager.batch_ids(self.storage_backend, action_name)
             ]
         )
+
+    def _wait_on_the_batches_the_store_holds(self) -> None:
+        """Mark a pending action with a batch out in the store as waiting on it.
+
+        The status file may be gone (another machine resumes the run from the store, or
+        a soft reset removed it). Left pending, the action's pass would find its records
+        in flight, send nothing and pause again, without polling the batch.
+        """
+        from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
+
+        state_mgr = self.services.core.state_manager
+        for name in state_mgr.execution_order:
+            if state_mgr.get_status(name) != ActionStatus.PENDING:
+                continue
+            if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, name):
+                logger.info("%s has a batch out in the store: collecting it", name)
+                executor = self.services.core.action_executor
+                executor.wait_on_a_batch_the_store_holds(name)
+                if executor.has_an_input_file_never_sent(name):
+                    # It walks its input again once the batch is collected. With every file
+                    # sent, that would only pay again for the requests that failed.
+                    state_mgr.mark_input_changed_while_it_waited([name])
 
     def _reset_retryable_actions(self, about_to_rerun: Container[str] = ()) -> None:
         """Put failed, skipped and stopped actions back to pending so this run retries them.
@@ -451,22 +585,22 @@ class AgentWorkflow:
             )
 
     def _holds_answers(self, action_name: str) -> bool:
-        """Whether a stopped action keeps an answer through the reset: a stored row, a
-        verdict that is not a failure, or a batch sent and not yet collected.
+        """Whether a stopped action keeps an answer through the reset: a stored row that
+        holds one, a verdict that is not a failure, or a batch sent and not yet collected.
 
         An answer checkpointed in a file the run never stored is carried only under its
         verdict, so the verdict sees it.
         """
         from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 
-        if self.storage_backend.has_target_rows(action_name):
-            return True
         if BatchRegistryManager.uncollected_batch_ids(self.storage_backend, action_name):
             return True
-        return any(
+        if any(
             row.get("disposition") not in RUNNING_CLEAR_DISPOSITIONS
             for row in self.storage_backend.get_disposition(action_name, snapshots=False)
-        )
+        ):
+            return True
+        return self.storage_backend.has_answer_rows(action_name)
 
     # ── Properties ──────────────────────────────────────────────────────
 
@@ -539,14 +673,21 @@ class AgentWorkflow:
 
         Readers take the graph as exactly what is upstream of an action: the storage
         walk drops what a guard filtered there, and delta storage rejoins its namespaces.
+        An action that an edit took out keeps its entry, as it keeps its rows.
         """
         backend = getattr(self, "storage_backend", None)
         if backend is None:
             return
+        if not self.walked_what_was_put_back and not sandbox.is_isolated():
+            self._note_what_an_edit_put_back(backend)
+        if self.read_only and (options := options_of_the_last_run(backend)):
+            # A repair answers under the config's models, and so does what follows it.
+            backend.save_metadata(RUN_OPTIONS, json.dumps({**options, "model_overrides": []}))
         backend.save_metadata("execution_order", json.dumps(self.execution_order))
         orchestrator = self.services.core.action_level_orchestrator
+        graph = orchestrator.upstream_actions(levels)
         backend.save_metadata(
-            "dependency_graph", json.dumps(orchestrator.upstream_actions(levels))
+            "dependency_graph", json.dumps((stored_ancestors(backend) or {}) | graph)
         )
 
     async def async_run(self, concurrency_limit: int = 5):
@@ -649,6 +790,10 @@ class AgentWorkflow:
         where the limit runs before the narrowing.
         """
         self.services.core.action_runner.retried_records = frozenset(record_ids)
+
+    def keep_answers_under_any_limit(self) -> None:
+        """Reset no action for a changed limit in this run: it would give up an open batch."""
+        self.services.core.action_runner.answers_stand_under_any_limit = True
 
     def run(self):
         """Execute workflow sequentially."""

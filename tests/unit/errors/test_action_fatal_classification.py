@@ -308,6 +308,6 @@ class TestTheTargetWriterDeclaresWhatTheStoreFails:
 
     def test_a_file_name_the_store_rejects_is_not(self, tmp_path):
         """The name is that file's own; the store keeps every other file."""
-        rejected = ValueError("Invalid characters in relative_path: {'('}")
+        rejected = ValueError("Invalid characters in relative_path: {'#'}")
 
         assert is_action_fatal(self._write(tmp_path, rejected)) is False

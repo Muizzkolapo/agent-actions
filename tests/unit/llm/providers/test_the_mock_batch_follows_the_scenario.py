@@ -210,6 +210,27 @@ def test_a_batch_of_an_action_the_scenario_fails_reports_failed(project):
         assert client._fetch_status(passing) == "completed"
 
 
+@pytest.mark.parametrize(
+    ("share", "status", "answered"), [(0.5, "completed", 2), (0, "failed", 0)]
+)
+def test_only_the_first_batch_of_an_action_expires(project, share, status, answered):
+    (project / "sandbox.yml").write_text(f"batch: {{expire: {{extract: {share}}}}}\n")
+    rows = _rows(["p1", "p2", "p3", "p4"])
+    with sandbox.sandbox_mode(True), sandbox.scenario_choice(None):
+        sandbox.load_scenario(project, ACTIONS)
+        client = AgacBatchClient()
+        first = _submit(project, client, rows, _config("extract"))
+        AgacBatchClient._batches.clear()  # Read back as the next process does.
+        assert client._fetch_status(first) == status
+        assert client.ended_early(first) == "expired"
+        assert len(client._fetch_raw_results(first).splitlines()) == answered
+
+        again = _submit(project, client, _rows(["p1", "p2", "p3", "p4"]), _config("extract"))
+        assert client._fetch_status(again) == "completed"
+        assert client.ended_early(again) is None
+        assert len(client._fetch_raw_results(again).splitlines()) == 4
+
+
 def _statuses(project: Path, scenario: str, checks: int) -> list[str]:
     (project / "sandbox.yml").write_text(scenario)
     with sandbox.sandbox_mode(True), sandbox.scenario_choice(None):

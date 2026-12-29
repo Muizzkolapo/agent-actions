@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'After `agac retry`, a record that a FILE tool now has in its roll-up is `unprocessed` there no more. Before, a retry that repaired two failed records of a file cleared this word for one of them only, so `agac dispositions` still said that the roll-up left the other one out.'
+time: 2026-12-30T14:00:00.000000Z

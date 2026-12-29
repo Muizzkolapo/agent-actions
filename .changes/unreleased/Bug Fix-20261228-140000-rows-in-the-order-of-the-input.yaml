@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: 'The rows of a record action stay in the order of its input. Before, the records that a guard skipped came first in an online run and last in a batch, and the answers from before a stop came last. After new records were staged, a batch put their answers before the stored ones, and it did not see that a record had moved. A FILE tool that reads the order, for example to keep the first of several records, then gave another result.'
+time: 2026-12-28T14:00:00.000000Z

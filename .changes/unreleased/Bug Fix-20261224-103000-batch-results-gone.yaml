@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "When a provider no longer has the results of a batch, `agac run` says so, and the next run sends its requests again. Before, it said `No batch results were successfully processed`, and each later run failed on the same batch. A batch that the provider does not know at all names the API key as a possible cause."
+time: 2026-12-24T10:30:00Z

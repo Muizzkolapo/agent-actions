@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from agent_actions.llm.config.endpoints import project_endpoint
 from agent_actions.llm.providers.usage_tracker import counted_as
 from agent_actions.output.response.response_builder import ResponseBuilder
 
@@ -55,6 +56,7 @@ class SideCall:
 
     ``key`` names what the call decides and is stable across passes: a batch run
     hands the replies back under it. ``model`` None is the action's own model.
+    ``schema`` is the shape of the reply, for a vendor that runs structured output only.
     """
 
     kind: str
@@ -62,6 +64,7 @@ class SideCall:
     prompt: str
     model: str | None = None
     copies: int = 1
+    schema: dict[str, Any] | None = None
 
     def request_config(self, agent_config: dict[str, Any]) -> dict[str, Any]:
         """The action's config as each copy is sent under it, online or in a batch."""
@@ -130,12 +133,19 @@ class OnlineSideCalls:
                 f"agent_config missing required 'model_vendor' for {call.kind} LLM call"
             )
         config = call.request_config(self._agent_config)
+        schema = None
+        if call.schema and project_endpoint(model_vendor) is not None:
+            # A declared endpoint refuses a text call, so the reply is asked for as JSON.
+            from agent_actions.output.response.schema import ResponseSchemaCompiler
+
+            config = {**config, "json_mode": True, "schema": call.schema, "schema_name": ""}
+            schema, _ = ResponseSchemaCompiler().compile(config, model_vendor, "")
         result = ClientInvocationService.invoke_client(
             model_vendor=model_vendor,
             agent_config=config,
             prompt_config=call.prompt,
             context_data="",
-            schema=None,
+            schema=schema,  # type: ignore[arg-type]
             granularity="record",
             action_name=f"{self._action_name}_{call.kind}",
         )

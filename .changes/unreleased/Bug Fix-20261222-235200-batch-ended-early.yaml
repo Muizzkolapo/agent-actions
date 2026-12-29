@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A batch that expires, is cancelled or fails after the provider answered part of it keeps those answers, and only the requests without an answer are sent again. They were all sent, and paid for, again"
+time: 2026-12-22T23:52:00Z

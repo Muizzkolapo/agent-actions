@@ -24,7 +24,8 @@ class TemplateRenderingError(OperationalError):
 
 
 class TemplateVariableError(TemplateRenderingError):
-    """Raised when Jinja2 template references undefined variables."""
+    """Raised when a Jinja2 template does not render: it references undefined variables, or
+    ``missing_variables`` is empty and the cause is another, such as its syntax."""
 
     def __init__(
         self,
@@ -57,7 +58,7 @@ class TemplateVariableError(TemplateRenderingError):
                 in storage but wasn't loaded (missing schema declaration)
             null_namespace_hints: Dict mapping namespace names to remediation info
                 when namespace is null due to guard-filter at a fan-in point
-            detail: What the render found missing, in words, appended to the message
+            detail: What the render found missing or wrong, in words, appended to the message
         """
         self.missing_variables = missing_variables
         self.available_variables = available_variables
@@ -68,6 +69,7 @@ class TemplateVariableError(TemplateRenderingError):
         self.field_context_metadata = field_context_metadata or {}
         self.storage_hints = storage_hints or {}
         self.null_namespace_hints = null_namespace_hints or {}
+        self.detail = detail or (None if missing_variables else str(cause))
 
         ctx: dict[str, Any] = {
             "missing_variables": missing_variables,
@@ -83,12 +85,15 @@ class TemplateVariableError(TemplateRenderingError):
             ctx["field_context_metadata"] = field_context_metadata
         if storage_hints:
             ctx["storage_hints"] = storage_hints
-        msg = (
-            f"Template for '{agent_name}' references undefined variables: "
-            f"{', '.join(missing_variables)}"
-        )
-        if detail:
-            msg += f" — {detail}"
+        if missing_variables:
+            msg = (
+                f"Template for '{agent_name}' references undefined variables: "
+                f"{', '.join(missing_variables)}"
+            )
+            if detail:
+                msg += f" — {detail}"
+        else:
+            msg = f"Template for '{agent_name}' does not render: {self.detail}"
         if null_namespace_hints:
             ctx["null_namespace_hints"] = null_namespace_hints
             remediation = next(iter(null_namespace_hints.values())).get("remediation", "")

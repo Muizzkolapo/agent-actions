@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -161,20 +162,22 @@ class FieldReferenceResolver:
         if not text:
             return text
 
-        references = self.parse_batch(text, format_hint)
-
-        for ref in references:
+        values: dict[str, str] = {}
+        for ref in self.parse_batch(text, format_hint):
             resolved = self.resolve(ref, field_context)
 
             if resolved.success:
-                value_str = self._format_value(resolved.value)
-                text = text.replace(ref.full_reference, value_str)
+                values[ref.full_reference] = self._format_value(resolved.value)
             else:
                 logger.debug(
                     "Could not resolve reference '%s': %s", ref.full_reference, resolved.error
                 )
+        if not values:
+            return text
 
-        return text
+        # In one pass: a value that holds a reference is text, not another reference.
+        written = "|".join(re.escape(name) for name in sorted(values, key=len, reverse=True))
+        return re.sub(written, lambda match: values[match.group()], text)
 
     _SENTINEL = object()  # Distinguishes "key missing" from "key present with None value"
 

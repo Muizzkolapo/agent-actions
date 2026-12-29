@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A staged file may have the name a person gave it, such as `Report (1).csv`, `Umsätze.xlsx` or `売上.csv`; the store took ASCII letters, digits, spaces and `_-.` only and the run failed. A name with `#` or a control character is still refused, and the message says to rename the file"
+time: 2026-12-24T10:00:00Z

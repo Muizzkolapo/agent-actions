@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, cast
 
 from rich.console import Console
@@ -24,7 +24,8 @@ from agent_actions.errors import (
     raised_by_exhaustion_policy,
     raised_by_terminal_failure,
 )
-from agent_actions.errors.processing import EmptyOutputError
+from agent_actions.errors.processing import BatchEndedEarlyError, EmptyOutputError
+from agent_actions.llm.batch.infrastructure.context import batch_output_name
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.config.endpoints import project_endpoint
 from agent_actions.llm.config.vendor import effective_run_mode, runs_in_batch
@@ -79,6 +80,7 @@ from agent_actions.utils.limits import (
     resolve_record_limit,
     slice_observation,
 )
+from agent_actions.utils.safe_format import get_error_chain
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY
 from agent_actions.workflow.managers.output import AllVersionsFilteredError
 from agent_actions.workflow.managers.state import (
@@ -87,7 +89,13 @@ from agent_actions.workflow.managers.state import (
     KEPT_ANSWERS_UNDER,
     ActionStatus,
 )
-from agent_actions.workflow.runner_file_processing import NoInputFilesError
+from agent_actions.workflow.runner_file_processing import (
+    NoInputFilesError,
+    StagedInput,
+    same_staged_file,
+    same_staged_input,
+    stored_ancestors,
+)
 
 if TYPE_CHECKING:
     from agent_actions.knowledge.action_corpus import CorpusIndex
@@ -658,8 +666,6 @@ def _stored_rows(storage_backend: Any, action_name: str) -> list[dict[str, Any]]
 
 def _raised_by_on_empty_error(error: Exception) -> bool:
     """True if *error*, or anything it chains to, is the halt `on_empty: error` asks for."""
-    from agent_actions.utils.safe_format import get_error_chain
-
     return any(isinstance(link, EmptyOutputError) for link in get_error_chain(error))
 
 
@@ -853,18 +859,16 @@ class ActionExecutor:
 
     def _staged_input(
         self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
-        fingerprint: dict[str, list[int]] | None = (
-            self.deps.action_runner.staged_input_fingerprint(action_name, action_config)
+    ) -> StagedInput | None:
+        fingerprint: StagedInput | None = self.deps.action_runner.staged_input_fingerprint(
+            action_name, action_config
         )
         return fingerprint
 
-    def _input_read(
-        self, action_name: str, action_config: ActionConfigDict
-    ) -> dict[str, list[int]] | None:
+    def _input_read(self, action_name: str, action_config: ActionConfigDict) -> StagedInput | None:
         details = self.deps.state_manager.get_status_details(action_name)
         if INPUT_AT_START in details:
-            read: dict[str, list[int]] | None = details[INPUT_AT_START]
+            read: StagedInput | None = details[INPUT_AT_START]
             return read
         return self._staged_input(action_name, action_config)
 
@@ -914,6 +918,8 @@ class ActionExecutor:
             and not _limit_cannot_reach_the_records(details, record_limit)
         )
         limits_changed = record_limit_changed or details.get("file_limit") != file_limit
+        if getattr(self.deps.action_runner, "answers_stand_under_any_limit", False) is True:
+            limits_changed = False
         stored_input = details.get("staged_input")
         # An action that gained a dependency reads that action now, not the staged files:
         # the edit check names the change, so there is no staged input left to compare.
@@ -922,7 +928,9 @@ class ActionExecutor:
         current_input = (
             self._staged_input(action_name, action_config) if stored_input is not None else None
         )
-        input_changed = stored_input is not None and stored_input != current_input
+        input_changed = stored_input is not None and not same_staged_input(
+            stored_input, current_input
+        )
         if input_changed:
             current_input = current_input or {}
             added = sorted(set(current_input) - set(stored_input))
@@ -930,7 +938,7 @@ class ActionExecutor:
             changed = sorted(
                 k
                 for k in set(current_input) & set(stored_input)
-                if current_input[k] != stored_input[k]
+                if not same_staged_file(stored_input[k], current_input[k])
             )
             logger.warning(
                 "The input files of %s changed since it completed (added: %s; removed: %s; "
@@ -1089,7 +1097,7 @@ class ActionExecutor:
             stored_input is None
             or action_config.get("dependencies")
             or state.input_changed_while_it_waited(action_name)
-            or stored_input == self._staged_input(action_name, action_config)
+            or same_staged_input(stored_input, self._staged_input(action_name, action_config))
         ):
             return
         logger.warning(
@@ -1113,8 +1121,37 @@ class ActionExecutor:
         logger.info(
             "%s collected its batch and runs again to answer its changed input", action_name
         )
+        self._forget_records_that_left_while_it_waited(action_name)
         self._reopen_keeping_answers(action_name)
         return True
+
+    def _forget_records_that_left_while_it_waited(self, action_name: str) -> None:
+        """Forget the staged records that the batch answered and no first stage holds now.
+
+        They were forgotten here before the batch wrote their outcomes.
+        """
+        backend = getattr(self.deps.action_runner, "storage_backend", None)
+        configs = getattr(self.deps.action_runner, "action_configs", None) or {}
+        first = [
+            name
+            for name, config in configs.items()
+            if not config.get("dependencies") and action_name in self.readers_of(name)
+        ]
+        if backend is None or not first:
+            return
+        try:
+            answered, *held = (
+                {row["record_id"] for row in backend.get_disposition(name, snapshots=False)}
+                for name in [action_name, *first]
+            )
+            gone = backend.source_guids_among(answered.difference(*held))
+            if gone:
+                backend.clear_dispositions_batch(action_name, gone)
+                backend.clear_checkpoint_records(action_name, source_guids=gone)
+        except Exception as e:
+            logger.warning(
+                "Could not forget the records no longer staged for %s: %s", action_name, e
+            )
 
     def _reopen_keeping_answers(self, action_name: str) -> None:
         """Put *action_name* and what reads it back to pending, keeping every answer held.
@@ -1186,7 +1223,8 @@ class ActionExecutor:
             if not gone:
                 return
             readers = self.readers_of(action_name)
-            for name in [action_name, *readers]:
+            left = self.readers_left_out_of_the_workflow(action_name)
+            for name in [action_name, *readers, *left]:
                 backend.clear_dispositions_batch(name, gone)
                 backend.clear_checkpoint_records(name, source_guids=gone)
                 sandbox.forget_attempts(backend, name, records=gone)
@@ -1206,11 +1244,11 @@ class ActionExecutor:
         """Forget what *action_name* and everything reading it hold, and put them all back
         to pending, about to answer everything again. Returns the names put back."""
         reopened = [*self._reset_readers(action_name), action_name]
-        self._forget_what_it_did(action_name)
+        self.forget_what_it_did(action_name)
         self.deps.state_manager.reopen(reopened)
         return reopened
 
-    def _forget_what_it_did(self, action_name: str) -> None:
+    def forget_what_it_did(self, action_name: str) -> None:
         """Clear what an action about to run again called done. Its status is not touched."""
         storage_backend = getattr(self.deps.action_runner, "storage_backend", None)
         if storage_backend is None:
@@ -1263,9 +1301,83 @@ class ActionExecutor:
                 action_name,
                 ", ".join(readers),
             )
-        for name in readers:
-            self._forget_what_it_did(name)
+        repairing = getattr(self.deps.action_runner, "retried_records", ())
+        left = [] if repairing else self.readers_left_out_of_the_workflow(action_name)
+        for name in [*readers, *left]:
+            self.forget_what_it_did(name)
+        if left:
+            # No run of this workflow would end a status put back to pending.
+            self.deps.state_manager.forget(left)
         return readers
+
+    def readers_left_out_of_the_workflow(self, action_name: str) -> list[str]:
+        """The actions that read *action_name* until an edit took them out of the workflow, or
+        switched them off (``is_operational: false``).
+
+        They hold their rows, and serve them again once they are back.
+        """
+        runner = self.deps.action_runner
+        graph = stored_ancestors(getattr(runner, "storage_backend", None)) or {}
+        configs = getattr(runner, "action_configs", None) or {}
+        return [
+            name
+            for name, above in graph.items()
+            if action_name in above
+            and not (name in configs and configs[name].get("is_operational", True))
+        ]
+
+    def answer_what_changed_while_it_was_out(self, action_names: Iterable[str]) -> None:
+        """Walk these actions again: an edit put them back in the workflow, and what they read
+        can hold other records now. What they answered stands."""
+        state = self.deps.state_manager
+        for name in action_names:
+            if self._waits_on_a_batch(name, state.get_status(name)):
+                state.mark_input_changed_while_it_waited([name])
+            elif state.get_status(name) in COMPLETED_STATUSES:
+                self._reopen_keeping_answers(name)
+
+    def wait_on_a_batch_the_store_holds(self, action_name: str) -> None:
+        """Mark an action whose status is lost as waiting on its batch, stamped as one that this
+        run sent: a later run compares its input, limits and config with that."""
+        config = self.deps.action_runner.action_configs[action_name]
+        self.deps.state_manager.update_status(
+            action_name,
+            ActionStatus.BATCH_SUBMITTED,
+            **self._completion_metadata(action_name, config),
+        )
+
+    def has_an_input_file_never_sent(self, action_name: str) -> bool:
+        """Whether an input file of a batch action has no batch, no stored file and no outcome:
+        the run that sent the others stopped before it, or it was staged later. Not a file
+        that the walk leaves out for a file limit."""
+        runner = self.deps.action_runner
+        backend, configs = runner.storage_backend, runner.action_configs
+        config = configs[action_name]
+        if config.get("dependencies"):
+            names = {
+                file
+                for source in self._collect_upstream_deps(action_name, config)
+                for file in backend.list_target_files(source)
+            }
+        else:
+            # Each key starts with the name of the folder that is read.
+            names = {
+                key.split("/", 1)[-1] for key in self._staged_input(action_name, config) or ()
+            }
+        reached = {
+            *BatchRegistryManager(backend, action_name).get_all_jobs(),
+            *backend.list_target_files(action_name),
+            *(
+                row["relative_path"]
+                for row in backend.get_disposition(action_name, snapshots=False)
+                if row.get("relative_path")
+            ),
+        }
+        limit, _ = resolve_file_limit(config)
+        walked = sorted(names, key=PurePath)[:limit]
+        return not {batch_output_name(name) for name in walked} <= {
+            batch_output_name(name) for name in reached
+        }
 
     def readers_of(self, action_name: str) -> list[str]:
         """Every action that reads, directly or through others, what *action_name* writes."""
@@ -2210,7 +2322,7 @@ class ActionExecutor:
         try:
             # Dispositions and checkpoints first: with the rows gone, carry-forward
             # falls back to checkpoint records and would serve them again.
-            self._forget_what_it_did(action_name)
+            self.forget_what_it_did(action_name)
             deleted = storage_backend.delete_target(action_name)
         except Exception as e:
             logger.warning(
@@ -2462,7 +2574,8 @@ class ActionExecutor:
         """Record a halt raised while checking a batch; re-raise anything else.
 
         Only a halt is converted: `on_exhausted: raise`, `on_empty: error`, or a
-        `terminal_failure`, each raised once the file is written. An ordinary
+        `terminal_failure`, or a batch its provider ended early, each raised once the
+        file is written. An ordinary
         error keeps CHECKING_BATCH here and is raised, so the next run re-polls the
         existing job, but it leaves the node-level failed row every other action
         failure leaves: the workflow handler fails the action, and `agac retry`
@@ -2472,6 +2585,7 @@ class ActionExecutor:
             raised_by_exhaustion_policy(error)
             or _raised_by_on_empty_error(error)
             or raised_by_terminal_failure(error)
+            or any(isinstance(link, BatchEndedEarlyError) for link in get_error_chain(error))
         ):
             self._write_failed_disposition(action_name, str(error))
             self._track_failure(action_name, (datetime.now() - start_time).total_seconds(), error)

@@ -226,6 +226,24 @@ def _select_universal_key(records: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def _apart_only_by_correlation_id(tagged: list[tuple[str, dict[str, Any]]]) -> bool:
+    """Whether ``version_correlation_id`` would keep two branches' records of one source apart.
+
+    Each versioned action gives its records ids of its own, so below two of them the branches
+    hold one record under two ids. Not where a branch holds a source twice: only the
+    correlation id tells such rows apart.
+    """
+    held: set[tuple[str, str]] = set()
+    ids: dict[str, set[str]] = {}
+    for branch, record in tagged:
+        guid = str(record.get("source_guid") or "")
+        if not guid or (branch, guid) in held:
+            return False
+        held.add((branch, guid))
+        ids.setdefault(guid, set()).add(str(record.get("version_correlation_id")))
+    return any(len(found) > 1 for found in ids.values())
+
+
 def merge_records_by_key(records: list[Any]) -> list[Any]:
     """Merge records sharing the same correlation key.
 
@@ -355,7 +373,8 @@ def merge_fan_in(sources: list[tuple[str, Any]]) -> list[Any]:  # noqa: C901
     """Merge the records of a fan-in's branches, one record per logical record.
 
     *sources* holds ``(branch, records)`` per dependency. Records are grouped as
-    ``merge_records_by_key`` groups them. A branch that returned several records for
+    ``merge_records_by_key`` groups them, or by their source where correlation ids keep the
+    branches of one source apart. A branch that returned several records for
     one input gives each a new source id, so each lands in a group of its own; such a
     group is paired with the group of the record it was split from, once per split
     record, and a split of a split record with that record's pairing in turn. Two
@@ -372,7 +391,10 @@ def merge_fan_in(sources: list[tuple[str, Any]]) -> list[Any]:  # noqa: C901
         for record in data if isinstance(data, list) else [data]:
             tagged.append((branch, record))
 
-    universal_key = _select_universal_key([r for _, r in tagged if isinstance(r, dict)])
+    keyed = [(branch, r) for branch, r in tagged if isinstance(r, dict)]
+    universal_key = _select_universal_key([r for _, r in keyed])
+    if universal_key == "version_correlation_id" and _apart_only_by_correlation_id(keyed):
+        universal_key = "source_guid"
     auto_candidates = [universal_key] if universal_key is not None else _AUTO_KEY_CANDIDATES
 
     groups: dict[str, list[tuple[str, dict[str, Any]]]] = {}

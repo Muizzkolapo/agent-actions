@@ -36,6 +36,7 @@ def _full_record() -> BatchResult:
             retry=RetryMetadata(attempts=2, failures=1, succeeded=False, reason="rate_limit")
         ),
         exhausted=True,
+        cut_short=True,
     )
 
 
@@ -67,6 +68,10 @@ class TestEveryFieldSurvivesTheRoundTrip:
     def test_a_record_the_expectation_loop_gave_up_on_stays_exhausted(self):
         restored = deserialize_results(serialize_results([_full_record()]))[0]
         assert restored.exhausted is True
+
+    def test_a_request_the_provider_did_not_reach_stays_known_as_one(self):
+        restored = deserialize_results(serialize_results([_full_record()]))[0]
+        assert restored.cut_short is True
 
     def test_what_is_persisted_is_actually_json(self):
         """The state file is written with json.dumps, so key presence is not enough."""

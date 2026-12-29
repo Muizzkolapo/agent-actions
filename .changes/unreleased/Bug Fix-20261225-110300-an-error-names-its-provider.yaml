@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "An error of a provider call names the provider and the variable of its API key also when only the settings of the call name the provider. Before, it said `Invalid Api API key` and `export API_KEY`."
+time: 2026-12-25T11:03:00Z
