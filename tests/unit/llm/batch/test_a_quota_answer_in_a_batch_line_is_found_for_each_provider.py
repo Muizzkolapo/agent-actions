@@ -1,6 +1,6 @@
 """A batch result line that says the quota is used up is found, for each provider's line.
 
-``stop_on_a_quota_answer`` reads each failed line as ``is_quota_answer`` reads an online
+``quota_answers`` reads each failed line as ``is_quota_answer`` reads an online
 error: its status and its text. The OpenAI line keeps the error code
 (``insufficient_quota``), which is what tells a quota stop from a rate limit.
 """
@@ -15,8 +15,9 @@ from ollama import ResponseError
 
 from agent_actions.errors import BatchQuotaStop, ProviderQuotaStop, VendorAPIError
 from agent_actions.llm.batch.services.shared import (
+    leave_quota_answers,
+    quota_answers,
     retrieve_and_reconcile,
-    stop_on_a_quota_answer,
     submit_recovery_batch,
 )
 from agent_actions.llm.providers.anthropic.batch_client import AnthropicBatchClient
@@ -107,7 +108,7 @@ def test_a_quota_line_stops_with_the_vendor_and_its_text(case):
     result = line()
 
     with pytest.raises(BatchQuotaStop) as stopped:
-        stop_on_a_quota_answer(vendor, [result])
+        leave_quota_answers(vendor, [result], keeps_answers=True)
 
     assert stopped.value.provider == vendor
     assert stopped.value.provider_message
@@ -117,7 +118,7 @@ def test_a_quota_line_stops_with_the_vendor_and_its_text(case):
 def test_another_failed_line_is_not_a_quota_stop(case):
     vendor, line = NOT_QUOTA_LINES[case]
 
-    stop_on_a_quota_answer(vendor, [line()])
+    assert quota_answers(vendor, [line()]) == []
 
 
 def test_the_openai_line_keeps_its_code_once():
@@ -142,15 +143,28 @@ def test_a_retrieval_that_names_no_vendor_checks_nothing():
     assert [r.custom_id for r in results] == ["r1"]
 
 
-def test_a_retrieval_that_names_the_vendor_stops():
+def _with_an_answer_and_a_quota_line() -> MagicMock:
     provider = MagicMock()
     provider.retrieve_results.return_value = [
-        BatchResult(custom_id="r1", content={"a": 1}, success=True),
+        BatchResult(custom_id="r2", content={"a": 1}, success=True),
         _openai(429, "You exceeded your current quota", "insufficient_quota"),
     ]
+    return provider
 
+
+def test_a_quota_line_beside_an_answer_is_a_request_the_provider_did_not_reach():
+    results = retrieve_and_reconcile(
+        _with_an_answer_and_a_quota_line(), "batch-1", None, vendor="openai", agent_config=CONFIG
+    )
+
+    assert {r.custom_id: r.cut_short for r in results} == {"r2": False, "r1": True}
+
+
+def test_a_quota_line_in_the_replies_to_side_calls_stops():
     with pytest.raises(BatchQuotaStop):
-        retrieve_and_reconcile(provider, "batch-1", None, vendor="openai")
+        retrieve_and_reconcile(
+            _with_an_answer_and_a_quota_line(), "batch-1", None, vendor="openai"
+        )
 
 
 class _PaymentRequired(Exception):
@@ -163,12 +177,12 @@ def _refusing(error: Exception) -> MagicMock:
     return provider
 
 
-def test_a_recovery_round_refused_for_quota_is_a_batch_quota_stop():
+def test_a_recovery_round_refused_for_quota_keeps_the_batches_of_the_file():
     cause = _PaymentRequired("Your credit balance is too low")
     refused = VendorAPIError("API error during batch submission", cause=cause)
     refused.__cause__ = cause
 
-    with pytest.raises(BatchQuotaStop) as stopped:
+    with pytest.raises(ProviderQuotaStop) as stopped:
         submit_recovery_batch(
             _refusing(refused),
             {"model_vendor": "OpenAI"},
@@ -179,7 +193,7 @@ def test_a_recovery_round_refused_for_quota_is_a_batch_quota_stop():
 
     assert stopped.value.provider == "openai"
     assert "credit balance" in stopped.value.provider_message
-    assert isinstance(stopped.value, ProviderQuotaStop)
+    assert not isinstance(stopped.value, BatchQuotaStop)
 
 
 def test_a_recovery_round_refused_for_another_reason_raises_that_error():

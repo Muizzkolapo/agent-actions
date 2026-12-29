@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A batch result gives each request that was sent exactly one result. A line that comes twice, a line for a request that this batch did not send and a line that is cut are left out, and a warning counts them. Before, a repeated line became a second record of the same input, a strange line became a failed record with no source, and the run ended with exit code 0"
+time: 2026-12-28T23:01:00Z

@@ -1,9 +1,9 @@
-"""Records sent concurrently stop on Ctrl-C and resume without a duplicate.
+"""Records on their way to a model stop on Ctrl-C and resume without a duplicate.
 
 Through the real CLI against a stub endpoint that holds each request: a run with
-`record_concurrency: 4` is interrupted once some records are checkpointed, then run
-again without `--fresh`. The stub's own request log says what was sent; the store
-says what was kept.
+`record_concurrency: 4`, or without the key, is interrupted once some records are
+checkpointed, then run again without `--fresh`. The stub's own request log says what
+was sent; the store says what was kept.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def _clean_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def _project(base: Path) -> Path:
+def _project(base: Path, window: int | None) -> Path:
     root = base / "project"
     shutil.copytree(SOURCE, root, ignore=shutil.ignore_patterns("logs"))
     project_file = root / "agent_actions.yml"
@@ -57,7 +57,7 @@ defaults:
   json_mode: true
   granularity: Record
   run_mode: online
-  record_concurrency: {WINDOW}
+{f"  record_concurrency: {window}" if window else ""}
   data_source: {{ type: local, folder: ./staging, file_type: [json] }}
 actions:
   - name: {ACTION}
@@ -107,20 +107,27 @@ def _start(root: Path, env: dict[str, str]) -> subprocess.Popen[str]:
     )
 
 
-def test_an_interrupted_concurrent_run_resumes_each_record_once(tmp_path):
+@pytest.mark.parametrize("window", [WINDOW, None], ids=["four at a time", "one, as unset"])
+def test_an_interrupted_run_resumes_each_record_once(tmp_path, window):
+    out = window or 1
     with FakeEndpoint() as lab:
         lab.delay = 0.4
         # The first window waits until all of it is in flight: on a loaded machine the
         # first request could otherwise be answered before the last one arrives.
-        lab.gather = WINDOW
+        lab.gather = out
         env = {"LAB_URL": lab.base_url}
-        root = _project(tmp_path)
+        root = _project(tmp_path, window)
 
         run = _start(root, env)
         deadline = time.monotonic() + 120
         while len(_dispositions(root)) < WINDOW and time.monotonic() < deadline:
             time.sleep(0.05)
         assert len(_dispositions(root)) >= WINDOW, "no record was checkpointed in time"
+
+        # A request that just arrived is still out when the signal comes.
+        arrived = len(lab.requests)
+        while len(lab.requests) == arrived and time.monotonic() < deadline:
+            time.sleep(0.01)
 
         peak_before_interrupt = lab.peak_in_flight
         sent_before_interrupt = len(lab.requests)
@@ -130,8 +137,8 @@ def test_an_interrupted_concurrent_run_resumes_each_record_once(tmp_path):
         kept = len(_dispositions(root))
 
         assert run.returncode == 130, output
-        assert peak_before_interrupt == WINDOW
-        assert sent_after_interrupt <= WINDOW
+        assert peak_before_interrupt == out
+        assert sent_after_interrupt <= out
         assert kept < ROWS, "the run finished before the interrupt; slow the stub"
 
         sent_before_resume = len(lab.requests)

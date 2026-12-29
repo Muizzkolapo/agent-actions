@@ -78,6 +78,7 @@ from agent_actions.llm.batch.services.retry_serialization import (
 )
 from agent_actions.llm.batch.services.shared import retrieve_and_reconcile
 from agent_actions.llm.providers.batch_base import BatchResult, unreached
+from agent_actions.llm.providers.error_wrapper import has_no_answer_yet
 from agent_actions.llm.providers.local_batch_records import release_local_batch_record
 from agent_actions.output.writer import target_relative_path
 from agent_actions.processing.enrichment import EnrichmentPipeline
@@ -166,7 +167,7 @@ class CollectPass:
 class _ParkedHalt:
     """Carries the first halt of a collect pass, as the recovery context carries one in a file."""
 
-    pending_exhaustion: Exception | None = None
+    pending_exhaustion: BaseException | None = None
 
 
 def _is_a_halt(error: Exception) -> bool:
@@ -528,6 +529,22 @@ class BatchProcessingService:
                     # for this file included, fails this file's records alone.
                     if is_action_fatal(e):
                         raise
+                    # A recovery round is sent from its parent's context map.
+                    owner = entry.parent_file_name or file_name
+                    owner_entry = manager.get_batch_job(owner)
+                    collected = owner_entry is not None and owner_entry.collected_at is not None
+                    if has_no_answer_yet(e) and not collected:
+                        # Its answers are at the provider and paid for: failed now, its records
+                        # would be sent and paid for again by `agac retry`.
+                        logger.warning(
+                            "Could not read %s (batch %s) in this pass: %s. The action "
+                            "waits for it",
+                            file_name,
+                            batch_id,
+                            str(e).rstrip("."),
+                        )
+                        unread.append(file_name)
+                        continue
                     logger.exception(
                         "Failed to process batch %s (%s): %s",
                         batch_id,
@@ -542,10 +559,7 @@ class BatchProcessingService:
                             "registry_size": len(all_jobs),
                         },
                     )
-                    # A recovery round is sent from its parent's context map.
-                    owner = entry.parent_file_name or file_name
-                    owner_entry = manager.get_batch_job(owner)
-                    if owner_entry is not None and owner_entry.collected_at is not None:
+                    if collected:
                         # Collected in this pass, so finalize wrote its records' answers and
                         # no later pass reads it again: failing them now would overwrite those.
                         logger.warning(
@@ -740,19 +754,27 @@ class BatchProcessingService:
             )
         except BatchQuotaStop:
             # Any other quota stop, as an online judge call in finalize raises, keeps the batch.
-            self._forget_for_a_quota_stop(manager, owner, self._resolve_action_name(action_name))
+            # The answers of a file whose recovery round got none are still in its main batch.
+            self._forget_for_a_quota_stop(
+                manager,
+                owner,
+                self._resolve_action_name(action_name),
+                rounds_only=entry.recovery_type is not None,
+            )
             raise
 
     def _forget_for_a_quota_stop(
-        self, manager: BatchRegistryManager, owner: str, action_name: str
+        self, manager: BatchRegistryManager, owner: str, action_name: str, *, rounds_only: bool
     ) -> None:
-        """Forget every batch of *owner*, so the next run sends the file again.
+        """Forget a batch that holds no answer, so the next run sends its requests again:
+        every batch of *owner*, or only the recovery rounds, whose main batch it then reads
+        again.
 
         A quota answer fails no record: the records keep no disposition but the
-        ``deferred`` that the next run clears. The file's answered records are sent again.
+        ``deferred`` that the next run clears.
         """
         for name, job in manager.get_all_jobs().items():
-            if name != owner and job.parent_file_name != owner:
+            if job.parent_file_name != owner and (rounds_only or name != owner):
                 continue
             manager.remove_batch_job(name)
             if job.batch_id:
@@ -760,9 +782,9 @@ class BatchProcessingService:
         if self._storage_backend is not None:
             RecoveryStateManager.delete(self._storage_backend, action_name, owner)
         logger.warning(
-            "%s: the provider answered with a quota or billing stop. The batches of the file "
-            "are forgotten, and the next run sends the file again",
+            "%s: the provider answered with a quota or billing stop. The next run sends %s again",
             owner,
+            "the last recovery round of the file" if rounds_only else "the file",
         )
 
     def _process_original_batch(
@@ -865,15 +887,6 @@ class BatchProcessingService:
                     )
                 elif submission:
                     retry_batch_id, _record_count = submission
-                    register_recovery_batch(
-                        manager,
-                        submission,
-                        file_name,
-                        vendor,
-                        RecoveryType.RETRY,
-                        1,
-                    )
-
                     record_failure_counts = {rid: 1 for rid in missing_ids}
                     state = RecoveryState(
                         phase=RecoveryPhase.RETRY,
@@ -883,11 +896,14 @@ class BatchProcessingService:
                         record_failure_counts=record_failure_counts,
                         accumulated_results=serialize_results(batch_results),
                     )
-                    RecoveryStateManager.save(
-                        self._storage_backend,  # type: ignore[arg-type]
-                        effective_name,  # type: ignore[arg-type]
+                    register_recovery_batch(
+                        manager,
+                        submission,
                         file_name,
-                        state,
+                        vendor,
+                        RecoveryType.RETRY,
+                        1,
+                        state=state,
                     )
                     logger.info(
                         "Async retry submitted for %s: %d missing records, batch %s",

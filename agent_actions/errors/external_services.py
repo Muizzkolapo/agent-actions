@@ -84,11 +84,11 @@ class ProviderQuotaStop(BaseException):
 
 
 class BatchQuotaStop(ProviderQuotaStop):
-    """A quota stop in a batch's results or in the submission of its recovery round.
+    """A quota stop read in the results of a batch that holds no answer to keep.
 
-    Only this stop makes a collect pass forget the file's batches, so the next run sends
-    the file again. Any other ``ProviderQuotaStop`` raised while a file is collected
-    leaves its batch in the registry, to be collected again.
+    Only this stop makes a collect pass forget that batch, so the next run sends it again. Any
+    other ``ProviderQuotaStop`` raised while a file is collected leaves its batches in the
+    registry, to be collected again.
     """
 
 

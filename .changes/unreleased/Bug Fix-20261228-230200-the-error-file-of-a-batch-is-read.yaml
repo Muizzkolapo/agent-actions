@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The error file of an OpenAI or Groq batch is read. A request that the provider refused fails alone, with the reason of the provider, and `retry:` does not send it again. Before, the reason was lost, the same request was sent again, and a retry batch in which each request failed made the whole input file fail, also the answers that were good"
+time: 2026-12-28T23:02:00Z

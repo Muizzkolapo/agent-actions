@@ -234,7 +234,8 @@ class TestHandleRetryRecovery:
         assert result is None  # More retries pending
         assert state.retry_attempt == 2
         assert state.missing_ids == ["id-2"]
-        mock_mgr.save.assert_called_once()
+        assert mock_mgr.row.call_args[0][1:] == ("test_file", state)
+        assert manager.save_batch_job.call_args.kwargs["beside"] is mock_mgr.row.return_value
         # Verify _register_recovery_batch produced correct BatchJobEntry
         save_args = manager.save_batch_job.call_args[0]
         assert save_args[0] == "test_file_retry_2"  # {parent}_{type}_{attempt}
@@ -515,7 +516,7 @@ class TestRecoveryStatePersistence:
             )
 
         assert state.retry_attempt == 2
-        mock_mgr.save.assert_called_once()
+        assert mock_mgr.row.call_args[0][1:] == ("test_file", state)
 
 
 # ---------------------------------------------------------------------------

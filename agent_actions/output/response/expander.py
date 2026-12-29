@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.config.schema import DefaultsConfig, dump_defaults, validate_version_block
+from agent_actions.errors import ConfigValidationError
 from agent_actions.llm.config.vendor import canonical_vendor
 from agent_actions.llm.config.vendor_settings import (
     NO_SETTINGS,
@@ -309,8 +310,17 @@ class ActionExpander:
             action.get("expect"),
             agent,
         )
-        if agent.get("terminal"):
-            # A sink stores no output for a workflow-wide rule to judge.
+        if agent.get("kind") == "hitl" and action.get("expect") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "expect",
+                f"Action '{name}' stores what a person decides, and no rule judges that: remove "
+                "its 'expect', or put it on the action before the review.",
+                context={"action": name, "kind": "hitl"},
+            )
+        if agent.get("terminal") or agent.get("kind") == "hitl":
+            # A sink stores no output, and a review stores the decision of a person: there is
+            # nothing for a workflow-wide rule to judge.
             agent["expect"] = None
 
         # Read only by agac traces --stats: not part of any edit hash, so it runs nothing again.

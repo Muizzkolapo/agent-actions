@@ -134,6 +134,16 @@ class GenericErrorHandlerMixin:
         ) from error
 
 
+def _error_words(error: Any) -> str:
+    """The message and the code of an error object of the OpenAI API."""
+    message = error.get("message") if isinstance(error, dict) else None
+    if not message:
+        return str(error)
+    # The code (insufficient_quota) is what tells a quota stop from a rate limit.
+    code = error.get("code")
+    return f"{message} ({code})" if isinstance(code, str) and code not in message else str(message)
+
+
 class OpenAICompatibleResponseMixin:
     """
     Mixin for providers that use OpenAI-compatible response format.
@@ -148,17 +158,13 @@ class OpenAICompatibleResponseMixin:
     def _extract_error_from_response(self, raw_response: dict[str, Any]) -> str | None:
         """Extract error from OpenAI-compatible response."""
         if raw_response.get("error"):
-            return str(raw_response["error"])
-        response_data = raw_response.get("response", {})
+            return _error_words(raw_response["error"])
+        response_data = raw_response.get("response") or {}
         status_code = response_data.get("status_code")
         if status_code and status_code != 200:
             body = response_data.get("body")
             error = body.get("error") if isinstance(body, dict) else None
-            message = error.get("message") if isinstance(error, dict) else None
-            code = error.get("code") if isinstance(error, dict) else None
-            # The code (insufficient_quota) is what tells a quota stop from a rate limit.
-            if message and isinstance(code, str) and code not in message:
-                message = f"{message} ({code})"
+            message = _error_words(error) if isinstance(error, dict) and error else None
             return f"HTTP {status_code}: {message}" if message else f"HTTP {status_code}"
         return None
 
@@ -239,6 +245,40 @@ class OpenAIBatchObjectMixin:
             if counts is None or counts.completed > 0:
                 return "completed"
         return status
+
+    def _result_lines(self, batch: Any) -> bytes | None:
+        """Each line that the provider wrote for *batch*; None when it kept no file of it.
+
+        A request that failed is not in the output file: its line is in the error file, and a
+        batch of which every request failed has no output file at all.
+        """
+        answers = getattr(batch, "output_file_id", None)
+        failures = getattr(batch, "error_file_id", None)
+        if not answers and not failures:
+            return None
+        lines = self.client.files.content(answers).read() if answers else b""
+        if failures:
+            try:
+                failed = self.client.files.content(failures).read()
+            except Exception as error:
+                if not lines:
+                    raise
+                # The answers are paid for: not losing them comes before why the others failed.
+                logger.warning(
+                    "Batch %s: the file that says why requests failed could not be read: %s",
+                    batch.id,
+                    error,
+                )
+            else:
+                lines = b"\n".join(part for part in (lines.rstrip(b"\n"), failed) if part)
+        return lines  # type: ignore[no-any-return]
+
+    def _not_reached(self, raw_response: Any) -> str | None:
+        """``expired`` for a line of the error file whose request had no turn."""
+        error = raw_response.get("error") if isinstance(raw_response, dict) else None
+        code = error.get("code") if isinstance(error, dict) else None
+        ended = str(code or "").removeprefix("batch_")
+        return ended if ended != code and ended in self._ENDED_EARLY else None
 
     def ended_early(self, batch_id: str) -> str | None:
         status = str(self.client.batches.retrieve(batch_id).status)

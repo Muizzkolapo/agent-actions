@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A run that is stopped while it works on the retry or repair batches of an action loses no answer and buys no batch twice. The new batch and the state of its round are now stored in one write, the state is deleted only after the output is stored, and a run without `--run-id` finds a retry or repair batch that a stopped run sent"
+time: 2026-12-28T23:05:00Z

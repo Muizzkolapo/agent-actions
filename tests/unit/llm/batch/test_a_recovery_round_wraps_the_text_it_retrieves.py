@@ -72,7 +72,7 @@ def _run(accumulated_rows: list[dict[str, Any]], config: dict[str, Any]) -> dict
         seen["recovery"], seen["accumulated"] = recovery_results, accumulated
         return "done"
 
-    state = SimpleNamespace(accumulated_results=accumulated_rows)
+    state = SimpleNamespace(accumulated_results=accumulated_rows, repair_submitted_ids=[])
     with (
         patch.object(pr.RecoveryStateManager, "load", return_value=state),
         patch.object(pr, "handle_repair_recovery", handler),

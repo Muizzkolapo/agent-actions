@@ -44,8 +44,9 @@ def test_pick_writes_the_output_the_record_holds():
     assert run_builtin(PICK, data) == {"answer": "a"}
 
 
-def test_pick_of_a_record_holding_no_output_writes_nothing():
-    assert run_builtin(PICK, {"mc_end": None}) == {}
+def test_pick_of_a_record_holding_no_output_says_so():
+    with pytest.raises(ValueError, match="none of mc_end, fill_end holds an output"):
+        run_builtin(PICK, {"mc_end": None})
 
 
 def test_only_a_known_built_in_is_one():

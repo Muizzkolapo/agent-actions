@@ -29,6 +29,7 @@ class TestGroqBatchClient(BaseBatchClientTests):
         mock_batch = Mock()
         mock_batch.status = "completed"
         mock_batch.output_file_id = "file-output-groq-123"
+        mock_batch.error_file_id = None
         mock_client.batches.retrieve.return_value = mock_batch
         mock_file = Mock()
         mock_file.id = "file-input-groq-456"

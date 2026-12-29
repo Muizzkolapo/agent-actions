@@ -12,7 +12,7 @@ The `usage` command shows, for each action, the model calls that the action made
 agac usage -w <workflow-name> [options]
 ```
 
-The command reads the sums that each run keeps in the durable store. It opens the store read-only, so you can use it while a run is in progress. A run writes the sum of an action when the action stops. While the action runs, the run writes the sum again after about 10 seconds, at the next model call.
+The command reads the sums that each run keeps in the durable store. It opens the store read-only, so you can use it while a run is in progress. A run writes the sum of an action when the action stops. While the action runs, the run writes the sum again after about 10 seconds, at the next model call. If the process is killed, the calls after the last write are not in the sum. A normal stop, also by Ctrl+C or SIGTERM, writes the sum.
 
 ## Options
 

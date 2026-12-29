@@ -162,30 +162,33 @@ def _suite_rule_entries(suite: Any, project_root: Path | None) -> list[Any]:
     return entries
 
 
+def rule_entries(
+    expect: dict[str, Any] | None, schema: Any = None, project_root: Path | None = None
+) -> list[Any]:
+    """The raw rules an ``expect:`` block runs, in the order the run looks for them: the named
+    ``suite:`` (only when *project_root* is given), else the inline list, else the rules of
+    the resolved schema, which is where the co-located form declares them."""
+    # An empty dict is the bare block, not the absence of one — the runtime reads
+    # the action's own schema for it.
+    if expect is None:
+        return []
+    declared = expect.get("expectations")
+    if expect.get("suite") is not None:
+        return _suite_rule_entries(expect["suite"], project_root)
+    if isinstance(declared, list):
+        return declared
+    return _schema_rule_entries(expect, schema)
+
+
 def collect_judge_context_refs(
     expect: dict[str, Any] | None, schema: Any = None, project_root: Path | None = None
 ) -> list[str]:
     """The context: refs named by every llm_judge rule this action will run.
 
-    Reads the rules the run reads, in its order: the named ``suite:`` (only when
-    *project_root* is given), else the inline list, else the rules of the
-    resolved schema, which is where the co-located form declares them. A merged
-    block can hold both a suite and a list. A ref that is not a string is left
-    for preflight to report.
+    A ref that is not a string is left for preflight to report.
     """
-    # An empty dict is the bare block, not the absence of one — the runtime reads
-    # the action's own schema for it, so its refs have to be observed as well.
-    if expect is None:
-        return []
-    declared = expect.get("expectations")
-    if expect.get("suite") is not None:
-        entries = _suite_rule_entries(expect["suite"], project_root)
-    elif isinstance(declared, list):
-        entries = declared
-    else:
-        entries = _schema_rule_entries(expect, schema)
     refs: list[str] = []
-    for entry in entries:
+    for entry in rule_entries(expect, schema, project_root):
         if not isinstance(entry, dict) or entry.get("type") != "llm_judge":
             continue
         params = entry.get("params")
@@ -273,6 +276,9 @@ def merge_expect(defaults: Any, action: Any) -> dict[str, Any] | None:
     the rules belong to one action. Replacing would mean an action that adds a
     rule silently returns to the default policy.
 
+    ``suite`` and ``expectations`` are two ways to say which rules run, and a run reads
+    one of them: a level that writes one replaces the other one of the level above.
+
     A non-mapping on either side is ignored here; ``ExpectConfig`` refuses it
     with a message about the block, which is the better error.
     """
@@ -282,7 +288,12 @@ def merge_expect(defaults: Any, action: Any) -> dict[str, Any] | None:
         return None
     # An empty dict is the bare block — "read my own schema" — so it survives
     # the merge as a block rather than collapsing to no block at all.
-    return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+    merged = {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+    if override:
+        for written, other in (("suite", "expectations"), ("expectations", "suite")):
+            if override.get(written) is not None and override.get(other) is None:
+                merged.pop(other, None)
+    return merged
 
 
 def layered_defaults(outer: dict[str, Any], inner: dict[str, Any]) -> dict[str, Any]:

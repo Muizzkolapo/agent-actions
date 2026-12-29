@@ -166,42 +166,19 @@ class OpenAIBatchClient(OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin, B
                 context={"batch_id": batch_id, "status": batch_job.status, "vendor": "openai"},
             )
 
-        result_file_id = batch_job.output_file_id
-        if not result_file_id:
+        result_content = self._result_lines(batch_job)
+        if result_content is None or (not result_content and batch_job.status == "completed"):
             from agent_actions.errors import VendorAPIError
 
-            error_file_id = getattr(batch_job, "error_file_id", None)
             raise VendorAPIError(
                 vendor="openai",
                 endpoint="batches.retrieve",
                 context={
-                    "message": "Batch completed but has no output file (all requests may "
-                    "have failed)",
+                    "message": "The batch is completed, and the provider kept no result of it",
                     "batch_id": batch_id,
                     "status": batch_job.status,
-                    "error_file_id": error_file_id,
                     "request_counts": getattr(batch_job, "request_counts", None),
-                    "suggestion": (
-                        f"Check error file: {error_file_id}"
-                        if error_file_id
-                        else "Clear batch registry and resubmit"
-                    ),
+                    "suggestion": "Clear batch registry and resubmit",
                 },
             )
-
-        result_content = self.client.files.content(result_file_id).content
-
-        if not result_content and batch_job.status == "completed":
-            from agent_actions.errors import VendorAPIError
-
-            raise VendorAPIError(
-                vendor="openai",
-                endpoint="files.content",
-                context={
-                    "message": "Retrieved empty content from batch results",
-                    "batch_id": batch_id,
-                    "result_file_id": result_file_id,
-                },
-            )
-
-        return result_content  # type: ignore[return-value, no-any-return]
+        return result_content

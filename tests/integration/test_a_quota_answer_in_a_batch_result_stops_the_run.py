@@ -3,8 +3,8 @@
 The provider took the batch, then answered some of its lines with a quota or billing stop
 (OpenAI: HTTP 429 with the code ``insufficient_quota``). Each such line was stored as a
 failed record, and ``agac retry`` sent it again into the same stop. Now the collect pass
-raises ``ProviderQuotaStop`` (exit code 5), forgets every batch of the file, and writes no
-disposition, so the next run sends the whole file again.
+stores the answers beside it, raises ``ProviderQuotaStop`` (exit code 5) and writes no failure,
+so the next run sends the refused records, and no answer is paid for twice.
 
 The pipeline, store and registry are real; only the provider is a stand-in.
 """
@@ -62,6 +62,11 @@ def _failures(action: _Action) -> list[tuple[str, str]]:
         for row in action.backend.get_disposition(ACTION, snapshots=False)
         if row["disposition"] in ("failed", "exhausted")
     ]
+
+
+def _sent(action: _Action) -> list[list[str]]:
+    """The inputs of each batch, in the order the batches were sent."""
+    return [[_item(task) for task in tasks] for tasks in action.provider.batches.values()]
 
 
 def _registry(action: _Action) -> list[str]:
@@ -127,11 +132,18 @@ def test_a_quota_line_sends_no_retry_batch(tmp_path):
         action.run(files)
 
     assert not any(name.endswith("_retry") for name in action.provider.names.values())
-    assert _registry(action) == []
+    assert _failures(action) == []
+    assert action.held("page.json") == ["processed:a1@batch-1"]
+
+    action.provider.refused = set()
+    action.run(files)
+
+    assert _sent(action) == [["a1", "a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-2"]
     assert _failures(action) == []
 
 
-def test_a_quota_line_in_a_retry_batch_forgets_the_file_and_its_retry(tmp_path):
+def test_a_quota_line_in_a_retry_batch_keeps_the_answers_of_the_file(tmp_path):
     action = _action(tmp_path, {**NO_UPSTREAM, "retry": {"enabled": True, "max_attempts": 3}})
     # a2 is lost in the first batch, so a retry batch is sent for it.
     action.provider.withheld = {"a2"}
@@ -143,15 +155,16 @@ def test_a_quota_line_in_a_retry_batch_forgets_the_file_and_its_retry(tmp_path):
     with pytest.raises(ProviderQuotaStop):
         action.collect()
 
-    assert _registry(action) == []
+    assert _registry(action) == ["page.json"]
     assert action.backend.list_metadata_prefix(f"recovery_state:{ACTION}:") == []
     assert _failures(action) == []
 
-    action.provider.withheld = set()
     action.provider.retry_refused = False
     action.run(files)
+    action.collect()
 
-    assert action.held("page.json") == ["processed:a1@batch-3", "processed:a2@batch-3"]
+    assert _sent(action) == [["a1", "a2"], ["a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-3"]
     assert _failures(action) == []
 
 
@@ -188,8 +201,15 @@ def test_a_retry_batch_refused_for_quota_stops_the_run_and_fails_nothing(tmp_pat
         action.run(files)
 
     assert "credit balance" in stopped.value.provider_message
-    assert _registry(action) == []
+    assert _registry(action) == ["page.json"]
     assert _failures(action) == []
+
+    action.provider.submit_batch = take
+    action.run(files)
+    action.collect()
+
+    assert _sent(action) == [["a1", "a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-2"]
 
 
 def test_a_quota_stop_in_finalize_keeps_the_batch_and_the_next_run_does_not_resend_it(

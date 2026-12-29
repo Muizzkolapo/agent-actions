@@ -28,6 +28,9 @@ class _MetadataBackend:
     def save_metadata(self, key: str, value: str) -> None:
         self.store[key] = value
 
+    def save_metadata_rows(self, rows) -> None:
+        self.store.update(rows)
+
 
 def _service(entries: dict[str, str | None]):
     """A service over a registry holding one completed entry per file: name -> collected_at."""

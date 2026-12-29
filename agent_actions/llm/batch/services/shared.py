@@ -2,6 +2,7 @@
 
 import json
 import logging
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Any, cast
 
 from agent_actions.llm.providers.batch_base import BaseBatchClient, BatchResult
@@ -23,6 +24,7 @@ def retrieve_and_reconcile(
     output_directory: str | None,
     *,
     context_map: dict[str, Any] | None = None,
+    sent_ids: Collection[str] | None = None,
     record_count: int | None = None,
     file_name: str | None = None,
     agent_config: dict[str, Any] | None = None,
@@ -42,8 +44,13 @@ def retrieve_and_reconcile(
     and an ``add_dispatch`` action's answers hold the schema each record's dispatch chose.
     Every later step (a rule, a repair prompt, the stored record) reads that answer.
 
-    Given *vendor*, a line that the provider answered with a quota or billing stop raises
-    ``BatchQuotaStop``: its record is not failed, and the next run sends it again.
+    Each request has at most one result: the ids sent are those of *context_map*, or
+    *sent_ids* for a recovery batch, which holds only some of them.
+
+    Given *vendor*, a line that the provider answered with a quota or billing stop fails no
+    record. Beside answers it is a request the provider did not reach, which finalize leaves
+    for the next run; with no answer beside it, or in a side batch, it raises
+    ``BatchQuotaStop``.
     """
     from agent_actions.llm.batch.processing.batch_result_strategy import dispatch_results
     from agent_actions.llm.batch.processing.reconciler import (
@@ -52,6 +59,12 @@ def retrieve_and_reconcile(
     from agent_actions.processing.helpers import with_dispatch_results
 
     batch_results = provider.retrieve_results(batch_id, output_directory)
+    BatchResultReconciler.report_unparseable_lines(batch_results)
+    expected = BatchResultReconciler.collect_expected_custom_ids(context_map or {})
+    if expected:
+        batch_results = BatchResultReconciler.one_result_each(
+            batch_results, expected.intersection(sent_ids) if sent_ids else expected, batch_id
+        )
     count_batch_usage(
         batch_id,
         batch_results,
@@ -59,7 +72,7 @@ def retrieve_and_reconcile(
         model=model or (agent_config or {}).get("model_name"),
     )
     if vendor:
-        stop_on_a_quota_answer(vendor, batch_results)
+        leave_quota_answers(vendor, batch_results, keeps_answers=agent_config is not None)
     if agent_config is not None:
         json_mode = agent_config.get("json_mode", get_default("json_mode"))
         if not json_mode:
@@ -80,10 +93,6 @@ def retrieve_and_reconcile(
                 result.content, dispatch_results(agent_config, row)
             )
 
-    # Log reconciliation
-    BatchResultReconciler.report_unparseable_lines(batch_results)
-
-    expected = BatchResultReconciler.collect_expected_custom_ids(context_map or {})
     answered = BatchResultReconciler.collect_result_custom_ids(
         [r for r in batch_results if BatchResultReconciler.is_answered(r)]
     )
@@ -98,17 +107,37 @@ def retrieve_and_reconcile(
     return batch_results
 
 
-def stop_on_a_quota_answer(vendor: str, batch_results: list[BatchResult]) -> None:
-    """Raise ``BatchQuotaStop`` for the first line that says the quota is used up."""
-    from agent_actions.errors import BatchQuotaStop
+def quota_answers(vendor: str | None, batch_results: list[BatchResult]) -> list[BatchResult]:
+    """The results whose line says that the quota is used up."""
     from agent_actions.llm.providers.error_wrapper import is_quota_answer
+
+    return [
+        result
+        for result in batch_results
+        if vendor
+        and not result.success
+        and result.error
+        and is_quota_answer(vendor, result.error_status, str(result.error))
+    ]
+
+
+def leave_quota_answers(
+    vendor: str, batch_results: list[BatchResult], *, keeps_answers: bool
+) -> None:
+    """Take each quota line as a request not reached, or raise ``BatchQuotaStop`` when the
+    batch holds no answer to keep."""
+    from agent_actions.errors import BatchQuotaStop
+    from agent_actions.llm.batch.processing.reconciler import BatchResultReconciler
     from agent_actions.logging.filters import _redact_sensitive_data
 
-    for result in batch_results:
-        if result.success or not result.error:
-            continue
-        if is_quota_answer(vendor, result.error_status, str(result.error)):
-            raise BatchQuotaStop(vendor, _redact_sensitive_data(str(result.error)))
+    refused = quota_answers(vendor, batch_results)
+    if not refused:
+        return
+    if not keeps_answers or not any(map(BatchResultReconciler.is_answered, batch_results)):
+        raise BatchQuotaStop(vendor, _redact_sensitive_data(str(refused[0].error)))
+    for result in refused:
+        result.cut_short = True
+        result.retriable = False
 
 
 def submit_recovery_batch(
@@ -119,8 +148,9 @@ def submit_recovery_batch(
     batch_name: str,
     output_directory: str | None,
 ) -> tuple[str, str]:
-    """Submit a recovery round; a refusal for quota raises ``BatchQuotaStop``."""
-    from agent_actions.errors import BatchQuotaStop
+    """Submit a recovery round; a refusal for quota raises ``ProviderQuotaStop``, which keeps
+    the file's batches: the next run reads them again and sends the round."""
+    from agent_actions.errors import ProviderQuotaStop
     from agent_actions.llm.providers.error_wrapper import find_quota_error
 
     try:
@@ -132,7 +162,7 @@ def submit_recovery_batch(
         quota = find_quota_error(e, vendor) if vendor else None
         if quota is None:
             raise
-        raise BatchQuotaStop(vendor, quota.provider_message) from e
+        raise ProviderQuotaStop(vendor, quota.provider_message) from e
 
 
 def count_batch_usage(

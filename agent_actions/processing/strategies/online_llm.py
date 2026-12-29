@@ -232,9 +232,8 @@ class OnlineLLMStrategy:
 
         tally = _Tally(total=len(records))
         results: list[ProcessingResult | None] = [None] * len(records)
-        limit = self._record_concurrency() if len(records) > 1 else 1
-        if limit > 1:
-            self._invoke_window(records, context, limit, results, tally)
+        if not _is_tool_action(self._agent_config):
+            self._invoke_window(records, context, self._record_concurrency(), results, tally)
         else:
             for idx, item in enumerate(records):
                 answer = functools.partial(self._answer, idx, item, context)
@@ -252,13 +251,7 @@ class OnlineLLMStrategy:
         return [result for result in results if result is not None]
 
     def _record_concurrency(self) -> int:
-        """How many of this action's records may be in flight at once; 1 unless set.
-
-        A tool action that inherited the key still runs one record at a time: a UDF is
-        user code with no thread-safety promise.
-        """
-        if _is_tool_action(self._agent_config):
-            return 1
+        """How many of this action's records may be in flight at once; 1 unless set."""
         return int(self._agent_config.get("record_concurrency") or 1)
 
     def _answer(self, idx: int, item: Any, context: ProcessingContext) -> ProcessingResult:
@@ -284,6 +277,10 @@ class OnlineLLMStrategy:
         tally: _Tally,
     ) -> None:
         """Answer records with at most *limit* in flight, settling each as it completes.
+
+        Also a window of one: a stop signal ends this thread at once, and an answer that
+        waits on another one is kept. A tool action has no window: a UDF is user code with
+        no thread-safety promise, and is paid to nobody.
 
         Nothing is queued beyond the window, so an action-fatal error leaves at most
         *limit* answers unsettled. Settling (checkpoint, counts, progress) stays on this

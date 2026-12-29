@@ -85,16 +85,8 @@ def test_a_transient_failure_is_still_resent(case):
 @pytest.mark.parametrize("case", ["not a request failure", "connection refused", "bad request"])
 def test_the_stored_error_text_holds_no_retry_flag(case):
     failure = FAILURES[case]
-    status = 400 if case == "bad request" else None
 
-    assert _batch(failure).error == str(
-        {
-            "message": str(failure),
-            "type": "ollama_local_error",
-            "code": "inference_error",
-            "status": status,
-        }
-    )
+    assert _batch(failure).error == f"{failure} (inference_error)"
 
 
 @pytest.mark.parametrize("case", sorted(FAILURES))

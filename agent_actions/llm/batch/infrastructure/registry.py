@@ -4,7 +4,7 @@ import dataclasses
 import json
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +43,10 @@ class BatchRegistryManager:
         self._batch_id_index: dict[str, str] | None = None
         self._lock = threading.Lock()
         logger.debug("Initialized BatchRegistryManager for action %s", action_name)
+
+    @property
+    def action_name(self) -> str:
+        return self._action_name
 
     @classmethod
     def list_action_names(cls, storage_backend: "StorageBackend") -> list[str]:
@@ -122,7 +126,10 @@ class BatchRegistryManager:
     # PUBLIC API - Thread-safe operations
     # ============================================================
 
-    def save_batch_job(self, file_name: str, entry: BatchJobEntry) -> None:
+    def save_batch_job(
+        self, file_name: str, entry: BatchJobEntry, beside: Mapping[str, str] | None = None
+    ) -> None:
+        """Store *entry*, and the metadata rows of *beside* in the same transaction."""
         with self._lock:
             cache = self._get_cache()
             old = cache.get(file_name)
@@ -131,7 +138,7 @@ class BatchRegistryManager:
             cache[file_name] = entry
             if self._batch_id_index is not None:
                 self._batch_id_index[entry.batch_id] = file_name
-            self._persist_registry(cache)
+            self._persist_registry(cache, beside)
             logger.info("Saved batch job %s for file %s", entry.batch_id, file_name)
             fire_event(CacheUpdateEvent(cache_type="batch_registry", key=file_name))
 
@@ -387,14 +394,20 @@ class BatchRegistryManager:
         )
         return registry
 
-    def _persist_registry(self, registry: dict[str, BatchJobEntry]) -> None:
+    def _persist_registry(
+        self, registry: dict[str, BatchJobEntry], beside: Mapping[str, str] | None = None
+    ) -> None:
         # Entries the load could not read are written back as they came. Dropping
         # one here would erase the only record of a batch id, and the id is what
         # anything reclaiming that batch's payload has to go on. A parsed entry
         # under the same key supersedes it, which is what saving over one means.
         raw_data = dict(self._unreadable)
         raw_data.update({file_name: entry.to_dict() for file_name, entry in registry.items()})
-        self._backend.save_metadata(self._metadata_key, json.dumps(raw_data, ensure_ascii=False))
+        text = json.dumps(raw_data, ensure_ascii=False)
+        if beside:
+            self._backend.save_metadata_rows({self._metadata_key: text, **beside})
+        else:
+            self._backend.save_metadata(self._metadata_key, text)
         logger.debug(
             "Registry persisted for action %s (%d entries)", self._action_name, len(registry)
         )

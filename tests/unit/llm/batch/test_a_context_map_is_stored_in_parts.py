@@ -203,6 +203,11 @@ class _CommitFailsOnce:
             self._armed = True
         return self._connection.execute(sql, params)
 
+    def executemany(self, sql: str, rows: Any) -> Any:
+        if any("#parts" in str(value) for row in rows for value in row):
+            self._armed = True
+        return self._connection.executemany(sql, rows)
+
     def commit(self) -> None:
         if self._armed:
             self._armed = False
