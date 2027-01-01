@@ -464,7 +464,10 @@ class ConfigManager:
 
     def get_user_agents(self) -> list[dict[str, Any]]:
         from agent_actions.output.response.expander import ActionExpander
-        from agent_actions.output.response.expander_merge import observe_suite_judge_context_refs
+        from agent_actions.output.response.expander_merge import (
+            drop_inherited_suite_judges,
+            observe_suite_judge_context_refs,
+        )
 
         if self.user_config is None:
             raise RuntimeError(
@@ -522,6 +525,7 @@ class ConfigManager:
         agent_config_map = ActionExpander.expand_actions_to_agents(config_for_expander)
         expanded = agent_config_map.get(workflow_name, [])
         # Here, not at the _project_root stamp: dependency inference runs before it.
+        drop_inherited_suite_judges(expanded, project_root)
         observe_suite_judge_context_refs(expanded, project_root)
         vendor_blocks = {
             canonical_vendor(name): name for name in project_config.get("vendors") or {}

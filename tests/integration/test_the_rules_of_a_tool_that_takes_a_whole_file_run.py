@@ -120,3 +120,39 @@ def test_a_rule_of_the_workflow_does_not_reach_a_review(project):
 
     assert done.returncode == EXIT_SUCCESS, done.stdout + done.stderr
     assert [entry["action"] for entry in json.loads(done.stdout)["actions"]] == ["one"]
+
+
+JUDGE = "{id: polite, type: llm_judge, field: n, params: {rule: Small}}"
+
+
+@pytest.mark.parametrize("rules", [f"[{RULE}, {JUDGE}]", f"[{JUDGE}]"], ids=["two", "the judge"])
+@pytest.mark.parametrize("form", ["a list", "a suite"])
+def test_a_tool_inherits_the_rules_that_need_no_model(project, form, rules):
+    block = f"expectations: {rules}" if form == "a list" else "suite: quality"
+    tool = FILE_TOOL[: FILE_TOOL.index("    expect:")]
+    root = project(_flow(tool, f"{{expect: {{repair: none, {block}}}}}"))
+    (root / "schema").mkdir()
+    (root / "schema" / "quality.yml").write_text(f"expectations: {rules}\n")
+
+    run = run_agac(root, "run", "-w", "w")
+    records = run_agac(root, "records", "-w", "w", "-A", "whole")
+
+    assert run.returncode == EXIT_SUCCESS, run.stdout + run.stderr
+    verdicts = [
+        [
+            outcome["id"]
+            for outcome in row["content"]["whole"].get("expect", {}).get("outcomes", [])
+        ]
+        for row in json.loads(records.stdout)
+    ]
+    assert verdicts == [["small"] if RULE in rules else []] * 3
+
+
+def test_a_judge_that_the_tool_declares_itself_is_refused(project):
+    root = project(_flow(FILE_TOOL.replace(RULE, JUDGE)))
+
+    done = run_agac(root, "run", "-w", "w")
+
+    assert done.returncode != EXIT_SUCCESS
+    said = " ".join((done.stdout + done.stderr).split())
+    assert "polite: an llm_judge rule asks with the model of its action" in said

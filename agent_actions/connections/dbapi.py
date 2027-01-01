@@ -396,14 +396,14 @@ class DbApiConnector(Connector):
             _close_quietly(cursor)
             self._rollback(connection)
         for column in held:
-            # DuckDB gives the scale of a decimal in the name of its type only.
             kind, _, size = str(column[1]).lower().partition("(")
-            scale = int(size.rstrip(")").split(",")[1]) if "," in size else column[5]
             holds: _Holds | None = self.float_types.get(kind)
-            if kind in self.whole_types or (kind in self.decimal_types and scale == 0):
+            if kind in self.decimal_types:
+                # DuckDB gives the scale of a decimal in the name of its type only.
+                scale = int(size.rstrip(")").split(",")[1]) if "," in size else column[5]
+                holds = _WHOLE if scale == 0 else _DECIMAL
+            elif kind in self.whole_types:
                 holds = _WHOLE
-            elif kind in self.decimal_types:
-                holds = _DECIMAL
             elif kind in self.boolean_types:
                 holds = _TRUTH
             if holds is not None:

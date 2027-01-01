@@ -395,7 +395,7 @@ An inherited block adapts to the action that receives it. Tool actions and file-
 - If the block has rules, the action continues to validate but does not repair.
 - If the block has no rules, Agent Actions drops the block.
 
-A HITL action and a [terminal](../tools/index.md) tool get no inherited block: they store no output that a rule can judge.
+A HITL action and a [terminal](../tools/index.md) tool get no inherited block: they store no output that a rule can judge. A tool action inherits the block without its `llm_judge` rules: a judge asks with the model of its action, and a tool has none.
 
 A policy that you write **on** the action is your decision. If the action cannot obey it, preflight reports it.
 

@@ -34,10 +34,12 @@ from .expander_action_types import (
     process_tool_action,
 )
 from .expander_merge import (
+    INHERITED_SUITE,
     action_vendor_params,
     adapt_inherited_expect,
     collect_judge_context_refs,
     inherited_context_scope,
+    inherits_suite_without_model,
     initialize_optional_fields,
     layered_defaults,
     merge_compare,
@@ -322,6 +324,8 @@ class ActionExpander:
             # A sink stores no output, and a review stores the decision of a person: there is
             # nothing for a workflow-wide rule to judge.
             agent["expect"] = None
+        elif inherits_suite_without_model(agent["expect"], action.get("expect"), agent):
+            agent[INHERITED_SUITE] = True
 
         # Read only by agac traces --stats: not part of any edit hash, so it runs nothing again.
         compare = merge_compare(defaults.get("compare"), action.get("compare"))

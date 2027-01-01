@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from agent_actions.errors import ProviderQuotaStop, VendorAPIError
+from agent_actions.llm.batch.core.batch_constants import BatchStatus
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.batch.services.processing import BatchProcessingService
 from agent_actions.llm.providers.batch_base import BatchResult
@@ -260,3 +261,34 @@ def test_a_result_download_refused_for_quota_does_not_forget_the_batch(tmp_path)
 
     assert _registry(action) == ["page1.json", "page2.json"]
     assert sorted(action.provider.names.values()) == ["page1.json", "page2.json"]
+
+
+@pytest.mark.parametrize("on_exhausted", ["return_last", "raise"])
+def test_a_quota_line_in_a_repair_batch_fails_no_rule_and_is_sent_again(tmp_path, on_exhausted):
+    """It took the last answer of the record, which failed a rule, as its final one."""
+    rule = {"id": "repaired", "type": "matches_regex", "field": "answer"}
+    rule["params"] = {"pattern": r".*@batch-[2-9]$"}
+    expect = {"max_iterations": 2, "on_exhausted": on_exhausted, "expectations": [rule]}
+    schema = {"name": "s", "fields": [{"id": "answer", "type": "string"}]}
+    action = _action(tmp_path, {**NO_UPSTREAM, "expect": expect, "schema": schema})
+    files = {"page.json": [rec("a1", keep=True), rec("a2", keep=True)]}
+    action.run(files)
+    assert _sent(action) == [["a1", "a2"], ["a1", "a2"]]
+    # As the poll before each collect pass does.
+    BatchRegistryManager(action.backend, ACTION).update_status("batch-1", BatchStatus.COMPLETED)
+    action.provider.refused = {"a2"}
+
+    with pytest.raises(ProviderQuotaStop) as stopped:
+        action.collect()
+
+    assert "insufficient_quota" in stopped.value.provider_message
+    assert action.held("page.json") == ["processed:a1@batch-2"]
+    assert _failures(action) == []
+
+    action.provider.refused = set()
+    action.run(files)
+    action.collect()
+
+    assert _sent(action)[2:] == [["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-2", "processed:a2@batch-3"]
+    assert _failures(action) == []

@@ -62,3 +62,18 @@ def test_a_key_of_whole_numbers_or_text_is_written_once(connector):
         )
 
     assert [row["v"] for row in connector.read("SELECT v FROM t")] == ["b"]
+
+
+@pytest.mark.parametrize(
+    "kind", ["STRUCT(a INTEGER, b VARCHAR)", "MAP(VARCHAR, INTEGER)", "ENUM('sad', 'ok')"]
+)
+def test_a_type_with_a_comma_in_its_name_is_no_decimal(tmp_path, kind):
+    pytest.importorskip("duckdb")
+    (tmp_path / "agent_actions.yml").write_text(
+        "connections:\n  house: {type: duckdb, path: house.db}\n"
+    )
+    with open_connection("house", tmp_path) as house:
+        _table(house, f"id VARCHAR, m {kind}, n DECIMAL(10, 2)")
+        house.write("t", ["id", "n"], [("a", 1.5)], mode=WriteMode.MERGE, key=["id"])
+
+        assert [row["id"] for row in house.read("SELECT id FROM t")] == ["a"]

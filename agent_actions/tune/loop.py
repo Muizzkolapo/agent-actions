@@ -297,7 +297,8 @@ def _declared_fields(config: Mapping[str, Any]) -> frozenset[str] | None:
     schema = config.get("schema")
     fields = schema.get("fields") if isinstance(schema, dict) else None
     if isinstance(fields, list):
-        return frozenset(str(f["id"]) for f in fields if isinstance(f, dict) and f.get("id"))
+        named = (f.get("id") or f.get("name") for f in fields if isinstance(f, dict))
+        return frozenset(str(name) for name in named if name) or None
     output = config.get("json_output_schema")
     properties = output.get("properties") if isinstance(output, dict) else None
     return frozenset(properties) if isinstance(properties, dict) else None

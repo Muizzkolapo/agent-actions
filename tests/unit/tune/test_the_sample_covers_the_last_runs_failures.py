@@ -110,7 +110,33 @@ def test_a_record_with_the_input_of_a_sampled_one_is_not_held_back(tmp_path):
             chosen = choose_records(store, ACTION, 2, 2, seed=seed)
             sampled = {int(guid[5:]) % 4 for guid in chosen.sample}
             assert sampled.isdisjoint(int(guid[5:]) % 4 for guid in chosen.holdout)
-        with pytest.raises(TuneError, match="the same source fields but for 'id'"):
+        with pytest.raises(TuneError, match="the same input but for 'id'"):
             choose_records(store, ACTION, 5, 3)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("parts", [4, 1])
+def test_the_parts_of_one_source_are_different_inputs(tmp_path, parts):
+    store = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    store.initialize()
+    rows = [
+        {
+            "source_guid": f"guid-{n}",
+            "content": {
+                "source": {"id": 1, "text": "all"},
+                "split": {"id": n, "part": n % parts},
+                ACTION: {"label": str(n)},
+            },
+        }
+        for n in range(4)
+    ]
+    store.write_target(ACTION, "a.json", rows, force_full=True)
+    try:
+        if parts == 1:
+            with pytest.raises(TuneError, match="the same input but for 'id'"):
+                choose_records(store, ACTION, 2, 2)
+        else:
+            assert len(choose_records(store, ACTION, 2, 2).holdout) == 2
     finally:
         store.close()

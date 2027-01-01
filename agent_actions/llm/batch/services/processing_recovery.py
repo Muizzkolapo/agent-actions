@@ -828,7 +828,20 @@ def _with_the_answers_not_reached(
     returned: list[BatchResult],
 ) -> list[BatchResult]:
     """*returned*, with its last answer for each record of a repair batch that its provider
-    ended before it reached the record."""
+    ended before it reached the record.
+
+    A record refused for quota is not one: it goes to the pool as it is, so
+    ``finalize_batch_output`` leaves it out and stops the run, and the next run sends it.
+    """
+    refused = quota_answers(identity.entry.provider, returned)
+    if refused:
+        held = {str(r.custom_id) for r in refused}
+        returned = [r for r in returned if str(r.custom_id) not in held]
+        state.graduated_results = pool_records(state.graduated_results, refused)
+        state.repair_submitted_ids = [i for i in state.repair_submitted_ids if str(i) not in held]
+        state.repair_submitted_results = [
+            r for r in state.repair_submitted_results if str(r["custom_id"]) not in held
+        ]
     reached = {str(r.custom_id) for r in returned if not r.cut_short}
     last = [r for r in state.repair_submitted_results if r["custom_id"] not in reached]
     state.repair_submitted_results = []

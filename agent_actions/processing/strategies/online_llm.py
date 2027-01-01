@@ -51,6 +51,7 @@ from agent_actions.processing.record_helpers import (
     carry_framework_fields,
     quarantine_reason,
 )
+from agent_actions.processing.recovery.run_stop import stop_flag
 from agent_actions.processing.result_collector import _safe_set_disposition
 from agent_actions.processing.task_preparer import TaskPreparer, get_task_preparer
 from agent_actions.processing.types import (
@@ -286,11 +287,15 @@ class OnlineLLMStrategy:
         *limit* answers unsettled. Settling (checkpoint, counts, progress) stays on this
         thread, so the store and the counters have one writer.
         """
-        with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="record") as pool:
+        with (
+            stop_flag() as stopping,
+            ThreadPoolExecutor(max_workers=limit, thread_name_prefix="record") as pool,
+        ):
             in_flight: dict[Future[ProcessingResult], int] = {}
             try:
                 self._fill_and_settle(pool, in_flight, records, context, limit, results, tally)
             except (KeyboardInterrupt, SystemExit, ProviderQuotaStop):
+                stopping.set()
                 self._keep_answers_in_flight(in_flight, context)
                 raise
 
@@ -357,7 +362,8 @@ class OnlineLLMStrategy:
         """On an interrupt or a quota stop, wait for the records already sent and checkpoint
         their answers.
 
-        Nothing more is sent. An answer already paid for is kept, so the resumed run
+        Nothing more is sent: a record that needs one more request, for a repair, a judge or a
+        retry, is left for the resume. An answer already paid for is kept, so the resumed run
         does not send that record again; one that raised is left for the resume. An
         answer the interrupt caught mid-checkpoint is written again, over the same row
         and disposition.

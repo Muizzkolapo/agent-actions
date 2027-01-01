@@ -127,3 +127,53 @@ def test_a_store_from_before_these_stamps_names_no_edit(project):
     status.write_text(json.dumps(held))
 
     assert "was edited since" not in _run(project)
+
+
+READS = """
+from pathlib import Path
+from agent_actions import udf_tool
+
+TABLE = Path(__file__).parent / "lists" / "words.txt"
+
+@udf_tool()
+def label(data):
+    return {"word": TABLE.read_text().strip()}
+"""
+WRITES = """
+from pathlib import Path
+from agent_actions import udf_tool
+
+CACHE = Path(__file__).parent / "cache.json"
+
+@udf_tool()
+def label(data):
+    CACHE.write_text('{"1": "one"}')
+    return {"word": "one"}
+"""
+
+
+@pytest.mark.parametrize(
+    ("code", "name", "reported"),
+    [
+        (READS, "lists/words.txt", True),
+        (READS, "lists/.DS_Store", False),
+        (READS, "notes.txt", False),
+        (WRITES, "cache.json", False),
+    ],
+    ids=["the code names it", "a hidden file", "the code does not name it", "the code writes it"],
+)
+def test_only_a_data_file_that_the_code_reads_counts(tmp_path, code, name, reported):
+    for path, text in {
+        **FILES,
+        "tools/label/label.py": code,
+        "tools/label/lists/words.txt": "one",
+    }.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    _run(tmp_path)
+    assert "was edited since" not in _run(tmp_path)
+
+    (tmp_path / "tools/label" / name).write_text("another")
+
+    assert ("a file its code uses" in _run(tmp_path)) is reported

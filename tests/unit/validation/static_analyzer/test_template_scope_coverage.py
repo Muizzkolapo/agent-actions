@@ -99,6 +99,16 @@ class TestTemplateScopeCoverage:
             ("{% for line in source.lines %}{{ line }}{% endfor %}", 1),
             ("Write `source.text` as {{ classify.category }}", 0),
             ("{% set source = classify %}{{ source.category }}", 0),
+            ("{% if source is defined %}{{ source.text }}{% endif %}", 0),
+            ("{% if source is defined and source.text %}x{% endif %}", 0),
+            ("{% if source is not defined %}x{% else %}{{ source.text }}{% endif %}", 0),
+            ("{% if source is undefined %}x{% elif source.text %}y{% endif %}", 0),
+            ("{{ source.text if source is defined else 'none' }}", 0),
+            ("{{ (source | default({'text': 'none'})).text }}", 0),
+            ("{% if source is defined %}x{% else %}{{ source.text }}{% endif %}", 1),
+            ("{% if source is defined %}x{% endif %}{{ source.text }}", 1),
+            ("{{ source.text | default('none') }}", 1),
+            ("{% if source.text is defined %}x{% endif %}", 1),
         ],
     )
     def test_source_that_no_reference_observes_is_flagged(self, prompt, found):

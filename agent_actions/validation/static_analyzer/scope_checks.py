@@ -204,7 +204,7 @@ class ContextScopeChecksMixin:
         from agent_actions.prompt.context.scope_application import FRAMEWORK_NAMESPACES
         from agent_actions.prompt.context.scope_parsing import (
             extract_action_names_from_template,
-            template_reads_source,
+            template_needs_source,
         )
         from agent_actions.prompt.formatter import PromptFormatter
         from agent_actions.validation.dep_observe_validator import upstream_through_dependencies
@@ -245,14 +245,14 @@ class ContextScopeChecksMixin:
                 template_namespaces = extract_action_names_from_template(
                     template, header_names(action)
                 )
-                reads_source = template_reads_source(template)
+                needs_source = template_needs_source(template)
             except TemplateSyntaxError:
                 continue  # syntax error already recorded in _build_graph via _build_errors
 
             # Also filter FRAMEWORK_NAMESPACES for safety
             template_namespaces -= FRAMEWORK_NAMESPACES
             # Without a directive the render gives the whole `source`, else what one names of it.
-            if reads_source and context_scope.keys() & {"observe", "passthrough", "drop"}:
+            if needs_source and context_scope.keys() & {"observe", "passthrough", "drop"}:
                 template_namespaces.add("source")
 
             # Extract namespaces declared in context_scope observe/passthrough

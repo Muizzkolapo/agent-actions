@@ -153,3 +153,27 @@ def test_an_interrupted_run_resumes_each_record_once(tmp_path, window):
     assert len(rows) == ROWS
     assert len({record_id for record_id, _ in rows}) == ROWS
     assert {disposition for _, disposition in rows} == {"success"}
+
+
+def test_an_interrupt_sends_no_repair_of_the_records_in_flight(tmp_path):
+    """Each answer fails its rule, so a record in flight had two more requests to send."""
+    with FakeEndpoint() as lab:
+        lab.delay = 0.6
+        env = {"LAB_URL": lab.base_url}
+        root = _project(tmp_path, None)
+        workflow = root / "agent_workflow" / WORKFLOW / "agent_config" / f"{WORKFLOW}.yml"
+        rule = "{id: never, type: accepted_values, field: label, params: {values: [never]}}"
+        workflow.write_text(
+            f"{workflow.read_text()}    expect: {{max_iterations: 3, expectations: [{rule}]}}\n"
+        )
+
+        run = _start(root, env)
+        deadline = time.monotonic() + 120
+        while not lab.requests and time.monotonic() < deadline:
+            time.sleep(0.01)
+        run.send_signal(signal.SIGINT)
+        output, _ = run.communicate(timeout=60)
+
+        assert run.returncode == 130, output
+        assert len(lab.requests) == 1
+    assert _dispositions(root) == []

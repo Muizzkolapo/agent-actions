@@ -35,6 +35,11 @@ _SUITE = "suite"
 
 _NOT_PROJECT_CODE = frozenset({"agent_io", "node_modules", "venv", "__pycache__"})
 _DISPATCHED = re.compile(r"dispatch_task\(\W*(\w+)")
+_WRITES_FILES = re.compile(
+    r"\.(?:write\w*|dump|save\w*|to_(?:csv|json|parquet|pickle|excel))\("
+    r"|\b(?:sqlite3|shelve|shutil)\b"
+    r"|open\([^()]*[\"'][rbt]*[wax+]"
+)
 _IMPORTS_BY_NAME = re.compile(r"\b(importlib|__import__|runpy)\b")
 
 
@@ -120,7 +125,7 @@ class ProjectContent:
         each function that a ``dispatch_task`` in its prompt or schema names.
 
         A function's code is its file, the project files that file imports, whatever they
-        import, and the data files beside them.
+        import, and the data files beside them that it names.
         """
         dispatched = {
             name.lower() for name in _DISPATCHED.findall(json.dumps(dict(config), default=str))
@@ -162,8 +167,14 @@ class ProjectContent:
                 continue
             seen.add(path)
             read[self._label(path)] = self._digest(path)
-            for beside in _files_below(path.parent):
-                if beside.suffix not in (".py", ".pyc"):
+            told = _data_names(path)
+            for beside in _files_below(path.parent) if told else ():
+                parts = {
+                    *beside.relative_to(path.parent).parts,
+                    beside.suffix,
+                    f"*{beside.suffix}",
+                }
+                if beside.suffix not in (".py", ".pyc") and told & parts:
                     read[self._label(beside)] = self._digest(beside)
             names = _imported(path)
             waiting += [
@@ -206,8 +217,30 @@ def _files_below(folder: Path) -> list[Path]:
         folders[:] = sorted(
             name for name in folders if not name.startswith(".") and name not in _NOT_PROJECT_CODE
         )
-        found += [Path(at) / name for name in sorted(names)]
+        found += [Path(at) / name for name in sorted(names) if not name.startswith(".")]
     return found
+
+
+def _data_names(path: Path) -> set[str]:
+    """Each name in a string of *path*, a part of a path too.
+
+    None where *path* also writes files: one that it writes changes with each run, and the
+    code does not say which that is.
+    """
+    try:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    if _WRITES_FILES.search(source):
+        return set()
+    return {
+        name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        for name in re.split(r"[/\\]", node.value)
+        if name
+    }
 
 
 def _imported(path: Path) -> set[str] | None:

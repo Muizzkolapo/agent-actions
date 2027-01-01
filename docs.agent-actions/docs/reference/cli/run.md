@@ -526,7 +526,8 @@ If you edit an action in the configuration, the edit does not run anything again
   (`temperature`, `max_tokens`, `top_p`, `top_k`, `stop`, `frequency_penalty`, `presence_penalty`, `seed`, `reasoning`,
   `vendor_params`, in the action, in `defaults` or in `default_agent_config`)
 - The code of a tool or a UDF guard: the full file that defines it
-- The files that this code uses: the project modules that it imports, and the data files in the folders of these modules.
+- The files that this code uses: the project modules that it imports, and the data files in the folders of these modules that a module names.
+  A module that also writes files is an exception: the run does not report an edit of the data files that it names.
   The code of each function that a `dispatch_task` names, and of each [check of your own](../validation/expectations.md#extending-with-your-own-checks) in the rules of the action, is included
 - The [seed files](../context/seed-data) that the action names
 - The rules of the [named suite](../validation/expectations.md) of its `expect:` block
