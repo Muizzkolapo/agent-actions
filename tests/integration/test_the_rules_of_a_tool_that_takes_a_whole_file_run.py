@@ -27,6 +27,16 @@ def whole(records):
         outputs=[{"source_index": i, "data": {"n": r["n"]}} for i, r in enumerate(records)]
         + [{"source_index": [0, 1], "data": {"n": 3}}]
     )
+
+@udf_tool(granularity=Granularity.FILE)
+def same(records):
+    return records
+
+@udf_tool(granularity=Granularity.FILE)
+def copied(records):
+    return FileUDFResult(
+        outputs=[{"source_index": i, "data": {**r}} for i, r in enumerate(records)]
+    )
 """
 
 
@@ -156,3 +166,81 @@ def test_a_judge_that_the_tool_declares_itself_is_refused(project):
     assert done.returncode != EXIT_SUCCESS
     said = " ".join((done.stdout + done.stderr).split())
     assert "polite: an llm_judge rule asks with the model of its action" in said
+
+
+@pytest.mark.parametrize("impl", ["same", "copied"])
+@pytest.mark.parametrize(
+    ("observe", "schema", "fields"),
+    [
+        ("[whole.*]", "{n: integer}", {"n"}),
+        ("[whole.n, whole.expect]", "{n: integer, expect: object}", {"n", "expect"}),
+    ],
+    ids=["a wildcard", "the verdict named"],
+)
+def test_a_file_tool_returns_the_rows_of_an_action_with_rules(
+    project, observe, schema, fields, impl
+):
+    """The verdict on the action above was a field that the schema of this one does not have."""
+    reader = f"""\
+  - name: reader
+    kind: tool
+    impl: {impl}
+    granularity: file
+    dependencies: [whole]
+    intent: "Give the rows back"
+    schema: {schema}
+    context_scope: {{observe: {observe}}}
+"""
+    root = project(_flow(FILE_TOOL + reader))
+
+    run = run_agac(root, "run", "-w", "w")
+    records = run_agac(root, "records", "-w", "w", "-A", "reader")
+
+    assert run.returncode == EXIT_SUCCESS, run.stdout + run.stderr
+    rows = [row["content"]["reader"] for row in json.loads(records.stdout)]
+    assert sorted(row["n"] for row in rows) == [1, 2, 3]
+    assert all(set(row) == fields for row in rows)
+
+
+VERSIONS = """\
+  - name: vote
+    kind: tool
+    impl: one
+    dependencies: [one]
+    intent: "Vote"
+    versions: {param: voter, range: [1, 2]}
+    schema: {n: integer}
+    context_scope: {observe: [source.n, one.n]}
+  - name: merge
+    kind: tool
+    impl: whole
+    granularity: file
+    dependencies: [vote]
+    intent: "Merge the votes"
+    version_consumption: {source: vote, pattern: merge}
+    schema: {n: integer}
+    context_scope: {observe: [vote.*]}
+"""
+
+
+def test_a_file_tool_that_merges_versions_takes_no_rules_of_its_own(project):
+    """Its rules never ran: its output has no namespace on the record to judge."""
+    root = project(_flow(VERSIONS + f"    expect: {{repair: none, expectations: [{RULE}]}}\n"))
+
+    done = run_agac(root, "run", "-w", "w")
+
+    said = " ".join((done.stdout + done.stderr).split())
+    assert done.returncode != EXIT_SUCCESS
+    assert "Action 'merge' merges versions at 'granularity: file'" in said
+    assert "put it on the next action" in said
+
+
+def test_a_rule_of_the_workflow_does_not_reach_a_file_tool_that_merges_versions(project):
+    rule = "{expect: {repair: none, expectations: [{type: not_null, field: n}]}}"
+    root = project(_flow(VERSIONS, rule))
+
+    done = run_agac(root, "expect", "list", "-w", "w", "--json")
+
+    assert done.returncode == EXIT_SUCCESS, done.stdout + done.stderr
+    named = [entry["action"] for entry in json.loads(done.stdout)["actions"]]
+    assert "merge" not in named and "one" in named

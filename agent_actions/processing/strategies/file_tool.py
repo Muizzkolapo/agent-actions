@@ -25,17 +25,17 @@ from agent_actions.processing.types import (
 )
 from agent_actions.record.reasons import EMPTY_OUTPUT, TOOL_MISSING_RECORD
 from agent_actions.record.tracking import TrackedItem, is_input_position
-from agent_actions.utils.constants import MODEL_NAME_KEY
+from agent_actions.utils.constants import MODEL_NAME_KEY, VERDICT_KEY
 from agent_actions.utils.content import is_version_merge
 from agent_actions.utils.readonly import plain_copy
 from agent_actions.utils.tools_resolver import resolve_tools_path
 from agent_actions.utils.udf_management.registry import FileUDFResult
 from agent_actions.utils.udf_management.tooling import output_schema_errors
 from agent_actions.workflow.pipeline_file_mode import (
-    extract_tool_input,
     is_empty_response,
     reconcile_outputs,
     seed_payload,
+    tool_input_with_origins,
 )
 
 logger = logging.getLogger(__name__)
@@ -146,6 +146,43 @@ def _withhold_refused_rows(
     return kept, refused
 
 
+def _verdicts_from_wildcards(
+    payload: dict[str, Any], origins: dict[str, tuple[str, str]], observe: Any
+) -> set[tuple[str, int]]:
+    """Each upstream verdict in *payload* that no observe entry names, as its key and identity."""
+    return {
+        (key, id(payload[key]))
+        for key, (namespace, field) in origins.items()
+        if field == VERDICT_KEY
+        and f"{namespace}.{field}" not in (observe or ())
+        and isinstance(payload[key], dict)
+        and "overall_pass" in payload[key]
+    }
+
+
+def _without_verdicts(raw_response: Any, handed: set[tuple[str, int]]) -> Any:
+    """The tool's output less each verdict it returns as handed: that one judged another
+    action's output, and it is no field of this one's schema."""
+    if not handed:
+        return raw_response
+
+    def own(data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in data.items() if (key, id(value)) not in handed}
+
+    if isinstance(raw_response, FileUDFResult):
+        return FileUDFResult(
+            outputs=[{**out, "data": own(out["data"])} for out in raw_response.outputs]
+        )
+    if isinstance(raw_response, list):
+        return [
+            TrackedItem(own(item), item._source_index) if isinstance(item, TrackedItem) else item
+            for item in raw_response
+        ]
+    return raw_response
+
+
 def _failed(record: dict[str, Any], original: dict[str, Any], error: str) -> ProcessingResult:
     """Fail *record* as the record loop fails one whose tool raised.
 
@@ -211,10 +248,14 @@ class FileToolStrategy:
         original_data = context.source_data or []
         try:
             context_scope = context.agent_config.get("context_scope") or {}
-            clean_input: list[TrackedItem] = [
-                TrackedItem(extract_tool_input(record, context_scope), source_index=i)
-                for i, record in enumerate(records)
-            ]
+            clean_input: list[TrackedItem] = []
+            handed_verdicts: set[tuple[str, int]] = set()
+            for i, record in enumerate(records):
+                payload, origins = tool_input_with_origins(record, context_scope)
+                clean_input.append(TrackedItem(payload, source_index=i))
+                handed_verdicts |= _verdicts_from_wildcards(
+                    payload, origins, context_scope.get("observe")
+                )
 
             agent_config = cast(dict[str, Any], context.agent_config)
             output_schema = agent_config.get("json_output_schema")
@@ -226,6 +267,7 @@ class FileToolStrategy:
                 formatted_prompt="",
                 tools_path=resolve_tools_path(agent_config),
             )
+            raw_response = _without_verdicts(raw_response, handed_verdicts)
 
             if context.agent_config.get("terminal"):
                 # A sink's side effect is its output: each input passes on as it came,

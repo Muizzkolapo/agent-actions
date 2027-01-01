@@ -12,6 +12,7 @@ from agent_actions.errors import VendorAPIError
 from agent_actions.llm.providers.error_wrapper import (
     NoAnswer,
     chat_no_answer,
+    has_no_answer_yet,
     is_unfinished,
     unparsed_json_record,
 )
@@ -261,9 +262,10 @@ class OpenAIBatchObjectMixin:
             try:
                 failed = self.client.files.content(failures).read()
             except Exception as error:
-                if not lines:
-                    raise
                 # The answers are paid for: not losing them comes before why the others failed.
+                # A later read finds them again when the provider only could not answer now.
+                if not lines or has_no_answer_yet(error):
+                    raise
                 logger.warning(
                     "Batch %s: the file that says why requests failed could not be read: %s",
                     batch.id,

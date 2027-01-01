@@ -177,3 +177,26 @@ def test_only_a_data_file_that_the_code_reads_counts(tmp_path, code, name, repor
     (tmp_path / "tools/label" / name).write_text("another")
 
     assert ("a file its code uses" in _run(tmp_path)) is reported
+
+
+@pytest.mark.parametrize(
+    ("name", "reported"),
+    [("artefact/table.json", False), ("logs/table.json", False), ("lists/table.json", True)],
+)
+def test_what_a_run_writes_is_no_edit_of_a_module_at_the_root(tmp_path, name, reported):
+    """A tool that imports by name reads each module, one at the root of the project too."""
+    for path, text in {
+        **FILES,
+        "tools/label/label_text.py": "import importlib\n" + FILES["tools/label/label_text.py"],
+        "report.py": 'TABLE = "table.json"\n',
+        name: "{}",
+    }.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    _run(tmp_path)
+    assert "was edited since" not in _run(tmp_path)
+
+    (tmp_path / name).write_text('{"another": 1}')
+
+    assert ("a file its code uses" in _run(tmp_path)) is reported

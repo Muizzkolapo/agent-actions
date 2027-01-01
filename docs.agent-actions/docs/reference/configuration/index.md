@@ -522,7 +522,7 @@ actions:
 
 `record_concurrency` lets an online LLM action send up to that number of records at the same time. The action does not wait for each answer before it sends the next record. Each record gets a checkpoint as soon as its answer arrives. The output of the action keeps the input order.
 
-In a sequential run, Ctrl-C stops all new requests. The run waits for the records that it already sent, keeps their answers and then stops. A record that needs one more request, for a repair, a judge or a retry, is left for the next run. Thus a resumed run sends only the records that have no answer. In a parallel run (`--execution-mode parallel`, or chosen automatically), Ctrl-C does not reach an action that is running, with or without this key. The action continues to send its records, up to `record_concurrency` at a time, until it ends.
+In a sequential run, Ctrl-C stops all new requests. The run waits for the records that it already sent, keeps their answers and then stops. A record that needs one more request, for a repair, a judge or a retry, is left for the next run. Thus a resumed run sends only the records that have no answer. In a parallel run (`--execution-mode parallel`, or chosen automatically), Ctrl-C does not reach an action that is running, with or without this key. The action continues to send its records, up to `record_concurrency` at a time, until it ends. In the two modes, a second Ctrl-C stops agac at once, and the answers that are on their way are lost.
 
 ```yaml
 defaults:

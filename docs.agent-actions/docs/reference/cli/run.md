@@ -115,7 +115,8 @@ A process can end without a word: `kill -9`, no memory, a machine that stops. Ru
 
 A file that agac writes is the old file or the new file, not a part of one. Ctrl+C has the same rules, with one
 difference: agac sends nothing more, and waits for the answers that are on their way and stores them. So nothing
-is sent twice.
+is sent twice. To stop at once, push Ctrl+C again. The answers that are on their way are then lost, and the next run
+sends those records again.
 
 ## When the Quota of a Provider Is at Its Limit {/* #quota-stop */}
 

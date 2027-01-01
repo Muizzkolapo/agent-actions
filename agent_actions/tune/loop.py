@@ -235,7 +235,9 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
                 f"'{action}' has no answers in the last run. Run agac run -w {workflow}"
                 f"{sandbox.flag()} first."
             )
-        _refuse_gold_that_checks_nothing(settings, _declared_fields(config), answered, action)
+        _refuse_gold_that_checks_nothing(
+            settings, _gold_fields(config, answered, action), answered, action
+        )
         rules = resolved_rules(expect, config, action)
         rule_count = sum(1 for rule in rules if rule.get("severity", "error") == "error")
         if rule_count == 0:
@@ -302,6 +304,21 @@ def _declared_fields(config: Mapping[str, Any]) -> frozenset[str] | None:
     output = config.get("json_output_schema")
     properties = output.get("properties") if isinstance(output, dict) else None
     return frozenset(properties) if isinstance(properties, dict) else None
+
+
+def _gold_fields(
+    config: Mapping[str, Any], answered: Mapping[str, Mapping[str, Any]], action: str
+) -> frozenset[str] | None:
+    """The fields a gold label can name; None when they are not known.
+
+    The schema of a list tells the fields of one item, and an answer can hold the whole list
+    under the name of the schema. Thus the stored answers tell the fields there.
+    """
+    schema = config.get("schema")
+    if isinstance(schema, dict) and schema.get("type") == "array" and not schema.get("fields"):
+        stored = {name for row in answered.values() for name in row["content"][action]}
+        return frozenset(stored - {VERDICT_KEY})
+    return _declared_fields(config)
 
 
 def _refuse_gold_that_checks_nothing(

@@ -34,6 +34,8 @@ _STAMPS_KEY = "_content_stamps"
 _SUITE = "suite"
 
 _NOT_PROJECT_CODE = frozenset({"agent_io", "node_modules", "venv", "__pycache__"})
+# The folders of the project root that a run writes.
+_GENERATED = frozenset({"artefact", "logs"})
 _DISPATCHED = re.compile(r"dispatch_task\(\W*(\w+)")
 _WRITES_FILES = re.compile(
     r"\.(?:write\w*|dump|save\w*|to_(?:csv|json|parquet|pickle|excel))\("
@@ -174,8 +176,11 @@ class ProjectContent:
                     beside.suffix,
                     f"*{beside.suffix}",
                 }
+                label = self._label(beside)
+                if label.split("/")[0] in _GENERATED:
+                    continue
                 if beside.suffix not in (".py", ".pyc") and told & parts:
-                    read[self._label(beside)] = self._digest(beside)
+                    read[label] = self._digest(beside)
             names = _imported(path)
             waiting += [
                 file

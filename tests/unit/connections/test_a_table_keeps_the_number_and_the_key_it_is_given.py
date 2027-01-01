@@ -65,7 +65,14 @@ def test_a_key_of_whole_numbers_or_text_is_written_once(connector):
 
 
 @pytest.mark.parametrize(
-    "kind", ["STRUCT(a INTEGER, b VARCHAR)", "MAP(VARCHAR, INTEGER)", "ENUM('sad', 'ok')"]
+    "kind",
+    [
+        "STRUCT(a INTEGER, b VARCHAR)",
+        "MAP(VARCHAR, INTEGER)",
+        "ENUM('sad', 'ok')",
+        "DECIMAL(10, 2)[]",
+        "DECIMAL(10, 2)[3]",
+    ],
 )
 def test_a_type_with_a_comma_in_its_name_is_no_decimal(tmp_path, kind):
     pytest.importorskip("duckdb")

@@ -397,10 +397,13 @@ class DbApiConnector(Connector):
             self._rollback(connection)
         for column in held:
             kind, _, size = str(column[1]).lower().partition("(")
+            size, _, rest = size.partition(")")
+            # A list of decimals, `decimal(10,2)[]`, is no decimal.
+            kind += rest
             holds: _Holds | None = self.float_types.get(kind)
             if kind in self.decimal_types:
                 # DuckDB gives the scale of a decimal in the name of its type only.
-                scale = int(size.rstrip(")").split(",")[1]) if "," in size else column[5]
+                scale = int(size.split(",")[1]) if "," in size else column[5]
                 holds = _WHOLE if scale == 0 else _DECIMAL
             elif kind in self.whole_types:
                 holds = _WHOLE

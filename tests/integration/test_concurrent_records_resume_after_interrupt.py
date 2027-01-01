@@ -177,3 +177,22 @@ def test_an_interrupt_sends_no_repair_of_the_records_in_flight(tmp_path):
         assert run.returncode == 130, output
         assert len(lab.requests) == 1
     assert _dispositions(root) == []
+
+
+def test_a_second_interrupt_does_not_wait_for_the_records_in_flight(tmp_path):
+    with FakeEndpoint() as lab:
+        lab.delay = 20
+        root = _project(tmp_path, None)
+        run = _start(root, {"LAB_URL": lab.base_url})
+        deadline = time.monotonic() + 120
+        while not lab.requests and time.monotonic() < deadline:
+            time.sleep(0.01)
+        run.send_signal(signal.SIGINT)
+        time.sleep(1)
+        assert run.poll() is None, "the first interrupt keeps the answer on its way"
+        run.send_signal(signal.SIGINT)
+        output, _ = run.communicate(timeout=10)
+
+    assert run.returncode == 130, output
+    assert "Interrupt again to stop at once" in output
+    assert "Stopped without the answers that are on their way" in output

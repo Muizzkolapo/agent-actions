@@ -10,6 +10,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import httpx
+import openai
 import pytest
 
 from agent_actions.errors import VendorAPIError
@@ -60,6 +62,11 @@ def _client(cls: type, files: dict[str, list[dict[str, Any]] | Exception], statu
     return client
 
 
+def _http_error(status: int) -> openai.APIStatusError:
+    response = httpx.Response(status, request=httpx.Request("GET", "http://localhost/files"))
+    return openai.APIStatusError(f"status {status}", response=response, body=None)
+
+
 pytestmark = pytest.mark.parametrize("cls", [OpenAIBatchClient, GroqBatchClient])
 
 
@@ -87,9 +94,23 @@ def test_a_request_with_no_turn_in_an_expired_batch_did_not_fail(cls):
 
 
 def test_an_error_file_that_cannot_be_read_does_not_lose_the_answers(cls):
-    client = _client(cls, {"answers": [ANSWER], "failures": ConnectionError("reset")})
+    client = _client(cls, {"answers": [ANSWER], "failures": _http_error(404)})
 
     assert [r.custom_id for r in client.retrieve_results("b", None)] == ["r1"]
+
+
+@pytest.mark.parametrize("error", [ConnectionError("reset"), _http_error(503), _http_error(429)])
+def test_an_error_file_that_cannot_be_read_now_is_read_later(cls, error, monkeypatch):
+    """The refused requests were given up as if the provider had sent nothing back."""
+    monkeypatch.setattr("agent_actions.llm.providers.batch_base.time.sleep", lambda _: None)
+    files = {"answers": [ANSWER], "failures": error}
+    client = _client(cls, files)
+
+    with pytest.raises(Exception, match=str(error)):
+        client.retrieve_results("b", None)
+    files["failures"] = [REFUSED]
+
+    assert [r.custom_id for r in client.retrieve_results("b", None)] == ["r1", "r2"]
 
 
 def test_a_finished_batch_with_no_file_is_an_error(cls):

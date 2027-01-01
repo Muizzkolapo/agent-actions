@@ -112,3 +112,35 @@ def test_an_iteration_whose_records_a_guard_filters_takes_no_record_that_left_be
 
     assert code == 0, said
     assert rounds == {1: {"turn": 1, "passed": True}}
+
+
+def test_the_join_of_a_loop_takes_no_judge_from_the_workflow(tmp_path):
+    """The load refused the workflow: the join that it writes itself has no model to ask."""
+    judge = "{id: ok, type: llm_judge, field: turn, params: {rule: A number}}"
+    defaults = f"""\
+description: x
+defaults:
+  model_vendor: agac-provider
+  model_name: mock
+  expect: {{repair: none, expectations: [{judge}]}}
+"""
+    files = {
+        "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n",
+        "agent_workflow/w/agent_config/w.yml": WORKFLOW.replace("description: x\n", defaults, 1),
+        "agent_workflow/w/agent_io/staging/rows.json": json.dumps(ROWS),
+        "branches/check_round.yml": BRANCH.replace(
+            "    kind: tool\n    impl: work\n", "    prompt: $p.Count\n"
+        ),
+        "prompt_store/p.md": "{prompt Count}\nCount from {{ page.id }}.\n{end_prompt}\n",
+        "tools/tools.py": TOOLS,
+        "schema/.keep": "",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+
+    done = run_agac(tmp_path, "expect", "list", "-w", "w", "--json")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    named = [entry["action"] for entry in json.loads(done.stdout)["actions"]]
+    assert named == [f"round_iter{i}__work" for i in (1, 2, 3)]

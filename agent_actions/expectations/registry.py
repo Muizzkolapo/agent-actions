@@ -13,6 +13,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Literal
 
@@ -229,8 +230,17 @@ _TYPED = str.maketrans(
 
 
 def _typed(text: str) -> str:
-    """*text* as a keyboard writes it: one form for each letter, straight quotes, plain hyphens."""
-    return unicodedata.normalize("NFKC", text).translate(_TYPED)
+    """*text* as a keyboard writes it: one form for each letter, straight quotes, plain hyphens.
+
+    "\u00b2" and "\u00bd" stay: "2\u00b2" would become "22".
+    """
+    if text.isascii():
+        return text
+    runs = groupby(text, key=lambda c: unicodedata.category(c) == "No")
+    return "".join(
+        "".join(run) if is_number_sign else unicodedata.normalize("NFKC", "".join(run))
+        for is_number_sign, run in runs
+    ).translate(_TYPED)
 
 
 def _phrases_in(value: Any, phrases: Iterable[Any], cased: bool = False) -> list[Any]:

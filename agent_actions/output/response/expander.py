@@ -56,6 +56,7 @@ from .expander_validation import (
     fill_usual_api_key,
     inherited_routing_kind,
     resolved_granularity,
+    spreads_output_flat,
     validate_action_name,
     validate_endpoint_action,
     validate_granularity_for_kind,
@@ -320,9 +321,19 @@ class ActionExpander:
                 "its 'expect', or put it on the action before the review.",
                 context={"action": name, "kind": "hitl"},
             )
-        if agent.get("terminal") or agent.get("kind") == "hitl":
-            # A sink stores no output, and a review stores the decision of a person: there is
-            # nothing for a workflow-wide rule to judge.
+        if spreads_output_flat(agent) and action.get("expect") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "expect",
+                f"Action '{name}' merges versions at 'granularity: file', so its output has no "
+                "place of its own on the record for a verdict, and no rule can judge it: remove "
+                "its 'expect', or put it on the next action.",
+                context={"action": name, "granularity": "file"},
+            )
+        if agent.get("terminal") or agent.get("kind") == "hitl" or spreads_output_flat(agent):
+            # A sink stores no output, a review stores the decision of a person, and a file
+            # tool that merges versions has no place for a verdict: there is nothing for a
+            # workflow-wide rule to judge.
             agent["expect"] = None
         elif inherits_suite_without_model(agent["expect"], action.get("expect"), agent):
             agent[INHERITED_SUITE] = True

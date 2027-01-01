@@ -411,6 +411,9 @@ def test_a_phrase_is_found_in_each_unicode_form(text, phrase):
         ("Wait...", "\u2026"),
         ("a 'quote'", "\u2019"),
         ("1/2", "\u00bd"),
+        ("2\u00b2 = 4", "22"),
+        ("note 1\u00b3", "13"),
+        ("2\u00bd cups", "21/2"),
     ],
 )
 def test_a_sign_that_is_forbidden_is_not_found_in_its_plain_form(text, phrase):

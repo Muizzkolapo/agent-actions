@@ -472,6 +472,8 @@ A downstream prompt can read the verdict too, for example to tell a fix action w
 {% endfor %}
 ```
 
+A `granularity: file` tool that observes `summarize_article.*` also gets the verdict. If the tool returns it unchanged, Agent Actions does not store it with the output of the tool. To keep it there, name `summarize_article.expect` under `observe`.
+
 Observe `summarize_article.expect`, not a nested path such as `summarize_article.expect.outcomes`. A prompt cannot read a field that `observe` names by a nested path. The guide [Fix only the records that fail](../../guides/design-patterns.md#fix-only-failed-records) shows the full pattern.
 
 ## Rules in the schema file
@@ -681,5 +683,6 @@ An expectation judges the output of one record against a written rule. Use this 
 - **Repair works at record granularity only.** One file-granularity call produces the full file. Thus one failed record would make the model generate all the records again. Preflight refuses `repair` on a `granularity: file` action. Observe mode works there. Agent Actions validates and annotates each row that a file tool returns independently. This is the same as for an action whose LLM returns a JSON array.
 - **Tool actions cannot repair.** A deterministic tool gives the same output when it runs again. Thus preflight refuses `repair` on a `kind: tool` action. Observe mode works at each granularity.
 - **A HITL action takes no rules.** It stores what a person decides, and no rule judges that. The load refuses an `expect:` block on a `kind: hitl` action. An `expect:` block in `defaults:` does not reach it. Put the rules on the action before the review.
+- **A file tool that merges versions takes no rules.** A tool action with `granularity: file` and `version_consumption` writes its fields on the record without the action's name. Thus there is no place for a verdict. The load refuses an `expect:` block on it. An `expect:` block in `defaults:` does not reach it. Put the rules on the next action.
 - **`context:` references have one level only.** Use only `action.field`. Nested paths into a wildcard element are not valid (`action.items[*].text` is not valid inside a `context:` reference).
 - **The budget applies to one run and is not persisted.** `judge_budget` resets each time the workflow runs. It does not track the cost across separate `agac run` invocations.

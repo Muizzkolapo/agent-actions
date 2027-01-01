@@ -1,4 +1,4 @@
 kind: Bug Fix
 body: |-
-  A stop of `agac run` (Ctrl+C or SIGTERM) now waits for the answer that is on its way, also when an action sends one record at a time. The next run does not ask for it again. A record that needs one more request, for a repair, a judge or a retry, is left for the next run. Before, only an action with `record_concurrency` above 1 did this.
+  A stop of `agac run` (Ctrl+C or SIGTERM) now waits for the answer that is on its way, also when an action sends one record at a time. The next run does not ask for it again. A record that needs one more request, for a repair, a judge or a retry, is left for the next run. A second Ctrl+C stops at once. Before, only an action with `record_concurrency` above 1 did this.
 time: 2026-12-29T12:55:00.000000000Z

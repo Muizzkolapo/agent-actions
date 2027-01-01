@@ -263,7 +263,7 @@ def test_a_result_download_refused_for_quota_does_not_forget_the_batch(tmp_path)
     assert sorted(action.provider.names.values()) == ["page1.json", "page2.json"]
 
 
-@pytest.mark.parametrize("on_exhausted", ["return_last", "raise"])
+@pytest.mark.parametrize("on_exhausted", ["return_last", "raise", "fail"])
 def test_a_quota_line_in_a_repair_batch_fails_no_rule_and_is_sent_again(tmp_path, on_exhausted):
     """It took the last answer of the record, which failed a rule, as its final one."""
     rule = {"id": "repaired", "type": "matches_regex", "field": "answer"}
