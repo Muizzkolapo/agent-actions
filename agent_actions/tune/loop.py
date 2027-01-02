@@ -34,6 +34,7 @@ from agent_actions.tune.evaluate import (
     Workspace,
     evaluate,
 )
+from agent_actions.tune.guard import reads_field
 from agent_actions.tune.override import JUDGE_TYPE
 from agent_actions.tune.proposal import (
     BETTER,
@@ -253,6 +254,7 @@ def prepare(project_root: Path, workflow: str, action: str, settings: TuneSettin
             seed=settings.seed,
             gold=settings.gold,
             key_field=settings.key_field,
+            key_is_input=reads_field(template, settings.key_field),
         )
     finally:
         backend.close()

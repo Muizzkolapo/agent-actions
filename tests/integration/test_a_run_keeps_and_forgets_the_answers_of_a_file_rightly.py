@@ -248,3 +248,43 @@ def test_a_wide_limit_after_a_failed_file_asks_nothing_again_under_each_name(pro
     assert project.agac("run", "--record-limit", "50") == 3, project.said
 
     assert project.calls() == []
+
+
+@pytest.mark.parametrize("read", ["same.expect", "same.*", "a guard"])
+def test_another_verdict_asks_an_action_that_reads_it_again(project, read):
+    def flow(values: str) -> str:
+        entry = f"{{id: one, type: accepted_values, field: n, params: {{values: {values}}}}}"
+        return READ + SAME + f"    expect: {{repair: none, expectations: [{entry}]}}\n"
+
+    reader = {
+        "same.expect": PAID.replace("[same.n]", "[same.n, same.expect]"),
+        "same.*": PAID.replace("[same.n]", "[same.*]"),
+        "a guard": PAID
+        + "    guard: {condition: 'same.expect.overall_pass == false', on_false: skip}\n",
+    }[read]
+    project.workflow(flow("[7]"), reader)
+    project.stage(a=_n(1, 2))
+    assert project.agac("run") == 0, project.said
+    assert project.calls() == [1, 2]
+
+    project.workflow(flow("[7, 8]"), reader)
+    project.stage(a=_n(1, 2, 3))
+    assert project.agac("run") == 0, project.said
+
+    assert project.calls() == [1, 2, 3]
+
+
+@pytest.mark.parametrize("below", [False, True], ids=["first action", "second action"])
+def test_a_failed_limited_run_keeps_the_answers_past_the_limit(project, below):
+    limited = COPY + "    record_limit: 2\n"
+    if below:
+        limited = limited.replace("    context", "    dependencies: [read]\n    context")
+        limited = limited.replace("source.*", "source.*, read.n")
+    project.workflow(*([READ] if below else []), limited)
+    project.stage(a=_n(1, 2))
+    assert project.agac("run") == 0, project.said
+
+    project.stage(a=_n(3, 4, 1, 2))
+    assert project.agac("run", down=True) == 3, project.said
+
+    assert sorted(row["n"] for row in project.records("copy")) == [1, 2]

@@ -33,6 +33,28 @@ def template_variables(template: str) -> set[str]:
     return found | {name for name in meta.find_undeclared_variables(ast) if name not in roots}
 
 
+def reads_field(template: str, field: str) -> bool:
+    """Whether *template* may read *field* of a record: by its name, or with all it is given."""
+    try:
+        environment = Environment(extensions=PROMPT_EXTENSIONS)  # nosec B701  # prompt text, not HTML
+        ast = environment.parse(escape_jinja_in_inline_code(template))
+    except TemplateSyntaxError:
+        return True
+    reads: list[nodes.Getattr | nodes.Getitem] = [
+        *ast.find_all(nodes.Getattr),
+        *ast.find_all(nodes.Getitem),
+    ]
+    for node in reads:
+        if isinstance(node, nodes.Getattr):
+            if node.attr == field:
+                return True
+        elif not isinstance(node.arg, nodes.Const) or node.arg.value == field:
+            return True
+    given = meta.find_undeclared_variables(ast)
+    parts = {id(node.node) for node in reads}
+    return any(name.name in given and id(name) not in parts for name in ast.find_all(nodes.Name))
+
+
 def rewrite_problems(original: str, rewritten: str) -> list[str]:
     """What makes *rewritten* unusable in place of *original*; empty when it is usable."""
     if not rewritten.strip():

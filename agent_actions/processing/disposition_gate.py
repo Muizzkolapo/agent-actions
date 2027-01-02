@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable
@@ -300,8 +301,24 @@ _MINTED_PER_RUN: frozenset[str] = frozenset(
 )
 
 
+def verdicts_read_by(configs: Iterable[Any]) -> Callable[[str], bool]:
+    """Whether an action of *configs* may read the ``expect:`` verdict of the action named.
+
+    A verdict is read through ``<action>.expect`` or ``<action>.*``, in any part of a config:
+    an observe list, a guard or a prompt. A config that is not held may read each of them.
+    """
+    configs = list(configs)
+    if not all(configs):
+        return lambda name: True
+    text = json.dumps(configs, default=str)
+    named = set(_READS_A_VERDICT.findall(text))
+    return lambda name: any(name == n or name.startswith(f"{n}_") for n in named)
+
+
 def rows_written_again_unchanged(
-    produced: list[dict[str, Any]], stored: list[dict[str, Any]]
+    produced: list[dict[str, Any]],
+    stored: list[dict[str, Any]],
+    verdict_is_read: Callable[[str], bool] = lambda name: False,
 ) -> tuple[list[dict[str, Any]], frozenset[str]]:
     """*produced*, in order, with each row written again as it was stored put back as it was.
 
@@ -309,8 +326,8 @@ def rows_written_again_unchanged(
     identifiers it was stored under. A row is the one stored under its identity or, minted
     one no stored row holds, the stored row of an identity not written again holding what
     it holds, producers included; never one of several. It keeps the verdicts of this run:
-    a rule that judges the same data another way makes no other data. Returns the identities
-    put back.
+    a rule that judges the same data another way makes no other data, but for an action
+    below that reads the verdict (*verdict_is_read*). Returns the identities put back.
     """
     stored_per_guid = Counter(row.get("source_guid") or "" for row in stored)
     was_stored = {
@@ -324,7 +341,7 @@ def rows_written_again_unchanged(
     for row in produced:
         guid = row.get("source_guid")
         was = was_stored.get(guid) if guid and produced_per_guid[guid] == 1 else None
-        if guid and was is not None and _holds_the_same(row, was):
+        if guid and was is not None and _holds_the_same(row, was, verdict_is_read):
             out.append(_with_the_verdicts_of(row, was))
             unchanged.add(guid)
         else:
@@ -343,11 +360,11 @@ def rows_written_again_unchanged(
         and guid not in written_again
         and stored_per_guid[guid] == 1
     ]
-    left_per_content = Counter(_content_of(row) for row in left)
-    minted_per_content = Counter(_content_of(produced[at]) for at in minted)
-    left_by_content = {_content_of(row): row for row in left}
+    left_per_content = Counter(_content_of(row, verdict_is_read) for row in left)
+    minted_per_content = Counter(_content_of(produced[at], verdict_is_read) for at in minted)
+    left_by_content = {_content_of(row, verdict_is_read): row for row in left}
     for at in minted:
-        content = _content_of(produced[at])
+        content = _content_of(produced[at], verdict_is_read)
         was = left_by_content.get(content)
         if was is not None and left_per_content[content] == minted_per_content[content] == 1:
             out[at] = _with_the_verdicts_of(produced[at], was)
@@ -425,13 +442,16 @@ def guard_skips_as_stored(
     return rows
 
 
-def _without_verdicts(key: str, value: Any) -> Any:
-    """*value*, less the ``expect:`` verdict of each action when it is a row's content."""
+_READS_A_VERDICT = re.compile(r"([\w-]+)\.(?:expect\b|\*)")
+
+
+def _without_verdicts(key: str, value: Any, is_read: Callable[[str], bool]) -> Any:
+    """*value*, less each ``expect:`` verdict that no action reads when it is a row's content."""
     if key != "content" or not isinstance(value, dict):
         return value
     return {
         name: {k: v for k, v in fields.items() if k != VERDICT_KEY}
-        if isinstance(fields, dict) and is_verdict(fields.get(VERDICT_KEY))
+        if isinstance(fields, dict) and is_verdict(fields.get(VERDICT_KEY)) and not is_read(name)
         else fields
         for name, fields in value.items()
     }
@@ -443,10 +463,20 @@ def _with_the_verdicts_of(row: dict[str, Any], was: dict[str, Any]) -> dict[str,
     return was if was.get("content") == content else {**was, "content": content}
 
 
-def _holds_the_same(row: dict[str, Any], other: dict[str, Any]) -> bool:
-    return {k: _without_verdicts(k, v) for k, v in row.items() if k not in _MINTED_PER_RUN} == {
-        k: _without_verdicts(k, v) for k, v in other.items() if k not in _MINTED_PER_RUN
-    }
+def _holds_the_same(
+    row: dict[str, Any],
+    other: dict[str, Any],
+    verdict_is_read: Callable[[str], bool] = lambda name: True,
+) -> bool:
+    mine, theirs = (
+        {
+            k: _without_verdicts(k, v, verdict_is_read)
+            for k, v in r.items()
+            if k not in _MINTED_PER_RUN
+        }
+        for r in (row, other)
+    )
+    return mine == theirs
 
 
 # What a run mints anew for a row it mints an identity for, beside what it mints for any.
@@ -456,10 +486,14 @@ _MINTED_WITH_AN_IDENTITY: frozenset[str] = _MINTED_PER_RUN | {
 }
 
 
-def _content_of(row: dict[str, Any]) -> str:
+def _content_of(row: dict[str, Any], verdict_is_read: Callable[[str], bool]) -> str:
     """What *row* holds but for what a run mints for a row minted an identity."""
     return json.dumps(
-        {k: _without_verdicts(k, v) for k, v in row.items() if k not in _MINTED_WITH_AN_IDENTITY},
+        {
+            k: _without_verdicts(k, v, verdict_is_read)
+            for k, v in row.items()
+            if k not in _MINTED_WITH_AN_IDENTITY
+        },
         sort_keys=True,
         default=str,
     )

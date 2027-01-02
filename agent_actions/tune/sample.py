@@ -57,8 +57,8 @@ def repaired_records(backend: SQLiteBackend, action: str) -> set[str]:
     }
 
 
-def _input_text(row: Mapping[str, Any], action: str, key_field: str) -> str:
-    """What the record holds above *action*, without the field that only names it."""
+def _input_text(row: Mapping[str, Any], action: str, key_field: str | None) -> str:
+    """What the record holds above *action*, without *key_field*, which only names it."""
     above = {name: held for name, held in row["content"].items() if name != action}
     read = {
         name: {key: value for key, value in held.items() if key != key_field}
@@ -80,7 +80,9 @@ def choose_records(
     seed: int = 1,
     gold: Mapping[str, Mapping[str, Any]] | None = None,
     key_field: str = "id",
+    key_is_input: bool = False,
 ) -> Selection:
+    """*key_is_input*: the prompt reads *key_field*, so records that differ in it are no twins."""
     rows = answered_rows(stored_rows(backend, action), action)
     if len(rows) < sample_size + holdout_size:
         raise TuneError(
@@ -113,14 +115,18 @@ def choose_records(
     rest = [guid for guid in order if guid not in sample]
     sample += rest[: sample_size - len(sample)]
     # The tuner reads the sample, so a twin of one of its records checks nothing.
-    inputs = {guid: _input_text(row, action, key_field) for guid, row in rows.items()}
+    inputs = {
+        guid: _input_text(row, action, None if key_is_input else key_field)
+        for guid, row in rows.items()
+    }
     read = {inputs[guid] for guid in sample}
     others = [guid for guid in order if guid not in sample and inputs[guid] not in read]
     if len(others) < holdout_size:
+        but = "" if key_is_input else f" but for '{key_field}'"
         raise TuneError(
             f"--holdout {holdout_size} needs that many records whose input is not in the sample, "
-            f"and '{action}' has {len(others)}: some records have the same input but for "
-            f"'{key_field}'. Lower --sample or --holdout, or run more records first."
+            f"and '{action}' has {len(others)}: some records have the same input"
+            f"{but}. Lower --sample or --holdout, or run more records first."
         )
     holdout = others[:holdout_size]
     return Selection(

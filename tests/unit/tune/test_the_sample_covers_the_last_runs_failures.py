@@ -8,6 +8,7 @@ import pytest
 
 from agent_actions.storage.backends.sqlite_backend import SQLiteBackend
 from agent_actions.tune.errors import TuneError
+from agent_actions.tune.guard import reads_field
 from agent_actions.tune.sample import choose_records
 
 ACTION = "classify"
@@ -140,3 +141,46 @@ def test_the_parts_of_one_source_are_different_inputs(tmp_path, parts):
             assert len(choose_records(store, ACTION, 2, 2).holdout) == 2
     finally:
         store.close()
+
+
+def test_records_that_differ_in_a_key_the_prompt_reads_are_no_twins(tmp_path):
+    store = SQLiteBackend(str(tmp_path / "wf.db"), workflow_name="wf")
+    store.initialize()
+    rows = [
+        {
+            "source_guid": f"guid-{n}",
+            "content": {
+                "source": {"question": f"question {n // 2}", "category": "billing"},
+                ACTION: {"label": "x"},
+            },
+        }
+        for n in range(8)
+    ]
+    store.write_target(ACTION, "a.json", rows, force_full=True)
+    try:
+        for seed in range(20):
+            chosen = choose_records(
+                store, ACTION, 2, 2, seed=seed, key_field="question", key_is_input=True
+            )
+            asked = {int(guid[5:]) // 2 for guid in chosen.sample}
+            assert asked.isdisjoint(int(guid[5:]) // 2 for guid in chosen.holdout)
+        with pytest.raises(TuneError, match="the same input. Lower"):
+            choose_records(store, ACTION, 5, 3, key_field="question", key_is_input=True)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("template", "reads"),
+    [
+        ("Answer {{ source.question }}", True),
+        ("{{ source.category }} {{ source['question'] }}", True),
+        ("{{ source.category }} {{ source | tojson }}", True),
+        ("{% for key in source.keys_of %}{{ source[key] }}{% endfor %}", True),
+        ("{{ broken", True),
+        ("Name the category of the question: {{ source.category }}", False),
+        ("{% for tag in source.tags %}{{ tag }}{% endfor %}", False),
+    ],
+)
+def test_a_prompt_reads_a_field_by_its_name_or_with_the_whole_record(template, reads):
+    assert reads_field(template, "question") is reads

@@ -1,6 +1,7 @@
 """Module for orchestrating data processing pipelines through configured agents."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
@@ -29,6 +30,7 @@ from agent_actions.processing.disposition_gate import (
     rows_written_again_unchanged,
     source_guids_of,
     stored_answers_stand,
+    verdicts_read_by,
 )
 from agent_actions.processing.helpers import replaces_its_file_whole
 from agent_actions.processing.repair_lineage import (
@@ -896,7 +898,11 @@ class ProcessingPipeline:
             unchanged: frozenset[str] = frozenset()
             if whole_file and stored_here:
                 produced = output
-                output, unchanged = rows_written_again_unchanged(produced, stored_here)
+                output, unchanged = rows_written_again_unchanged(
+                    produced,
+                    stored_here,
+                    self._verdicts_read_below(),
+                )
                 # A row minted a new identity and put back holds its stored one, and so
                 # must what this run vouches for it with.
                 _vouch_under_the_identity_put_back(context, produced, output)
@@ -943,7 +949,9 @@ class ProcessingPipeline:
                 self.config.storage_backend,
                 self.config.action_name,
                 target_relative_path(output_file_path, output_directory),
-                offered=None if self.config.retried_records else source_guids_of(data),
+                offered=None
+                if self.config.retried_records
+                else source_guids_of(offered_to_repair),
             )
         ):
             # A refused failure write is fatal to the action; the breaker is per file.
@@ -1036,6 +1044,16 @@ class ProcessingPipeline:
             raise context.failure_not_stored
         if failure is not None:
             raise failure
+
+    def _verdicts_read_below(self) -> Callable[[str], bool]:
+        """Whose verdicts an action below may read; one that left the workflow reads none."""
+        configs = self.config.action_configs or {}
+        below = actions_below(
+            cast("StorageBackend", self.config.storage_backend), self.config.action_name
+        )
+        return verdicts_read_by(
+            configs.get(name) for name in below if name in configs or not configs
+        )
 
     def _select_strategy(self) -> ProcessingStrategy:
         """Select the processing strategy based on granularity and action kind."""
