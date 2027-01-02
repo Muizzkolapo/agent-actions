@@ -15,7 +15,7 @@ import logging
 import sqlite3
 import stat as stat_module
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -188,6 +188,45 @@ def _failed_beside_stored_answers(runner: Any, action_name: str, error: Exceptio
     if staged is None or getattr(runner, "retried_records", None):
         return bool(answered)
     return not answered.isdisjoint(staged)
+
+
+def _settle_failed_files(
+    runner: Any,
+    action_name: str,
+    late: list[tuple[Path | str, Exception]],
+    errors: CollectedErrors,
+) -> int:
+    """Decide the files whose every record failed, once each staged record is known; returns
+    how many of them stand beside stored answers.
+
+    Decided as the walk met them, a file named before the files that hold the answers was
+    lost, and the same file named after them was not.
+    """
+    beside = 0
+    for relative_path, error in late:
+        if _failed_beside_stored_answers(runner, action_name, error):
+            beside += 1
+            logger.warning(
+                "Every record of %s that was sent failed, and the action holds answers "
+                "for the rest: %s",
+                relative_path,
+                error,
+            )
+        else:
+            _record_lost_file(runner, action_name, relative_path, error, errors)
+    return beside
+
+
+def _record_lost_file(
+    runner: Any,
+    action_name: str,
+    relative_path: Path | str,
+    error: Exception,
+    errors: CollectedErrors,
+) -> None:
+    errors.record(relative_path, error)
+    _lose_file(runner, action_name)
+    logger.warning("Failed to process file %s: %s", relative_path, error, exc_info=error)
 
 
 def _is_regular_file(item: Path) -> bool:
@@ -416,6 +455,7 @@ def _file_limit_reached(
     count: int,
     more_remain: Callable[[], bool],
     reached: Reached | None = None,
+    late: Sequence[tuple[Path | str, Exception]] = (),
 ) -> bool:
     """Whether the walk has taken as many files as the limit in force allows.
 
@@ -424,11 +464,14 @@ def _file_limit_reached(
 
     Announced here because only the walk knows whether anything was left unread —
     reaching a limit that equalled the input is not a shortened run. *more_remain*
-    is asked only once the limit is reached, so a walk it never bounds pays nothing.
+    is asked only once the limit is reached, so a walk it never bounds pays nothing. A file
+    of *late* counts once the records read so far put it beside stored answers.
     """
     if runner.retried_records:
         return False
     limit, source = resolve_file_limit(params.action_config)
+    if limit is not None:
+        count += sum(_failed_beside_stored_answers(runner, params.action_name, e) for _, e in late)
     if limit is None or count < limit:
         return False
     if more_remain():
@@ -701,6 +744,8 @@ def process_directory_files(
     reached = reached if reached is not None else Reached()
     count = 0
     errors = CollectedErrors()
+    late: list[tuple[Path | str, Exception]] = []
+
     files_seen = 0
     unreadable: list[tuple[Path, OSError]] = []
     # Sorted, not raw walk order: file_limit truncates this sequence, so an
@@ -786,23 +831,10 @@ def process_directory_files(
             )
             count += 1
         except Exception as e:
-            if _failed_beside_stored_answers(runner, params.action_name, e):
-                count += 1
-                logger.warning(
-                    "Every record of %s that was sent failed, and the action holds answers "
-                    "for the rest: %s",
-                    relative_path,
-                    e,
-                )
+            if raised_by_terminal_failure(e):
+                late.append((relative_path, e))
             else:
-                errors.record(relative_path, e)
-                _lose_file(runner, params.action_name)
-                logger.warning(
-                    "Failed to process file %s: %s",
-                    relative_path,
-                    e,
-                    exc_info=True,
-                )
+                _record_lost_file(runner, params.action_name, relative_path, e, errors)
 
         def _unread(position: int = position) -> bool:
             """Whether any entry past *position* would have been processed.
@@ -821,9 +853,10 @@ def process_directory_files(
 
             return any(_would_process(later) for later in items[position + 1 :])
 
-        if _file_limit_reached(runner, params, count, _unread, reached):
+        if _file_limit_reached(runner, params, count, _unread, reached, late):
             break
 
+    count += _settle_failed_files(runner, params.action_name, late, errors)
     _log_processing_errors(
         errors.messages, count, files_seen, params.action_name, "Directory processing"
     )
@@ -1253,6 +1286,7 @@ def process_from_storage_backend(
         or any((action_name, path) not in failed_reads for action_name in listed[path])
     ]
     files_processed = 0
+    late: list[tuple[Path | str, Exception]] = []
 
     # A guard `filter` anywhere upstream makes those records dead — they must not
     # re-enter here through an unfiltered sibling dependency.
@@ -1279,23 +1313,10 @@ def process_from_storage_backend(
             files_processed += 1
 
         except Exception as e:
-            if _failed_beside_stored_answers(runner, params.action_name, e):
-                files_processed += 1
-                logger.warning(
-                    "Every record of %s that was sent failed, and the action holds answers "
-                    "for the rest: %s",
-                    relative_path,
-                    e,
-                )
+            if raised_by_terminal_failure(e):
+                late.append((relative_path, e))
             else:
-                errors.record(relative_path, e)
-                _lose_file(runner, params.action_name)
-                logger.warning(
-                    "Failed to process backend entry %s: %s",
-                    relative_path,
-                    e,
-                    exc_info=True,
-                )
+                _record_lost_file(runner, params.action_name, relative_path, e, errors)
         # Released before the next entry is read. A batch action writes nothing, and a
         # write is what otherwise clears the store's cache of reconstructed files.
         del data_sources
@@ -1306,9 +1327,10 @@ def process_from_storage_backend(
             """Whether any stored entry past this one is still to be read."""
             return taken < total
 
-        if _file_limit_reached(runner, params, files_processed, _unread, reached):
+        if _file_limit_reached(runner, params, files_processed, _unread, reached, late):
             break
 
+    files_processed += _settle_failed_files(runner, params.action_name, late, errors)
     # What was there, not what survived: a lost entry is still an input this action was
     # meant to process, and counting only survivors is what let an all-lost walk pass.
     # An entry past a file limit is not read, and counts as found.

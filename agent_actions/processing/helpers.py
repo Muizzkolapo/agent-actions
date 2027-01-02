@@ -13,6 +13,7 @@ from agent_actions.utils.constants import (
     SCHEMA_KEY,
     VERDICT_KEY,
 )
+from agent_actions.utils.content import is_verdict
 from agent_actions.utils.schema_echo import is_schema_echo as _is_schema_echo
 from agent_actions.utils.schema_echo import make_schema_echo_error as _make_schema_echo_error
 from agent_actions.utils.transformation import PassthroughTransformer
@@ -210,9 +211,7 @@ def _content_keys(record: Any) -> int:
     """
     if not isinstance(record, dict):
         return 1
-    verdict = record.get(VERDICT_KEY)
-    is_verdict = isinstance(verdict, dict) and "overall_pass" in verdict
-    return len(record) - (1 if is_verdict else 0)
+    return len(record) - (1 if is_verdict(record.get(VERDICT_KEY)) else 0)
 
 
 def _empty_warn_reason(action_config: Any, agent_name: str, source_guid: str | None) -> str:

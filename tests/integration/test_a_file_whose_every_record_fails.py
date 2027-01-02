@@ -150,7 +150,8 @@ def test_a_file_whose_every_answer_fails_on_a_rerun_keeps_no_answer_from_before_
         result = _run("--rerun", ACTION)
 
     assert result.exit_code == EXIT_RECORD_FAILURES, result.output
-    assert f"Failed to process file {folder}{FAILING}" in result.output
+    said = " ".join(result.output.split())
+    assert f"Every record of {folder}{FAILING} that was sent failed" in said
     assert _status(online) == "completed_with_failures"
     assert _still_holding(before_the_edit, _stored(online)) == [], "an answer from before the edit"
     assert _still_holding(before_the_edit, _stored(online, READER)) == [], (

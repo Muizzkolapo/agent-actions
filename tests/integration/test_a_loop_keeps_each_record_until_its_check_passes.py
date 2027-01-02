@@ -76,9 +76,10 @@ ROWS = [
 ]
 
 
-def _rounds(root, branch: str) -> tuple[int, dict[int, dict], str]:
+def _rounds(root, branch: str, project: str = "") -> tuple[int, dict[int, dict], str]:
     files = {
-        "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n",
+        "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n" + project,
+        "knowledge/kb/a.md": "# One\n\nAn article.\n",
         "agent_workflow/w/agent_config/w.yml": WORKFLOW,
         "agent_workflow/w/agent_io/staging/rows.json": json.dumps(ROWS),
         "branches/check_round.yml": branch,
@@ -144,3 +145,21 @@ defaults:
     assert done.returncode == 0, done.stdout + done.stderr
     named = [entry["action"] for entry in json.loads(done.stdout)["actions"]]
     assert named == [f"round_iter{i}__work" for i in (1, 2, 3)]
+
+
+def test_a_branch_that_searches_runs_again_a_record_with_no_verdict(tmp_path):
+    """The search step of iteration 2 asked for the verdict that the check did not give."""
+    searching = BRANCH.replace(
+        "{observe: [page.id, prior.*]}",
+        "{observe: [page.id, prior.*], retrieve: {help: {from: kb, query: page.id}}}",
+    )
+    kb = "knowledge: {kb: {sources: [knowledge/kb/*.md], index: [keyword]}}\n"
+
+    code, rounds, said = _rounds(tmp_path, searching, kb)
+
+    assert code == 0, said
+    assert rounds == {
+        1: {"turn": 1, "passed": True},
+        2: {"turn": 2, "passed": True},
+        3: {"turn": 3},
+    }

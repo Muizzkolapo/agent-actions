@@ -26,7 +26,7 @@ from agent_actions.processing.types import (
 from agent_actions.record.reasons import EMPTY_OUTPUT, TOOL_MISSING_RECORD
 from agent_actions.record.tracking import TrackedItem, is_input_position
 from agent_actions.utils.constants import MODEL_NAME_KEY, VERDICT_KEY
-from agent_actions.utils.content import is_version_merge
+from agent_actions.utils.content import is_verdict, is_version_merge
 from agent_actions.utils.readonly import plain_copy
 from agent_actions.utils.tools_resolver import resolve_tools_path
 from agent_actions.utils.udf_management.registry import FileUDFResult
@@ -155,8 +155,7 @@ def _verdicts_from_wildcards(
         for key, (namespace, field) in origins.items()
         if field == VERDICT_KEY
         and f"{namespace}.{field}" not in (observe or ())
-        and isinstance(payload[key], dict)
-        and "overall_pass" in payload[key]
+        and is_verdict(payload[key])
     }
 
 

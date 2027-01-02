@@ -232,14 +232,14 @@ _TYPED = str.maketrans(
 def _typed(text: str) -> str:
     """*text* as a keyboard writes it: one form for each letter, straight quotes, plain hyphens.
 
-    "\u00b2" and "\u00bd" stay: "2\u00b2" would become "22".
+    "\u00b2", "\u00bd" and "\u2122" stay: "2\u00b2" would become "22".
     """
     if text.isascii():
         return text
-    runs = groupby(text, key=lambda c: unicodedata.category(c) == "No")
+    runs = groupby(text, key=lambda c: unicodedata.category(c) in ("No", "So"))
     return "".join(
-        "".join(run) if is_number_sign else unicodedata.normalize("NFKC", "".join(run))
-        for is_number_sign, run in runs
+        "".join(run) if is_sign else unicodedata.normalize("NFKC", "".join(run))
+        for is_sign, run in runs
     ).translate(_TYPED)
 
 

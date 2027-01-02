@@ -378,6 +378,8 @@ If the limit that applies changes between runs, the actions run again. They are 
 
 A raised `record_limit` is the exception. If the last run of an action processed everything that was available, a larger limit cannot reduce that result. So the action stays complete. Some runs cannot say what they processed. An example is a run that lost an input file to an error. Such a run keeps the simpler rule. `file_limit` also keeps the simpler rule, because nothing counts the files that a walk did not open.
 
+There is one more exception. If the limited run failed and `agac retry` gave the first answers of the action, a wider limit or no limit keeps those answers. The action then processes only the records that the limit held back.
+
 ### 7. Environment-Specific Defaults
 
 Create separate config files for different environments:

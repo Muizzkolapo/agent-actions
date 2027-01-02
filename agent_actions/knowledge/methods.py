@@ -25,6 +25,8 @@ TITLE_WEIGHT = 2.0
 _LETTERS = re.compile(r"\w+")
 # An accent that no single character holds together with its letter, such as the one of "x\u0304".
 _LOOSE_ACCENTS = re.compile("(?<=\\w)[\u0300-\u036f]+")
+# What chooses between two drawings of one character: the end of the emoji "\u26a0\ufe0f".
+_DRAWINGS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 # English stopwords, and the pieces a contraction leaves (can't -> can, t).
 STOPWORDS = frozenset(
@@ -46,7 +48,7 @@ TOKENIZERS = {
     "fuzzy": "trigram remove_diacritics 1",
 }
 # Changes when `search_form` gives another text.
-SEARCH_FORM = "form 1"
+SEARCH_FORM = "form 2"
 # What each index kind's digest covers besides the content.
 INDEX_SETTINGS = {
     **{kind: f"{tokenizer}; {SEARCH_FORM}" for kind, tokenizer in TOKENIZERS.items()},
@@ -76,7 +78,7 @@ def search_form(text: str | None) -> str | None:
     """
     if text is None or text.isascii():
         return text
-    composed = unicodedata.normalize("NFC", _LETTERS.sub(_plain_letters, text))
+    composed = unicodedata.normalize("NFC", _LETTERS.sub(_plain_letters, _DRAWINGS.sub("", text)))
     return _LOOSE_ACCENTS.sub("", composed)
 
 

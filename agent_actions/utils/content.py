@@ -25,6 +25,11 @@ def is_version_merge(agent_config: Mapping[str, Any]) -> bool:
     return bool(agent_config.get("version_consumption_config"))
 
 
+def is_verdict(value: Any) -> bool:
+    """Whether *value*, held under the verdict key, is what the rules of ``expect:`` said."""
+    return isinstance(value, dict) and "overall_pass" in value
+
+
 def merge_version_content(
     existing_content: Mapping[str, Any] | None,
     action_output: Mapping[str, Any],

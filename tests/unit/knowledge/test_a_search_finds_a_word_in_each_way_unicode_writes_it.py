@@ -119,3 +119,20 @@ def test_a_second_index_is_built_while_a_statement_of_the_connection_is_open():
     methods.INDEX_BUILDERS["fuzzy"](conn)
 
     assert conn.execute("SELECT count(*) FROM chunks").fetchone() == (2,)
+
+
+@pytest.mark.parametrize("method", WORD_METHODS)
+@pytest.mark.parametrize(
+    ("written", "asked"),
+    [
+        ("\u26a0\ufe0fWarning: hot surface", "warning"),
+        ("\u2764\ufe0fgreat", "great"),
+        ("\u00a9\ufe0f2024 Acme", "2024"),
+        ("Warning: hot surface", "\u26a0\ufe0fWarning"),
+    ],
+)
+def test_a_word_after_an_emoji_is_a_word(tmp_path, written, asked, method):
+    base = {"sources": ["knowledge/*.md"], "index": ["keyword", "fuzzy"]}
+    root = make_project(tmp_path / "p", {"knowledge/a.md": written}, {"kb": base})
+
+    assert find(root, "kb", {method: 1.0}, asked)["count"] == 1

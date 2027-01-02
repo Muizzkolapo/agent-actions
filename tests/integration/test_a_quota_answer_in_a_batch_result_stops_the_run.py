@@ -292,3 +292,25 @@ def test_a_quota_line_in_a_repair_batch_fails_no_rule_and_is_sent_again(tmp_path
     assert _sent(action)[2:] == [["a2"]]
     assert action.held("page.json") == ["processed:a1@batch-2", "processed:a2@batch-3"]
     assert _failures(action) == []
+
+
+def test_a_new_batch_does_not_go_on_from_the_repair_of_the_last_one(tmp_path, monkeypatch):
+    """A run killed between the end of a repair and the delete of its state left the state,
+    and the first repair round of the next batch counted as the second one."""
+    rule = {"id": "repaired", "type": "matches_regex", "field": "answer"}
+    rule["params"] = {"pattern": r".*@batch-([24-9])$"}
+    expect = {"max_iterations": 2, "expectations": [rule]}
+    schema = {"name": "s", "fields": [{"id": "answer", "type": "string"}]}
+    action = _action(tmp_path, {**NO_UPSTREAM, "expect": expect, "schema": schema})
+    action.run({"page.json": [rec("a1", keep=True)]})
+    key = f"recovery_state:{ACTION}:page.json"
+    left = action.backend.load_metadata(key)
+    assert left is not None
+    BatchRegistryManager(action.backend, ACTION).update_status("batch-1", BatchStatus.COMPLETED)
+    action.collect()
+    assert action.held("page.json") == ["processed:a1@batch-2"]
+    action.backend.save_metadata(key, left)
+
+    action.run({"page.json": [rec("a1", keep=True), rec("a3", keep=True)]})
+
+    assert _sent(action) == [["a1"], ["a1"], ["a3"], ["a3"]]

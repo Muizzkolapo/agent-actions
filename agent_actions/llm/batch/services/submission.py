@@ -746,6 +746,9 @@ class BatchSubmissionService:
                 # guard and is overwritten here; the batch it named stops being
                 # reachable at that moment.
                 superseded = manager.batch_id_at(file_key)
+                if self._storage_backend is not None:
+                    # A run killed as it ended the recovery of the last batch left its state.
+                    RecoveryStateManager.delete(self._storage_backend, action_name, file_key)
                 manager.save_batch_job(file_key, entry)
                 # After the save, never before: the successor has to be recorded
                 # before anything is thrown away, or a crash in between leaves a

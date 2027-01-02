@@ -414,6 +414,7 @@ def test_a_phrase_is_found_in_each_unicode_form(text, phrase):
         ("2\u00b2 = 4", "22"),
         ("note 1\u00b3", "13"),
         ("2\u00bd cups", "21/2"),
+        ("Acme\u2122 item", "tm"),
     ],
 )
 def test_a_sign_that_is_forbidden_is_not_found_in_its_plain_form(text, phrase):

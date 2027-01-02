@@ -26,6 +26,8 @@ from weakref import WeakKeyDictionary
 from agent_actions.errors import mark_action_fatal
 from agent_actions.record.state import RecordState
 from agent_actions.storage.backend import DISPOSITION_SUCCESS
+from agent_actions.utils.constants import VERDICT_KEY
+from agent_actions.utils.content import is_verdict
 from agent_actions.workflow.merge import split_from
 
 if TYPE_CHECKING:
@@ -306,7 +308,9 @@ def rows_written_again_unchanged(
     What reads such a row was computed from it and still answers for it, so it keeps the
     identifiers it was stored under. A row is the one stored under its identity or, minted
     one no stored row holds, the stored row of an identity not written again holding what
-    it holds, producers included; never one of several. Returns the identities put back.
+    it holds, producers included; never one of several. It keeps the verdicts of this run:
+    a rule that judges the same data another way makes no other data. Returns the identities
+    put back.
     """
     stored_per_guid = Counter(row.get("source_guid") or "" for row in stored)
     was_stored = {
@@ -321,7 +325,7 @@ def rows_written_again_unchanged(
         guid = row.get("source_guid")
         was = was_stored.get(guid) if guid and produced_per_guid[guid] == 1 else None
         if guid and was is not None and _holds_the_same(row, was):
-            out.append(was)
+            out.append(_with_the_verdicts_of(row, was))
             unchanged.add(guid)
         else:
             out.append(None)
@@ -346,7 +350,7 @@ def rows_written_again_unchanged(
         content = _content_of(produced[at])
         was = left_by_content.get(content)
         if was is not None and left_per_content[content] == minted_per_content[content] == 1:
-            out[at] = was
+            out[at] = _with_the_verdicts_of(produced[at], was)
             unchanged.add(was["source_guid"])
 
     rows = [was if was is not None else row for was, row in zip(out, produced, strict=True)]
@@ -421,9 +425,27 @@ def guard_skips_as_stored(
     return rows
 
 
+def _without_verdicts(key: str, value: Any) -> Any:
+    """*value*, less the ``expect:`` verdict of each action when it is a row's content."""
+    if key != "content" or not isinstance(value, dict):
+        return value
+    return {
+        name: {k: v for k, v in fields.items() if k != VERDICT_KEY}
+        if isinstance(fields, dict) and is_verdict(fields.get(VERDICT_KEY))
+        else fields
+        for name, fields in value.items()
+    }
+
+
+def _with_the_verdicts_of(row: dict[str, Any], was: dict[str, Any]) -> dict[str, Any]:
+    """*was*, which holds the data that *row* holds, with the verdicts of *row*."""
+    content = row.get("content")
+    return was if was.get("content") == content else {**was, "content": content}
+
+
 def _holds_the_same(row: dict[str, Any], other: dict[str, Any]) -> bool:
-    return {k: v for k, v in row.items() if k not in _MINTED_PER_RUN} == {
-        k: v for k, v in other.items() if k not in _MINTED_PER_RUN
+    return {k: _without_verdicts(k, v) for k, v in row.items() if k not in _MINTED_PER_RUN} == {
+        k: _without_verdicts(k, v) for k, v in other.items() if k not in _MINTED_PER_RUN
     }
 
 
@@ -437,7 +459,7 @@ _MINTED_WITH_AN_IDENTITY: frozenset[str] = _MINTED_PER_RUN | {
 def _content_of(row: dict[str, Any]) -> str:
     """What *row* holds but for what a run mints for a row minted an identity."""
     return json.dumps(
-        {k: v for k, v in row.items() if k not in _MINTED_WITH_AN_IDENTITY},
+        {k: _without_verdicts(k, v) for k, v in row.items() if k not in _MINTED_WITH_AN_IDENTITY},
         sort_keys=True,
         default=str,
     )
@@ -533,7 +555,8 @@ def stored_answers_stand(
     source_guids of the file's input: it changed or left, and its answer goes with it. A
     repair, which reads a part of the input, gives None. A record that a guard skipped is
     no answer: this run put it to the guard again, and its old row would be served over
-    what the run decided.
+    what the run decided. A roll-up of this action names no record it was made from,
+    so it stands.
     """
     try:
         stored = storage_backend.read_target_for_rewrite(action_name, relative_path)
@@ -548,6 +571,7 @@ def stored_answers_stand(
     kept = (RecordState.PROCESSED.value, RecordState.GUARD_SKIPPED.value)
     if offered is not None and any(
         row.get("_state") in kept
+        and row.get("aggregated_by") != action_name
         and offered.isdisjoint(
             [
                 row.get("source_guid"),

@@ -404,6 +404,10 @@ INPUT_AT_START = "staged_input_at_start"
 # completed walks no more of it, so its completion is stamped with these.
 LIMITS_AT_START = "limits_at_start"
 
+# Set on a completion that a retry made for an action that never completed. The limits it is
+# stamped with may have held nothing back: no run walked all the input and counted it.
+COMPLETED_BY_A_RETRY = "completed_by_a_retry"
+
 
 MODEL_EDIT = "model"
 CONFIG_EDIT = "action config (prompt/schema/guard/routing)"
@@ -488,6 +492,10 @@ def _limit_cannot_reach_the_records(details: dict[str, Any], record_limit: int |
     if processed is None:
         return False
     return record_limit is None or record_limit >= processed
+
+
+def _lets_more_through(stored: int | None, limit: int | None) -> bool:
+    return limit is None or (stored is not None and limit >= stored)
 
 
 @dataclass
@@ -869,14 +877,18 @@ class ActionExecutor:
                 action_name, "staged_input", self._input_read(action_name, action_config)
             ),
         }
+        details = self.deps.state_manager.get_status_details(action_name)
+        if not self._repair_is_keeping_an_earlier_stamp(action_name):
+            by_retry = bool(getattr(self.deps.action_runner, "retried_records", ()))
+            if by_retry or COMPLETED_BY_A_RETRY in details:
+                did_the_work[COMPLETED_BY_A_RETRY] = by_retry
         if not keep_stored:
             # Held to an earlier config while this run answered under another one.
             held = {key: did_the_work[key] for key in config_in_force(action_config)}
             if _edits_since(held, action_config):
                 did_the_work[ANSWERS_UNDER_MORE_THAN_ONE_CONFIG] = True
             return did_the_work
-        submitted = self.deps.state_manager.get_status_details(action_name)
-        return {key: submitted[key] for key in did_the_work if key in submitted}
+        return {key: details[key] for key in did_the_work if key in details}
 
     def _staged_input(
         self, action_name: str, action_config: ActionConfigDict
@@ -976,6 +988,14 @@ class ActionExecutor:
                 "every record",
             )
 
+        if limits_changed and (
+            details.get(COMPLETED_BY_A_RETRY)
+            and _lets_more_through(stored_limit, record_limit)
+            and _lets_more_through(details.get("file_limit"), file_limit)
+        ):
+            logger.info("%s: a wider limit, sending what the first run held back", action_name)
+            self._reopen_keeping_answers(action_name)
+            return ActionStatus.PENDING
         if input_changed and not limits_changed:
             self._reopen_keeping_answers(action_name)
             return ActionStatus.PENDING
