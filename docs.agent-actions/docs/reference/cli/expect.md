@@ -180,7 +180,7 @@ The exit code is 0 when each action reaches the threshold. In all other cases, t
 | State | Why it fails |
 |-------|--------------|
 | The pass rate of an action is under the threshold | This is the condition that you asked about |
-| An action whose rules a run would evaluate stored no verdict | Nothing checked the rules. Thus the gate cannot use them |
+| An action whose rules a run would evaluate stored no verdict | Nothing checked the rules. Thus the gate cannot use them. If the action holds rows from before its rules ran, answer them again with `agac run -w my_workflow --rerun <action>` |
 | An action produced records that have no verdict | If the gate rates only the remaining records of a run, it reports them as fully healthy. A record on which the action ran and failed has no output, as a skipped record has no output. The state of the record shows the difference |
 
 ### Actions That the Gate Excludes {/* #what-the-gate-leaves-alone */}

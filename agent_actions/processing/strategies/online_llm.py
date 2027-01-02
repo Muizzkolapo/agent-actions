@@ -233,8 +233,9 @@ class OnlineLLMStrategy:
 
         tally = _Tally(total=len(records))
         results: list[ProcessingResult | None] = [None] * len(records)
-        if not _is_tool_action(self._agent_config):
-            self._invoke_window(records, context, self._record_concurrency(), results, tally)
+        limit = self._record_concurrency()
+        if limit > 1 or not self._stays_on_this_thread():
+            self._invoke_window(records, context, limit, results, tally)
         else:
             for idx, item in enumerate(records):
                 answer = functools.partial(self._answer, idx, item, context)
@@ -253,7 +254,16 @@ class OnlineLLMStrategy:
 
     def _record_concurrency(self) -> int:
         """How many of this action's records may be in flight at once; 1 unless set."""
+        if _is_tool_action(self._agent_config):
+            return 1
         return int(self._agent_config.get("record_concurrency") or 1)
+
+    def _stays_on_this_thread(self) -> bool:
+        """Whether answering a record runs a function of the project, which may hold an object
+        of the thread that loaded it: a SQLite connection refuses any other."""
+        from agent_actions.workflow.content import runs_project_code
+
+        return _is_tool_action(self._agent_config) or runs_project_code(self._agent_config)
 
     def _answer(self, idx: int, item: Any, context: ProcessingContext) -> ProcessingResult:
         """One record's result: everything that may run off the coordinating thread."""
@@ -280,8 +290,7 @@ class OnlineLLMStrategy:
         """Answer records with at most *limit* in flight, settling each as it completes.
 
         Also a window of one: a stop signal ends this thread at once, and an answer that
-        waits on another one is kept. A tool action has no window: a UDF is user code with
-        no thread-safety promise, and is paid to nobody.
+        waits on another one is kept. See ``_stays_on_this_thread`` for what has no window.
 
         Nothing is queued beyond the window, so an action-fatal error leaves at most
         *limit* answers unsettled. Settling (checkpoint, counts, progress) stays on this

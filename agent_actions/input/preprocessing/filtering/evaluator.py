@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from agent_actions.errors import (
@@ -32,7 +32,7 @@ from agent_actions.logging.events.validation_events import (
     GuardEvaluationErrorEvent,
     GuardEvaluationTimeoutEvent,
 )
-from agent_actions.record.elsewhere import runs_again
+from agent_actions.record.elsewhere import runs_again, until_of
 from agent_actions.utils.constants import RUNTIME_BUS_NAMESPACES
 from agent_actions.utils.readonly import ReadOnlyError
 from agent_actions.utils.safe_format import get_error_chain, safe_format_error
@@ -153,23 +153,23 @@ class GuardResult:
         return cls.passed()
 
 
-# Internal key of a guard: what a clause says of a record that lacks a field it reads.
-_MISSING_KEY = "_matches_when_missing"
+# Internal key of a guard: the condition that must hold for the guard to stop a record.
+_UNLESS_KEY = "_unless"
 
 
 def guard_of(agent_config: dict[str, Any]) -> dict[str, Any] | None:
     """The guard of an action, as :meth:`GuardEvaluator.evaluate` takes it.
 
     The guard of a loop runs a record again unless its ``until`` holds, and ``until`` does
-    not hold when the check gave no value for the field that it reads.
+    not hold when the check gave no value for the field that it reads, or did not run.
     """
     guard: dict[str, Any] | None = agent_config.get("guard")
-    return {**guard, _MISSING_KEY: True} if guard and runs_again(agent_config) else guard
+    if not guard or not runs_again(agent_config):
+        return guard
+    return {**guard, _UNLESS_KEY: until_of(guard["clause"])}
 
 
-def reclassify_missing_field_error(
-    filter_result: FilterResult, clause: str, matches: bool = False
-) -> FilterResult:
+def reclassify_missing_field_error(filter_result: FilterResult, clause: str) -> FilterResult:
     """Reclassify DATA errors for missing fields in namespaced content.
 
     With namespaced content, guard conditions must use dotted paths
@@ -181,7 +181,7 @@ def reclassify_missing_field_error(
        ``passthrough_on_error``).
     2. **Genuinely missing field** — the field does not exist anywhere.
        Treated as *condition not matched* so the guard behavior applies
-       instead of silently passing, or as *matched* with *matches*.
+       instead of silently passing.
 
     This is a standalone function so it can be called from any guard
     evaluation path.
@@ -214,14 +214,13 @@ def reclassify_missing_field_error(
 
     # Field genuinely missing → treat as condition not matched
     logger.debug(
-        "Guard: field not found in condition '%s', treating as %s: %s",
+        "Guard: field not found in condition '%s', treating as not matched: %s",
         clause,
-        "matched" if matches else "not matched",
         filter_result.error,
     )
     return FilterResult(
         success=True,
-        matched=matches,
+        matched=False,
         error=filter_result.error,
         execution_time=filter_result.execution_time,
     )
@@ -381,7 +380,8 @@ class GuardEvaluator:
         if not guard_config:
             return GuardResult.passed()
 
-        clause = guard_config.get("clause")
+        unless = guard_config.get(_UNLESS_KEY)
+        clause = unless or guard_config.get("clause")
         if not clause:
             return GuardResult.passed()
 
@@ -405,9 +405,10 @@ class GuardEvaluator:
             if filter_result.error_category == ErrorCategory.TIMEOUT:
                 return _out_of_time(clause, behavior, timeout, record_id)
 
-            filter_result = reclassify_missing_field_error(
-                filter_result, clause, matches=bool(guard_config.get(_MISSING_KEY))
-            )
+            filter_result = reclassify_missing_field_error(filter_result, clause)
+            if unless and filter_result.success:
+                # Not `NOT (...)`: over an action that did not run, that is no more true.
+                filter_result = replace(filter_result, matched=not filter_result.matched)
 
             return GuardResult.from_filter_result(filter_result, behavior, passthrough_on_error)
 

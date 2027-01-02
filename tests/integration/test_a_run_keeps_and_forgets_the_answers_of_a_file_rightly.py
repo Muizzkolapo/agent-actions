@@ -288,3 +288,18 @@ def test_a_failed_limited_run_keeps_the_answers_past_the_limit(project, below):
     assert project.agac("run", down=True) == 3, project.said
 
     assert sorted(row["n"] for row in project.records("copy")) == [1, 2]
+
+
+def test_a_limit_set_after_a_full_run_holds_back_no_record_for_good(project):
+    """The retry kept the stamp of the full run, whose answers the limited run had cleared."""
+    project.workflow(COPY)
+    project.stage(a=_n(1, 2, 3, 4, 5))
+    assert project.agac("run") == 0, project.said
+    assert project.agac("run", "--record-limit", "2", down=True) == 1, project.said
+    assert project.agac("retry") == 0, project.said
+    assert project.calls() == [1, 2]
+
+    assert project.agac("run") == 0, project.said
+
+    assert project.calls() == [3, 4, 5]
+    assert sorted(row["n"] for row in project.records("copy")) == [1, 2, 3, 4, 5]

@@ -84,3 +84,22 @@ def test_a_type_with_a_comma_in_its_name_is_no_decimal(tmp_path, kind):
         house.write("t", ["id", "n"], [("a", 1.5)], mode=WriteMode.MERGE, key=["id"])
 
         assert [row["id"] for row in house.read("SELECT id FROM t")] == ["a"]
+
+
+@pytest.mark.parametrize("columns", ["id INTEGER, v TEXT", "id NUMERIC, v TEXT"])
+@pytest.mark.parametrize("key", ["id", "v"])
+def test_a_text_of_a_number_past_64_bits_is_refused(tmp_path, columns, key):
+    """SQLite keeps it as a fraction, so each merge added its row again."""
+    (tmp_path / "agent_actions.yml").write_text(
+        "connections:\n  house: {type: sqlite, path: house.db}\n"
+    )
+    largest = 2**63 - 1
+    with open_connection("house", tmp_path) as connector:
+        _table(connector, columns)
+        connector.write("t", ["id", "v"], [(str(largest), "a")], mode=WriteMode.MERGE, key=[key])
+
+        rows = [(7, "b"), (str(largest + 1), "c")]
+        with pytest.raises(ConfigurationError, match="Column id of t holds whole numbers"):
+            connector.write("t", ["id", "v"], rows, mode=WriteMode.MERGE, key=[key])
+
+        assert [row["id"] for row in connector.read("SELECT * FROM t")] == [largest]

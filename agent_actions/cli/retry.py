@@ -9,7 +9,7 @@ import datetime
 import json
 import logging
 import traceback
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -124,11 +124,13 @@ def _write_manifest(
     dispositions: list[dict],
     *,
     put_back_from: str | None = None,
+    passed_on: Iterable[str] = (),
 ) -> str:
     """Write a retry manifest before clearing dispositions, returning its ``created_at``.
 
     ``put_back_from`` is the ``created_at`` of the manifest a finished re-run narrows to
     what it puts back. It is kept, since the actions that retry left are stamped with it.
+    ``passed_on`` are the records the retry gives the readers beside those it names.
     """
     created_at = put_back_from or datetime.datetime.now(datetime.UTC).isoformat()
     manifest: dict[str, Any] = {
@@ -136,6 +138,7 @@ def _write_manifest(
         "record_ids": sorted(record_ids),
         "downstream_actions": downstream_actions,
         "dispositions": dispositions,
+        "passed_on": sorted(passed_on),
         "created_at": created_at,
     }
     if put_back_from:
@@ -549,6 +552,7 @@ class RetryCommand:
             else self._records_this_repair_may_process(record_ids, downstream_actions, failures)
         )
         owed = self._batches_owed(backend, downstream_actions)
+        passed_on: set[str] = set()
 
         # Above the dry-run return as well as the manifest: a refusal costs nothing
         # here, and a dry run that withheld it would describe a retry that is not
@@ -566,9 +570,15 @@ class RetryCommand:
                 reading_a_batch={reader for action in holding for reader in readers(action)},
                 above_limit=breached,
             )
-            repairing |= self._passed_on_to_what_never_ran(
+            passed_on = self._passed_on_to_what_never_ran(
                 state_mgr, backend, workflow.services.core.action_executor, repairing
             )
+            if resumed:
+                # The failed action may have completed since, and then says nothing of them.
+                passed_on |= self._not_seen_by_all(
+                    backend, never_run_since, set((prior_manifest or {}).get("passed_on", ()))
+                )
+            repairing |= passed_on
         elif over_limit:
             self.console.print(
                 f"\n[cyan]{over_limit} is above its failure_limit, so this retry resumes "
@@ -618,6 +628,7 @@ class RetryCommand:
             list(record_ids),
             downstream_actions,
             snapshot_dispositions,
+            passed_on=passed_on,
         )
 
         workflow.set_retried_records(repairing)
@@ -1454,6 +1465,15 @@ class RetryCommand:
                 f"{len(found)} record(s) that the failed action passed on without a call (its "
                 f"guard skipped them).[/cyan]"
             )
+        return found
+
+    @staticmethod
+    def _not_seen_by_all(backend, actions: Iterable[str], records: set[str]) -> set[str]:
+        """Those of *records* that one of *actions* holds no row of."""
+        found: set[str] = set()
+        for action in actions if records else ():
+            rows = backend.get_disposition(action, snapshots=False)
+            found |= records - {row["record_id"] for row in rows}
         return found
 
     @classmethod

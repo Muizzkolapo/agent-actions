@@ -16,6 +16,9 @@ from agent_actions.connections.settings import read_settings
 
 # The bits of a whole number that a REAL keeps.
 _DOUBLE = 53
+# The longest text of a whole number that an INTEGER keeps: a longer one becomes a REAL.
+_INTEGERS = range(-(2**63), 2**63)
+_WHOLE_TEXT = r"\s*[+-]?[0-9]{1,4000}\s*"
 
 
 class SqliteSettings(BaseModel):
@@ -68,6 +71,12 @@ class SqliteConnector(DbApiConnector):
 
     def _kinds(self) -> list[_Holds]:
         return [_WHOLE, _DOUBLE]
+
+    def _changes(self, value: Any, holds: _Holds, *, is_key: bool) -> bool:
+        if holds == _WHOLE and isinstance(value, str) and re.fullmatch(_WHOLE_TEXT, value):
+            if int(value) not in _INTEGERS:
+                return True
+        return super()._changes(value, holds, is_key=is_key)
 
     def _narrow_columns(
         self, connection: sqlite3.Connection, table: str

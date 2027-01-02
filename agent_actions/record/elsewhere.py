@@ -20,6 +20,11 @@ def loop_guard(until: str) -> str:
     return f"{_LOOP_GUARD}{until})"
 
 
+def until_of(guard: str) -> str:
+    """The *until* of a condition that :func:`loop_guard` wrote."""
+    return guard.removeprefix(_LOOP_GUARD).removesuffix(")")
+
+
 def sends_elsewhere(config: Mapping[str, Any] | None) -> bool:
     return config is not None and config.get(SENDS_ELSEWHERE_KEY) is True
 

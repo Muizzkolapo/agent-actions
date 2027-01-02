@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.config import sandbox
@@ -161,6 +162,10 @@ def replaces_its_file_whole(agent_config: dict[str, Any]) -> bool:
     """
     granularity = str(agent_config.get("granularity") or "").lower()
     return granularity == "file" and agent_config.get("kind") == "tool"
+
+
+def file_tools_among(action_configs: Mapping[str, dict[str, Any]]) -> list[str]:
+    return [name for name, config in action_configs.items() if replaces_its_file_whole(config)]
 
 
 def _reject_schema_echo_items(response: Any, agent_name: str) -> Any:

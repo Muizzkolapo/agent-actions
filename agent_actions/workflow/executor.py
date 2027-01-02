@@ -1286,7 +1286,9 @@ class ActionExecutor:
         to pending, about to answer everything again. Returns the names put back."""
         reopened = [*self._reset_readers(action_name), action_name]
         self.forget_what_it_did(action_name)
-        self.deps.state_manager.reopen(reopened)
+        # No answer is left for the stamp to describe: a repair would keep it, and say that
+        # the records a limit holds back now were answered.
+        self.deps.state_manager.reopen(reopened, forgetting=_COMPLETION_STAMP_KEYS)
         return reopened
 
     def forget_what_it_did(self, action_name: str) -> None:
@@ -1541,7 +1543,9 @@ class ActionExecutor:
             # answer everything again. Outside the try: a failure part-way through the
             # reset is not a failure to verify.
             readers = self._reset_readers(action_name)
-            self.deps.state_manager.reopen([*readers, action_name])
+            self.deps.state_manager.reopen(
+                [*readers, action_name], forgetting=_COMPLETION_STAMP_KEYS
+            )
         return (should_skip, result)
 
     def _settle_lost_dispositions(self, storage_backend: Any, action_name: str) -> None:

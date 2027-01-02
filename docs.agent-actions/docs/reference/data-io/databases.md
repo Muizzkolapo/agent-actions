@@ -194,7 +194,8 @@ outputs:
 
 Each record the action answered becomes one row: `source_guid`, the carried
 source fields, then the action's output fields. A field holding a list or an
-object is written as JSON text. A record the action did not answer (guard-skipped,
+object is written as JSON text. An LLM action or a record tool with `expect:` rules also writes
+its verdict, in the column `expect`; a `granularity: file` tool does not. A record the action did not answer (guard-skipped,
 or failed above it) makes no row.
 
 A table the export creates takes each column's type from the values written
@@ -209,7 +210,8 @@ when a column's type must not depend on the first rows.
 
 A column of fractions (`DOUBLE`, `REAL`, `FLOAT`) holds a whole number of 16 digits or more as a
 near one. A write of such a number is refused. A code such as `007` or `1e3` is refused too, also
-for a decimal column. Give the column a type of whole numbers, or a text type.
+for a decimal column. SQLite keeps a whole number in 64 bits, so a text of a longer one is refused
+for a column of numbers. Give the column a type of whole numbers, or a text type.
 
 A carried field that no answered record's source holds is refused, since it is
 more often a misspelling than a column of nulls.

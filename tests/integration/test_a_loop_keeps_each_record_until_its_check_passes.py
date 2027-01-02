@@ -4,6 +4,8 @@ iteration takes none of the records that left before it."""
 
 import json
 
+import pytest
+
 from tests._support.agac_cli import run_agac
 
 WORKFLOW = """\
@@ -76,14 +78,20 @@ ROWS = [
 ]
 
 
-def _rounds(root, branch: str, project: str = "") -> tuple[int, dict[int, dict], str]:
+def _rounds(
+    root,
+    branch: str,
+    project: str = "",
+    tools: str = TOOLS,
+    until: str = "check.passed == true",
+) -> tuple[int, dict[int, dict], str]:
     files = {
         "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n" + project,
         "knowledge/kb/a.md": "# One\n\nAn article.\n",
-        "agent_workflow/w/agent_config/w.yml": WORKFLOW,
+        "agent_workflow/w/agent_config/w.yml": WORKFLOW.replace("check.passed == true", until),
         "agent_workflow/w/agent_io/staging/rows.json": json.dumps(ROWS),
         "branches/check_round.yml": branch,
-        "tools/tools.py": TOOLS,
+        "tools/tools.py": tools,
         "schema/.keep": "",
     }
     for name, text in files.items():
@@ -163,3 +171,29 @@ def test_a_branch_that_searches_runs_again_a_record_with_no_verdict(tmp_path):
         2: {"turn": 2, "passed": True},
         3: {"turn": 3},
     }
+
+
+@pytest.mark.parametrize("until", ["check.passed == true", "NOT (check.passed == false)"])
+def test_a_check_that_its_guard_skips_runs_the_record_again(tmp_path, until):
+    """It gave no verdict, so `until` does not hold: the record left the loop without one."""
+    guarded = BRANCH.replace(
+        "  - name: check\n",
+        "  - name: check\n"
+        "    guard: {condition: 'work.turn > 1 OR source.id == 1', on_false: skip}\n",
+    ).replace("[page.id, prior.*]", "[page.id, prior.*, source.id]")
+    tools = TOOLS.replace('(data.get("prior") or {}).get("turn", 0) + 1', "next_turn(data)")
+    tools += """
+
+def next_turn(data):
+    from pathlib import Path
+
+    seen = Path(__file__).with_name(f"seen_{data['source']['id']}")
+    with seen.open("a") as log:
+        log.write("x")
+    return len(seen.read_text())
+"""
+    code, rounds, said = _rounds(tmp_path, guarded, tools=tools, until=until)
+
+    assert code == 0, said
+    assert rounds[1] == {"turn": 1, "passed": True}
+    assert rounds[2] == {"turn": 2, "passed": True}

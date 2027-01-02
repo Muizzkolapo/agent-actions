@@ -26,6 +26,7 @@ from agent_actions.llm.config.vendor_settings import (
 )
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY
 from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 
 from .config_fields import get_default, inherit_simple_fields
 from .expander_action_types import (
@@ -330,10 +331,15 @@ class ActionExpander:
                 "its 'expect', or put it on the next action.",
                 context={"action": name, "granularity": "file"},
             )
-        if agent.get("terminal") or agent.get("kind") == "hitl" or spreads_output_flat(agent):
-            # A sink stores no output, a review stores the decision of a person, and a file
-            # tool that merges versions has no place for a verdict: there is nothing for a
-            # workflow-wide rule to judge.
+        if (
+            agent.get("terminal")
+            or agent.get("kind") == "hitl"
+            or spreads_output_flat(agent)
+            or str(action.get("impl")).lower() in CHECK_TOOLS
+        ):
+            # A sink stores no output, a review stores the decision of a person, a check tool
+            # writes fields of its own, and a file tool that merges versions has no place for
+            # a verdict: there is nothing for a workflow-wide rule to judge.
             agent["expect"] = None
         elif inherits_suite_without_model(agent["expect"], action.get("expect"), agent):
             agent[INHERITED_SUITE] = True

@@ -200,3 +200,24 @@ def test_what_a_run_writes_is_no_edit_of_a_module_at_the_root(tmp_path, name, re
     (tmp_path / name).write_text('{"another": 1}')
 
     assert ("a file its code uses" in _run(tmp_path)) is reported
+
+
+@pytest.mark.parametrize(
+    ("marker", "module"),
+    [("pyvenv.cfg", "lib/site-packages/json"), (None, "lib/site-packages/json"), (None, "json")],
+)
+def test_a_library_is_no_code_of_an_action(tmp_path, marker, module):
+    """`import json` took in the packages of a virtual environment in the project."""
+    helper = FILES["tools/label/label_text.py"]
+    files = {**FILES, "tools/label/label_text.py": f"import json\n{helper}"}
+    files[f"env/{module}.py"] = "SIZE = 1\n"
+    if marker:
+        files[f"env/{marker}"] = ""
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    _run(tmp_path)
+
+    (tmp_path / f"env/{module}.py").write_text("SIZE = 2\n")
+
+    assert "was edited since" not in _run(tmp_path)

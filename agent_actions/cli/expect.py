@@ -249,7 +249,7 @@ class ExpectReportCommand:
                 a for a in actions if inspector.action_configs[a].get("expect") is not None
             ]
             gatable = self._gatable(inspector, actions, produced, stored, filtered)
-            self._gate(tallies, self.fail_under, gatable, declared)
+            self._gate(tallies, self.fail_under, gatable, declared, stored)
         return tallies
 
     def _gatable(
@@ -291,6 +291,7 @@ class ExpectReportCommand:
         threshold: float,
         gatable: list[str],
         declared: list[str],
+        stored: dict[str, int],
     ) -> None:
         """Exit non-zero unless every gatable action cleared the bar.
 
@@ -331,6 +332,13 @@ class ExpectReportCommand:
                 f"{len(unchecked)} of {len(gatable)} actions whose rules a run would "
                 f"evaluate stored no verdict: {_named(unchecked)}"
             )
+            answered = [name for name in unchecked if stored.get(name)]
+            if answered:
+                problems.append(
+                    "run the workflow, and where it says 'already complete', answer the rows "
+                    f"again: agac run -w {self.agent_name} --rerun "
+                    + (answered[0] if len(answered) == 1 else "<action>, for each of them")
+                )
 
         # Per action, over every record produced, and exact — 86.4 * 375 is
         # 32400.000000000004. Gatable only: verdicts an excluded action left

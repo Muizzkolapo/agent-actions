@@ -12,6 +12,7 @@ from agent_actions.cli.cli_decorators import (
 from agent_actions.cli.workflow_loader import load_workflow
 from agent_actions.config.project_paths import ProjectPathsFactory
 from agent_actions.connections.export import write_outputs
+from agent_actions.processing.helpers import file_tools_among
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.utils.project_root import find_project_root
 
@@ -46,6 +47,7 @@ def export(agent: str, action: str | None, project_root: Path | None = None) -> 
             root,
             actions=list(loaded.execution_order),
             only_action=action,
+            file_tools=file_tools_among(loaded.action_configs),
         )
     for table, count in written.items():
         click.echo(written_line(table, count))

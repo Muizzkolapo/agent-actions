@@ -26,7 +26,7 @@ from agent_actions.processing.types import (
 from agent_actions.record.reasons import EMPTY_OUTPUT, TOOL_MISSING_RECORD
 from agent_actions.record.tracking import TrackedItem, is_input_position
 from agent_actions.utils.constants import MODEL_NAME_KEY, VERDICT_KEY
-from agent_actions.utils.content import is_verdict, is_version_merge
+from agent_actions.utils.content import is_verdict, is_version_merge, verdict_text
 from agent_actions.utils.readonly import plain_copy
 from agent_actions.utils.tools_resolver import resolve_tools_path
 from agent_actions.utils.udf_management.registry import FileUDFResult
@@ -148,10 +148,10 @@ def _withhold_refused_rows(
 
 def _verdicts_from_wildcards(
     payload: dict[str, Any], origins: dict[str, tuple[str, str]], observe: Any
-) -> set[tuple[str, int]]:
-    """Each upstream verdict in *payload* that no observe entry names, as its key and identity."""
+) -> set[tuple[str, str]]:
+    """Each upstream verdict in *payload* that no observe entry names, as its key and text."""
     return {
-        (key, id(payload[key]))
+        (key, verdict_text(payload[key]))
         for key, (namespace, field) in origins.items()
         if field == VERDICT_KEY
         and f"{namespace}.{field}" not in (observe or ())
@@ -159,7 +159,7 @@ def _verdicts_from_wildcards(
     }
 
 
-def _without_verdicts(raw_response: Any, handed: set[tuple[str, int]]) -> Any:
+def _without_verdicts(raw_response: Any, handed: set[tuple[str, str]]) -> Any:
     """The tool's output less each verdict it returns as handed: that one judged another
     action's output, and it is no field of this one's schema."""
     if not handed:
@@ -168,7 +168,11 @@ def _without_verdicts(raw_response: Any, handed: set[tuple[str, int]]) -> Any:
     def own(data: Any) -> Any:
         if not isinstance(data, dict):
             return data
-        return {key: value for key, value in data.items() if (key, id(value)) not in handed}
+        return {
+            key: value
+            for key, value in data.items()
+            if not (is_verdict(value) and (key, verdict_text(value)) in handed)
+        }
 
     if isinstance(raw_response, FileUDFResult):
         return FileUDFResult(
@@ -248,7 +252,7 @@ class FileToolStrategy:
         try:
             context_scope = context.agent_config.get("context_scope") or {}
             clean_input: list[TrackedItem] = []
-            handed_verdicts: set[tuple[str, int]] = set()
+            handed_verdicts: set[tuple[str, str]] = set()
             for i, record in enumerate(records):
                 payload, origins = tool_input_with_origins(record, context_scope)
                 clean_input.append(TrackedItem(payload, source_index=i))

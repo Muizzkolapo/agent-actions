@@ -17,7 +17,12 @@ from agent_actions.utils.limits import (
     record_indices_to_process,
     slice_observation,
 )
-from agent_actions.workflow.executor import ActionExecutor, ExecutorDependencies, config_in_force
+from agent_actions.workflow.executor import (
+    _COMPLETION_STAMP_KEYS,
+    ActionExecutor,
+    ExecutorDependencies,
+    config_in_force,
+)
 from agent_actions.workflow.managers.state import ActionStateManager, ActionStatus
 from agent_actions.workflow.runner_file_processing import (
     _file_limit_reached,
@@ -720,7 +725,9 @@ class TestLimitStatusInvalidation:
         )
 
         # Should have reset to pending, then run the action
-        mock_deps.state_manager.reopen.assert_called_once_with(["act_a"])
+        mock_deps.state_manager.reopen.assert_called_once_with(
+            ["act_a"], forgetting=_COMPLETION_STAMP_KEYS
+        )
 
     def test_same_limits_skips_action(self, executor, mock_deps):
         """Action completed with same limits should be skipped."""

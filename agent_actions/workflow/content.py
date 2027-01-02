@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,9 @@ SEED = "seed_data"
 _STAMPS_KEY = "_content_stamps"
 _SUITE = "suite"
 
-_NOT_PROJECT_CODE = frozenset({"agent_io", "node_modules", "venv", "__pycache__"})
+_NOT_PROJECT_CODE = frozenset({"agent_io", "node_modules", "venv", "site-packages", "__pycache__"})
+# What a virtual environment holds, and a conda one, whatever name its folder has.
+_ENVIRONMENT = frozenset({"pyvenv.cfg", "conda-meta"})
 # The folders of the project root that a run writes.
 _GENERATED = frozenset({"artefact", "logs"})
 _DISPATCHED = re.compile(r"dispatch_task\(\W*(\w+)")
@@ -82,6 +85,15 @@ def code_stamp(config: Mapping[str, Any]) -> str | None:
     return _stamp(config, CODE)
 
 
+def runs_project_code(config: Mapping[str, Any]) -> bool:
+    """Whether *config* runs a function of the project: its guard, a check or a dispatch."""
+    return bool(code_stamp(config) or _dispatched_by(config))
+
+
+def _dispatched_by(config: Mapping[str, Any]) -> set[str]:
+    return {name.lower() for name in _DISPATCHED.findall(json.dumps(dict(config), default=str))}
+
+
 def suite_stamp(config: Mapping[str, Any]) -> str | None:
     """A digest of the rules of the suite *config* names; None when no run read them."""
     return _stamp(config, _SUITE)
@@ -94,6 +106,8 @@ class ProjectContent:
         self._root = project_root
         self._files: dict[str, Path] | None = None
         self._digests: dict[Path, str] = {}
+        self._below: dict[Path, list[Path]] = {}
+        self._names: dict[Path, tuple[set[str], set[str] | None]] = {}
 
     def read(self, action_configs: Mapping[str, dict[str, Any]]) -> None:
         """Leave on each config the stamps of the files it names."""
@@ -129,9 +143,7 @@ class ProjectContent:
         A function's code is its file, the project files that file imports, whatever they
         import, and the data files beside them that it names.
         """
-        dispatched = {
-            name.lower() for name in _DISPATCHED.findall(json.dumps(dict(config), default=str))
-        }
+        dispatched = _dispatched_by(config)
         called = {str(config.get("conditional_clause")).lower()} | dispatched
         if runs_udf(config):
             called.add(str(config.get("model_name")).lower())
@@ -169,8 +181,10 @@ class ProjectContent:
                 continue
             seen.add(path)
             read[self._label(path)] = self._digest(path)
-            told = _data_names(path)
-            for beside in _files_below(path.parent) if told else ():
+            if path not in self._names:
+                self._names[path] = (_data_names(path), _imported(path))
+            told, names = self._names[path]
+            for beside in self._beside(path) if told else ():
                 parts = {
                     *beside.relative_to(path.parent).parts,
                     beside.suffix,
@@ -181,13 +195,17 @@ class ProjectContent:
                     continue
                 if beside.suffix not in (".py", ".pyc") and told & parts:
                     read[label] = self._digest(beside)
-            names = _imported(path)
             waiting += [
                 file
                 for dotted, file in files.items()
-                if names is None or any(f".{dotted}".endswith(f".{name}") for name in names)
+                if names is None or any(_may_be(name, dotted, file, path) for name in names)
             ]
         return read
+
+    def _beside(self, path: Path) -> list[Path]:
+        if path.parent not in self._below:
+            self._below[path.parent] = _files_below(path.parent)
+        return self._below[path.parent]
 
     def _project_code(self) -> dict[str, Path]:
         """Every Python file of the project, by its dotted name below the project root."""
@@ -219,11 +237,22 @@ class ProjectContent:
 def _files_below(folder: Path) -> list[Path]:
     found = []
     for at, folders, names in os.walk(folder):
+        if at != str(folder) and not _ENVIRONMENT.isdisjoint([*folders, *names]):
+            folders.clear()
+            continue
         folders[:] = sorted(
             name for name in folders if not name.startswith(".") and name not in _NOT_PROJECT_CODE
         )
         found += [Path(at) / name for name in sorted(names) if not name.startswith(".")]
     return found
+
+
+def _may_be(name: str, dotted: str, file: Path, importer: Path) -> bool:
+    """Whether the import of *name* in *importer* can be *file*, whose dotted name is *dotted*."""
+    if not f".{dotted}".endswith(f".{name}"):
+        return False
+    # `import json` is a file of the project only from the folder of that file.
+    return name.split(".")[0] not in sys.stdlib_module_names or importer.parent in file.parents
 
 
 def _data_names(path: Path) -> set[str]:

@@ -11,7 +11,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent_actions.config.types import RunMode
-from agent_actions.workflow.executor import ActionExecutor, ExecutorDependencies
+from agent_actions.workflow.executor import (
+    _COMPLETION_STAMP_KEYS,
+    ActionExecutor,
+    ExecutorDependencies,
+)
 from agent_actions.workflow.managers.state import ActionStatus
 
 # ---------------------------------------------------------------------------
@@ -66,7 +70,9 @@ class TestVerifyCompletionStatus:
         executor = _make_executor(storage_has_data=False)
         result = executor.verify_completion_status("write_description")
         assert result is False
-        executor.deps.state_manager.reopen.assert_called_once_with(["write_description"])
+        executor.deps.state_manager.reopen.assert_called_once_with(
+            ["write_description"], forgetting=_COMPLETION_STAMP_KEYS
+        )
 
     def test_returns_true_when_storage_backend_raises(self):
         """A failed read is no evidence the output changed, so the status file stands.

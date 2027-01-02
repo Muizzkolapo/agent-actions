@@ -6,6 +6,8 @@ the skipped records: they had no row and no message anywhere, and no later run g
 
 import json
 
+import pytest
+
 from tests._support.agac_cli import run_agac
 
 FLOW = """\
@@ -48,6 +50,10 @@ def price(data):
 
 @udf_tool()
 def name_it(data):
+    if Path("stop").exists():
+        raise KeyboardInterrupt
+    with Path("named").open("a") as named:
+        print(data["source"]["k"], file=named)
     return {"name": data["source"]["k"]}
 
 @udf_tool()
@@ -56,7 +62,8 @@ def tell(data):
 """
 
 
-def test_the_retry_ends_as_a_run_without_the_fault(tmp_path):
+@pytest.mark.parametrize("stopped", [False, True])
+def test_the_retry_ends_as_a_run_without_the_fault(tmp_path, stopped):
     files = {
         "agent_actions.yml": "schema_path: schema\ntool_path: [tools]\n",
         "schema/.keep": "",
@@ -74,11 +81,17 @@ def test_the_retry_ends_as_a_run_without_the_fault(tmp_path):
     assert first.returncode == 1, first.stdout + first.stderr
     (tmp_path / "repaired").touch()
 
+    if stopped:
+        (tmp_path / "stop").touch()
+        assert run_agac(tmp_path, "retry", "-w", "w").returncode == 130
+        (tmp_path / "stop").unlink()
     done = run_agac(tmp_path, "retry", "-w", "w")
 
     said = " ".join((done.stdout + done.stderr).split())
     assert done.returncode == 0, said
-    assert "2 record(s) that the failed action passed on" in said
+    assert stopped or "2 record(s) that the failed action passed on" in said
     records = json.loads(run_agac(tmp_path, "records", "-w", "w").stdout)
     told = [r["content"]["c"]["told"] for r in records if r["_action"] == "c"]
     assert sorted(told) == ["another file", "asked", "skipped"]
+    named = (tmp_path / "named").read_text().split("\n")[:-1]
+    assert sorted(named) == ["another file", "asked", "skipped"], "one was answered twice"

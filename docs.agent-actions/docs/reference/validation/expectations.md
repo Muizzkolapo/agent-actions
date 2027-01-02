@@ -472,7 +472,7 @@ A downstream prompt can read the verdict too, for example to tell a fix action w
 {% endfor %}
 ```
 
-A `granularity: file` tool that observes `summarize_article.*` also gets the verdict. If the tool returns it unchanged, Agent Actions does not store it with the output of the tool. To keep it there, name `summarize_article.expect` under `observe`.
+A tool that observes `summarize_article.*` also gets the verdict. If the tool returns it unchanged, Agent Actions does not store it with the output of the tool. To keep it there, name `summarize_article.expect` under `observe`.
 
 Observe `summarize_article.expect`, not a nested path such as `summarize_article.expect.outcomes`. A prompt cannot read a field that `observe` names by a nested path. The guide [Fix only the records that fail](../../guides/design-patterns.md#fix-only-failed-records) shows the full pattern.
 

@@ -14,6 +14,8 @@ from tests._support.agac_cli import run_agac
 
 RULE = "{id: small, type: accepted_values, field: n, params: {values: [1, 3]}}"
 TOOLS = """\
+import copy
+
 from agent_actions import FileUDFResult, udf_tool
 from agent_actions.config.schema import Granularity
 
@@ -37,6 +39,22 @@ def copied(records):
     return FileUDFResult(
         outputs=[{"source_index": i, "data": {**r}} for i, r in enumerate(records)]
     )
+
+@udf_tool(granularity=Granularity.FILE)
+def deep(records):
+    return FileUDFResult(
+        outputs=[
+            {"source_index": i, "data": copy.deepcopy(dict(r))} for i, r in enumerate(records)
+        ]
+    )
+
+@udf_tool()
+def each(data):
+    return dict(data["whole"])
+
+@udf_tool()
+def listed(data):
+    return [copy.deepcopy(dict(data["whole"]))]
 """
 
 
@@ -168,7 +186,7 @@ def test_a_judge_that_the_tool_declares_itself_is_refused(project):
     assert "polite: an llm_judge rule asks with the model of its action" in said
 
 
-@pytest.mark.parametrize("impl", ["same", "copied"])
+@pytest.mark.parametrize("impl", ["same", "copied", "deep", "each", "listed"])
 @pytest.mark.parametrize(
     ("observe", "schema", "fields"),
     [
@@ -177,15 +195,13 @@ def test_a_judge_that_the_tool_declares_itself_is_refused(project):
     ],
     ids=["a wildcard", "the verdict named"],
 )
-def test_a_file_tool_returns_the_rows_of_an_action_with_rules(
-    project, observe, schema, fields, impl
-):
+def test_a_tool_returns_the_rows_of_an_action_with_rules(project, observe, schema, fields, impl):
     """The verdict on the action above was a field that the schema of this one does not have."""
     reader = f"""\
   - name: reader
     kind: tool
     impl: {impl}
-    granularity: file
+    granularity: {"record" if impl in ("each", "listed") else "file"}
     dependencies: [whole]
     intent: "Give the rows back"
     schema: {schema}
@@ -244,3 +260,27 @@ def test_a_rule_of_the_workflow_does_not_reach_a_file_tool_that_merges_versions(
     assert done.returncode == EXIT_SUCCESS, done.stdout + done.stderr
     named = [entry["action"] for entry in json.loads(done.stdout)["actions"]]
     assert "merge" not in named and "one" in named
+
+
+def test_a_rule_of_the_workflow_does_not_reach_a_check_tool(project):
+    """It writes the fields of its check, and no `n`, so each rule on `n` failed."""
+    check = """\
+  - name: distinct
+    kind: tool
+    impl: agac.check_distinct
+    granularity: file
+    dependencies: [one]
+    args: {field: one.n, min_ratio: 0.5}
+    intent: "Check the numbers"
+    context_scope: {observe: [one.n]}
+"""
+    rule = "{expect: {repair: none, expectations: [{type: not_null, field: n}]}}"
+    root = project(_flow(check, rule))
+
+    run = run_agac(root, "run", "-w", "w")
+    done = run_agac(root, "expect", "list", "-w", "w", "--json")
+
+    said = run.stdout + run.stderr
+    assert run.returncode == EXIT_SUCCESS, said
+    assert "failed its checks" not in said
+    assert [entry["action"] for entry in json.loads(done.stdout)["actions"]] == ["one"]
