@@ -8,6 +8,7 @@ import pytest
 
 from agent_actions.logging.events.batch_events import BatchCompleteEvent, BatchSubmittedEvent
 from agent_actions.workflow.executor import (
+    _COMPLETION_STAMP_KEYS,
     ActionExecutionResult,
     ActionExecutor,
     ActionRunParams,
@@ -104,7 +105,9 @@ class TestExecuteAgentSync:
         )
 
         assert result.success is True
-        mock_deps.state_manager.reopen.assert_called_once_with(["agent_a"])
+        mock_deps.state_manager.reopen.assert_called_once_with(
+            ["agent_a"], forgetting=_COMPLETION_STAMP_KEYS
+        )
 
     def test_storage_error_during_verify_skips_agent(self, executor, mock_deps):
         """A store that cannot be read during verification leaves the agent completed.
@@ -331,6 +334,9 @@ class TestHandleRunSuccess:
             output_settings_hash=ANY,
             endpoint_hash=ANY,
             knowledge_hash=ANY,
+            seed_hash=ANY,
+            code_hash=ANY,
+            suite_hash=ANY,
             args_hash=ANY,
             records_processed=None,
             truncated=None,
@@ -546,7 +552,9 @@ class TestVerifyCompletionStatus:
 
         assert should_skip is False
         assert result is None
-        mock_deps.state_manager.reopen.assert_called_once_with(["agent_a"])
+        mock_deps.state_manager.reopen.assert_called_once_with(
+            ["agent_a"], forgetting=_COMPLETION_STAMP_KEYS
+        )
 
     @pytest.mark.parametrize(
         "exc",
@@ -637,6 +645,9 @@ class TestHandleAgentSkip:
             output_settings_hash=ANY,
             endpoint_hash=ANY,
             knowledge_hash=ANY,
+            seed_hash=ANY,
+            code_hash=ANY,
+            suite_hash=ANY,
             args_hash=ANY,
             # A WHERE-skip never slices, so it has no count to report.
             records_processed=None,

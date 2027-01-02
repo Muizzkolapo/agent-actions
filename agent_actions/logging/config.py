@@ -57,7 +57,8 @@ def _project_mapping(value: object, key: str) -> dict:
 
 def _report_unread_keys(block: dict, read: frozenset[str], prefix: str) -> None:
     """Name each key under *prefix* that no handler reads, so it is not silently accepted."""
-    for key in sorted(str(k) for k in block if str(k) not in read):
+    stray = [str(k) for k in block if str(k) not in read and not str(k).startswith("x-")]
+    for key in sorted(stray):
         sys.stderr.write(
             f"agent_actions: ignoring {prefix}.{key}: not read and configures nothing; "
             f"remove it (keys read under {prefix}: {', '.join(sorted(read))})\n"

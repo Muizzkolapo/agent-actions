@@ -437,7 +437,7 @@ class TestCachedJudge:
         executor.return_value.run.assert_called_once_with(
             SideCall(
                 kind="judge",
-                key=verdict_key(cache_key(exp, "value")),
+                key=verdict_key(cache_key(exp, "value", {"source_context": "docs say X"})),
                 prompt=build_judge_prompt(
                     "be specific", "value", {"source_context": "docs say X"}
                 ),
@@ -458,6 +458,21 @@ class TestCachedJudge:
             judge.call_and_cache(exp, "value b")
         assert judge.lookup(exp, "value a") == (True, "a passes")
         assert judge.lookup(exp, "value b") == (False, "b fails")
+
+    def test_one_value_caches_apart_for_each_grounding_context(self):
+        from agent_actions.expectations.judge import CachedJudge
+
+        judge = CachedJudge(_agent_config())
+        exp = _judged_expectation()
+        with patch(SIDE_CALL) as mock_run:
+            mock_run.return_value = voted((True, "the docs say so"))
+            judge.call_and_cache(exp, "value", {"src.text": "docs say X"})
+        assert judge.lookup(exp, "value", {"src.text": "docs say X"})[:2] == (
+            True,
+            "the docs say so",
+        )
+        assert judge.lookup(exp, "value", {"src.text": "docs say Y"}) is None
+        assert judge.lookup(exp, "value") is None
 
     def test_a_call_its_executor_holds_back_reads_as_awaiting_from_then_on(self):
         from agent_actions.expectations.judge import CachedJudge

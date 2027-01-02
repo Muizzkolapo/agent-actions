@@ -101,16 +101,35 @@ def value_type_family(value: Any) -> str | None:
     return None
 
 
-def families_never_comparable(left: str | None, right: str | None) -> bool:
-    """Whether two type families make ==, != and ordering comparisons
-    type-determined rather than data-determined.
+def families_never_comparable(value: str | None, literal: str | None) -> bool:
+    """Whether the type of a *value* and that of the *literal* it is compared with make ==, !=
+    and ordering comparisons type-determined rather than data-determined.
 
-    boolean/number stays comparable (``True == 1`` holds), and an unknown
-    family never triggers — this must only fire on certain mismatches.
+    ``true`` stays comparable to a number: a database with no booleans holds 1 and 0. A
+    number in a condition is no boolean. An unknown family never triggers — this must only
+    fire on certain mismatches.
     """
-    if left is None or right is None or left == right:
+    if value is None or literal is None or value == literal:
         return False
-    return {left, right} != {"boolean", "number"}
+    return (value, literal) != ("number", "boolean")
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _apart(value: Any, literal: Any) -> tuple[Any, Any]:
+    """*value* and the *literal* that a condition compares it with, so that no boolean equals
+    a number of the condition: Python takes true for 1, and a count of true is no count of 1.
+    """
+    if isinstance(value, list | tuple) and _is_number(literal):
+        return [item for item in value if not isinstance(item, bool)], literal
+    if isinstance(value, bool):
+        if isinstance(literal, list | tuple):
+            return value, [None if _is_number(item) else item for item in literal]
+        if _is_number(literal):
+            return None, literal
+    return value, literal
 
 
 _TYPE_CHECKED_OPERATOR_NAMES = frozenset({"EQ", "NE", "LT", "LE", "GT", "GE"})
@@ -426,6 +445,12 @@ def evaluate_node(  # noqa: C901
             return False
 
         _warn_comparison_type_mismatch(node, left_value, right_value)
+        if isinstance(node.right, LiteralNode):
+            # CONTAINS reads the text of a boolean, and only a list has items to compare.
+            if "CONTAINS" not in node.operator.name or isinstance(left_value, list | tuple):
+                left_value, right_value = _apart(left_value, right_value)
+        elif isinstance(node.left, LiteralNode):
+            right_value, left_value = _apart(right_value, left_value)
         try:
             return op_fn(left_value, right_value)
         except (TypeError, ValueError):

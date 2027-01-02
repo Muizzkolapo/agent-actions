@@ -31,6 +31,7 @@ from agent_actions.output.response.expander_merge import (
     adapt_inherited_expect,
     collect_judge_context_refs,
     inherited_context_scope,
+    inherits_suite_without_model,
     layered_defaults,
     merge_expect,
 )
@@ -1220,7 +1221,9 @@ def _reads(
     if isinstance(consumption, dict) and isinstance(consumption.get("source"), str):
         names.append(consumption["source"])
     expect = _resolved_expect(action, defaults)
-    if expect is not None:
+    if expect is not None and not inherits_suite_without_model(
+        expect, action.get("expect"), _repair_view(action, defaults)
+    ):
         for ref in collect_judge_context_refs(expect, action.get("schema"), project_root):
             names.append(ref.split(".", 1)[0])
     return list(dict.fromkeys(name for name in names if isinstance(name, str)))

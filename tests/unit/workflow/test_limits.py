@@ -17,7 +17,12 @@ from agent_actions.utils.limits import (
     record_indices_to_process,
     slice_observation,
 )
-from agent_actions.workflow.executor import ActionExecutor, ExecutorDependencies, config_in_force
+from agent_actions.workflow.executor import (
+    _COMPLETION_STAMP_KEYS,
+    ActionExecutor,
+    ExecutorDependencies,
+    config_in_force,
+)
 from agent_actions.workflow.managers.state import ActionStateManager, ActionStatus
 from agent_actions.workflow.runner_file_processing import (
     _file_limit_reached,
@@ -190,6 +195,7 @@ class TestFileLimitDirectoryFiles:
         # read as a repair in progress and narrow the walk. State the empty set a
         # runner that is not repairing actually carries.
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
 
         params = MagicMock()
         params.action_config = action_config
@@ -234,6 +240,7 @@ class TestTheWalksThemselvesStaySilentWhenNothingWasLeft:
         output.mkdir()
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         params = MagicMock()
         params.action_config = {"file_limit": 2}
         params.action_name = "act"
@@ -261,6 +268,7 @@ class TestTheWalksThemselvesStaySilentWhenNothingWasLeft:
         output.mkdir()
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         params = MagicMock()
         params.action_config = {"file_limit": 1}
         params.action_name = "act"
@@ -282,6 +290,7 @@ class TestTheWalksThemselvesStaySilentWhenNothingWasLeft:
             (upstream / f"file_{i}.json").write_text(json.dumps([{"id": i}]))
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         params = MagicMock()
         params.upstream_data_dirs = [str(upstream)]
         params.output_directory = str(output)
@@ -316,6 +325,7 @@ class TestTheWalksThemselvesStaySilentWhenNothingWasLeft:
         backend.get_disposition.return_value = []
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner.storage_backend = backend
         params = MagicMock()
         params.upstream_data_dirs = [str(tmp_path / "target" / "upstream")]
@@ -365,6 +375,7 @@ class TestWhatTheFileLimitCounts:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file = fail_then_succeed
 
         params = MagicMock()
@@ -399,6 +410,7 @@ class TestFileLimitMergedFiles:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
 
         params = MagicMock()
         params.upstream_data_dirs = [str(upstream)]
@@ -713,7 +725,9 @@ class TestLimitStatusInvalidation:
         )
 
         # Should have reset to pending, then run the action
-        mock_deps.state_manager.reopen.assert_called_once_with(["act_a"])
+        mock_deps.state_manager.reopen.assert_called_once_with(
+            ["act_a"], forgetting=_COMPLETION_STAMP_KEYS
+        )
 
     def test_same_limits_skips_action(self, executor, mock_deps):
         """Action completed with same limits should be skipped."""
@@ -859,6 +873,9 @@ class TestTheCompletionStamp:
             "endpoint_hash",
             "knowledge_hash",
             "args_hash",
+            "seed_hash",
+            "code_hash",
+            "suite_hash",
             "records_processed",
             "truncated",
             "staged_input",
@@ -1020,6 +1037,9 @@ class TestALimitAcrossTheBatchPause:
             "endpoint_hash",
             "knowledge_hash",
             "args_hash",
+            "seed_hash",
+            "code_hash",
+            "suite_hash",
             "records_processed",
             "truncated",
             "staged_input",

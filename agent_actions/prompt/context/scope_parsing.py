@@ -3,6 +3,7 @@
 import functools
 import logging
 from collections.abc import Mapping
+from typing import Any
 
 from agent_actions.input.preprocessing.field_resolution.exceptions import InvalidReferenceError
 from agent_actions.input.preprocessing.field_resolution.reference_parser import (
@@ -230,6 +231,61 @@ def _template_action_names(template: str, names_items: tuple) -> frozenset[str]:
 
     _walk(ast, set())
     return frozenset(referenced_actions)
+
+
+def _tells_defined(test: Any, name: str) -> tuple[bool, bool]:
+    """Whether *name* is known to be defined where *test* holds, and where it does not."""
+    from jinja2 import nodes
+
+    if isinstance(test, nodes.Not):
+        holds, fails = _tells_defined(test.node, name)
+        return fails, holds
+    if isinstance(test, (nodes.And, nodes.Or)):
+        left, right = _tells_defined(test.left, name), _tells_defined(test.right, name)
+        if isinstance(test, nodes.And):
+            return left[0] or right[0], left[1] and right[1]
+        return left[0] and right[0], left[1] or right[1]
+    if isinstance(test, nodes.Test) and isinstance(test.node, nodes.Name):
+        if test.node.name == name:
+            return test.name == "defined", test.name == "undefined"
+    return False, False
+
+
+def _drop_guarded_reads(node: Any, name: str, defined: bool = False) -> None:
+    """Blank each read of *name* in *node* that cannot fail when *name* is undefined."""
+    from jinja2 import nodes
+
+    if isinstance(node, nodes.Name):
+        if defined and node.name == name and node.ctx == "load":
+            node.name = ""
+        return
+    safe: list[nodes.Node] = []
+    if isinstance(node, (nodes.If, nodes.CondExpr)):
+        holds, fails = _tells_defined(node.test, name)
+        if isinstance(node, nodes.If):
+            safe = [*(node.body if holds else []), *([*node.elif_, *node.else_] if fails else [])]
+        else:
+            safe = [n for n in (holds and node.expr1, fails and node.expr2) if n]
+    elif isinstance(node, (nodes.And, nodes.Or)):
+        holds, fails = _tells_defined(node.left, name)
+        safe = [node.right] if (holds if isinstance(node, nodes.And) else fails) else []
+    elif (isinstance(node, nodes.Test) and node.name in ("defined", "undefined")) or (
+        isinstance(node, nodes.Filter) and node.name in ("default", "d")
+    ):
+        safe = [node.node] if isinstance(node.node, nodes.Name) else []
+    for child in node.iter_child_nodes():
+        _drop_guarded_reads(child, name, defined or any(child is one for one in safe))
+
+
+@functools.lru_cache(maxsize=256)
+def template_needs_source(template: str) -> bool:
+    """Whether a Jinja2 template that parses reads ``source`` where it fails without one."""
+    from jinja2 import Environment, meta
+
+    env = Environment(extensions=PROMPT_EXTENSIONS)  # nosec B701  # prompt text, not HTML
+    ast = env.parse(escape_jinja_in_inline_code(template))
+    _drop_guarded_reads(ast, "source")
+    return "source" in meta.find_undeclared_variables(ast)
 
 
 def extract_field_value(field_context: dict, action_name: str, field_name: str, default=None):

@@ -26,6 +26,11 @@ class PostgresSettings(BaseModel):
 class PostgresConnector(DbApiConnector):
     """Reads and writes PostgreSQL through psycopg. A write is one transaction, DDL included."""
 
+    # By type OID: bigint, smallint and integer; numeric.
+    whole_types = frozenset({"20", "21", "23"})
+    decimal_types = frozenset({"1700"})
+    float_types = {"700": 24, "701": 53}
+
     # A quoted name keeps its case, so "Summary" and "summary" are two columns.
     dialect = Dialect(case_sensitive_names=True)
 

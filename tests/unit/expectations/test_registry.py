@@ -354,3 +354,75 @@ def test_two_different_functions_same_name_same_file_raises():
         @expectation_check("ambiguous_check")
         def second(value, params):
             return True, "second"
+
+
+@pytest.mark.parametrize(
+    ("name", "params"),
+    [
+        ("word_count_between", {"min": 1}),
+        ("matches_regex", {"pattern": r"\S"}),
+        ("match_like_pattern", {"like_pattern": "%n%"}),
+        ("contains_terms_from", {"terms": ["one"]}),
+    ],
+)
+def test_a_null_is_an_empty_text_and_not_the_word_none(name, params):
+    assert get(name).check(None, params)[0] is False
+    assert get("no_forbidden_phrases").check(None, {"phrases": ["none"]})[0] is True
+
+
+def test_a_null_item_has_no_words_to_compare():
+    passed, detail = get("word_count_ratio").check(["one", None], {"max_ratio": 2})
+    assert (passed, detail) == (
+        False,
+        "cannot compare word counts: item(s) at index [1] are empty",
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "allowed", "passes"),
+    [(True, [0, 1], False), (1, [True], False), (True, [True], True), (1.0, [1], True)],
+)
+def test_accepted_values_never_takes_a_boolean_for_a_number(value, allowed, passes):
+    assert get("accepted_values").check(value, {"values": allowed})[0] is passes
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [
+        ("Un cafe\u0301 offert", "caf\u00e9"),
+        ("Un caf\u00e9 offert", "cafe\u0301"),
+        ("We can\u2019t promise it", "can't"),
+        ("a state\u2011of\u2011the\u2011art tool", "state-of-the-art"),
+        ("a money\u00a0back offer", "money back"),
+        ("it is guar\u00adanteed", "guaranteed"),
+        ("\uff26\uff32\uff25\uff25 for you", "free"),
+        ("Wait\u2026", "\u2026"),
+    ],
+)
+def test_a_phrase_is_found_in_each_unicode_form(text, phrase):
+    assert run("no_forbidden_phrases", text, phrases=[phrase])[0] is False
+    assert run("contains_terms_from", text, terms=[phrase])[0] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [
+        ("the atmosphere", "\u2122"),
+        ("Wait...", "\u2026"),
+        ("a 'quote'", "\u2019"),
+        ("1/2", "\u00bd"),
+        ("2\u00b2 = 4", "22"),
+        ("note 1\u00b3", "13"),
+        ("2\u00bd cups", "21/2"),
+        ("Acme\u2122 item", "tm"),
+    ],
+)
+def test_a_sign_that_is_forbidden_is_not_found_in_its_plain_form(text, phrase):
+    assert run("no_forbidden_phrases", text, phrases=[phrase])[0] is True
+
+
+def test_a_phrase_of_a_case_is_found_in_each_unicode_form_of_that_case():
+    text = "Caf\u00e9 can\u2019t"
+    for phrase, passed in (("Cafe\u0301", False), ("can't", False), ("cafe\u0301", True)):
+        found = run("no_forbidden_phrases", text, phrases=[phrase], case_sensitive=True)
+        assert found[0] is passed

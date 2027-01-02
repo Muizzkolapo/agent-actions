@@ -808,9 +808,11 @@ def _copy_guards(actions: list[Any]) -> None:
             step[SENDS_ELSEWHERE_KEY] = True
         roots = [path.split(".", 1)[0] for path in paths]
         _add_dependencies(step, [r for r in roots if r in by_name and r != step["name"]])
-        _add_observe(
-            step, [p for p in paths if p.split(".", 1)[0] in by_name or p[:7] == "source."]
-        )
+        reads = [p for p in paths if p.split(".", 1)[0] in by_name or p[:7] == "source."]
+        if action.get(SENDS_ELSEWHERE_KEY):
+            # A check that gives a record no verdict sends it on to the next iteration.
+            reads = [f"{p}?" for p in reads]
+        _add_observe(step, reads)
 
 
 def _guard_paths(guard: Any) -> list[str] | None:

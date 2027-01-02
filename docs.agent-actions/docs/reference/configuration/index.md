@@ -86,7 +86,9 @@ logging:
 | `required_by_default` | When `true`, flat schema fields (`fields:` list) are required, unless they are marked `optional: true`. When `false` (default), they are optional, unless they are marked `required: true`. This applies to the full project. A schema that declares its own `required_by_default` overrides it. |
 | `logging` | Logging for each command that runs in the project. `level` is the console level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, default `INFO`). `module_levels` maps Python logger names to levels. It is the only way to re-open a logger that the framework clamps (`httpx`, `openai`, ...), or to make another logger quiet. `file.max_bytes` and `file.backup_count` set the size and the rotation of the run log. The CLI loads this block when it boots, before any command runs. If an `AGENT_ACTIONS_*` variable is set, it overrides the matching key. `--debug` / `--verbose` / `--quiet` override both. A key under `logging:` that nothing reads (`file.path`, `file.enabled`, `file.level`, `file.format` and any other) configures nothing. The CLI reports such a key on stderr at boot. The run log always writes to `agent_io/logs/events.json` of the workflow. See [Logging](../architecture/logging). |
 
-The load checks the keys inside `default_agent_config:`, `vendors:` and `endpoints:`. It does not check the names of the top-level keys. A top-level key that this table does not list configures nothing, and the load gives no warning. Thus a misspelled key, for example `vendor` or `schema_pth`, has no effect. Compare each top-level key with this table.
+The load refuses an unknown key inside `default_agent_config:`, `vendors:` and `endpoints:`. Another top-level key that this table does not list configures nothing. A run gives a warning for such a key when it looks like a mistake: a key that looks like one of this table, or a setting of an action, such as `model_name`, which goes under `default_agent_config:`. The run then says what to do: `the key 'vendor' of agent_actions.yml configures nothing; did you mean 'vendors'?`. The run goes on.
+
+A key that looks like no other, for example `team: billing`, gives no warning. To keep a note of your own whatever its name, start its key with `x-`, for example `x-vendor`.
 
 ## Workflow Configuration {/* #agentic-workflow-configuration */}
 
@@ -118,7 +120,7 @@ The top level accepts only these keys, and refuses all other keys. Without this 
 
 | Key | Meaning |
 |-----|---------|
-| `name` | The workflow name (required). It must match the file name without `.yml` |
+| `name` | The workflow name (required). It must match the file name without `.yml`. It cannot hold a dot: `report_v2`, not `report.v2` |
 | `description` | The workflow description (required) |
 | `version` | Optional. For your own bookkeeping |
 | `defaults` | The settings that each action inherits |
@@ -188,7 +190,7 @@ actions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `name` | string | A unique action identifier |
+| `name` | string | A unique action identifier. It uses letters from a to z, digits, `_`, `-`, `.`, `/` and spaces between words |
 | `intent` | string | A human-readable description (required) |
 | `kind` | string | `llm` (default), `tool`, `hitl` or `mcp` (a tool of an MCP server, see [MCP Servers](./mcp-servers.md)) |
 | `dependencies` | list | The upstream actions to wait for |
@@ -520,7 +522,7 @@ actions:
 
 `record_concurrency` lets an online LLM action send up to that number of records at the same time. The action does not wait for each answer before it sends the next record. Each record gets a checkpoint as soon as its answer arrives. The output of the action keeps the input order.
 
-In a sequential run, Ctrl-C stops all new requests. The run waits for the records that it already sent, keeps their answers and then stops. Thus a resumed run sends only the records that have no answer. In a parallel run (`--execution-mode parallel`, or chosen automatically), Ctrl-C does not reach an action that is running, with or without this key. The action continues to send its records, up to `record_concurrency` at a time, until it ends.
+In a sequential run, Ctrl-C stops all new requests. The run waits for the records that it already sent, keeps their answers and then stops. A record that needs one more request, for a repair, a judge or a retry, is left for the next run. Thus a resumed run sends only the records that have no answer. One action is different: it sends one record at a time and runs a function of your project (an `@expectation_check`, a guard UDF or a `dispatch_task`). That function runs on the thread that loaded it, so Ctrl-C stops the action at once, and the answer that is on its way is lost. In a parallel run (`--execution-mode parallel`, or chosen automatically), Ctrl-C does not reach an action that is running, with or without this key. The action continues to send its records, up to `record_concurrency` at a time, until it ends. In the two modes, a second Ctrl-C stops agac at once, and the answers that are on their way are lost.
 
 ```yaml
 defaults:

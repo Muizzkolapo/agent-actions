@@ -1,12 +1,14 @@
 """Module for orchestrating data processing pipelines through configured agents."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
 
 from agent_actions.config.types import ActionConfigDict, RunMode
 from agent_actions.errors import AgentActionsError, ConfigurationError
+from agent_actions.expectations.service import create_expectation_service_from_config
 from agent_actions.input.loaders.file_reader import FileReader
 from agent_actions.llm.batch.infrastructure.batch_client_resolver import BatchClientResolver
 from agent_actions.llm.batch.infrastructure.context import (
@@ -26,7 +28,9 @@ from agent_actions.processing.disposition_gate import (
     positions_named_by_repair,
     replaced_above,
     rows_written_again_unchanged,
+    source_guids_of,
     stored_answers_stand,
+    verdicts_read_by,
 )
 from agent_actions.processing.helpers import replaces_its_file_whole
 from agent_actions.processing.repair_lineage import (
@@ -373,6 +377,17 @@ class ProcessingPipeline:
                     "kind": self.action_kind,
                 },
             )
+
+        # Created once, reused per file, so a judge budget holds for all files of the action.
+        self._file_tool_strategy = FileToolStrategy(
+            create_expectation_service_from_config(
+                cast("dict[str, Any] | None", config.action_config.get("expect")),
+                action_name=config.action_name,
+                agent_config=cast(dict[str, Any], config.action_config),
+            )
+            if self.granularity == "file" and self.is_tool_action
+            else None
+        )
 
         # RECORD mode processor — created once, reused per file
         self._online_strategy = OnlineLLMStrategy(
@@ -883,7 +898,11 @@ class ProcessingPipeline:
             unchanged: frozenset[str] = frozenset()
             if whole_file and stored_here:
                 produced = output
-                output, unchanged = rows_written_again_unchanged(produced, stored_here)
+                output, unchanged = rows_written_again_unchanged(
+                    produced,
+                    stored_here,
+                    self._verdicts_read_below(),
+                )
                 # A row minted a new identity and put back holds its stored one, and so
                 # must what this run vouches for it with.
                 _vouch_under_the_identity_put_back(context, produced, output)
@@ -930,6 +949,9 @@ class ProcessingPipeline:
                 self.config.storage_backend,
                 self.config.action_name,
                 target_relative_path(output_file_path, output_directory),
+                offered=None
+                if self.config.retried_records
+                else source_guids_of(offered_to_repair),
             )
         ):
             # A refused failure write is fatal to the action; the breaker is per file.
@@ -1023,11 +1045,21 @@ class ProcessingPipeline:
         if failure is not None:
             raise failure
 
+    def _verdicts_read_below(self) -> Callable[[str], bool]:
+        """Whose verdicts an action below may read; one that left the workflow reads none."""
+        configs = self.config.action_configs or {}
+        below = actions_below(
+            cast("StorageBackend", self.config.storage_backend), self.config.action_name
+        )
+        return verdicts_read_by(
+            configs.get(name) for name in below if name in configs or not configs
+        )
+
     def _select_strategy(self) -> ProcessingStrategy:
         """Select the processing strategy based on granularity and action kind."""
         if self.granularity == "file":
             if self.is_tool_action:
-                return FileToolStrategy()
+                return self._file_tool_strategy
             if self.is_hitl_action:
                 return HITLStrategy()
         return self._online_strategy

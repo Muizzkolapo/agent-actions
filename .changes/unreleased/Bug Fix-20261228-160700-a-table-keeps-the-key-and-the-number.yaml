@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A write to a table that exists is refused, with nothing written, when a column would keep another value than the answer: a whole number of 16 digits or more in a column of fractions, a code such as `007` in a column of numbers, a text of a whole number past 64 bits in a SQLite column of numbers, or a key that the column gives back as another text, such as 7 as `7.0`. Before, `mode: merge` and `mode: append` found no such key again and added the row on each run. Give the column a text type or a type of whole numbers. In Databricks and BigQuery, which have no transactions, the rows of a write that is refused for its key stay"
+time: 2026-12-28T16:07:00Z

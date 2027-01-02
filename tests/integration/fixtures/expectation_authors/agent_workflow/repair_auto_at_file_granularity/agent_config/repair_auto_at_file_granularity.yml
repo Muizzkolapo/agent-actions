@@ -14,10 +14,12 @@ actions:
     schema: repair_auto_at_file_granularity_output
     prompt: $p.Summarize
     context_scope: { observe: [source.page_content] }
-  - name: review
-    kind: hitl
+  - name: roll_up
+    kind: tool
+    impl: flatten_pages
+    granularity: File
     dependencies: [summarize]
-    intent: "Review the whole file in one sitting"
-    hitl: { port: 3999, instructions: "Review" }
+    intent: "Take the whole file in one call"
+    schema: repair_auto_at_file_granularity_output
     context_scope: { observe: [summarize.summary] }
     expect: { repair: auto, expectations: [{ type: no_null_fields }] }

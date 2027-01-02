@@ -1,9 +1,9 @@
-"""A run that stops after a judge batch is registered and before its state is saved loses no
-records.
+"""A store that names a judge batch without the state of its round loses no records.
 
-The registration replaces the file's live repair round, so the next run finds the
-judge batch with the state of the round before. It must not write the file from
-that state; the file is processed again from its main batch.
+An earlier release that saved the state after the registration leaves such a store when it
+is stopped between the two. The registration replaces the file's live repair round,
+so the next run finds the judge batch with the state of the round before. It must not
+write the file from that state; the file is processed again from its main batch.
 """
 
 from unittest.mock import patch
@@ -39,8 +39,15 @@ def _stopped_after_registering_judge_2() -> tuple[Run, JudgingProvider]:
     assert run.recovery_batch_returns() is None, "judge batch 1 sent no repair round"
     assert run.live_entry().recovery_type == "repair"
 
+    register = pr.register_recovery_batch
+
+    def registered_alone(*args, **kwargs):
+        with patch.object(run.backend, "save_metadata_rows"):
+            register(*args, **kwargs)
+        raise _Stopped
+
     with (
-        patch.object(pr.RecoveryStateManager, "save", side_effect=_Stopped),
+        patch.object(pr, "register_recovery_batch", registered_alone),
         pytest.raises(_Stopped),
     ):
         run.recovery_batch_returns()

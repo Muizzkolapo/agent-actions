@@ -60,6 +60,16 @@ B2_FROM_A = _with(B2, dependencies=["a"], context_scope={"observe": ["a.text"]})
 WITH_Z = {"include": "pair", "inputs": {"a": "a", "z": "z"}}
 
 
+def _asking(action: dict) -> dict:
+    """*action* as an LLM action, which inherits a judge; a tool action does not."""
+    kept = {key: value for key, value in action.items() if key != "impl"}
+    model = {"model_vendor": "openai", "model_name": "m"}
+    return {**kept, **model, "kind": "llm", "prompt": "$pair.Write_Note"}
+
+
+ASKING = {"pair": _pair([_asking(B1), _asking(B2)])}
+
+
 def _judged(*refs: str) -> dict:
     return {
         "expectations": [
@@ -99,28 +109,38 @@ def _with_defaults(tmp_path: Path, actions, branches, defaults_expect) -> dict:
 class TestAnInheritedExpectCountsAsARead:
     def test_a_branch_read_of_an_undeclared_host_action_through_the_defaults(self, tmp_path):
         with pytest.raises(ConfigurationError) as caught:
-            _with_defaults(tmp_path / "bad", [A, Z, INCLUDE], None, _judged("z.text"))
+            _with_defaults(
+                tmp_path / "bad",
+                [A, Z, INCLUDE],
+                ASKING,
+                _judged("z.text"),
+            )
 
         assert str(caught.value) == _branch_reads_z("b1", "the workflow's 'defaults:'")
         rendered = _with_defaults(
-            tmp_path / "good", [A, Z, WITH_Z], {"pair": _declaring_z([B1, B2])}, _judged("z.text")
+            tmp_path / "good",
+            [A, Z, WITH_Z],
+            {"pair": _declaring_z([_asking(B1), _asking(B2)])},
+            _judged("z.text"),
         )
         assert _names(rendered) == ["a", "z", "b1", "b2"]
 
     def test_a_host_read_of_a_branch_internal_through_the_defaults(self, tmp_path):
         with pytest.raises(ConfigurationError) as caught:
-            _with_defaults(tmp_path / "bad", [A, INCLUDE], None, _judged("b1.text"))
+            _with_defaults(tmp_path / "bad", [_asking(A), INCLUDE], None, _judged("b1.text"))
 
         assert str(caught.value) == (
             f"Action 'a' in {WF} reads 'b1' (from 'expect' under the workflow's 'defaults:'), "
             "which branch 'pair' (branches/pair.yml) does not list under outputs. "
             "Outputs of 'pair': b2."
         )
-        rendered = _with_defaults(tmp_path / "good", [A, INCLUDE], None, _judged("b2.text"))
+        rendered = _with_defaults(
+            tmp_path / "good", [_asking(A), INCLUDE], None, _judged("b2.text")
+        )
         assert _names(rendered) == ["a", "b1", "b2"]
 
     def test_the_project_defaults_count_when_the_workflow_sets_none(self, tmp_path):
-        workflow = _project(tmp_path / "bad", [A, Z, INCLUDE])
+        workflow = _project(tmp_path / "bad", [A, Z, INCLUDE], ASKING)
         project = tmp_path / "bad" / "agent_actions.yml"
         project.write_text(
             "schema_path: schema\n"
@@ -138,6 +158,16 @@ class TestAnInheritedExpectCountsAsARead:
         assert str(caught.value) == _branch_reads_z(
             "b1", "'default_agent_config:' in agent_actions.yml"
         )
+
+    def test_a_tool_does_not_read_through_an_inherited_judge(self, tmp_path):
+        rendered = _with_defaults(tmp_path / "list", [A, Z, INCLUDE], None, _judged("z.text"))
+        assert _names(rendered) == ["a", "z", "b1", "b2"]
+
+        _field_suite_judging(tmp_path / "suite", "z.text")
+        rendered = _with_defaults(
+            tmp_path / "suite", [A, Z, INCLUDE], None, {"suite": "quality", "repair": "none"}
+        )
+        assert _names(rendered) == ["a", "z", "b1", "b2"]
 
     def test_an_action_expect_is_still_read(self, tmp_path):
         reader = _with(B2, expect=_judged("z.text"))
@@ -683,13 +713,17 @@ class TestARuleInANamedSuiteCountsAsARead:
         _field_suite_judging(tmp_path / "good", "z.text")
         suite_defaults = {"defaults": {"expect": {"suite": "quality"}}}
 
-        message = _refusal(tmp_path / "bad", [A, Z, {**INCLUDE, **suite_defaults}])
+        message = _refusal(
+            tmp_path / "bad",
+            [A, Z, {**INCLUDE, **suite_defaults}],
+            ASKING,
+        )
 
         assert message == _branch_reads_z("b1", "'defaults:' of include 'pair'")
         manager = _manager(
             tmp_path / "good",
             [A, Z, {**WITH_Z, **suite_defaults}],
-            {"pair": _declaring_z([B1, B2])},
+            {"pair": _declaring_z([_asking(B1), B2])},
         )
         agents = {agent["name"]: agent for agent in manager.get_user_agents()}
         assert "z.text" in agents["b1"]["context_scope"]["observe"]

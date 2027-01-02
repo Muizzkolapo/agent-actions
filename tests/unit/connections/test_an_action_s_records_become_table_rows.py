@@ -340,7 +340,7 @@ def test_a_kept_table_is_not_logged_as_rows_written(tmp_path, monkeypatch, caplo
     caplog.set_level("INFO")
     from agent_actions.connections import export
 
-    monkeypatch.setattr(export, "write_output", lambda backend, output, connector: None)
+    monkeypatch.setattr(export, "write_output", lambda *_, **__: None)
     (tmp_path / "agent_actions.yml").write_text(
         "connections:\n  warehouse:\n    type: sqlite\n    path: warehouse.db\n"
     )
@@ -368,3 +368,21 @@ def test_a_kept_table_is_reported_as_kept_not_as_zero_rows_written():
 
     assert written_line("grades", None).startswith("Kept grades as it was")
     assert written_line("grades", 0) == "Wrote 0 rows to grades"
+
+
+@pytest.mark.parametrize(
+    ("file_tool", "columns"), [(True, ["score"]), (False, ["score", "expect"])]
+)
+def test_the_verdict_of_a_file_tool_is_no_column(file_tool, columns):
+    records = [_record("g1", {"score": 4, "expect": {"overall_pass": True, "outcomes": []}})]
+
+    made, rows = output_table(records, "grade", [], file_tool=file_tool)
+
+    assert made == ["source_guid", *columns]
+    assert rows[0][:2] == ("g1", 4)
+
+
+def test_a_field_of_a_file_tool_named_like_the_verdict_is_written():
+    records = [_record("g1", {"expect": {"rain": True}})]
+
+    assert output_table(records, "grade", [], file_tool=True)[0] == ["source_guid", "expect"]

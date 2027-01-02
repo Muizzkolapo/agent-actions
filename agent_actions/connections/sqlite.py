@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from agent_actions.connections.base import ColumnType
-from agent_actions.connections.dbapi import DbApiConnector, Dialect
+from agent_actions.connections.dbapi import _WHOLE, DbApiConnector, Dialect, _Holds
 from agent_actions.connections.settings import read_settings
+
+# The bits of a whole number that a REAL keeps.
+_DOUBLE = 53
+# The longest text of a whole number that an INTEGER keeps: a longer one becomes a REAL.
+_INTEGERS = range(-(2**63), 2**63)
+_WHOLE_TEXT = r"\s*[+-]?[0-9]{1,4000}\s*"
 
 
 class SqliteSettings(BaseModel):
@@ -23,6 +31,7 @@ class SqliteConnector(DbApiConnector):
     """Reads and writes one SQLite file; on the standard library, so the one every test runs on."""
 
     kind = "sqlite"
+    keeps_fractions = True
 
     dialect = Dialect(
         param_style="qmark",
@@ -59,3 +68,29 @@ class SqliteConnector(DbApiConnector):
 
     def _begin(self, connection: sqlite3.Connection) -> None:
         connection.execute("BEGIN IMMEDIATE")
+
+    def _kinds(self) -> list[_Holds]:
+        return [_WHOLE, _DOUBLE]
+
+    def _changes(self, value: Any, holds: _Holds, *, is_key: bool) -> bool:
+        if holds == _WHOLE and isinstance(value, str) and re.fullmatch(_WHOLE_TEXT, value):
+            if int(value) not in _INTEGERS:
+                return True
+        return super()._changes(value, holds, is_key=is_key)
+
+    def _narrow_columns(
+        self, connection: sqlite3.Connection, table: str
+    ) -> Iterator[tuple[str, _Holds]]:
+        """A column that turns a text into the number it reads as is one of numbers here:
+        the driver tells no types."""
+        *schema, name = table.split(".")
+        cursor = connection.execute(
+            "SELECT name, type FROM pragma_table_info(?, ?)",
+            (name, schema[0] if schema else "main"),
+        )
+        for column, declared in cursor.fetchall():
+            kind = declared.upper()
+            if "INT" in kind:
+                yield column, _WHOLE
+            elif kind and not re.search("CHAR|CLOB|TEXT|BLOB", kind):
+                yield column, _DOUBLE if re.search("REAL|FLOA|DOUB", kind) else _WHOLE

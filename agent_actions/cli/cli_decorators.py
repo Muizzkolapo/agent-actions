@@ -10,7 +10,7 @@ import click
 from agent_actions.cli.exit_codes import EXIT_RUN_IN_PROGRESS
 from agent_actions.errors.base import AgentActionsError
 from agent_actions.errors.resources import RunInProgressError
-from agent_actions.utils.project_root import ensure_in_project
+from agent_actions.utils.project_root import ensure_in_project, refused_workflow_name
 from agent_actions.utils.terminal_text import printable
 
 # An action the user typed is not the action an error is about.
@@ -61,7 +61,17 @@ def workflow_option(
     help: str = "Workflow name: its configuration file name without path or extension",
 ) -> Callable:
     """The workflow, as ``-w/--workflow``, passed to the command as *name*."""
-    return click.option("-w", "--workflow", name, required=required, help=help)
+    return click.option(
+        "-w", "--workflow", name, required=required, help=help, callback=_without_a_dot
+    )
+
+
+def _without_a_dot(_ctx: click.Context, _param: click.Parameter, value: str | None) -> str | None:
+    if value is not None:
+        name = Path(value).name.removesuffix(".yml").removesuffix(".yaml")
+        if refusal := refused_workflow_name(name):
+            raise click.BadParameter(refusal)
+    return value
 
 
 SANDBOX_READ_HELP = "Read what sandbox runs (agac run --sandbox) stored, not what real runs stored"

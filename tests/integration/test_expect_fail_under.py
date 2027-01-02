@@ -292,13 +292,13 @@ def _as_disabled(text):
     )
 
 
-def test_an_action_whose_rules_can_never_run_does_not_fail_the_gate(tmp_path, monkeypatch):
-    """A file-granularity tool action is routed to a strategy that never
-    evaluates expectations. Gating on it leaves no passing configuration."""
+def test_a_file_tool_without_a_verdict_fails_the_gate(tmp_path, monkeypatch):
+    """Its rules run on each row it returns, so rows without a verdict are not checked."""
     result = _gate_with(
         tmp_path, monkeypatch, {"summarize": [True, True]}, _as_file_tool, "--fail-under", "50"
     )
-    assert result.exit_code == 0, result.stderr
+    assert result.exit_code == 1
+    assert "resummarize" in result.stderr
 
 
 def test_a_disabled_action_does_not_fail_the_gate(tmp_path, monkeypatch):
@@ -379,7 +379,7 @@ def test_a_long_list_of_failing_actions_is_truncated_with_its_count():
     tallies = [_tally(f"action_{i}", 0, 10) for i in range(30)]
     with pytest.raises(click.ClickException) as exc:
         names = [t.action for t in tallies]
-        command._gate(tallies, 50.0, names, names)
+        command._gate(tallies, 50.0, names, names, {})
     assert "and 25 more" in str(exc.value), str(exc.value)
 
 
@@ -540,3 +540,14 @@ def test_a_shortfall_too_small_to_print_still_reads_as_under_the_bar():
     text = _shortfall_rate(999999999, 1000000000, 100)
     assert text != "100%", text
     assert float(text.strip("<%")) <= 100
+
+
+def test_rows_with_no_verdict_name_the_rerun_that_judges_them(multi_gate, monkeypatch):
+    """A new run says "already complete" of them, so "run the workflow" was no cure."""
+    bare = {"_state": "processed", "source_guid": "g", "content": {"summarize": {"summary": "x"}}}
+    monkeypatch.setitem(_multi_project.__globals__, "_record", lambda passed, action: bare)
+
+    result = multi_gate({"summarize": [True]}, "--action", "summarize", "--fail-under", "50")
+
+    assert result.exit_code != 0
+    assert f"agac run -w {MULTI} --rerun summarize" in " ".join(result.output.split())

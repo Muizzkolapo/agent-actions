@@ -61,7 +61,7 @@ def find_expectation_defects(
         entries = expect.get("expectations")
         suite_name = expect.get("suite")
         resolved: list[Any] = []
-        # The run's order: a merged block can hold a suite and a list, and the suite wins.
+        # The run's order.
         if suite_name is not None:
             if isinstance(suite_name, str) and project_root is not None:
                 resolved, suite_messages = _named_suite_entries(suite_name, project_root)
@@ -85,11 +85,27 @@ def find_expectation_defects(
         # Runs against the resolved rules, so the execution-shape checks see the
         # same rules the runner will, wherever they were declared.
         messages.extend(_repair_mode_defects(action, expect, resolved))
+        messages.extend(_judge_without_a_model(action, resolved))
 
         if messages:
             defects[action_name] = sorted(messages)
 
     return defects
+
+
+def _judge_without_a_model(action: dict[str, Any], entries: list[Any]) -> list[str]:
+    """A judge asks with the model of its action. A tool action has none, and the call would
+    run the tool itself again, on the question of the judge."""
+    from agent_actions.processing.helpers import _is_tool_action
+
+    if not _is_tool_action(action):
+        return []
+    return [
+        f"{entry.get('id') or 'llm_judge'}: an llm_judge rule asks with the model of its action, "
+        "and a tool action has none; put the rule on an LLM action"
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("type") == "llm_judge"
+    ]
 
 
 def _config_token(value: Any) -> str:

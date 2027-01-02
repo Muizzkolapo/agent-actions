@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "`agac tune --gold` refuses a field that the action does not have, which counted as a wrong answer with each prompt, and a file that names no answered record; it names the records that the last run did not answer"
+time: 2026-12-28T07:30:00Z

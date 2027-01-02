@@ -43,6 +43,9 @@ class _Backend:
         self._read_exception = read_exception
         self.written: list[tuple[str, str, int]] = []
 
+    def stored_path(self, relative_path):
+        return relative_path
+
     def write_target(self, action_name, relative_path, data):
         self.written.append((action_name, relative_path, len(data)))
         self._by_action.setdefault(action_name, {})[relative_path] = data

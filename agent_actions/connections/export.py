@@ -16,6 +16,8 @@ from agent_actions.connections.dbapi import key_text, refuse_unmatchable_keys
 from agent_actions.errors import ConfigurationError
 from agent_actions.record.state import CASCADE_BLOCKING_STATES, RecordState
 from agent_actions.storage.backend import StorageBackend
+from agent_actions.utils.constants import VERDICT_KEY
+from agent_actions.utils.content import is_verdict
 
 logger = logging.getLogger(__name__)
 
@@ -25,14 +27,15 @@ _NOT_OUTPUT_STATES = frozenset(
 
 
 def output_table(
-    records: Iterable[dict[str, Any]], action: str, carry: list[str]
+    records: Iterable[dict[str, Any]], action: str, carry: list[str], *, file_tool: bool = False
 ) -> tuple[list[str], list[tuple[Any, ...]]]:
     """The columns and rows *records* make: identity, carried source fields, the action's fields.
 
     A record the action left no answer for (guard-skipped, failed above) makes no
     row. A field holding a list or an object is written as JSON text. A carried
     field that no answered record's source holds is refused: it is a misspelling
-    more often than a column of nulls.
+    more often than a column of nulls. The verdict of a *file_tool* is no column: its tables
+    were made before its rules ran.
     """
     columns = [IDENTITY_COLUMN, *carry]
     flat: list[dict[str, Any]] = []
@@ -44,6 +47,8 @@ def output_table(
         answer = content.get(action)
         if not isinstance(answer, dict):
             continue
+        if file_tool and is_verdict(answer.get(VERDICT_KEY)):
+            answer = {name: value for name, value in answer.items() if name != VERDICT_KEY}
         beside = {name.lower() for name in columns[: len(carry) + 1]}
         clash = sorted(name for name in answer if name.lower() in beside)
         if clash:
@@ -112,7 +117,7 @@ def _stored_records(backend: StorageBackend, action: str) -> Iterator[dict[str, 
 
 
 def write_output(
-    backend: StorageBackend, output: OutputConfig, connector: Connector
+    backend: StorageBackend, output: OutputConfig, connector: Connector, *, file_tool: bool = False
 ) -> int | None:
     """Write the records *backend* holds for one output and return the row count.
 
@@ -131,7 +136,7 @@ def write_output(
             filtered += record.get("_state") == RecordState.GUARD_SKIPPED.value
             yield record
 
-    columns, rows = output_table(counted(), output.action, output.carry)
+    columns, rows = output_table(counted(), output.action, output.carry, file_tool=file_tool)
     if not rows and output.mode is not WriteMode.REPLACE:
         return 0
     if not rows and stored > filtered:
@@ -245,6 +250,7 @@ def write_outputs(
     *,
     actions: Collection[str],
     only_action: str | None = None,
+    file_tools: Collection[str] = (),
 ) -> dict[str, int | None]:
     """Write every output a workflow declares; rows written, keyed by table.
 
@@ -252,8 +258,8 @@ def write_outputs(
 
     A table name two connections share is told apart by its connection.
 
-    *actions* are the workflow's own: an output naming any other is refused
-    before a table is touched.
+    *actions* are the workflow's own, *file_tools* those that take a whole file: an output
+    naming any other action is refused before a table is touched.
     """
     outputs = _parsed(declared)
     if only_action and only_action not in {output.action for output in outputs}:
@@ -272,7 +278,9 @@ def write_outputs(
         if tables.count(output.table.lower()) > 1:
             label = f"{output.table} on {output.connection}"
         with open_connection(output.connection, project_root) as connector:
-            written[label] = write_output(backend, output, connector)
+            written[label] = write_output(
+                backend, output, connector, file_tool=output.action in file_tools
+            )
         if written[label] is not None:
             logger.info("Wrote %s rows of %s to %s", written[label], output.action, label)
     return written

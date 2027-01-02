@@ -44,10 +44,11 @@ def atomic_file(
     """A file to write, which takes the place of *path* when the block ends without an error.
 
     What *path* is keeps its permissions, and a link stays a link. A pipe or a device is
-    written directly.
+    written directly; /dev/shm holds usual files.
     """
     encoding = None if "b" in mode else "utf-8"
-    if str(path).startswith("/dev/") or (path.exists() and not path.is_file()):
+    device = str(path).startswith("/dev/") and not str(path).startswith("/dev/shm/")  # nosec B108
+    if device or (path.exists() and not path.is_file()):
         with open(path, mode, encoding=encoding, newline=newline) as file:
             yield file
         return

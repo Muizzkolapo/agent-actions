@@ -114,11 +114,17 @@ class RecoveryStateManager:
         return f"recovery_state:{action_name}:{checked_batch_file_name(file_name)}"
 
     @staticmethod
+    def row(action_name: str, file_name: str, state: RecoveryState) -> dict[str, str]:
+        """The metadata row that holds *state*, for a write of it with others."""
+        key = RecoveryStateManager._metadata_key(action_name, file_name)
+        return {key: json.dumps(state.to_dict(), ensure_ascii=False)}
+
+    @staticmethod
     def save(
         backend: "StorageBackend", action_name: str, file_name: str, state: RecoveryState
     ) -> None:
-        key = RecoveryStateManager._metadata_key(action_name, file_name)
-        backend.save_metadata(key, json.dumps(state.to_dict(), ensure_ascii=False))
+        for key, value in RecoveryStateManager.row(action_name, file_name, state).items():
+            backend.save_metadata(key, value)
         logger.debug(
             "Saved recovery state for %s/%s (phase=%s, retry=%d, repair=%d)",
             action_name,

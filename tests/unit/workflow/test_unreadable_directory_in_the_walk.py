@@ -35,6 +35,9 @@ class _Backend:
     """Enough storage backend for the walk; a real class so the observation
     registry can hold it weakly and so no attribute answers truthy by accident."""
 
+    def stored_path(self, relative_path):
+        return relative_path
+
     def load_metadata(self, _key):
         return None
 

@@ -300,6 +300,16 @@ def _declared_output_fields(agent: dict[str, Any]) -> set[str]:
     return names
 
 
+def spreads_output_flat(agent: dict[str, Any]) -> bool:
+    """Whether *agent*'s output is spread over record content, with no namespace of its own."""
+    granularity = str(agent.get("granularity") or get_default("granularity")).lower()
+    return bool(
+        granularity == "file"
+        and agent.get("kind") == "tool"
+        and agent.get("version_consumption_config")
+    )
+
+
 def validate_version_merge_output_namespaces(agent: dict[str, Any], action_name: str) -> None:
     """Refuse a FILE-granularity version-merge tool declaring a framework namespace's name.
 
@@ -308,9 +318,7 @@ def validate_version_merge_output_namespaces(agent: dict[str, Any], action_name:
     and for ``source`` the record keeps nothing a later action can resolve the document
     from. A record-granularity action nests, so the same field collides with nothing.
     """
-    granularity = str(agent.get("granularity") or get_default("granularity")).lower()
-    is_tool = agent.get("kind") == "tool"
-    if granularity != "file" or not is_tool or not agent.get("version_consumption_config"):
+    if not spreads_output_flat(agent):
         return
     taken = sorted(_declared_output_fields(agent) & RUNTIME_BUS_NAMESPACES)
     if not taken:

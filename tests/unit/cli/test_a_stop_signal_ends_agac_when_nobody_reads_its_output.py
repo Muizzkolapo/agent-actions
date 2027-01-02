@@ -29,3 +29,19 @@ def test_a_closed_stderr_does_not_stop_the_exit(monkeypatch):
         # What the pipe refused stays buffered: the close must not raise it here.
         os.dup2(os.open(os.devnull, os.O_WRONLY), write)
     assert stopped.value.code == 130
+
+
+def test_a_signal_sent_twice_for_one_key_press_is_one_signal(monkeypatch):
+    left = MagicMock()
+    monkeypatch.setattr("agent_actions.cli.main.os._exit", left)
+    cli = CLI.__new__(CLI)
+    with pytest.raises(SystemExit):
+        cli._handle_termination(signal.SIGINT, None)
+
+    cli._handle_termination(signal.SIGINT, None)
+    left.assert_not_called()
+
+    cli._stopping_since -= 1
+    with pytest.raises(SystemExit):
+        cli._handle_termination(signal.SIGINT, None)
+    left.assert_called_once_with(130)

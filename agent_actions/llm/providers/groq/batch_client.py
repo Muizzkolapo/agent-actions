@@ -189,31 +189,17 @@ class GroqBatchClient(OpenAIBatchObjectMixin, OpenAICompatibleResponseMixin, Bas
                 context={"batch_id": batch_id, "status": batch_job.status, "vendor": "groq"},
             )
 
-        result_file_id = batch_job.output_file_id
-        if not result_file_id:
-            error_file_id = getattr(batch_job, "error_file_id", None)
+        result_content = self._result_lines(batch_job)
+        if result_content is None or (not result_content and batch_job.status == "completed"):
             raise VendorAPIError(
                 vendor="groq",
                 endpoint="batches.retrieve",
                 context={
-                    "message": "Batch completed but has no output file",
-                    "batch_id": batch_id,
-                    "error_file_id": error_file_id,
-                },
-            )
-
-        result_content = self.client.files.content(result_file_id).read()
-        if not result_content and batch_job.status == "completed":
-            raise VendorAPIError(
-                vendor="groq",
-                endpoint="files.content",
-                context={
-                    "message": "Retrieved empty content from batch results",
+                    "message": "The batch is completed, and the provider kept no result of it",
                     "batch_id": batch_id,
                 },
             )
-
-        return result_content  # type: ignore[no-any-return]
+        return result_content
 
     def _extract_metadata_from_response(self, raw_response: dict[str, Any]) -> dict[str, Any]:
         """Extract metadata from Groq response with Groq-specific fields."""

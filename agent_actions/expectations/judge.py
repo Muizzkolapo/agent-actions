@@ -156,17 +156,22 @@ def _content_hash(value: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
 
-CacheKey = tuple[str, str, str, str | None]
+CacheKey = tuple[str | None, ...]
 
 
-def cache_key(expectation: Expectation, value: Any) -> CacheKey:
-    """The `(id, definition hash, field content hash, model)` verdict-cache key."""
-    return (
+def cache_key(
+    expectation: Expectation, value: Any, context: dict[str, Any] | None = None
+) -> CacheKey:
+    """The `(id, definition hash, field content hash, model)` verdict-cache key, and the hash
+    of the grounding context when the judge reads one: another record's verdict on the same
+    value was given on that record's context."""
+    key = (
         expectation.resolved_id,
         expectation.definition_hash(),
         _content_hash(value),
         expectation.params.get("model"),
     )
+    return (*key, _content_hash(context)) if context else key
 
 
 def verdict_key(key: CacheKey) -> str:
@@ -203,13 +208,15 @@ class CachedJudge:
             for key, verdict in (verdicts or {}).items()
         }
 
-    def lookup(self, expectation: Expectation, value: Any) -> tuple[bool, str] | None:
-        return self._cache.get(cache_key(expectation, value))
+    def lookup(
+        self, expectation: Expectation, value: Any, context: dict[str, Any] | None = None
+    ) -> tuple[bool, str] | None:
+        return self._cache.get(cache_key(expectation, value, context))
 
     def call_and_cache(
         self, expectation: Expectation, value: Any, context: dict[str, Any] | None = None
     ) -> tuple[bool, str]:
-        key = cache_key(expectation, value)
+        key = cache_key(expectation, value, context)
         params = expectation.params
         replies = self._calls.run(
             judge_call(

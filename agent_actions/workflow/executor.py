@@ -56,6 +56,7 @@ from agent_actions.logging.events import (
 )
 from agent_actions.processing.run_counts import RunCounts, counting
 from agent_actions.prompt.cache_point import without_cache_points
+from agent_actions.record.elsewhere import gathers
 from agent_actions.record.reasons import (
     ALL_VERSIONS_FILTERED,
     EVERY_INPUT_FAILED,
@@ -82,6 +83,7 @@ from agent_actions.utils.limits import (
 )
 from agent_actions.utils.safe_format import get_error_chain
 from agent_actions.utils.udf_management.registry import UDF_REGISTRY
+from agent_actions.workflow.content import code_stamp, seed_stamp, suite_stamp
 from agent_actions.workflow.managers.output import AllVersionsFilteredError
 from agent_actions.workflow.managers.state import (
     ANSWERS_UNDER_MORE_THAN_ONE_CONFIG,
@@ -226,7 +228,7 @@ def _compute_udf_source_hash(action_config: ActionConfigDict) -> str | None:
 
     None when one of them has not been loaded, so that its code is not compared at all.
     The whole file counts, so an edit to a helper beside the UDF is seen; a module the
-    file imports is not.
+    file imports is part of ``code_stamp``.
     """
     cfg: dict[str, Any] = action_config  # type: ignore[assignment]
     names = [cfg.get("conditional_clause")]
@@ -321,6 +323,8 @@ def _compute_knowledge_hash(action_config: ActionConfigDict) -> str | None:
 
 KNOWLEDGE_EDIT = "knowledge base"
 ARGS_EDIT = "tool arguments"
+UDF_EDIT = "tool/guard code"
+CODE_EDIT = "a file its code uses"
 # Stamps added after stamps were first written: an older stamp lacks them, and an action
 # that sets none of what they cover is not edited by that.
 _LATER_STAMPS = frozenset({KNOWLEDGE_EDIT, ARGS_EDIT})
@@ -331,13 +335,18 @@ _READS_STAMPS: tuple[tuple[str, str, Callable[[ActionConfigDict], str | None]], 
     ("context_scope_hash", "context scope", _compute_context_scope_hash),
     ("dependencies_hash", "dependencies", _compute_dependencies_hash),
     ("generation_hash", "generation settings", _compute_generation_hash),
-    ("udf_source_hash", "tool/guard code", _compute_udf_source_hash),
+    ("udf_source_hash", UDF_EDIT, _compute_udf_source_hash),
     ("schema_options_hash", "schema options", _compute_schema_options_hash),
     ("output_settings_hash", "output settings", _compute_output_settings_hash),
     ("endpoint_hash", "provider endpoint", _compute_endpoint_hash),
     ("knowledge_hash", KNOWLEDGE_EDIT, _compute_knowledge_hash),
     ("args_hash", ARGS_EDIT, _compute_args_hash),
+    ("seed_hash", "seed data", seed_stamp),
+    ("code_hash", CODE_EDIT, code_stamp),
+    ("suite_hash", "rules of its suite", suite_stamp),
 )
+# A stamp from before these were written says nothing of the files, so it is no edit.
+UNKNOWN_WHEN_MISSING = frozenset({"seed_hash", "code_hash", "suite_hash"})
 _LATER_STAMP_KEYS = frozenset(key for key, label, _ in _READS_STAMPS if label in _LATER_STAMPS)
 
 
@@ -391,6 +400,14 @@ ANSWERED_UNDER = "answered_under"
 # so the completion stamp takes this rather than what staging holds by then.
 INPUT_AT_START = "staged_input_at_start"
 
+# The limits of the run that first walked the input. A retry of an action that never
+# completed walks no more of it, so its completion is stamped with these.
+LIMITS_AT_START = "limits_at_start"
+
+# Set on a completion that a retry made for an action that never completed. The limits it is
+# stamped with may have held nothing back: no run walked all the input and counted it.
+COMPLETED_BY_A_RETRY = "completed_by_a_retry"
+
 
 MODEL_EDIT = "model"
 CONFIG_EDIT = "action config (prompt/schema/guard/routing)"
@@ -415,12 +432,17 @@ def _edits_since(stamp: dict[str, Any], action_config: ActionConfigDict) -> list
         edits.append(CONFIG_EDIT)
     for key, label, compute in _READS_STAMPS:
         if key not in stamp:
+            if key in UNKNOWN_WHEN_MISSING:
+                continue
             if label not in _LATER_STAMPS or compute(action_config) != "":
                 edits.append(label)
             continue
         stored, current = stamp[key], compute(action_config)
         if stored is not None and current is not None and stored != current:
             edits.append(label)
+    if UDF_EDIT in edits and CODE_EDIT in edits:
+        # The file of the tool is among them.
+        edits.remove(CODE_EDIT)
     return edits
 
 
@@ -470,6 +492,10 @@ def _limit_cannot_reach_the_records(details: dict[str, Any], record_limit: int |
     if processed is None:
         return False
     return record_limit is None or record_limit >= processed
+
+
+def _lets_more_through(stored: int | None, limit: int | None) -> bool:
+    return limit is None or (stored is not None and limit >= stored)
 
 
 @dataclass
@@ -751,8 +777,11 @@ class ActionExecutor:
         next ordinary run would read a change, clear the action's dispositions
         and re-run it.
         """
+        details = self.deps.state_manager.get_status_details(action_name)
         if self._repair_is_keeping_an_earlier_stamp(action_name):
-            return self.deps.state_manager.get_status_details(action_name).get(key)
+            return details.get(key)
+        if getattr(self.deps.action_runner, "retried_records", ()):
+            return (details.get(LIMITS_AT_START) or {}).get(key, in_force)
         return in_force
 
     def _held_to_earlier_answers(self, action_name: str, key: str, in_force: Any) -> Any:
@@ -848,14 +877,18 @@ class ActionExecutor:
                 action_name, "staged_input", self._input_read(action_name, action_config)
             ),
         }
+        details = self.deps.state_manager.get_status_details(action_name)
+        if not self._repair_is_keeping_an_earlier_stamp(action_name):
+            by_retry = bool(getattr(self.deps.action_runner, "retried_records", ()))
+            if by_retry or COMPLETED_BY_A_RETRY in details:
+                did_the_work[COMPLETED_BY_A_RETRY] = by_retry
         if not keep_stored:
             # Held to an earlier config while this run answered under another one.
             held = {key: did_the_work[key] for key in config_in_force(action_config)}
             if _edits_since(held, action_config):
                 did_the_work[ANSWERS_UNDER_MORE_THAN_ONE_CONFIG] = True
             return did_the_work
-        submitted = self.deps.state_manager.get_status_details(action_name)
-        return {key: submitted[key] for key in did_the_work if key in submitted}
+        return {key: details[key] for key in did_the_work if key in details}
 
     def _staged_input(
         self, action_name: str, action_config: ActionConfigDict
@@ -955,6 +988,14 @@ class ActionExecutor:
                 "every record",
             )
 
+        if limits_changed and (
+            details.get(COMPLETED_BY_A_RETRY)
+            and _lets_more_through(stored_limit, record_limit)
+            and _lets_more_through(details.get("file_limit"), file_limit)
+        ):
+            logger.info("%s: a wider limit, sending what the first run held back", action_name)
+            self._reopen_keeping_answers(action_name)
+            return ActionStatus.PENDING
         if input_changed and not limits_changed:
             self._reopen_keeping_answers(action_name)
             return ActionStatus.PENDING
@@ -1245,7 +1286,9 @@ class ActionExecutor:
         to pending, about to answer everything again. Returns the names put back."""
         reopened = [*self._reset_readers(action_name), action_name]
         self.forget_what_it_did(action_name)
-        self.deps.state_manager.reopen(reopened)
+        # No answer is left for the stamp to describe: a repair would keep it, and say that
+        # the records a limit holds back now were answered.
+        self.deps.state_manager.reopen(reopened, forgetting=_COMPLETION_STAMP_KEYS)
         return reopened
 
     def forget_what_it_did(self, action_name: str) -> None:
@@ -1500,7 +1543,9 @@ class ActionExecutor:
             # answer everything again. Outside the try: a failure part-way through the
             # reset is not a failure to verify.
             readers = self._reset_readers(action_name)
-            self.deps.state_manager.reopen([*readers, action_name])
+            self.deps.state_manager.reopen(
+                [*readers, action_name], forgetting=_COMPLETION_STAMP_KEYS
+            )
         return (should_skip, result)
 
     def _settle_lost_dispositions(self, storage_backend: Any, action_name: str) -> None:
@@ -2216,11 +2261,17 @@ class ActionExecutor:
     ) -> str | None:
         """Return the name of a failed/skipped upstream dependency, or None if healthy.
 
-        Checks explicit dependencies and version sources (for merge/reduce actions).
+        Checks explicit dependencies and version sources (for merge/reduce actions). The
+        join of a router and the result of a loop run without a branch that a guard left
+        without a record: the other branches hold the other records.
         """
         deps_to_check = self._collect_upstream_deps(action_name, action_config)
         if not deps_to_check:
             return None
+
+        if gathers(action_config):
+            left = [dep for dep in deps_to_check if not self._was_left_empty(dep)]
+            deps_to_check = left or deps_to_check
 
         storage_backend = getattr(self.deps.action_runner, "storage_backend", None)
         for dep in deps_to_check:
@@ -2231,6 +2282,25 @@ class ActionExecutor:
             ):
                 return dep
         return None
+
+    def _was_left_empty(self, action_name: str) -> bool:
+        """Whether *action_name* was skipped because no record came to it or stayed in it, and
+        not because an action above it failed."""
+        state = self.deps.state_manager
+        if not state.is_skipped(action_name):
+            return False
+        configs: dict[str, Any] = getattr(self.deps.action_runner, "action_configs", None) or {}
+        seen: set[str] = set()
+        above = [action_name]
+        while above:
+            name = above.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            if state.is_failed(name):
+                return False
+            above += self._collect_upstream_deps(name, configs.get(name, {}))
+        return True
 
     def _collect_upstream_deps(
         self, action_name: str, action_config: ActionConfigDict
@@ -2893,12 +2963,22 @@ class ActionExecutor:
         mixed = isinstance(details.get(KEPT_ANSWERS_UNDER), dict) and bool(
             _edits_since(answered_under, params.action_config)
         )
+        staged = self._staged_input(params.action_name, params.action_config)
+        limits = {
+            "record_limit": resolve_record_limit(params.action_config)[0],
+            "file_limit": resolve_file_limit(params.action_config)[0],
+        }
+        if getattr(self.deps.action_runner, "retried_records", ()):
+            # A retry walks none of the input that came, or was held back, since that run.
+            staged = details.get(INPUT_AT_START, staged)
+            limits = details.get(LIMITS_AT_START, limits)
         self.deps.state_manager.update_status(
             params.action_name,
             ActionStatus.RUNNING,
             **{
                 ANSWERED_UNDER: answered_under,
-                INPUT_AT_START: self._staged_input(params.action_name, params.action_config),
+                INPUT_AT_START: staged,
+                LIMITS_AT_START: limits,
                 **({ANSWERS_UNDER_MORE_THAN_ONE_CONFIG: True} if mixed else {}),
             },
         )

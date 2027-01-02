@@ -38,12 +38,13 @@ class TestOpenAIBatchClient(BaseBatchClientTests):
         mock_batch = Mock()
         mock_batch.status = "completed"
         mock_batch.output_file_id = "file-output-123"
+        mock_batch.error_file_id = None
         mock_client.batches.retrieve.return_value = mock_batch
         mock_file = Mock()
         mock_file.id = "file-input-456"
         mock_client.files.create.return_value = mock_file
         mock_file_content = Mock()
-        mock_file_content.content = (
+        mock_file_content.read.return_value = (
             b'{"custom_id": "1", "response": {"status_code": 200, '
             b'"body": {"choices": [{"message": {"content": '
             b'"test"}}]}}}\n'

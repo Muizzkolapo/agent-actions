@@ -126,7 +126,7 @@ def test_an_action_whose_every_record_went_elsewhere_completes_and_its_reader_ru
         tmp_path,
         run_mode,
         _action("left", guard=NONE, extra=SENDS),
-        _action("reader", dependencies=("left",), observe=("left.summary",)),
+        _action("reader", dependencies=("left",), observe=("source.page_content", "left.summary")),
     )
 
     transcript = _run_to_the_end(root, "--fresh")

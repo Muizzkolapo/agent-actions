@@ -17,6 +17,7 @@ from agent_actions.errors import (
 )
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events.validation_events import RetryExhaustedEvent
+from agent_actions.processing.recovery.run_stop import waits_on_stop_flag
 from agent_actions.utils.safe_format import safe_format_error
 
 logger = logging.getLogger(__name__)
@@ -192,7 +193,8 @@ class RetryService:
             logger.info("%s (%s; skipped in sandbox)", prefix, plan)
             return
         logger.log(level, "%s (%s)", prefix, plan)
-        time.sleep(wait)
+        if not waits_on_stop_flag(wait):
+            time.sleep(wait)
 
 
 def create_retry_service_from_config(

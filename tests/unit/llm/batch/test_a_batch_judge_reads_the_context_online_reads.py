@@ -203,17 +203,15 @@ def test_a_reference_the_action_does_not_observe_fails_as_online_fails_it():
     assert provider.batches == [], "a rule that cannot resolve its context sends no judge request"
 
 
-def test_one_value_under_two_contexts_is_judged_once_as_online_judges_it():
-    """The judge cache keys on the rule and the value, not the context, in both modes."""
+def test_one_value_under_two_contexts_is_judged_on_each_as_online_judges_it():
     config = _config()
 
     online_prompts, online = _online(config, ANSWERS)
     provider, batch = _batch(config, ANSWERS)
 
-    assert len(online_prompts) == 1
+    assert len(online_prompts) == 2
     assert _judge_prompts(provider) == online_prompts
-    assert batch == online
-    assert batch["r2"] == batch["r1"] == (True, "in the body")
+    assert batch == online == {"r1": (True, "in the body"), "r2": (False, "not in the body")}
 
 
 def test_a_repair_round_is_judged_against_the_record_s_context_too():

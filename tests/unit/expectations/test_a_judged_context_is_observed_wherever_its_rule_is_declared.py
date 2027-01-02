@@ -262,8 +262,8 @@ def _judged_refs(inspector: WorkflowInspector, root: Path) -> list[str]:
 
 
 class TestTheLoadObservesTheRulesTheRunJudges:
-    """A defaults list under an action's suite leaves a block with both keys. The run
-    judges with the suite, so the load observes the suite's refs."""
+    """A suite of the action replaces a defaults list. The run judges with the suite, so the
+    load observes the suite's refs."""
 
     def test_a_suite_over_an_inherited_inline_list(self, load, tmp_path):
         inspector = load(
@@ -272,7 +272,7 @@ class TestTheLoadObservesTheRulesTheRunJudges:
         )
         config = inspector.action_configs["summarize"]
 
-        assert {"suite", "expectations"} <= set(config["expect"])
+        assert config["expect"] == {"suite": "quality", "repair": "none"}
         assert _judged_refs(inspector, tmp_path / "proj") == ["src.text"]
         assert "src.text" in config["context_scope"]["observe"]
         assert inspector.execution_order == ["src", "summarize"]

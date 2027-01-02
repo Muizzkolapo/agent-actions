@@ -3,8 +3,10 @@
 import contextlib
 import importlib
 import logging
+import os
 import signal
 import sys
+import time
 from collections.abc import Callable, Sequence
 from functools import partial
 from gettext import gettext as _
@@ -27,6 +29,9 @@ from agent_actions.logging.events import (
 from agent_actions.logging.factory import LoggerFactory
 from agent_actions.utils.safe_format import format_exception_chain_for_debug
 from agent_actions.utils.terminal_text import printable
+
+# Seconds in which a second stop signal is the first one again.
+_SAME_KEY_PRESS = 0.5
 
 # name -> ("module:attribute", summary). A command is imported only when it is
 # looked up; `agac --help` lists the others by their summary, which a test holds
@@ -152,6 +157,8 @@ class _LazyGroup(click.Group):
 class CLI:
     """Agent Actions CLI application."""
 
+    _stopping_since: float | None = None
+
     def __init__(self) -> None:
         fire_event(CLIInitStartEvent())
         self.logger = logging.getLogger(__name__)
@@ -200,6 +207,16 @@ class CLI:
 
     def _handle_termination(self, signum: int, _frame) -> None:
         signal_name = signal.Signals(signum).name
+        now = time.monotonic()
+        if self._stopping_since is not None:
+            # A wrapper can send on the signal that the terminal also sent: one key press.
+            if now - self._stopping_since < _SAME_KEY_PRESS:
+                return
+            # The threads of the requests on their way hold up a normal exit.
+            with contextlib.suppress(OSError, RuntimeError):
+                click.echo("\nStopped without the answers that are on their way.", err=True)
+            os._exit(130)
+        self._stopping_since = now
         # No log line: the code that this interrupts may hold the lock of a log, and would
         # then wait for itself for ever.
         # The reader of stderr may be gone. Its BrokenPipeError would rise from the provider
@@ -207,7 +224,9 @@ class CLI:
         # RuntimeError says that the interrupted code was writing to stderr itself.
         with contextlib.suppress(OSError, RuntimeError):
             click.echo(
-                f"\nOperation interrupted by {signal_name}. Exiting gracefully...", err=True
+                f"\nOperation interrupted by {signal_name}. Exiting gracefully... "
+                "Interrupt again to stop at once.",
+                err=True,
             )
         sys.exit(130)
 

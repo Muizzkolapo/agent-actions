@@ -24,12 +24,16 @@ class _Cursor:
         self.description = [("ID",), ("LABEL",)]
         self._rows: list[tuple] = []
 
-    probe_error = "no such table"
+    probe_error: str | None = "no such table"
+    # What a probe that finds the table says of its columns, as PEP 249 gives it.
+    columns: list[tuple] = [("ID", None, *[None] * 5), ("LABEL", None, *[None] * 5)]
 
     def execute(self, statement, parameters=None):
         self._log.append((statement, parameters))
         if "WHERE 1 = 0" in statement:
-            raise LookupError(_Cursor.probe_error)
+            if _Cursor.probe_error is not None:
+                raise LookupError(_Cursor.probe_error)
+            self.description = _Cursor.columns
         if statement.startswith("SELECT"):
             self._rows = [(1, "a")]
 
@@ -227,6 +231,39 @@ def test_bigquery_adds_rows_by_a_load_job_into_the_full_table_name(driver, tmp_p
         "DELETE FROM `labels` WHERE 1 = 1",
     ]
     assert driver.loaded == [("acme.analytics.labels", [{"id": 1, "label": "a"}])]
+
+
+# The type of a column of fractions, as each driver gives it.
+FRACTIONS = {"redshift": 701, "snowflake": 1, "databricks": "double", "bigquery": "FLOAT64"}
+
+
+@pytest.mark.parametrize("kind", FRACTIONS)
+def test_a_whole_number_that_a_fraction_cannot_hold_is_refused(
+    kind, driver, tmp_path, monkeypatch
+):
+    held = [("ID", FRACTIONS[kind], *[None] * 5), ("LABEL", "text", *[None] * 5)]
+    monkeypatch.setattr(_Cursor, "columns", held)
+    monkeypatch.setattr(_Cursor, "probe_error", None)
+    with (
+        _open(kind, tmp_path, monkeypatch) as connector,
+        pytest.raises(ConfigurationError, match="(?i)Column id of labels holds numbers"),
+    ):
+        connector.write("labels", COLUMNS, [(2**53 + 1, "a")], mode=WriteMode.APPEND)
+
+
+def test_a_fraction_for_a_whole_number_column_of_bigquery_is_refused(
+    driver, tmp_path, monkeypatch
+):
+    held = [("id", "INTEGER", None, None, None, None, True), ("label", "STRING", *[None] * 5)]
+    monkeypatch.setattr(_Cursor, "columns", held)
+    monkeypatch.setattr(_Cursor, "probe_error", None)
+    with (
+        _open("bigquery", tmp_path, monkeypatch) as connector,
+        pytest.raises(ConfigurationError, match="Column id of labels holds whole numbers"),
+    ):
+        connector.write("labels", COLUMNS, [(10.5, "a")], mode=WriteMode.APPEND, types=TYPES)
+
+    assert driver.loaded == []
 
 
 def test_a_column_snowflake_folded_to_upper_case_is_read_back_in_lower(

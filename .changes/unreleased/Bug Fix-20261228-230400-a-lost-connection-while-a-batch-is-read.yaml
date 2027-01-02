@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A connection that breaks while the results of a batch are read costs nothing. The run keeps the batch, says why, and ends as paused; the next `agac run` reads the results. Before, each record of the file failed and `agac retry` bought all answers again"
+time: 2026-12-28T23:04:00Z

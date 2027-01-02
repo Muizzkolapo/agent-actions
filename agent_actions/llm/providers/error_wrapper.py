@@ -151,6 +151,26 @@ def is_gone(e: BaseException) -> bool:
     return _status_code(e) in (404, 410)
 
 
+def causes(e: BaseException) -> list[BaseException]:
+    """*e* and what it was raised from, the outermost first."""
+    chain: list[BaseException] = []
+    current: BaseException | None = e
+    while current is not None and current not in chain:
+        chain.append(current)
+        current = current.__cause__
+    return chain
+
+
+def has_no_answer_yet(e: BaseException) -> bool:
+    """Whether the provider was not reached or could not answer now, so asking again can help."""
+    return any(
+        isinstance(link, (*TRANSPORT_ERRORS, *HTTPX_TRANSPORT_ERRORS))
+        or (status := _status_code(link)) in (408, 429)
+        or (status is not None and status >= 500)
+        for link in causes(e)
+    )
+
+
 def _extract_retry_after(e: Exception) -> float | None:
     """Seconds the provider asked to wait, from the error's response headers; None if unreadable.
 

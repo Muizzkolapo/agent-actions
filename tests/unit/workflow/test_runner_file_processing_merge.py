@@ -58,6 +58,7 @@ class TestProcessMergedFilesDoesNotMutateUpstream:
         # read as a repair in progress and narrow the walk. State the empty set a
         # runner that is not repairing actually carries.
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file.side_effect = side_effect
 
         params = _make_params([str(upstream_a), str(upstream_b)], output)
@@ -82,6 +83,7 @@ class TestProcessMergedFilesDoesNotMutateUpstream:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file = MagicMock()
 
         params = _make_params([str(upstream_a), str(upstream_b)], output)
@@ -126,6 +128,7 @@ class TestProcessDirectoryFilesIsolation:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file.side_effect = _process
 
         params = _make_params([str(input_dir)], output_dir)
@@ -149,6 +152,7 @@ class TestProcessDirectoryFilesIsolation:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file = MagicMock()
 
         params = _make_params([str(input_dir)], output_dir)
@@ -180,6 +184,7 @@ class TestProcessMergedFilesIsolation:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file.side_effect = _process
 
         params = _make_params([str(upstream)], output)
@@ -209,6 +214,7 @@ class TestProcessMergedFilesIsolation:
 
         runner = MagicMock()
         runner.retried_records = frozenset()
+        runner.storage_backend.stored_path.side_effect = str
         runner._process_single_file.side_effect = _process
 
         params = _make_params([str(upstream_a), str(upstream_b)], output)

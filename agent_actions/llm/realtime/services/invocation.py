@@ -14,6 +14,7 @@ from agent_actions.llm.config.runtime_profiles import RUNTIME_PROFILES, wire_ven
 from agent_actions.llm.providers.agac.client import AgacClient
 from agent_actions.llm.providers.hitl.client import HitlClient
 from agent_actions.llm.providers.tools.client import ToolClient
+from agent_actions.processing.recovery.run_stop import refuse_when_stopping
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +164,7 @@ class ClientInvocationService:
             ]
         else:
             # Standard client invocation (all providers, including Groq)
+            refuse_when_stopping()
             try:
                 result = client.invoke(agent_config, prompt_config, context_data, schema)
             except QuotaExceededError as quota:

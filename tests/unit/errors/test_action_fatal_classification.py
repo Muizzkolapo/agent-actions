@@ -168,7 +168,7 @@ class TestTheStrategyAndTheCollectorAgree:
         """``on_empty: error`` means the same thing whether records or files."""
         from agent_actions.processing.strategies import file_tool
 
-        strategy = file_tool.FileToolStrategy.__new__(file_tool.FileToolStrategy)
+        strategy = file_tool.FileToolStrategy()
         monkeypatch.setattr(file_tool, "run_dynamic_agent", lambda *_a, **_kw: ([], True))
         context = self._context()
         context.agent_config["on_empty"] = "error"
@@ -208,7 +208,7 @@ class TestTheStrategyAndTheCollectorAgree:
         from agent_actions.processing.types import ProcessingStatus
         from agent_actions.record.tracking import TrackedItem
 
-        strategy = file_tool.FileToolStrategy.__new__(file_tool.FileToolStrategy)
+        strategy = file_tool.FileToolStrategy()
         handed: list[dict] = []
 
         def answer(agent_config, **_kw):

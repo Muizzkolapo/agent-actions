@@ -30,6 +30,7 @@ from tests.unit.config.test_an_include_overrides_removes_and_sets_defaults impor
     _rendered,
     _write,
 )
+from tests.unit.config.test_an_included_branch_is_checked_like_inline_actions import _asking
 
 DIRECTIVES = ["observe", "passthrough", "drop"]
 DECLARING_Z = {"inputs": {"a": "Holds the text", "z": "Holds more"}}
@@ -225,7 +226,7 @@ class TestAnInheritedReadOfARemovedAction:
         )
 
         message = _refusal_of(
-            tmp_path, [A, include], {"pair": _pair([B1, B2, b3], outputs=["b3"])}
+            tmp_path, [A, include], {"pair": _pair([B1, _asking(B2), _asking(b3)], outputs=["b3"])}
         )
 
         assert message == (

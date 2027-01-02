@@ -1,6 +1,7 @@
 """Reconciliation of batch request IDs to batch responses."""
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -237,6 +238,45 @@ class BatchResultReconciler:
                 continue
             result_ids.add(custom_id_str)
         return result_ids
+
+    @staticmethod
+    def one_result_each(
+        batch_results: list[Any], sent_ids: Collection[str], batch_id: str
+    ) -> list[Any]:
+        """The result of each request, less the lines that answer no request or one answered
+        already.
+
+        A provider can repeat a line, name an id nobody sent, or cut a line. Each stored as a
+        row of its own would give one record two answers, or an answer no record.
+        """
+        kept: dict[str, Any] = {}
+        strays, repeated = 0, 0
+        for result in batch_results:
+            custom_id = str(result.custom_id)
+            if custom_id not in sent_ids:
+                strays += not BatchResultReconciler.is_provider_placeholder(custom_id)
+                continue
+            if custom_id in kept:
+                repeated += 1
+                if BatchResultReconciler.is_answered(kept[custom_id]) or not (
+                    BatchResultReconciler.is_answered(result)
+                ):
+                    continue
+            kept[custom_id] = result
+        if strays:
+            logger.warning(
+                "Batch %s: %d line(s) of the results answer no request of the batch, and are "
+                "left out",
+                batch_id,
+                strays,
+            )
+        if repeated:
+            logger.warning(
+                "Batch %s: %d line(s) of the results repeat a request; its first answer is kept",
+                batch_id,
+                repeated,
+            )
+        return list(kept.values())
 
     @staticmethod
     def report_unparseable_lines(batch_results: list[Any]) -> None:

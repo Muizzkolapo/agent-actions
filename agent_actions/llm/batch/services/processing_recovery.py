@@ -18,7 +18,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from agent_actions.errors import BatchEndedEarlyError
+from agent_actions.errors import BatchEndedEarlyError, ProviderQuotaStop
 from agent_actions.llm.batch.core.batch_constants import BatchStatus, RecoveryType
 from agent_actions.llm.batch.core.batch_models import BatchIdentity, BatchJobEntry, RecoveryContext
 from agent_actions.llm.batch.infrastructure.context import BatchContextManager
@@ -36,11 +36,12 @@ from agent_actions.llm.batch.services.retry_serialization import (
     deserialize_results,
     serialize_results,
 )
-from agent_actions.llm.batch.services.shared import retrieve_and_reconcile
+from agent_actions.llm.batch.services.shared import quota_answers, retrieve_and_reconcile
 from agent_actions.llm.providers.batch_base import BatchResult
 from agent_actions.llm.providers.local_batch_records import release_local_batch_record
 from agent_actions.logging.core.manager import fire_event
 from agent_actions.logging.events import BatchCompleteEvent
+from agent_actions.logging.filters import _redact_sensitive_data
 from agent_actions.processing.types import RecoveryMetadata
 
 if TYPE_CHECKING:
@@ -89,9 +90,9 @@ def process_recovery_batch(
         effective_action_name,  # type: ignore[arg-type]
         parent_file_name,
     )
-    # A side batch is registered before its state is saved. A run that stopped between
-    # the two left the state of the round before, whose entry the registration replaced:
-    # read against it, the batch would write the file with no records.
+    # An earlier release registered a side batch before it saved its state. A run that
+    # stopped between the two left the state of the round before, whose entry the
+    # registration replaced: read against it, the batch would write the file with no records.
     side_state_lost = (
         state is not None
         and entry.recovery_type == RecoveryType.SIDE
@@ -193,6 +194,7 @@ def process_recovery_batch(
             # A side batch answers side calls, not the records of the map, and its
             # replies are read by their requester's own rules, not the action's mode.
             context_map=None if answers_side_calls else context_map,
+            sent_ids=_ids_of_the_round(entry, state),
             record_count=entry.record_count,
             file_name=file_name,
             agent_config=None if answers_side_calls else agent_config or {},
@@ -277,6 +279,10 @@ def handle_retry_recovery(
             logger.warning("Retry for %s cannot be resubmitted: %s", identity.file_name, exc)
             submission, submission_impossible = None, True
         if submission:
+            state.retry_attempt = next_attempt
+            state.missing_ids = list(still_missing)
+            state.record_failure_counts = updated_counts
+            state.accumulated_results = serialize_results(merged)
             register_recovery_batch(
                 context.manager,
                 submission,
@@ -284,16 +290,7 @@ def handle_retry_recovery(
                 vendor,
                 RecoveryType.RETRY,
                 next_attempt,
-            )
-            state.retry_attempt = next_attempt
-            state.missing_ids = list(still_missing)
-            state.record_failure_counts = updated_counts
-            state.accumulated_results = serialize_results(merged)
-            RecoveryStateManager.save(
-                context.service._storage_backend,
-                context.service._resolve_action_name(context.action_name),
-                identity.file_name,
-                state,
+                state=state,
             )
             return None
 
@@ -350,10 +347,10 @@ def handle_retry_recovery(
 class HaltCarrier(Protocol):
     """What parks a halt for a finaliser: a file's recovery context, or a whole collect pass."""
 
-    pending_exhaustion: Exception | None
+    pending_exhaustion: BaseException | None
 
 
-def park_halt(context: HaltCarrier, pending: Exception | None) -> None:
+def park_halt(context: HaltCarrier, pending: BaseException | None) -> None:
     """Keep the first halt decided for this file, and say so when a second is dropped.
 
     Only one error can be raised, and the run stops either way — but an operator
@@ -372,6 +369,15 @@ def park_halt(context: HaltCarrier, pending: Exception | None) -> None:
     )
 
 
+def _ids_of_the_round(entry: BatchJobEntry, state: RecoveryState) -> list[str]:
+    """The records that the round of *entry* was sent for; none where the state names none."""
+    if entry.recovery_type == RecoveryType.RETRY:
+        return list(state.missing_ids)
+    if entry.recovery_type == RecoveryType.REPAIR:
+        return list(state.repair_submitted_ids)
+    return []
+
+
 def finalize_batch_output(
     context: RecoveryContext,
     identity: BatchIdentity,
@@ -382,6 +388,12 @@ def finalize_batch_output(
     """Finalize batch processing: collect, write output, fire events."""
     service = context.service
     effective_action_name = service._resolve_action_name(context.action_name)
+    refused = quota_answers(identity.entry.provider, batch_results)
+    if refused:
+        # A quota stop fails no record: these keep no row and no outcome of this batch.
+        held = {str(result.custom_id) for result in refused}
+        batch_results = [r for r in batch_results if str(r.custom_id) not in held]
+        context_map = {key: row for key, row in context_map.items() if str(key) not in held}
     processed_data, _stats, converted_halt = service._convert_batch_results_to_workflow_format(
         batch_results,
         context_map=context_map,
@@ -437,7 +449,11 @@ def finalize_batch_output(
     )
 
     context.manager.update_status(identity.batch_id, BatchStatus.COMPLETED)
-    park_halt(context, _ended_early(identity, batch_results, exhausted_recovery or {}))
+    if refused:
+        text = _redact_sensitive_data(str(refused[0].error))
+        park_halt(context, ProviderQuotaStop(identity.entry.provider, text))
+    else:
+        park_halt(context, _ended_early(identity, batch_results, exhausted_recovery or {}))
     # Separate from the status: a provider poll writes COMPLETED as soon as the
     # batch finishes, so only a stamp set here distinguishes results that were
     # written from results that merely exist. Stamped on the file rather than
@@ -770,15 +786,6 @@ def check_and_submit_repair(
     not_sent = _not_sent(repairable, submission)
     _exhaust(context, strategy, not_sent, next_attempt)
 
-    register_recovery_batch(
-        context.manager,
-        submission,
-        identity.file_name,
-        vendor,
-        RecoveryType.REPAIR,
-        next_attempt,
-    )
-
     state = carry_forward(
         recovery_state,
         repair_attempt=next_attempt,
@@ -788,11 +795,14 @@ def check_and_submit_repair(
         judge_budget_remaining=strategy.judge_budget_remaining,
     )
     state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
-    RecoveryStateManager.save(
-        context.service._storage_backend,
-        context.service._resolve_action_name(context.action_name),
+    register_recovery_batch(
+        context.manager,
+        submission,
         identity.file_name,
-        state,  # type: ignore[arg-type]
+        vendor,
+        RecoveryType.REPAIR,
+        next_attempt,
+        state=state,
     )
     logger.info(
         "[%s] Repair round %d/%d submitted for %d record(s); deferring",
@@ -818,7 +828,20 @@ def _with_the_answers_not_reached(
     returned: list[BatchResult],
 ) -> list[BatchResult]:
     """*returned*, with its last answer for each record of a repair batch that its provider
-    ended before it reached the record."""
+    ended before it reached the record.
+
+    A record refused for quota is not one: it goes to the pool as it is, so
+    ``finalize_batch_output`` leaves it out and stops the run, and the next run sends it.
+    """
+    refused = quota_answers(identity.entry.provider, returned)
+    if refused:
+        held = {str(r.custom_id) for r in refused}
+        returned = [r for r in returned if str(r.custom_id) not in held]
+        state.graduated_results = pool_records(state.graduated_results, refused)
+        state.repair_submitted_ids = [i for i in state.repair_submitted_ids if str(i) not in held]
+        state.repair_submitted_results = [
+            r for r in state.repair_submitted_results if str(r["custom_id"]) not in held
+        ]
     reached = {str(r.custom_id) for r in returned if not r.cut_short}
     last = [r for r in state.repair_submitted_results if r["custom_id"] not in reached]
     state.repair_submitted_results = []
@@ -971,14 +994,6 @@ def handle_repair_recovery(
             not_sent = _not_sent(repairable, submission)
             _exhaust(context, strategy, not_sent, next_attempt)
             carried.extend(not_sent)
-            register_recovery_batch(
-                context.manager,
-                submission,
-                identity.file_name,
-                vendor,
-                RecoveryType.REPAIR,
-                next_attempt,
-            )
             state.repair_attempt = next_attempt
             state.repair_submitted_ids = list(submission.sent_ids)
             state.repair_submitted_results = _answers_sent_for_repair(repairable, submission)
@@ -986,11 +1001,14 @@ def handle_repair_recovery(
             state.graduated_results = pool_records(
                 state.graduated_results, carried, in_flight=state.repair_submitted_ids
             )
-            RecoveryStateManager.save(
-                context.service._storage_backend,
-                context.service._resolve_action_name(context.action_name),
+            register_recovery_batch(
+                context.manager,
+                submission,
                 identity.file_name,
-                state,  # type: ignore[arg-type]
+                vendor,
+                RecoveryType.REPAIR,
+                next_attempt,
+                state=state,
             )
             raise_pending_exhaustion(context)
             return None
@@ -1103,6 +1121,13 @@ def _send_side_batch(
                 )
                 continue
 
+            saved = step.state
+            saved.side_attempts[kind] = attempt
+            saved.side_kind = kind
+            saved.side_requests = submission.requests
+            saved.side_model = next(iter(submission.sent.values())).model
+            saved.side_waiting = serialize_results(results)
+            saved.side_resumes = resumes
             register_recovery_batch(
                 context.manager,
                 (submission.batch_id, len(submission.requests)),
@@ -1111,16 +1136,7 @@ def _send_side_batch(
                 RecoveryType.SIDE,
                 attempt,
                 side_kind=kind,
-            )
-            saved = step.state
-            saved.side_attempts[kind] = attempt
-            saved.side_kind = kind
-            saved.side_requests = submission.requests
-            saved.side_model = next(iter(submission.sent.values())).model
-            saved.side_waiting = serialize_results(results)
-            saved.side_resumes = resumes
-            RecoveryStateManager.save(
-                context.service._storage_backend, action_name, identity.file_name, saved
+                state=saved,
             )
             logger.info(
                 "[%s] %s batch %d submitted for %d record(s); deferring",
@@ -1226,12 +1242,11 @@ def _finalize_and_cleanup(
     context_map: dict[str, Any],
     exhausted_recovery: dict[str, RecoveryMetadata] | None = None,
 ) -> str:
-    """Delete recovery state, finalize output, then clean up registry entries."""
-    RecoveryStateManager.delete(
-        context.service._storage_backend,
-        context.service._resolve_action_name(context.action_name),
-        identity.file_name,
-    )
+    """Finalize the output, then clean up the registry entries and the recovery state.
+
+    The state goes last: a round whose state is gone is paid again, while a state without a
+    round is read by nobody.
+    """
     output_path = finalize_batch_output(
         context,
         identity,
@@ -1240,6 +1255,11 @@ def _finalize_and_cleanup(
         exhausted_recovery=exhausted_recovery,
     )
     cleanup_recovery(context, identity)
+    RecoveryStateManager.delete(
+        context.service._storage_backend,
+        context.service._resolve_action_name(context.action_name),
+        identity.file_name,
+    )
     raise_pending_exhaustion(context)
     return output_path
 
@@ -1277,8 +1297,13 @@ def register_recovery_batch(
     recovery_type: RecoveryType,
     attempt: int,
     side_kind: str | None = None,
+    *,
+    state: RecoveryState,
 ) -> None:
     """Register a new recovery batch entry, replacing the attempt it supersedes.
+
+    *state* is what the file waits with, stored with the entry: read against the state of
+    the round before, the batch would answer only its own records.
 
     A side batch is filed under its *side_kind*: ``<file>_<kind>_<attempt>``.
 
@@ -1307,7 +1332,11 @@ def register_recovery_batch(
     # A retried attempt number lands on the key its predecessor holds, and saving
     # over it is the fourth way an entry stops naming a batch.
     replaced = manager.batch_id_at(recovery_file_name)
-    manager.save_batch_job(recovery_file_name, recovery_entry)
+    manager.save_batch_job(
+        recovery_file_name,
+        recovery_entry,
+        beside=RecoveryStateManager.row(manager.action_name, parent_file_name, state),
+    )
 
     # After the save, never before: a crash in between must leave the successor
     # registered, not leave the parent with no recovery at all.

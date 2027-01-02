@@ -85,7 +85,8 @@ def route_case(spec: Mapping[str, Any], data: Mapping[str, Any]) -> str:
 def picked(spec: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
     """The output of the one action of ``of`` the record holds an output of.
 
-    Raises ``ValueError`` when more than one holds one: the record went down two branches.
+    Raises ``ValueError`` when more than one holds one, as the record went down two branches,
+    and when none does.
     A loop's result takes the first, its last iteration.
     """
     held = [source for source in spec["of"] if isinstance(data.get(source), Mapping)]
@@ -96,7 +97,13 @@ def picked(spec: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
             f"the record holds an output of {', '.join(held)}; pick takes the output of "
             "one of them"
         )
-    return dict(data[held[0]]) if held else {}
+    if not held:
+        raise ValueError(
+            f"none of {', '.join(spec['of'])} holds an output of the record. A guard with "
+            "on_false: skip on the last action of a branch leaves none: use on_false: filter "
+            "to leave the record out, or guard an action before the last one"
+        )
+    return dict(data[held[0]])
 
 
 def route_case_counts(

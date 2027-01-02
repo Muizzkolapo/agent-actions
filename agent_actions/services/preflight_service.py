@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_actions.config.includes import instance_names
+from agent_actions.config.path_config import load_project_config, unread_project_keys
 from agent_actions.config.schema import branch_origins
 from agent_actions.errors import (
     AgentActionsError,
@@ -401,6 +402,9 @@ class PreflightService:
         # name, reads an empty dict without a word. (warn-only, as validate-udfs.)
         self._warn_unknown_bus_namespace_reads()
 
+        # 12. A project key that nothing reads leaves its setting at the default. (warn-only.)
+        self._warn_unread_project_keys()
+
     def _warn_unknown_bus_namespace_reads(self) -> None:
         configs = list(self.action_configs.values())
         action_names = set(self.action_configs) | {
@@ -436,6 +440,19 @@ class PreflightService:
                 promoted_version_names(self.action_configs),
                 tool_namespaces,
             ),
+        )
+
+    def _warn_unread_project_keys(self) -> None:
+        if self.project_root is None:
+            return
+        config = load_project_config(self.project_root)
+        unread = unread_project_keys(config)
+        self._warn_findings(
+            "project keys",
+            [
+                f"the key '{key}' of agent_actions.yml configures nothing; {cure}"
+                for key, cure in unread.items()
+            ],
         )
 
     def _warn_unguarded_prompt_refs(self) -> None:

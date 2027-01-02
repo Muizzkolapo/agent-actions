@@ -270,6 +270,9 @@ class _MetadataBackend:
     def save_metadata(self, key: str, value: str) -> None:
         self.store[key] = value
 
+    def save_metadata_rows(self, rows) -> None:
+        self.store.update(rows)
+
     def delete_metadata(self, key: str) -> bool:
         return self.store.pop(key, None) is not None
 

@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from agent_actions.errors import (
@@ -32,6 +32,7 @@ from agent_actions.logging.events.validation_events import (
     GuardEvaluationErrorEvent,
     GuardEvaluationTimeoutEvent,
 )
+from agent_actions.record.elsewhere import runs_again, until_of
 from agent_actions.utils.constants import RUNTIME_BUS_NAMESPACES
 from agent_actions.utils.readonly import ReadOnlyError
 from agent_actions.utils.safe_format import get_error_chain, safe_format_error
@@ -150,6 +151,22 @@ class GuardResult:
             return cls.filtered()
 
         return cls.passed()
+
+
+# Internal key of a guard: the condition that must hold for the guard to stop a record.
+_UNLESS_KEY = "_unless"
+
+
+def guard_of(agent_config: dict[str, Any]) -> dict[str, Any] | None:
+    """The guard of an action, as :meth:`GuardEvaluator.evaluate` takes it.
+
+    The guard of a loop runs a record again unless its ``until`` holds, and ``until`` does
+    not hold when the check gave no value for the field that it reads, or did not run.
+    """
+    guard: dict[str, Any] | None = agent_config.get("guard")
+    if not guard or not runs_again(agent_config):
+        return guard
+    return {**guard, _UNLESS_KEY: until_of(guard["clause"])}
 
 
 def reclassify_missing_field_error(filter_result: FilterResult, clause: str) -> FilterResult:
@@ -363,7 +380,8 @@ class GuardEvaluator:
         if not guard_config:
             return GuardResult.passed()
 
-        clause = guard_config.get("clause")
+        unless = guard_config.get(_UNLESS_KEY)
+        clause = unless or guard_config.get("clause")
         if not clause:
             return GuardResult.passed()
 
@@ -388,6 +406,9 @@ class GuardEvaluator:
                 return _out_of_time(clause, behavior, timeout, record_id)
 
             filter_result = reclassify_missing_field_error(filter_result, clause)
+            if unless and filter_result.success:
+                # Not `NOT (...)`: over an action that did not run, that is no more true.
+                filter_result = replace(filter_result, matched=not filter_result.matched)
 
             return GuardResult.from_filter_result(filter_result, behavior, passthrough_on_error)
 

@@ -45,6 +45,7 @@ from agent_actions.config.project_paths import ProjectPaths, ProjectPathsFactory
 from agent_actions.errors import AgentActionsError, ProviderQuotaStop
 from agent_actions.llm.providers.tools.builtin import knowledge_run
 from agent_actions.logging.factory import LoggerFactory
+from agent_actions.processing.helpers import file_tools_among
 from agent_actions.prompt.handler import PromptLoader
 from agent_actions.storage.run_lock import hold_run_lock
 from agent_actions.tooling.docs.run_tracker import RunTracker
@@ -160,7 +161,11 @@ def write_declared_outputs(workflow: AgentWorkflow, project_root: Path | None, a
     root = project_root or find_project_root(str(Path.cwd())) or Path.cwd()
     try:
         written = write_outputs(
-            workflow.storage_backend, declared, root, actions=list(workflow.execution_order)
+            workflow.storage_backend,
+            declared,
+            root,
+            actions=list(workflow.execution_order),
+            file_tools=file_tools_among(workflow.action_configs),
         )
     except AgentActionsError:
         click.echo(

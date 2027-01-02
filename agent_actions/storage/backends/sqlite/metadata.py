@@ -1,5 +1,7 @@
 """``workflow_metadata`` key/value access for the SQLite store."""
 
+from collections.abc import Mapping
+
 from agent_actions.storage.backends.sqlite.common import SQLiteHost
 
 
@@ -12,12 +14,15 @@ class SQLiteMetadataMixin(SQLiteHost):
         A failed commit is rolled back, so a later commit on this connection cannot
         store the value after the caller was told the save failed.
         """
+        self.save_metadata_rows({key: value})
+
+    def save_metadata_rows(self, rows: Mapping[str, str]) -> None:
         with self._lock:
             try:
-                self.connection.execute(
+                self.connection.executemany(
                     "INSERT OR REPLACE INTO workflow_metadata (key, value, updated_at) "
                     "VALUES (?, ?, CURRENT_TIMESTAMP)",
-                    (key, value),
+                    list(rows.items()),
                 )
                 self.connection.commit()
             except BaseException:

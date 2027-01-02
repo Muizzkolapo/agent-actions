@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.config.schema import DefaultsConfig, dump_defaults, validate_version_block
+from agent_actions.errors import ConfigValidationError
 from agent_actions.llm.config.vendor import canonical_vendor
 from agent_actions.llm.config.vendor_settings import (
     NO_SETTINGS,
@@ -25,6 +26,7 @@ from agent_actions.llm.config.vendor_settings import (
 )
 from agent_actions.llm.providers.tools.builtin import BUILTIN_KEY
 from agent_actions.record.elsewhere import GATHERS_KEY, SENDS_ELSEWHERE_KEY
+from agent_actions.utils.udf_management.checks import CHECK_TOOLS
 
 from .config_fields import get_default, inherit_simple_fields
 from .expander_action_types import (
@@ -33,10 +35,12 @@ from .expander_action_types import (
     process_tool_action,
 )
 from .expander_merge import (
+    INHERITED_SUITE,
     action_vendor_params,
     adapt_inherited_expect,
     collect_judge_context_refs,
     inherited_context_scope,
+    inherits_suite_without_model,
     initialize_optional_fields,
     layered_defaults,
     merge_compare,
@@ -53,6 +57,7 @@ from .expander_validation import (
     fill_usual_api_key,
     inherited_routing_kind,
     resolved_granularity,
+    spreads_output_flat,
     validate_action_name,
     validate_endpoint_action,
     validate_granularity_for_kind,
@@ -309,9 +314,35 @@ class ActionExpander:
             action.get("expect"),
             agent,
         )
-        if agent.get("terminal"):
-            # A sink stores no output for a workflow-wide rule to judge.
+        if agent.get("kind") == "hitl" and action.get("expect") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "expect",
+                f"Action '{name}' stores what a person decides, and no rule judges that: remove "
+                "its 'expect', or put it on the action before the review.",
+                context={"action": name, "kind": "hitl"},
+            )
+        if spreads_output_flat(agent) and action.get("expect") is not None:
+            name = action.get("name", "unknown")
+            raise ConfigValidationError(
+                "expect",
+                f"Action '{name}' merges versions at 'granularity: file', so its output has no "
+                "place of its own on the record for a verdict, and no rule can judge it: remove "
+                "its 'expect', or put it on the next action.",
+                context={"action": name, "granularity": "file"},
+            )
+        if (
+            agent.get("terminal")
+            or agent.get("kind") == "hitl"
+            or spreads_output_flat(agent)
+            or str(action.get("impl")).lower() in CHECK_TOOLS
+        ):
+            # A sink stores no output, a review stores the decision of a person, a check tool
+            # writes fields of its own, and a file tool that merges versions has no place for
+            # a verdict: there is nothing for a workflow-wide rule to judge.
             agent["expect"] = None
+        elif inherits_suite_without_model(agent["expect"], action.get("expect"), agent):
+            agent[INHERITED_SUITE] = True
 
         # Read only by agac traces --stats: not part of any edit hash, so it runs nothing again.
         compare = merge_compare(defaults.get("compare"), action.get("compare"))

@@ -120,7 +120,7 @@ class _OpenAIFiles:
                     "index": 0, "finish_reason": "stop",
                     "message": {"role": "assistant", "content": _answer(custom_id)}}],
                     "usage": {"prompt_tokens": 2, "completion_tokens": 1, "total_tokens": 3}}}}))
-        return NS(content=("\\n".join(lines) + "\\n").encode())
+        return NS(read=lambda: ("\\n".join(lines) + "\\n").encode())
 
 
 class _OpenAIBatches:

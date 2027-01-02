@@ -622,7 +622,7 @@ def create_expectation_service_from_config(
         def judge_dispatch(
             expectation: Expectation, value: Any, context: dict[str, Any] | None
         ) -> tuple[bool, str, bool]:
-            cached = cached_judge.lookup(expectation, value)
+            cached = cached_judge.lookup(expectation, value, context)
             if cached is not None:
                 return (*cached, False)
             if not budget.try_acquire():

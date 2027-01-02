@@ -23,10 +23,11 @@ HALT_TEXT = "Reprompt validation exhausted after 2 attempts (validation: schema_
 def _invoke_raising(monkeypatch, error: Exception):
     """Drive the real per-record loop with one record whose processing raises."""
     strategy = OnlineLLMStrategy.__new__(OnlineLLMStrategy)
+    strategy._agent_config = {}
     monkeypatch.setattr(
         OnlineLLMStrategy,
         "process_record",
-        lambda self, item, ctx: (_ for _ in ()).throw(error),
+        lambda self, item, ctx, **_: (_ for _ in ()).throw(error),
     )
     context = ProcessingContext(agent_config={}, agent_name="summarize_page_content")
     return strategy.invoke([{"source_guid": "rec-1"}], context)

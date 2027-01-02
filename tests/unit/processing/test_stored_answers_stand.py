@@ -65,3 +65,13 @@ def test_a_store_that_cannot_be_read_fails_the_action(backend, read):
         stored_answers_stand(backend, ACTION, FILE)
 
     assert is_action_fatal(raised.value)
+
+
+@pytest.mark.parametrize(("made_by", "stands"), [(ACTION, True), ("total", False)])
+def test_only_a_roll_up_of_the_action_itself_stands_for_no_record(backend, made_by, stands):
+    """An answer below a roll-up goes when the roll-up changed: it has a new identity."""
+    row = {"source_guid": "sum", "aggregated_by": made_by, "_state": "processed"}
+    backend._write_target_raw(ACTION, "pages2.json", [{**row, "_delta_mode": "full"}])
+    backend.set_disposition(ACTION, "sum", "success")
+
+    assert stored_answers_stand(backend, ACTION, "pages2.json", offered={"new"}) is stands

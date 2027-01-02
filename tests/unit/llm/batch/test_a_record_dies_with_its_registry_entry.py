@@ -18,6 +18,7 @@ from agent_actions.llm.batch.core.batch_models import (
     BatchJobEntry,
     RecoveryContext,
 )
+from agent_actions.llm.batch.infrastructure.recovery_state import RecoveryState
 from agent_actions.llm.batch.services import processing_recovery as pr
 from agent_actions.llm.batch.services.processing import BatchProcessingService
 from agent_actions.llm.batch.services.submission import BatchSubmissionService
@@ -80,6 +81,8 @@ def _entry(
 class _Registry:
     """Enough of BatchRegistryManager to be saved to, read and removed from."""
 
+    action_name = ACTION
+
     def __init__(self, jobs):
         self._jobs = dict(jobs)
 
@@ -93,7 +96,7 @@ class _Registry:
         entry = self._jobs.get(file_name)
         return entry.batch_id if entry is not None else None
 
-    def save_batch_job(self, file_name, entry):
+    def save_batch_job(self, file_name, entry, beside=None):
         self._jobs[file_name] = entry
 
     def remove_batch_job(self, file_name):
@@ -139,7 +142,13 @@ def test_a_superseded_round_loses_its_record(project):
     )
 
     pr.register_recovery_batch(
-        manager, ("batch-retry-2", 1), PARENT, "agac-provider", RecoveryType.RETRY, 2
+        manager,
+        ("batch-retry-2", 1),
+        PARENT,
+        "agac-provider",
+        RecoveryType.RETRY,
+        2,
+        state=RecoveryState(),
     )
 
     assert _records(project) == ["batch-parent.json", "batch-retry-2.json"]
@@ -459,7 +468,13 @@ def test_a_round_saved_over_its_own_key_loses_the_record_it_replaces(project):
     )
 
     pr.register_recovery_batch(
-        manager, ("batch-round-b", 1), PARENT, "agac-provider", RecoveryType.RETRY, 1
+        manager,
+        ("batch-round-b", 1),
+        PARENT,
+        "agac-provider",
+        RecoveryType.RETRY,
+        1,
+        state=RecoveryState(),
     )
 
     assert manager.get_batch_job(ROUND_1).batch_id == "batch-round-b"
@@ -474,15 +489,21 @@ def test_a_round_records_its_successor_before_spending_the_one_it_replaces(proje
     manager = _Registry({ROUND_1: _entry("batch-round-a", PARENT, 1)})
     real_save = manager.save_batch_job
 
-    def _watched_save(name, entry):
+    def _watched_save(name, entry, beside=None):
         order.append("save")
-        real_save(name, entry)
+        real_save(name, entry, beside)
 
     manager.save_batch_job = _watched_save
     monkeypatch.setattr(pr, "release_local_batch_record", lambda batch_id: order.append("release"))
 
     pr.register_recovery_batch(
-        manager, ("batch-round-b", 1), PARENT, "agac-provider", RecoveryType.RETRY, 1
+        manager,
+        ("batch-round-b", 1),
+        PARENT,
+        "agac-provider",
+        RecoveryType.RETRY,
+        1,
+        state=RecoveryState(),
     )
 
     assert order == ["save", "release"]
@@ -705,7 +726,13 @@ class TestAnOverwriteOverAnEntryNothingCanRead:
         registry = self._real_registry(ROUND_1, "b-unreadable")
 
         pr.register_recovery_batch(
-            registry, ("b-new", 1), PARENT, "agac-provider", RecoveryType.RETRY, 1
+            registry,
+            ("b-new", 1),
+            PARENT,
+            "agac-provider",
+            RecoveryType.RETRY,
+            1,
+            state=RecoveryState(),
         )
 
         assert _records(project) == ["b-parent.json"]

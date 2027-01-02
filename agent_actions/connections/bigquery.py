@@ -36,6 +36,8 @@ class BigqueryConnector(DbApiConnector):
     driver = "google.cloud.bigquery"
     # One load job for the write: each is counted against the table's daily load quota.
     write_batch = None
+    whole_types = frozenset({"integer", "int64"})
+    float_types = {"float": 53, "float64": 53}
 
     dialect = Dialect(
         quote="`",

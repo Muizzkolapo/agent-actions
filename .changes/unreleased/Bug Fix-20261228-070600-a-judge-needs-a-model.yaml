@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "Preflight refuses an `llm_judge` rule on a tool action, and a tool action does not inherit one from `defaults:`. The rule ran the tool itself once more for each vote, with the question of the judge as its input, and never passed"
+time: 2026-12-28T07:06:00Z

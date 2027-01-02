@@ -23,6 +23,15 @@ class DuckdbConnector(DbApiConnector):
 
     kind = "duckdb"
     driver = "duckdb"
+    whole_types = frozenset(
+        {
+            *("tinyint", "smallint", "integer", "bigint", "hugeint"),
+            *("utinyint", "usmallint", "uinteger", "ubigint", "uhugeint"),
+        }
+    )
+    decimal_types = frozenset({"decimal"})
+    float_types = {"float": 24, "double": 53}
+    boolean_types = frozenset({"bool", "boolean"})
 
     dialect = Dialect(
         param_style="qmark",

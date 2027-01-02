@@ -57,18 +57,6 @@ The heading names the resolved suite. Thus you can see the difference between th
 - The name of the suite for `suite:`
 - `summarize:schema` for a bare block that reads its schema
 
-### Rules That Will Not Run {/* #rules-that-will-not-run */}
-
-A strategy that does not evaluate expectations processes a `kind: tool` or `kind: hitl` action at `granularity: file`. Rules that such an action declares never run. The listing still shows them, because the author wrote them, and to hide them would not explain why they give no result. The entry tells you that the rules will not run:
-
-```
-flatten  suite flatten:schema · repair none
-  ⚠ these rules will not run: a tool or HITL action at file granularity is
-    processed by a strategy that does not evaluate expectations
-```
-
-In `--json`, the same entry contains `"executes": false` and an `"inert_because"` string.
-
 ### A Refused Workflow {/* #a-refused-workflow */}
 
 `expect list` runs the same preflight checks as `agac run`. If the preflight checks refuse a workflow, the command reports the refusal and names the correction. It does not print an empty list:
@@ -94,8 +82,6 @@ agac expect list -w my_workflow --json | jq '.actions[] | {action, rules: [.rule
       "action": "summarize",
       "suite": "summarize:schema",
       "repair": "auto",
-      "executes": true,
-      "inert_because": null,
       "rules": [
         {
           "id": "summary_is_sized",
@@ -194,7 +180,7 @@ The exit code is 0 when each action reaches the threshold. In all other cases, t
 | State | Why it fails |
 |-------|--------------|
 | The pass rate of an action is under the threshold | This is the condition that you asked about |
-| An action whose rules a run would evaluate stored no verdict | Nothing checked the rules. Thus the gate cannot use them |
+| An action whose rules a run would evaluate stored no verdict | Nothing checked the rules. Thus the gate cannot use them. If the action holds rows from before its rules ran, answer them again with `agac run -w my_workflow --rerun <action>` |
 | An action produced records that have no verdict | If the gate rates only the remaining records of a run, it reports them as fully healthy. A record on which the action ran and failed has no output, as a skipped record has no output. The state of the record shows the difference |
 
 ### Actions That the Gate Excludes {/* #what-the-gate-leaves-alone */}
@@ -204,7 +190,6 @@ The gate excludes an action when no run could have written a verdict for it. The
 | Excluded | Why |
 |----------|-----|
 | `is_operational: false` | To switch an action off is a routine configuration change. It must not make CI impossible to pass |
-| A tool or HITL action at file granularity | Its [rules never run](#rules-that-will-not-run) |
 | Skipped or filtered for each record that got to it | The action did not run. Thus its missing verdict is not an omission. The `on_false: filter` value of a guard drops the record fully, and the action has no stored row at all. The disposition shows that a run got to the action |
 
 The gate also does not use verdicts that a previous run left for an excluded action. If it did, the only way to pass again would be to delete the store.

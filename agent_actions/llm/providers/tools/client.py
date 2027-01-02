@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from agent_actions.config import sandbox
 from agent_actions.llm.providers.tools.builtin import MCP, builtin_tool, run_builtin
-from agent_actions.utils.constants import MODEL_NAME_KEY, RECORD_GUID_KEY
+from agent_actions.utils.constants import MODEL_NAME_KEY, RECORD_GUID_KEY, VERDICT_KEY
+from agent_actions.utils.content import is_verdict, verdict_text
 from agent_actions.utils.udf_management.tooling import (
     execute_user_defined_function,
     output_schema_errors,
@@ -123,10 +124,45 @@ class ToolClient:
         from agent_actions.llm.providers.agac.tool_stub import stub_output
 
         response = stub_output(followed, agent_config, context_data)
-        errors = output_schema_errors(udf_name, response, agent_config["json_output_schema"])
+        ToolClient._check(response, agent_config["json_output_schema"], udf_name)
+        return response
+
+    @staticmethod
+    def _check(response: Any, schema: dict[str, Any], udf_name: str) -> None:
+        errors = output_schema_errors(udf_name, response, schema)
         if errors:
             raise errors[0][1]
-        return response
+
+    @staticmethod
+    def _verdicts_from_wildcards(data: Any, agent_config: dict[str, Any]) -> set[str]:
+        """The text of each upstream verdict in *data* that no observe entry names."""
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except json.JSONDecodeError:
+                return set()
+        if not isinstance(data, dict):
+            return set()
+        observe = (agent_config.get("context_scope") or {}).get("observe") or ()
+        return {
+            verdict_text(fields[VERDICT_KEY])
+            for name, fields in data.items()
+            if isinstance(fields, dict)
+            and is_verdict(fields.get(VERDICT_KEY))
+            and f"{name}.{VERDICT_KEY}" not in observe
+        }
+
+    @staticmethod
+    def _without_verdicts(response: Any, handed: set[str]) -> Any:
+        """*response* less each verdict it returns as handed: that one judged another action's
+        output, and it is no field of this one's schema."""
+        if isinstance(response, list):
+            return [ToolClient._without_verdicts(item, handed) for item in response]
+        if not isinstance(response, dict) or not is_verdict(response.get(VERDICT_KEY)):
+            return response
+        if verdict_text(response[VERDICT_KEY]) not in handed:
+            return response
+        return {key: value for key, value in response.items() if key != VERDICT_KEY}
 
     @staticmethod
     def invoke(
@@ -171,14 +207,16 @@ class ToolClient:
             return ToolClient._stub(followed, agent_config, context_data, model_name)
 
         # Strip internal metadata fields before passing to UDF
-        clean_context = ToolClient._with_short_names(
-            ToolClient._strip_internal_fields(context_data), agent_config
-        )
+        stripped = ToolClient._strip_internal_fields(context_data)
+        handed = ToolClient._verdicts_from_wildcards(stripped, agent_config)
+        clean_context = ToolClient._with_short_names(stripped, agent_config)
+        schema = agent_config.get("json_output_schema")
 
         response = execute_user_defined_function(
             model_name,
             clean_context,  # type: ignore[arg-type]
-            json_output_schema=agent_config.get("json_output_schema"),
+            # Checked below when it may hold a verdict that is not its own.
+            json_output_schema=None if handed else schema,
             # A copy per call: a tool that changes a list or dict it was given must not
             # change what the next record's call receives.
             udf_kwargs=copy.deepcopy({**(agent_config.get("args") or {}), **(tool_args or {})}),
@@ -186,6 +224,10 @@ class ToolClient:
         if agent_config.get("terminal"):
             # A sink's side effect is its output; what it returns (a path, a reply) is not.
             return None
+        if handed:
+            response = ToolClient._without_verdicts(response, handed)
+            if schema is not None:
+                ToolClient._check(response, schema, model_name)
         if isinstance(response, str):
             return json.loads(response)
         return response

@@ -89,6 +89,17 @@ class TestHitlCoverage:
 
         assert len(_collision_warnings(workflow)) == 1
 
+    def test_a_review_of_all_fields_of_two_steps_is_not_reported(self):
+        """A person reads them, each beside its step."""
+        for kind, warned in (("hitl", 0), ("tool", 1)):
+            workflow = {
+                "actions": [
+                    _llm("answer", ["text"]),
+                    _file_action("approve", kind, ["answer"], ["source.*", "answer.*"]),
+                ]
+            }
+            assert len(_collision_warnings(workflow)) == warned, kind
+
 
 class TestWildcardExpansionCollision:
     """A wildcard expands to schema fields that can collide with explicit refs."""

@@ -16,7 +16,7 @@ For the concepts, the cost and the safeguards, see [Prompt Tuning](../../guides/
 
 ## How It Works
 
-1. The command chooses the sample and the held-back records from the last run. The sample covers the failures of the last run. The held-back records are random.
+1. The command chooses the sample and the held-back records from the last run. The sample covers the failures of the last run. The held-back records are random. A record that has the same input as a record of the sample is not held back: the tuner reads the sample. A `--record-key` field that the prompt does not read is not a part of the input.
 2. Round 0 scores the current prompt on the sample.
 3. Each round, the tuner model rewrites the best prompt so far. The command scores the rewrite on the sample.
 4. The loop stops at `--target`, after two rounds without a better score, or when the tuner cannot give a usable rewrite.
@@ -155,7 +155,7 @@ An accepted prompt is an ordinary edit of the prompt. The answers that the store
 }
 ```
 
-A record without an entry is scored on its rules only. A gold miss in the last run also makes the record a candidate for the sample.
+A record without an entry is scored on its rules only. `agac tune` refuses a field that the action does not have, and a file that names no answered record of the last run. If the file names some records that the last run did not answer, a warning names them. A gold miss in the last run also makes the record a candidate for the sample.
 
 ## Sandbox
 

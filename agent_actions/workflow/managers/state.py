@@ -180,16 +180,19 @@ class ActionStateManager:
         """Return full status details for an action."""
         return self.action_status.get(action_name, {"status": ActionStatus.PENDING})
 
-    def reopen(self, action_names: Iterable[str]) -> None:
-        """Put these actions back to pending, in one write.
+    def reopen(self, action_names: Iterable[str], forgetting: Iterable[str] = ()) -> None:
+        """Put these actions back to pending, less the details *forgetting*, in one write.
 
         One write, so a process that dies around it leaves all of them as they were
         or all of them pending: an action reset while what reads it is left as it
         was completes again with nothing to say the readers are stale.
         """
+        dropped = tuple(forgetting)
         with self._lock:
             for name in action_names:
                 details = self.action_status.setdefault(name, {})
+                for key in dropped:
+                    details.pop(key, None)
                 details["status"] = ActionStatus.PENDING
                 details.pop(REPAIRED_BY, None)
                 details.pop(KEPT_ANSWERS_UNDER, None)

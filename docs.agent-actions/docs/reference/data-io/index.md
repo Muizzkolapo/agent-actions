@@ -64,7 +64,7 @@ defaults:
     sql: SELECT id, title, body FROM tickets
 ```
 
-The output of each input file is stored under its path, with the suffix replaced by `.json`. Thus `page.csv` and `page.json` in the same folder would share one name. The run refuses such a folder before it processes anything, and it names the two files. Rename or remove one of the two files.
+The output of each input file is stored under its path, with the suffix replaced by `.json`. Thus `page.csv` and `page.json` in the same folder would share one name. The same is true of two files whose names differ only by a space at the start. The run refuses such a folder before it processes anything, and it names the two files. Rename or remove one of the two files.
 
 ### source_data (table)
 

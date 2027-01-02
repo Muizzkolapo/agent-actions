@@ -11,6 +11,7 @@ names are content's own keys and one already taken does replace it.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -23,6 +24,16 @@ logger = logging.getLogger(__name__)
 def is_version_merge(agent_config: Mapping[str, Any]) -> bool:
     """True when the action consumes version output (content is pre-namespaced)."""
     return bool(agent_config.get("version_consumption_config"))
+
+
+def is_verdict(value: Any) -> bool:
+    """Whether *value*, held under the verdict key, is what the rules of ``expect:`` said."""
+    return isinstance(value, dict) and "overall_pass" in value
+
+
+def verdict_text(verdict: Any) -> str:
+    """*verdict* as a text that a copy of it also has."""
+    return json.dumps(verdict, sort_keys=True, default=str)
 
 
 def merge_version_content(

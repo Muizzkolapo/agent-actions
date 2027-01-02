@@ -62,6 +62,9 @@ class _Backend:
     def save_metadata(self, key: str, value: str) -> None:
         self.meta[key] = value
 
+    def save_metadata_rows(self, rows) -> None:
+        self.meta.update(rows)
+
     def load_metadata(self, key: str) -> str | None:
         return self.meta.get(key)
 
@@ -79,9 +82,13 @@ def _context(provider, backend, agent_config):
     service._dependency_configs = {}
     service._resolve_action_name.return_value = ACTION
     service._client_resolver.get_for_config.return_value = provider
+    manager = MagicMock(action_name=ACTION)
+    manager.save_batch_job.side_effect = lambda _name, _entry, beside=None: (
+        backend.save_metadata_rows(beside or {})
+    )
     return RecoveryContext(
         service=service,
-        manager=MagicMock(),
+        manager=manager,
         provider=provider,
         agent_config=agent_config,
         output_directory="/tmp/test",
@@ -858,9 +865,10 @@ class TestARecordIsNeverBothPooledAndInFlight:
                 return_value=_prepared(),
             ),
             patch.object(
-                pr.RecoveryStateManager, "save", side_effect=lambda *a, **k: saved.append(a[-1])
+                pr,
+                "register_recovery_batch",
+                side_effect=lambda *a, state, **k: saved.append(state),
             ),
-            patch.object(pr, "register_recovery_batch"),
         ):
             pr.check_and_submit_repair(
                 context,
@@ -901,9 +909,10 @@ class TestARecordIsNeverBothPooledAndInFlight:
                 return_value=_prepared(),
             ),
             patch.object(
-                pr.RecoveryStateManager, "save", side_effect=lambda *a, **k: saved.append(a[-1])
+                pr,
+                "register_recovery_batch",
+                side_effect=lambda *a, state, **k: saved.append(state),
             ),
-            patch.object(pr, "register_recovery_batch"),
         ):
             pr.check_and_submit_repair(
                 context,
@@ -979,9 +988,10 @@ class TestARecordIsNeverBothPooledAndInFlight:
                 return_value=_prepared(),
             ),
             patch.object(
-                pr.RecoveryStateManager, "save", side_effect=lambda *a, **k: saved.append(a[-1])
+                pr,
+                "register_recovery_batch",
+                side_effect=lambda *a, state, **k: saved.append(state),
             ),
-            patch.object(pr, "register_recovery_batch"),
         ):
             pr.handle_repair_recovery(
                 context,

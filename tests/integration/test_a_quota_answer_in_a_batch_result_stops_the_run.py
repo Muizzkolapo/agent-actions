@@ -3,8 +3,8 @@
 The provider took the batch, then answered some of its lines with a quota or billing stop
 (OpenAI: HTTP 429 with the code ``insufficient_quota``). Each such line was stored as a
 failed record, and ``agac retry`` sent it again into the same stop. Now the collect pass
-raises ``ProviderQuotaStop`` (exit code 5), forgets every batch of the file, and writes no
-disposition, so the next run sends the whole file again.
+stores the answers beside it, raises ``ProviderQuotaStop`` (exit code 5) and writes no failure,
+so the next run sends the refused records, and no answer is paid for twice.
 
 The pipeline, store and registry are real; only the provider is a stand-in.
 """
@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from agent_actions.errors import ProviderQuotaStop, VendorAPIError
+from agent_actions.llm.batch.core.batch_constants import BatchStatus
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.batch.services.processing import BatchProcessingService
 from agent_actions.llm.providers.batch_base import BatchResult
@@ -62,6 +63,11 @@ def _failures(action: _Action) -> list[tuple[str, str]]:
         for row in action.backend.get_disposition(ACTION, snapshots=False)
         if row["disposition"] in ("failed", "exhausted")
     ]
+
+
+def _sent(action: _Action) -> list[list[str]]:
+    """The inputs of each batch, in the order the batches were sent."""
+    return [[_item(task) for task in tasks] for tasks in action.provider.batches.values()]
 
 
 def _registry(action: _Action) -> list[str]:
@@ -127,11 +133,18 @@ def test_a_quota_line_sends_no_retry_batch(tmp_path):
         action.run(files)
 
     assert not any(name.endswith("_retry") for name in action.provider.names.values())
-    assert _registry(action) == []
+    assert _failures(action) == []
+    assert action.held("page.json") == ["processed:a1@batch-1"]
+
+    action.provider.refused = set()
+    action.run(files)
+
+    assert _sent(action) == [["a1", "a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-2"]
     assert _failures(action) == []
 
 
-def test_a_quota_line_in_a_retry_batch_forgets_the_file_and_its_retry(tmp_path):
+def test_a_quota_line_in_a_retry_batch_keeps_the_answers_of_the_file(tmp_path):
     action = _action(tmp_path, {**NO_UPSTREAM, "retry": {"enabled": True, "max_attempts": 3}})
     # a2 is lost in the first batch, so a retry batch is sent for it.
     action.provider.withheld = {"a2"}
@@ -143,15 +156,16 @@ def test_a_quota_line_in_a_retry_batch_forgets_the_file_and_its_retry(tmp_path):
     with pytest.raises(ProviderQuotaStop):
         action.collect()
 
-    assert _registry(action) == []
+    assert _registry(action) == ["page.json"]
     assert action.backend.list_metadata_prefix(f"recovery_state:{ACTION}:") == []
     assert _failures(action) == []
 
-    action.provider.withheld = set()
     action.provider.retry_refused = False
     action.run(files)
+    action.collect()
 
-    assert action.held("page.json") == ["processed:a1@batch-3", "processed:a2@batch-3"]
+    assert _sent(action) == [["a1", "a2"], ["a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-3"]
     assert _failures(action) == []
 
 
@@ -188,8 +202,15 @@ def test_a_retry_batch_refused_for_quota_stops_the_run_and_fails_nothing(tmp_pat
         action.run(files)
 
     assert "credit balance" in stopped.value.provider_message
-    assert _registry(action) == []
+    assert _registry(action) == ["page.json"]
     assert _failures(action) == []
+
+    action.provider.submit_batch = take
+    action.run(files)
+    action.collect()
+
+    assert _sent(action) == [["a1", "a2"], ["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-1", "processed:a2@batch-2"]
 
 
 def test_a_quota_stop_in_finalize_keeps_the_batch_and_the_next_run_does_not_resend_it(
@@ -240,3 +261,56 @@ def test_a_result_download_refused_for_quota_does_not_forget_the_batch(tmp_path)
 
     assert _registry(action) == ["page1.json", "page2.json"]
     assert sorted(action.provider.names.values()) == ["page1.json", "page2.json"]
+
+
+@pytest.mark.parametrize("on_exhausted", ["return_last", "raise", "fail"])
+def test_a_quota_line_in_a_repair_batch_fails_no_rule_and_is_sent_again(tmp_path, on_exhausted):
+    """It took the last answer of the record, which failed a rule, as its final one."""
+    rule = {"id": "repaired", "type": "matches_regex", "field": "answer"}
+    rule["params"] = {"pattern": r".*@batch-[2-9]$"}
+    expect = {"max_iterations": 2, "on_exhausted": on_exhausted, "expectations": [rule]}
+    schema = {"name": "s", "fields": [{"id": "answer", "type": "string"}]}
+    action = _action(tmp_path, {**NO_UPSTREAM, "expect": expect, "schema": schema})
+    files = {"page.json": [rec("a1", keep=True), rec("a2", keep=True)]}
+    action.run(files)
+    assert _sent(action) == [["a1", "a2"], ["a1", "a2"]]
+    # As the poll before each collect pass does.
+    BatchRegistryManager(action.backend, ACTION).update_status("batch-1", BatchStatus.COMPLETED)
+    action.provider.refused = {"a2"}
+
+    with pytest.raises(ProviderQuotaStop) as stopped:
+        action.collect()
+
+    assert "insufficient_quota" in stopped.value.provider_message
+    assert action.held("page.json") == ["processed:a1@batch-2"]
+    assert _failures(action) == []
+
+    action.provider.refused = set()
+    action.run(files)
+    action.collect()
+
+    assert _sent(action)[2:] == [["a2"]]
+    assert action.held("page.json") == ["processed:a1@batch-2", "processed:a2@batch-3"]
+    assert _failures(action) == []
+
+
+def test_a_new_batch_does_not_go_on_from_the_repair_of_the_last_one(tmp_path, monkeypatch):
+    """A run killed between the end of a repair and the delete of its state left the state,
+    and the first repair round of the next batch counted as the second one."""
+    rule = {"id": "repaired", "type": "matches_regex", "field": "answer"}
+    rule["params"] = {"pattern": r".*@batch-([24-9])$"}
+    expect = {"max_iterations": 2, "expectations": [rule]}
+    schema = {"name": "s", "fields": [{"id": "answer", "type": "string"}]}
+    action = _action(tmp_path, {**NO_UPSTREAM, "expect": expect, "schema": schema})
+    action.run({"page.json": [rec("a1", keep=True)]})
+    key = f"recovery_state:{ACTION}:page.json"
+    left = action.backend.load_metadata(key)
+    assert left is not None
+    BatchRegistryManager(action.backend, ACTION).update_status("batch-1", BatchStatus.COMPLETED)
+    action.collect()
+    assert action.held("page.json") == ["processed:a1@batch-2"]
+    action.backend.save_metadata(key, left)
+
+    action.run({"page.json": [rec("a1", keep=True), rec("a3", keep=True)]})
+
+    assert _sent(action) == [["a1"], ["a1"], ["a3"], ["a3"]]

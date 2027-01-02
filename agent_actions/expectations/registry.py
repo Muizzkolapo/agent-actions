@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import inspect
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from itertools import groupby
+from pathlib import Path
 from typing import Any, Literal
 
 from agent_actions.errors import DuplicateFunctionError
@@ -198,6 +201,12 @@ def expectation_check(
     return decorate
 
 
+def user_check_file(name: str) -> Path | None:
+    """The project file that defines the check *name*; None for a built-in or unknown one."""
+    source = _USER_CHECK_SOURCES.get(name)
+    return Path(source[1]) if source else None
+
+
 def get(name: str) -> ExpectationType | None:
     return _REGISTRY.get(name)
 
@@ -206,8 +215,57 @@ def known_types() -> list[str]:
     return sorted(_REGISTRY)
 
 
+def _text(value: Any) -> str:
+    """The text that a text rule reads: a null holds none, not the word "None"."""
+    return "" if value is None else str(value)
+
+
+# Marks that a model writes in place of the key of a keyboard, and signs that show nothing.
+_TYPED = str.maketrans(
+    dict.fromkeys("\u2018\u2019\u201a\u201b\u02bc", "'")
+    | dict.fromkeys("\u201c\u201d\u201e\u201f", '"')
+    | dict.fromkeys("\u2010\u2011", "-")
+    | dict.fromkeys("\u00ad\u200b\u2060\ufeff", None)
+)
+
+
+def _typed(text: str) -> str:
+    """*text* as a keyboard writes it: one form for each letter, straight quotes, plain hyphens.
+
+    "\u00b2", "\u00bd" and "\u2122" stay: "2\u00b2" would become "22".
+    """
+    if text.isascii():
+        return text
+    runs = groupby(text, key=lambda c: unicodedata.category(c) in ("No", "So"))
+    return "".join(
+        "".join(run) if is_sign else unicodedata.normalize("NFKC", "".join(run))
+        for is_sign, run in runs
+    ).translate(_TYPED)
+
+
+def _phrases_in(value: Any, phrases: Iterable[Any], cased: bool = False) -> list[Any]:
+    """Those of *phrases* that the text of *value* holds, in whichever Unicode form.
+
+    A phrase that is itself no plain text, such as one curly quote or a trademark sign, is
+    looked for as it is written: its plain form would be found in other texts.
+    """
+    written = unicodedata.normalize("NFC", _text(value))
+    typed = _typed(written)
+    if not cased:
+        written, typed = written.lower(), typed.lower()
+    found = []
+    for phrase in phrases:
+        wanted = unicodedata.normalize("NFC", str(phrase))
+        plain = _typed(wanted) == wanted
+        if not cased:
+            wanted = wanted.lower()
+        if wanted in written or (plain and wanted in typed):
+            found.append(phrase)
+    return found
+
+
 def _words(value: Any) -> list[str]:
-    return str(value).split()
+    return _text(value).split()
 
 
 @register("not_null")
@@ -288,7 +346,8 @@ def _word_count_ratio(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
 @register("accepted_values", params={"values": "list"}, required=("values",))
 def _accepted_values(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
     allowed = params["values"]
-    if value not in allowed:
+    # True equals 1 in Python; a boolean is no number in a rule.
+    if not any(isinstance(value, bool) == isinstance(a, bool) and value == a for a in allowed):
         return False, f"value {value!r} is not one of {list(allowed)!r}"
     return True, ""
 
@@ -298,13 +357,13 @@ def _accepted_values(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
 )
 def _matches_regex(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
     pattern = params["pattern"]
-    matched = re.search(pattern, str(value)) is not None
+    matched = re.search(pattern, _text(value)) is not None
     if params.get("negate", False):
         if matched:
-            return False, f"value {str(value)!r} matched forbidden pattern {pattern!r}"
+            return False, f"value {_text(value)!r} matched forbidden pattern {pattern!r}"
         return True, ""
     if not matched:
-        return False, f"value {str(value)!r} did not match pattern {pattern!r}"
+        return False, f"value {_text(value)!r} did not match pattern {pattern!r}"
     return True, ""
 
 
@@ -322,13 +381,13 @@ def _like_to_regex(like_pattern: str) -> str:
 )
 def _match_like_pattern(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
     like_pattern = params["like_pattern"]
-    matched = re.fullmatch(_like_to_regex(str(like_pattern)), str(value), re.DOTALL) is not None
+    matched = re.fullmatch(_like_to_regex(str(like_pattern)), _text(value), re.DOTALL) is not None
     if params.get("negate", False):
         if matched:
-            return False, f"value {str(value)!r} matched forbidden pattern {like_pattern!r}"
+            return False, f"value {_text(value)!r} matched forbidden pattern {like_pattern!r}"
         return True, ""
     if not matched:
-        return False, f"value {str(value)!r} did not match pattern {like_pattern!r}"
+        return False, f"value {_text(value)!r} did not match pattern {like_pattern!r}"
     return True, ""
 
 
@@ -338,9 +397,7 @@ def _match_like_pattern(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
     required=("phrases",),
 )
 def _no_forbidden_phrases(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
-    cased = params.get("case_sensitive", False)
-    haystack = str(value) if cased else str(value).lower()
-    found = [p for p in params["phrases"] if (str(p) if cased else str(p).lower()) in haystack]
+    found = _phrases_in(value, params["phrases"], params.get("case_sensitive", False))
     if found:
         return False, "contains forbidden phrase(s): " + ", ".join(repr(p) for p in found)
     return True, ""
@@ -352,9 +409,8 @@ def _no_forbidden_phrases(value: Any, params: dict[str, Any]) -> tuple[bool, str
     required=("terms",),
 )
 def _contains_terms_from(value: Any, params: dict[str, Any]) -> tuple[bool, str]:
-    haystack = str(value).lower()
     needed = params.get("min_matches", 1)
-    hits = [t for t in params["terms"] if str(t).lower() in haystack]
+    hits = _phrases_in(value, params["terms"])
     if len(hits) < needed:
         return (
             False,

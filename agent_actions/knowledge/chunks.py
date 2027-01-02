@@ -7,13 +7,18 @@ bytes, so the index digest names exactly what was indexed.
 from __future__ import annotations
 
 import csv
+import errno
 import hashlib
 import io
 import json
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import portalocker
 
 from agent_actions.errors import ConfigurationError
 from agent_actions.knowledge.config import (
@@ -23,12 +28,36 @@ from agent_actions.knowledge.config import (
     KnowledgeBase,
     StructuredSource,
 )
+from agent_actions.utils.json_safety import HALF_A_CHARACTER, not_json
 
 logger = logging.getLogger(__name__)
 
 # Changes when a chunk of the same bytes would come out different.
 CHUNKER_VERSION = 2
 KNOWLEDGE_DIR = Path(".agac") / "knowledge"
+LOCK_FILE = ".lock"
+
+
+@contextmanager
+def file_lock(path: Path) -> Iterator[None]:
+    """Hold the lock file *path*; waits for another command that holds it.
+
+    A folder that cannot be written needs none: nothing in it can change.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        opened = open(path, "a+", encoding="utf-8")
+    except OSError as e:
+        if e.errno not in (errno.EROFS, errno.EACCES, errno.EPERM):
+            raise
+        yield
+        return
+    with opened as handle:
+        portalocker.lock(handle, portalocker.LOCK_EX)
+        try:
+            yield
+        finally:
+            portalocker.unlock(handle)
 
 
 @dataclass(frozen=True)
@@ -191,24 +220,30 @@ def _scan_rows(
 
     settings = settings_as_resolved(connection_settings(source.connection, project_root))
     fingerprint = snapshot_fingerprint(source.connection, source.sql, settings)
-    snapshot_dir = snapshot_root(project_root, name, number) / fingerprint / "data"
-    if not snapshot_dir.exists() or (refresh and snapshot_needs_reading(snapshot_dir)):
-        if not connect:
-            raise ConfigurationError(
-                f"knowledge base '{name}': source {number} reads connection "
-                f"'{source.connection}', and no snapshot of it exists, and this command does "
-                "not connect to a database (a sandbox run and 'agac knowledge list' never do). "
-                f"Run 'agac knowledge build {name}' first",
-                context={"knowledge_base": name, "connection": source.connection},
-            )
-        with open_connection(source.connection, project_root, read_only=True) as connector:
-            snapshot_query(connector, source.sql, snapshot_dir)
+    root = snapshot_root(project_root, name, number)
+    snapshot_dir = root / fingerprint / "data"
+    no_snapshot = ConfigurationError(
+        f"knowledge base '{name}': source {number} reads connection "
+        f"'{source.connection}', and no snapshot of it exists, and this command does "
+        "not connect to a database (a sandbox run and 'agac knowledge list' never do). "
+        f"Run 'agac knowledge build {name}' first",
+        context={"knowledge_base": name, "connection": source.connection},
+    )
+    if not connect and not snapshot_dir.parent.exists():
+        raise no_snapshot
     rows: list[dict[str, Any]] = []
     hasher = hashlib.sha256()
-    for part in sorted(snapshot_dir.glob("part-*.json")):
-        data = part.read_bytes()
-        hasher.update(data)
-        rows.extend(json.loads(data.decode("utf-8")))
+    # Held to the last read: another command may refresh the snapshot, or read it first.
+    with file_lock(root / LOCK_FILE):
+        if not snapshot_dir.exists() or (refresh and snapshot_needs_reading(snapshot_dir)):
+            if not connect:
+                raise no_snapshot
+            with open_connection(source.connection, project_root, read_only=True) as connector:
+                snapshot_query(connector, source.sql, snapshot_dir)
+        for part in sorted(snapshot_dir.glob("part-*.json")):
+            data = part.read_bytes()
+            hasher.update(data)
+            rows.extend(json.loads(data.decode("utf-8")))
     return ScannedRows(source=source, rows=rows, digest=hasher.hexdigest())
 
 
@@ -331,6 +366,13 @@ def _records(data: bytes, suffix: str, name: str, relpath: str) -> list[dict[str
         if not isinstance(record, dict):
             raise ConfigurationError(
                 f"knowledge base '{name}': record {number} of {relpath} is not an object",
+                context={"knowledge_base": name, "file": relpath},
+            )
+        unsafe = not_json(record)
+        if unsafe is not None and unsafe[1] == HALF_A_CHARACTER:
+            raise ConfigurationError(
+                f"knowledge base '{name}': record {number} of {relpath} holds "
+                f"{HALF_A_CHARACTER} in '{unsafe[0]}', which no index can store. Correct the text",
                 context={"knowledge_base": name, "file": relpath},
             )
     return records

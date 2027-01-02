@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 from types import TracebackType
@@ -454,6 +454,10 @@ class StorageBackend(ABC):
     def _save_metadata_raw(self, key: str, value: str) -> None:
         """Store a metadata key-value pair to the backend."""
         ...
+
+    def save_metadata_rows(self, rows: Mapping[str, str]) -> None:
+        """Store every key-value pair of *rows* in one transaction: all of them or none."""
+        raise NotImplementedError(f"{type(self).__name__} must implement save_metadata_rows()")
 
     @abstractmethod
     def load_metadata(self, key: str) -> str | None:

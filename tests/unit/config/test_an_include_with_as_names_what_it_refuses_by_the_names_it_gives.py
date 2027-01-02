@@ -28,6 +28,7 @@ from tests.unit.config.test_an_include_as_gives_each_instance_its_own_names impo
     _round,
     _use,
 )
+from tests.unit.config.test_an_included_branch_is_checked_like_inline_actions import _asking
 
 WF = "agent_workflow/wf/agent_config/wf.yml"
 
@@ -188,7 +189,9 @@ def test_a_short_name_read_through_the_workflow_defaults_names_the_defaults_not_
 def test_a_short_name_read_through_a_defaults_expect_names_the_defaults(tmp_path):
     import yaml
 
-    workflow = _project(tmp_path, [A, _use("c")], {"round": _round()})
+    review = {**_asking(REVIEW), "prompt": "$round.Talk"}
+    branches = {"round": _round([WRITE, review])}
+    workflow = _with_prompt(tmp_path, "Say it", [A, _use("c")], branches)
     data = yaml.safe_load(workflow.read_text())
     data["defaults"]["expect"] = {
         "expectations": [

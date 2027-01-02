@@ -17,6 +17,7 @@ import pytest
 from agent_actions.errors import ConfigurationError, ProcessingError
 from agent_actions.llm.batch.core.batch_constants import BatchStatus, RecoveryType
 from agent_actions.llm.batch.core.batch_models import BatchJobEntry
+from agent_actions.llm.batch.infrastructure.recovery_state import RecoveryState
 from agent_actions.llm.batch.infrastructure.registry import BatchRegistryManager
 from agent_actions.llm.batch.services.processing import BatchProcessingService
 
@@ -36,6 +37,9 @@ class _Metadata:
 
     def save_metadata(self, key: str, value: str) -> None:
         self.store[key] = value
+
+    def save_metadata_rows(self, rows) -> None:
+        self.store.update(rows)
 
 
 def _entry(
@@ -290,7 +294,13 @@ class TestOnlyTheLiveAttemptIsProcessed:
         )
 
         register_recovery_batch(
-            manager, ("batch_retry_2", 1), PARENT, "ollama_cloud", RecoveryType.RETRY, 2
+            manager,
+            ("batch_retry_2", 1),
+            PARENT,
+            "ollama_cloud",
+            RecoveryType.RETRY,
+            2,
+            state=RecoveryState(),
         )
 
         assert set(manager.get_all_jobs()) == {PARENT, f"{PARENT}_retry_2"}
@@ -316,7 +326,13 @@ class TestOnlyTheLiveAttemptIsProcessed:
         )
 
         register_recovery_batch(
-            manager, ("batch_retry_2", 1), PARENT, "ollama_cloud", RecoveryType.RETRY, 2
+            manager,
+            ("batch_retry_2", 1),
+            PARENT,
+            "ollama_cloud",
+            RecoveryType.RETRY,
+            2,
+            state=RecoveryState(),
         )
 
         assert f"{other}_retry_1" in manager.get_all_jobs()
@@ -723,7 +739,13 @@ class TestTheSuccessorSurvivesAFailedCleanup:
 
         with pytest.raises(RuntimeError):
             register_recovery_batch(
-                manager, ("batch_r2", 1), PARENT, "ollama_cloud", RecoveryType.RETRY, 2
+                manager,
+                ("batch_r2", 1),
+                PARENT,
+                "ollama_cloud",
+                RecoveryType.RETRY,
+                2,
+                state=RecoveryState(),
             )
 
         assert f"{PARENT}_retry_2" in manager.get_all_jobs(), "the successor was never registered"

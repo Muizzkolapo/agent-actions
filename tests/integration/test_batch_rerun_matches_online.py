@@ -1428,8 +1428,7 @@ def test_inputs_minted_again_and_skipped_every_run_do_not_pile_up(tmp_path):
 
 
 def test_a_run_whose_every_answer_fails_keeps_the_stored_answers(tmp_path):
-    """Online leaves the file unwritten while its answers stand; here the failures are
-    written beside them."""
+    """While each still holds success: the failures are written beside them."""
     batch = _Batch(tmp_path)
     batch.run(1, [rec("a1"), rec("a2")])
 
@@ -1438,17 +1437,15 @@ def test_a_run_whose_every_answer_fails_keeps_the_stored_answers(tmp_path):
     assert held == ["failed:a3", "failed:a4", "processed:a1:0@run1", "processed:a2:0@run1"]
 
 
-def test_a_run_whose_every_answer_fails_keeps_what_it_still_calls_answered_in_either_mode(
-    tmp_path,
-):
-    """No reset took the stored answers back: each record still holds success."""
+def test_online_a_run_whose_every_answer_fails_keeps_no_answer_of_another_input(tmp_path):
+    """A batch leaves them out once the executor forgot the records that are not staged now, which
+    these runs have no executor to do."""
     runs = [["a1", "a2"], ["a3", "a4"]]
 
     findings = compare(tmp_path, runs, None, {("a3", 2): "fail", ("a4", 2): "fail"})
 
     assert findings[1]["online_raised"], "the file answered nothing"
-    for mode in ("online", "batch"):
-        assert _answered(findings[1][mode]) == {"processed:a1:0", "processed:a2:0"}, mode
+    assert _answered(findings[1]["online"]) == set()
 
 
 def test_a_run_that_answers_something_leaves_out_what_is_not_its_input(tmp_path):

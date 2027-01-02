@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from agent_actions.config import sandbox
@@ -13,6 +14,7 @@ from agent_actions.utils.constants import (
     SCHEMA_KEY,
     VERDICT_KEY,
 )
+from agent_actions.utils.content import is_verdict
 from agent_actions.utils.schema_echo import is_schema_echo as _is_schema_echo
 from agent_actions.utils.schema_echo import make_schema_echo_error as _make_schema_echo_error
 from agent_actions.utils.transformation import PassthroughTransformer
@@ -162,15 +164,8 @@ def replaces_its_file_whole(agent_config: dict[str, Any]) -> bool:
     return granularity == "file" and agent_config.get("kind") == "tool"
 
 
-def bypasses_expectations(agent_config: dict[str, Any]) -> bool:
-    """True when the action's strategy never runs its ``expect:`` block.
-
-    File-granularity tool and HITL actions are routed to strategies that do not
-    compose an expectation service, so rules declared on them are inert. HITL is
-    always file granularity.
-    """
-    granularity = str(agent_config.get("granularity") or "").lower()
-    return granularity == "file" and agent_config.get("kind") in ("tool", "hitl")
+def file_tools_among(action_configs: Mapping[str, dict[str, Any]]) -> list[str]:
+    return [name for name, config in action_configs.items() if replaces_its_file_whole(config)]
 
 
 def _reject_schema_echo_items(response: Any, agent_name: str) -> Any:
@@ -221,9 +216,7 @@ def _content_keys(record: Any) -> int:
     """
     if not isinstance(record, dict):
         return 1
-    verdict = record.get(VERDICT_KEY)
-    is_verdict = isinstance(verdict, dict) and "overall_pass" in verdict
-    return len(record) - (1 if is_verdict else 0)
+    return len(record) - (1 if is_verdict(record.get(VERDICT_KEY)) else 0)
 
 
 def _empty_warn_reason(action_config: Any, agent_name: str, source_guid: str | None) -> str:

@@ -131,7 +131,7 @@ class TestTheLogFileKeepsEverything:
         "layer",
         [
             "Error processing item",
-            "Failed to process backend entry",
+            "Failed to process file",
             "incomplete for",
         ],
     )

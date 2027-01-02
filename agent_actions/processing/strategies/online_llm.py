@@ -51,6 +51,7 @@ from agent_actions.processing.record_helpers import (
     carry_framework_fields,
     quarantine_reason,
 )
+from agent_actions.processing.recovery.run_stop import stop_flag
 from agent_actions.processing.result_collector import _safe_set_disposition
 from agent_actions.processing.task_preparer import TaskPreparer, get_task_preparer
 from agent_actions.processing.types import (
@@ -232,8 +233,8 @@ class OnlineLLMStrategy:
 
         tally = _Tally(total=len(records))
         results: list[ProcessingResult | None] = [None] * len(records)
-        limit = self._record_concurrency() if len(records) > 1 else 1
-        if limit > 1:
+        limit = self._record_concurrency()
+        if limit > 1 or not self._stays_on_this_thread():
             self._invoke_window(records, context, limit, results, tally)
         else:
             for idx, item in enumerate(records):
@@ -252,14 +253,17 @@ class OnlineLLMStrategy:
         return [result for result in results if result is not None]
 
     def _record_concurrency(self) -> int:
-        """How many of this action's records may be in flight at once; 1 unless set.
-
-        A tool action that inherited the key still runs one record at a time: a UDF is
-        user code with no thread-safety promise.
-        """
+        """How many of this action's records may be in flight at once; 1 unless set."""
         if _is_tool_action(self._agent_config):
             return 1
         return int(self._agent_config.get("record_concurrency") or 1)
+
+    def _stays_on_this_thread(self) -> bool:
+        """Whether answering a record runs a function of the project, which may hold an object
+        of the thread that loaded it: a SQLite connection refuses any other."""
+        from agent_actions.workflow.content import runs_project_code
+
+        return _is_tool_action(self._agent_config) or runs_project_code(self._agent_config)
 
     def _answer(self, idx: int, item: Any, context: ProcessingContext) -> ProcessingResult:
         """One record's result: everything that may run off the coordinating thread."""
@@ -285,15 +289,22 @@ class OnlineLLMStrategy:
     ) -> None:
         """Answer records with at most *limit* in flight, settling each as it completes.
 
+        Also a window of one: a stop signal ends this thread at once, and an answer that
+        waits on another one is kept. See ``_stays_on_this_thread`` for what has no window.
+
         Nothing is queued beyond the window, so an action-fatal error leaves at most
         *limit* answers unsettled. Settling (checkpoint, counts, progress) stays on this
         thread, so the store and the counters have one writer.
         """
-        with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="record") as pool:
+        with (
+            stop_flag() as stopping,
+            ThreadPoolExecutor(max_workers=limit, thread_name_prefix="record") as pool,
+        ):
             in_flight: dict[Future[ProcessingResult], int] = {}
             try:
                 self._fill_and_settle(pool, in_flight, records, context, limit, results, tally)
             except (KeyboardInterrupt, SystemExit, ProviderQuotaStop):
+                stopping.set()
                 self._keep_answers_in_flight(in_flight, context)
                 raise
 
@@ -360,7 +371,8 @@ class OnlineLLMStrategy:
         """On an interrupt or a quota stop, wait for the records already sent and checkpoint
         their answers.
 
-        Nothing more is sent. An answer already paid for is kept, so the resumed run
+        Nothing more is sent: a record that needs one more request, for a repair, a judge or a
+        retry, is left for the resume. An answer already paid for is kept, so the resumed run
         does not send that record again; one that raised is left for the resume. An
         answer the interrupt caught mid-checkpoint is written again, over the same row
         and disposition.

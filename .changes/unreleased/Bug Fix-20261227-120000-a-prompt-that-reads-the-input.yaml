@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "The check refuses a prompt that reads `source` when the context_scope of the action has directives and none gives it. Before, the check passed and each record failed in the run."
+time: 2026-12-27T12:00:00.000000Z

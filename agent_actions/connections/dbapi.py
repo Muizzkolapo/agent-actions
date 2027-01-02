@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import decimal
 import importlib
 import json
 import logging
+import re
 from abc import abstractmethod
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -47,6 +49,11 @@ _NOT_A_MISSING_TABLE = (
 # Snowflake says this both for a table that is absent and for one the role may not read.
 _ABSENT_OR_NOT_AUTHORIZED = "does not exist or not authorized"
 _WRITE_BATCH = 500
+
+# What a column keeps of a number: whole ones, true or false, those of a decimal type, or the
+# ones that fit a binary fraction of so many bits.
+_WHOLE, _TRUTH, _DECIMAL = "whole", "truth", "decimal"
+_Holds = str | int
 
 _STANDARD_TYPES: Mapping[ColumnType, str] = {
     ColumnType.TEXT: "TEXT",
@@ -118,6 +125,18 @@ class DbApiConnector(Connector):
     write_batch: int | None = _WRITE_BATCH
     # The module `_connect` imports; None for one the standard library holds.
     driver: str | None = None
+
+    # The driver's types, as text in lower case, of a column that holds whole numbers only.
+    # Such a database rounds a fraction and says nothing.
+    whole_types: Collection[str] = frozenset()
+    # Its types of a decimal number, whole when the scale the driver gives is 0.
+    decimal_types: Collection[str] = frozenset()
+    # Its types of a binary fraction, and the bits of a whole number that each keeps.
+    float_types: Mapping[str, int] = {}
+    # Its types of a boolean, where the database takes any number for one.
+    boolean_types: Collection[str] = frozenset()
+    # A column of whole numbers that keeps a fraction as it is.
+    keeps_fractions = False
 
     def __init__(self) -> None:
         self._connection: Any = None
@@ -264,6 +283,8 @@ class DbApiConnector(Connector):
         held = self._held_columns(connection, table)
         if not rows and (held is None or mode is not WriteMode.REPLACE):
             return 0
+        if held is not None:
+            self._refuse_a_changed_value(connection, table, columns, rows, key)
         written = 0
         try:
             self._begin(connection)
@@ -281,6 +302,10 @@ class DbApiConnector(Connector):
                     self._delete_keyed(cursor, table, key, positions, batch)
                 self._insert(cursor, table, columns, batch)
                 written += len(batch)
+            # In a new table only a key that its schema declares a fraction changes its text.
+            new = held is None and ColumnType.REAL not in map((types or {}).get, key)
+            if key and mode is not WriteMode.REPLACE and not new:
+                self._refuse_a_lost_key(cursor, table, key, positions, rows)
             self._commit(connection)
         except ConfigurationError:
             self._rollback(connection)
@@ -293,6 +318,99 @@ class DbApiConnector(Connector):
                 cause=error,
             ) from error
         return written
+
+    def _refuse_a_changed_value(
+        self,
+        connection: Any,
+        table: str,
+        columns: Sequence[str],
+        rows: Sequence[Sequence[Any]],
+        key: Sequence[str],
+    ) -> None:
+        """Refuse a value that the type of its column changes: 10.5 or "007" for a column of
+        whole numbers, which would keep 10 and 7, 3 for one of booleans, or 2**53 + 1 for
+        one of fractions."""
+        found: dict[tuple[_Holds, str], tuple[Any, Any]] = {}
+        names = [self.dialect.same_name(column) for column in columns]
+        kinds = self._kinds()
+        for row in rows:
+            for position, value in enumerate(row):
+                if not _may_be_a_number(value):
+                    continue
+                for holds in kinds:
+                    if (holds, names[position]) not in found and self._changes(
+                        value, holds, is_key=columns[position] in key
+                    ):
+                        found[holds, names[position]] = (row[0], value)
+        if not found:
+            return
+        for name, column_holds in self._narrow_columns(connection, table):
+            changed = found.get((column_holds, self.dialect.same_name(name)))
+            if not changed:
+                continue
+            what = "numbers with places after the point"
+            why = "would keep as another value"
+            if isinstance(changed[1], str):
+                cure = "Give the column a text type"
+                if column_holds == _WHOLE:
+                    what = "whole numbers"
+                    cure += ", or write the field in the form of its key"
+            elif column_holds == _TRUTH:
+                what, why = "true or false", "would keep as true"
+                cure = "Give the column a number type"
+            elif column_holds == _WHOLE:
+                what = "whole numbers"
+                cure, why = "Give the column a type with places after the point", "would round"
+            else:
+                cure = "Give the column a type of whole numbers, or a text type"
+            raise ConfigurationError(
+                f"Column {name} of {table} holds {what}, and the row {columns[0]}={changed[0]} "
+                f"gives {changed[1]!r}, which the database {why}. {cure}",
+                context={"table": table, "column": name},
+            )
+
+    def _kinds(self) -> list[_Holds]:
+        """What the narrow columns of this database can hold."""
+        whole = [_WHOLE] if self.whole_types or self.decimal_types else []
+        truth = [_TRUTH] if self.boolean_types else []
+        decimals = [_DECIMAL] if self.decimal_types else []
+        return [*whole, *truth, *decimals, *dict.fromkeys(self.float_types.values())]
+
+    def _changes(self, value: Any, holds: _Holds, *, is_key: bool) -> bool:
+        if holds == _TRUTH:
+            return isinstance(value, int | float) and value not in (0, 1)
+        if holds == _WHOLE:
+            return _changed_as_whole(value, is_key=is_key, fractions=self.keeps_fractions)
+        if _changed_as_whole(value, is_key=False, fractions=True):
+            return True
+        return isinstance(holds, int) and _more_bits(value, holds)
+
+    def _narrow_columns(self, connection: Any, table: str) -> Iterator[tuple[str, _Holds]]:
+        """Each column of *table* that takes no other value than a number, and what it holds."""
+        cursor = self._cursor(connection)
+        try:
+            probe = f"SELECT * FROM {self.dialect.identifier(table)} WHERE 1 = 0"  # nosec B608
+            cursor.execute(probe)
+            held = list(cursor.description)
+        finally:
+            _close_quietly(cursor)
+            self._rollback(connection)
+        for column in held:
+            kind, _, size = str(column[1]).lower().partition("(")
+            size, _, rest = size.partition(")")
+            # A list of decimals, `decimal(10,2)[]`, is no decimal.
+            kind += rest
+            holds: _Holds | None = self.float_types.get(kind)
+            if kind in self.decimal_types:
+                # DuckDB gives the scale of a decimal in the name of its type only.
+                scale = int(size.split(",")[1]) if "," in size else column[5]
+                holds = _WHOLE if scale == 0 else _DECIMAL
+            elif kind in self.whole_types:
+                holds = _WHOLE
+            elif kind in self.boolean_types:
+                holds = _TRUTH
+            if holds is not None:
+                yield self._column_name(column[0]), holds
 
     def _add_missing_columns(
         self,
@@ -317,6 +435,39 @@ class DbApiConnector(Connector):
             )
             cursor.execute(statement)
             logger.info("Added column %s to %s", name, table)
+
+    def _refuse_a_lost_key(
+        self,
+        cursor: Any,
+        table: str,
+        key: Sequence[str],
+        positions: Sequence[int],
+        rows: Sequence[Sequence[Any]],
+    ) -> None:
+        """Refuse a key that its column keeps as another text (7 as 7.0): no later write would
+        find the row, and each would add it again. One row of each kind of key is looked up."""
+        kinds: dict[tuple[bool, ...], list[str]] = {}
+        for row in rows:
+            values = [row[position] for position in positions]
+            kind = tuple(_may_be_a_number(value) for value in values)
+            if kind not in kinds:
+                kinds[kind] = [key_text(value) for value in values]
+        dialect = self.dialect
+        match = " AND ".join(
+            f"{dialect.as_text(column)} = {marker}"
+            for column, marker in zip(key, dialect.markers(len(key)), strict=True)
+        )
+        query = f"SELECT 1 FROM {dialect.identifier(table)} WHERE {match}"  # nosec B608
+        for texts in kinds.values():
+            cursor.execute(query, dialect.bound(texts))
+            if not cursor.fetchall():
+                raise ConfigurationError(
+                    f"{table} does not keep the key ({', '.join(key)}) of a row as it is "
+                    f"written: {', '.join(texts)} reads back as another text, so each write "
+                    "would add the row again. Give the key columns a text type, or one of "
+                    "whole numbers",
+                    context={"table": table, "key": list(key)},
+                )
 
     def _delete_keyed(
         self,
@@ -488,6 +639,48 @@ def key_text(value: Any) -> str:
     """*value* as text, the way a database casts a stored key to text."""
     safe = json_safe(value)
     return safe if isinstance(safe, str) else json.dumps(safe)
+
+
+def _may_be_a_number(value: Any) -> bool:
+    if isinstance(value, str):
+        return re.match(r"\s*[+-]?\.?[0-9]", value) is not None
+    return isinstance(value, int | float)
+
+
+def _more_bits(value: Any, bits: int) -> bool:
+    """Whether *value* is a whole number that a fraction of *bits* bits reads back as another."""
+    if isinstance(value, str):
+        try:
+            number = decimal.Decimal(value.replace("_", "?"))
+        except decimal.InvalidOperation:
+            return False
+        value = int(number) if number.is_finite() and number == number.to_integral_value() else 0
+    if isinstance(value, float) and not value.is_integer():
+        return False
+    whole = abs(int(value))
+    return whole > 0 and (whole // (whole & -whole)).bit_length() > bits
+
+
+def _changed_as_whole(value: Any, *, is_key: bool, fractions: bool) -> bool:
+    """Whether a column of whole numbers would read *value* back as another one. With
+    *fractions* it keeps one, as a number or as a text."""
+    if isinstance(value, float):
+        return not fractions and not value.is_integer()
+    if not isinstance(value, str):
+        return False
+    try:
+        number = decimal.Decimal(value.replace("_", "?"))
+    except decimal.InvalidOperation:
+        return False  # No number, so the column refuses it or keeps the text.
+    if not number.is_finite():
+        return False
+    if is_key:
+        # A key is found by its text, so another text of a number adds its row each time.
+        fraction = r"(\.[0-9]*[1-9])?" if fractions else ""
+        return re.fullmatch(rf"-?(0|[1-9][0-9]*){fraction}", value) is None
+    # A code such as 007 or 1E3 is no number to its reader; 7.00 is one.
+    code = re.match(r"\s*[+-]?(0[0-9]|.*[eE])", value) is not None
+    return code or not (fractions or number == number.to_integral_value())
 
 
 def _statement_chunks(

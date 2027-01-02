@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: '`agac` no longer warns of colliding field names at a human review that observes every field of two steps with wildcards. The reviewer reads the fields under the name of their step, so nothing is lost.'
+time: 2026-12-29T12:25:00.000000Z

@@ -162,30 +162,33 @@ def _suite_rule_entries(suite: Any, project_root: Path | None) -> list[Any]:
     return entries
 
 
+def rule_entries(
+    expect: dict[str, Any] | None, schema: Any = None, project_root: Path | None = None
+) -> list[Any]:
+    """The raw rules an ``expect:`` block runs, in the order the run looks for them: the named
+    ``suite:`` (only when *project_root* is given), else the inline list, else the rules of
+    the resolved schema, which is where the co-located form declares them."""
+    # An empty dict is the bare block, not the absence of one — the runtime reads
+    # the action's own schema for it.
+    if expect is None:
+        return []
+    declared = expect.get("expectations")
+    if expect.get("suite") is not None:
+        return _suite_rule_entries(expect["suite"], project_root)
+    if isinstance(declared, list):
+        return declared
+    return _schema_rule_entries(expect, schema)
+
+
 def collect_judge_context_refs(
     expect: dict[str, Any] | None, schema: Any = None, project_root: Path | None = None
 ) -> list[str]:
     """The context: refs named by every llm_judge rule this action will run.
 
-    Reads the rules the run reads, in its order: the named ``suite:`` (only when
-    *project_root* is given), else the inline list, else the rules of the
-    resolved schema, which is where the co-located form declares them. A merged
-    block can hold both a suite and a list. A ref that is not a string is left
-    for preflight to report.
+    A ref that is not a string is left for preflight to report.
     """
-    # An empty dict is the bare block, not the absence of one — the runtime reads
-    # the action's own schema for it, so its refs have to be observed as well.
-    if expect is None:
-        return []
-    declared = expect.get("expectations")
-    if expect.get("suite") is not None:
-        entries = _suite_rule_entries(expect["suite"], project_root)
-    elif isinstance(declared, list):
-        entries = declared
-    else:
-        entries = _schema_rule_entries(expect, schema)
     refs: list[str] = []
-    for entry in entries:
+    for entry in rule_entries(expect, schema, project_root):
         if not isinstance(entry, dict) or entry.get("type") != "llm_judge":
             continue
         params = entry.get("params")
@@ -233,6 +236,49 @@ def _cannot_repair(agent: dict[str, Any]) -> bool:
     return _is_tool_action(agent) or str(granularity or "").lower() == "file"
 
 
+INHERITED_SUITE = "_inherited_suite"
+
+
+def _inherits_rules(own: dict[str, Any]) -> bool:
+    return own.get("suite") is None and own.get("expectations") is None
+
+
+def inherits_suite_without_model(
+    expect: dict[str, Any] | None, action_expect: Any, agent: dict[str, Any]
+) -> bool:
+    """Whether *agent* is a tool action whose suite comes from ``defaults:``."""
+    from agent_actions.processing.helpers import _is_tool_action
+
+    own = action_expect if isinstance(action_expect, dict) else {}
+    return (
+        expect is not None
+        and expect.get("suite") is not None
+        and _inherits_rules(own)
+        and _is_tool_action(agent)
+    )
+
+
+def _without_judges(rules: list[Any]) -> list[Any]:
+    return [r for r in rules if not (isinstance(r, dict) and r.get("type") == "llm_judge")]
+
+
+def drop_inherited_suite_judges(agents: list[dict[str, Any]], project_root: Path | None) -> None:
+    """Give a tool action the rules of its inherited suite that need no model.
+
+    After the expander, for the reason ``observe_suite_judge_context_refs`` names.
+    """
+    for agent in agents:
+        if not agent.pop(INHERITED_SUITE, False):
+            continue
+        rules = _suite_rule_entries(agent["expect"]["suite"], project_root)
+        kept = _without_judges(rules)
+        if not kept and rules:
+            agent["expect"] = None
+        elif len(kept) < len(rules):
+            others = {key: value for key, value in agent["expect"].items() if key != "suite"}
+            agent["expect"] = {**others, "expectations": kept}
+
+
 def adapt_inherited_expect(
     merged: dict[str, Any] | None,
     action_expect: Any,
@@ -246,10 +292,19 @@ def adapt_inherited_expect(
     every real config. A policy the author wrote on the action is left alone —
     it is a decision, and preflight is where a wrong one is reported.
     """
+    from agent_actions.processing.helpers import _is_tool_action
+
     if merged is None:
         return None
     own = action_expect if isinstance(action_expect, dict) else {}
     result = dict(merged)
+
+    declared = result.get("expectations")
+    if _inherits_rules(own) and isinstance(declared, list) and _is_tool_action(agent):
+        # A judge asks with the model of its action, and a tool has none.
+        result["expectations"] = _without_judges(declared)
+        if declared and not result["expectations"]:
+            return None
 
     if "repair" not in own and _cannot_repair(agent):
         # Rules still say something true about a tool's output, so they stay and
@@ -273,6 +328,9 @@ def merge_expect(defaults: Any, action: Any) -> dict[str, Any] | None:
     the rules belong to one action. Replacing would mean an action that adds a
     rule silently returns to the default policy.
 
+    ``suite`` and ``expectations`` are two ways to say which rules run, and a run reads
+    one of them: a level that writes one replaces the other one of the level above.
+
     A non-mapping on either side is ignored here; ``ExpectConfig`` refuses it
     with a message about the block, which is the better error.
     """
@@ -282,7 +340,12 @@ def merge_expect(defaults: Any, action: Any) -> dict[str, Any] | None:
         return None
     # An empty dict is the bare block — "read my own schema" — so it survives
     # the merge as a block rather than collapsing to no block at all.
-    return {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+    merged = {**copy.deepcopy(base or {}), **copy.deepcopy(override or {})}
+    if override:
+        for written, other in (("suite", "expectations"), ("expectations", "suite")):
+            if override.get(written) is not None and override.get(other) is None:
+                merged.pop(other, None)
+    return merged
 
 
 def layered_defaults(outer: dict[str, Any], inner: dict[str, Any]) -> dict[str, Any]:

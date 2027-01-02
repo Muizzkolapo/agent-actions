@@ -1,0 +1,3 @@
+kind: Bug Fix
+body: "A knowledge search finds a word in each form in which Unicode writes it: composed or with separate marks (Korean, Japanese, Greek, Russian, Latin accents and others), in full or half width, with ligatures. This is so for the text, an `id` and a `where` value. A word of Hindi or Thai is no longer cut at its vowel signs, and a word directly after an emoji (`⚠️Warning`) is found. Before, such a query found nothing and said nothing. Each knowledge index is built again by itself, and a step that has answers asks once more for `--rerun`, because they came from the earlier index"
+time: 2026-12-28T23:06:00Z

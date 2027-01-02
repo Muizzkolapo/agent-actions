@@ -56,15 +56,19 @@ def verdict(passed: bool, reason: str = "because") -> str:
 class Registry:
     """The registry calls the recovery steps make, kept in a dict."""
 
-    def __init__(self) -> None:
+    action_name = ACTION
+
+    def __init__(self, backend: _Backend) -> None:
         self.jobs: dict[str, BatchJobEntry] = {}
+        self.backend = backend
 
     def batch_id_at(self, name):
         entry = self.jobs.get(name)
         return entry.batch_id if entry else None
 
-    def save_batch_job(self, name, entry):
+    def save_batch_job(self, name, entry, beside=None):
         self.jobs[name] = entry
+        self.backend.save_metadata_rows(beside or {})
 
     def remove_batch_job(self, name):
         return self.jobs.pop(name, None) is not None
@@ -133,7 +137,7 @@ class Run:
         self.config = config
         self.provider = provider
         self.backend = _Backend()
-        self.registry = Registry()
+        self.registry = Registry(self.backend)
         self.online: list[Any] = []
         self.finalized: list[BatchResult] | None = None
         self.written: dict[str, Any] = {}
